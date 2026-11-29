@@ -4,8 +4,9 @@ The operational guide: how to pick the cases you want, run a scanner against the
 score. For what the release is and why it is built the way it is, see [README.md](README.md); for
 the release history, see [changelog.md](changelog.md).
 
-The current release is `2026.11.22`: 15,372 standalone cases, one file per case, in all 11
-languages, and 368 multi-service applications. It is published as plain files in `Benchmarks/`;
+The current release is `2026.11.22.1`, the cases and answer keys of `2026.11.22` with both scorers
+fixed: 15,372 standalone cases, one file per case, in all 11 languages, and 368 multi-service
+applications. It is published as plain files in `Benchmarks/`;
 nothing needs unpacking. Earlier releases are under [`archive/`](archive/), one zip per release.
 
 ## 1. Pick your cases
@@ -33,8 +34,9 @@ README lists the folders it holds.
 
 ## 2. What is inside a standalone language folder
 
-Labels live only in the CSV answer keys. The test files themselves carry no comments, CWE tags, or
-label-bearing names, so you cannot infer a label from a file.
+Labels live only in the CSV answer keys. The test files themselves carry no comments beyond a
+one-line license header, no CWE tags and no label-bearing names, so you cannot infer a label from a
+file.
 
 ```
 Benchmarks/standalone/<language>/
@@ -134,7 +136,9 @@ The scorer reports a triple and never averages it into one number:
 - **Chain reconstruction**: how much of the service graph did the tool recover, and did it name the
   weakness at the entry that makes the rest reachable?
 
-A finding matches a flow by file and line, with a tolerance of two lines.
+A finding matches a flow by file and line, with a tolerance of two lines. Its CWEs are read as
+`score_sarif.py` reads them: from the `ruleId`, the result or rule `properties` or `tags`, or CWE
+`taxa`.
 
 ## 5. Verify the files
 

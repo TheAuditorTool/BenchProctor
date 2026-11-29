@@ -7,6 +7,49 @@ replaced: a correction ships as a new release, and a withdrawal is recorded here
 
 Format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [2026.11.22.1] - 2026-11-29
+
+The two scorers of 2026.11.22, fixed. Every case, answer key, application and dependency file is
+unchanged, byte for byte: the answer keys keep their `expectedresults-2026.11.22.csv` names. In
+`Benchmarks/` only the scorers, the folder manifests (version and scorer checksum) and the folder
+READMEs (their title) change. 2026.11.22 as published is kept whole in `archive/2026.11.22.zip`.
+
+### Fixed
+
+- **The application scorer read a CWE from the ruleId's digits alone.** `score_apps.py` stripped
+  `CWE-` from the ruleId and joined every digit left, and never read a result's or a rule's
+  properties, tags or CWE taxa. A tool that keeps the CWE on its rules scored 0 on CWE identification
+  and planted-CWE recall even with every flow found, its correct finding at an application's entry
+  was counted as a layer-1 false positive, and a rule whose own number matched the entry CWE (a rule
+  named `G306`, say, in an application whose entry weakness is CWE-306) was taken for that weakness.
+  It now reads a finding's CWEs exactly as `score_sarif.py` always has: from the ruleId when it is a
+  bare number, `taint:N` or contains `CWE-N`; from the result's and the rule's properties and tags
+  (for example `external/cwe/cwe-089`); and from CWE taxa. A finding carries every CWE it names.
+- **`score_sarif.py --annotations-dir` scored every case as missed.** Annotation mode needs
+  `vuln-code-snippet` markers, and no 2026.11.22 case carries one, so a tool scored 0 whatever it
+  found. The scorer now stops with an error naming how many cases have no annotation. The default
+  matching, by file and CWE, is unchanged.
+- **Two sentences in the README and usage guide.** Case files carry one comment, a one-line
+  `SPDX-License-Identifier: Apache-2.0` license header, where the documents said they carry none.
+  And the safe and vulnerable cases of a class are balanced in number, not paired one to one, where
+  the README spoke of a vulnerable case's "safe counterpart". Neither changes a case or a label.
+
+### What moves
+
+- Standalone scores: none. The default mode reads the same CWEs as before.
+- Application scores move only for SARIF that names its CWEs in rule or result tags, properties or
+  taxa, or whose ruleIds carry digits that are not a CWE. Layer-1 matching, the count of blocked
+  chains claimed complete and the handling of a second finding on the same flow are unchanged.
+
+### Verified
+
+- The release was rebuilt from its own seed: every file other than the scorers and manifests came
+  out byte-identical to the published 2026.11.22.
+- Against the release's perfect answer, the new scorers score every standalone folder at +100% and
+  every application graph at J = 1.0, CWE identification 1.0 and full planted-CWE recall, the same
+  as the old scorers did. The same perfect answer with its CWEs moved into rule tags scores the same
+  with the new scorers; the old application scorer gave it 0 for CWE identification on every graph.
+
 ## [2026.11.22] - 2026-11-22
 
 A new draw of the whole curated release: every folder under `Benchmarks/` carries this version.

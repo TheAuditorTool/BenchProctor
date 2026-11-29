@@ -8,7 +8,8 @@ in benchmark code and how often it flags safe code.
 
 > ## Release status
 >
-> **The current release is 2026.11.22.** It is a curated release:
+> **The current release is 2026.11.22.1:** the cases and answer keys of 2026.11.22 with both
+> scorers fixed (see [changelog.md](changelog.md)). It is a curated release:
 >
 > - **15,372 standalone cases** in 11 languages across 21 framework targets, exactly 7,686
 >   vulnerable and 7,686 safe;
@@ -85,7 +86,7 @@ a process boundary.
 
 | | |
 |---|---|
-| **Release** | `2026.11.22` |
+| **Release** | `2026.11.22.1` (the cases and answer keys of `2026.11.22`, with fixed scorers) |
 | **Standalone cases** | 15,372: 7,686 vulnerable and 7,686 safe |
 | **Languages** | 11: Java, Python, Go, Rust, TypeScript, JavaScript, PHP, Ruby, Bash, C, C++ |
 | **Framework targets** | 21 (see the table below) |
@@ -118,13 +119,14 @@ Read a score on this release as a floor check on broadly known classes, not as a
 - **Combinatorial, not hand-written.** Each class models security-relevant behavior using the
   applicable components of four axes: where untrusted input enters (**source**), how it travels
   (**propagator**), what would neutralize it (**sanitizer or safeguard**), and the dangerous
-  operation it reaches (**sink**). A vulnerable case omits the safeguard; its safe counterpart
-  applies an effective one. Every emitted case is constrained to a valid, analyzable path using
+  operation it reaches (**sink**). A vulnerable case omits the safeguard and a safe case applies
+  an effective one; each class has as many safe cases as vulnerable ones. Every emitted case is constrained to a valid, analyzable path using
   real language and framework APIs.
 - **Synthetic by design.** The corpus intentionally isolates scoring-relevant security properties.
   Individual cases use real APIs but are not intended to represent complete production features.
-- **Anti-leakage by construction.** Emitted files carry no comments, no CWE tags, no category names,
-  or label-bearing identifiers. File IDs are shuffled, so filenames do not encode a case's class
+- **Anti-leakage by construction.** Emitted files carry no comments beyond a one-line license header
+  (`SPDX-License-Identifier: Apache-2.0`), no CWE tags, no category names and no label-bearing
+  identifiers. File IDs are shuffled, so filenames do not encode a case's class
   or label. The CSV answer keys are the only published source of labels.
 - **Several sink forms per class.** Each class ends in at least three distinct sink statements
   per side (for SQL injection, a prepared statement built by concatenation and an ORM raw query
@@ -270,7 +272,8 @@ python Benchmarks/applications/score_apps.py \
 
 `score_apps.py` reports three numbers side by side and never averages them: whether each flow was
 judged correctly (Youden's J), whether the right CWE was named for the flows judged correctly, and
-how much of the service graph the tool reconstructed.
+how much of the service graph the tool reconstructed. It reads each finding's CWE the same way as
+`score_sarif.py`: from the `ruleId`, the result or rule `properties` or `tags`, or CWE `taxa`.
 
 ## Scoring
 
@@ -331,8 +334,8 @@ language and generation. Nothing was sampled:
   applications were compiled together, application by application.
 
 On top of that, a suite of deterministic gates runs with no AI and no LLM-as-judge: each
-`vulnerable` case must carry a real source-to-sink flow, each `safe` twin must neutralize it for
-that sink, the recorded sink line must match the scored operation, and dozens of further structural
+`vulnerable` case must carry a real source-to-sink flow, each `safe` case must neutralize the flow
+for its sink, the recorded sink line must match the scored operation, and dozens of further structural
 and idiom checks must hold. For the applications, further gates check that each service graph
 matches the services on disk and that every vulnerable flow's scored line holds a statement.
 
@@ -365,7 +368,8 @@ labels can be inferred.
 
 The current release is published as plain files under `Benchmarks/`: one folder per language under
 `Benchmarks/standalone/` and one for the applications under `Benchmarks/applications/`, 27,529
-files in all (76.1 MiB), every folder release 2026.11.22. `Benchmarks/SHASUMS256.txt` lists the
+files in all (76.1 MiB), every folder release 2026.11.22.1 (its answer keys keep their 2026.11.22
+names). `Benchmarks/SHASUMS256.txt` lists the
 SHA-256 of every file; from `Benchmarks/`, `sha256sum -c SHASUMS256.txt` checks them all.
 
 Each standalone language folder holds one folder per framework and generation, each with a
@@ -424,7 +428,7 @@ with scores on any later release.
 
 ## Releases
 
-Release 2026.11.22 is the current release, in `Benchmarks/`; earlier releases are under
+Release 2026.11.22.1 is the current release, in `Benchmarks/`; earlier releases are under
 [`archive/`](archive/). The scorers in `scripts/` use only the Python standard library: clone the repository, point a scorer at a corpus and your SARIF, and read the resulting
 metrics. The release history is in [changelog.md](changelog.md), and a step-by-step guide is in
 [usage.md](usage.md).

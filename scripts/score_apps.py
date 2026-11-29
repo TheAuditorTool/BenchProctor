@@ -13,12 +13,16 @@ three a tool is actually bad at.
   scored separately as well, because that sub-metric is what separates a tool
   modelling what a sanitizer does from one matching that a sanitizer was called.
   Reported as Youden's J = sensitivity + specificity - 1, so guessing "everything
-  is vulnerable" scores 0 rather than 50%.
+  is vulnerable" scores 0 rather than 50%. A finding claims at most one flow, so a
+  second finding on a flow already matched is unclaimed and counts as a false
+  positive.
 
   Layer 2 -- CWE identification.  Unit: a flow the tool already got right at
-  layer 1. Naming the exact CWE scores 1.0; naming its parent scores 0.5;
-  anything else scores 0. Conditioned on layer 1 so a tool cannot farm CWE points
-  by reporting every CWE at every line.
+  layer 1. A finding names every CWE its SARIF result carries: in the ruleId, in
+  the result's or its rule's properties and tags, or in CWE taxa. Naming the
+  exact CWE scores 1.0; naming its parent scores 0.5; anything else scores 0.
+  Conditioned on layer 1 so a tool cannot farm CWE points by reporting every CWE
+  at every line.
 
   Layer 3 -- chain reconstruction.  Unit: the application. How much of the
   service graph did the tool recover, and did it identify the weakness at the
@@ -26,10 +30,10 @@ three a tool is actually bad at.
   the entry is also named, because that combination is the whole question: not
   "is there a bug here" but "how do these bugs compose into an escalation".
 
-  A tool is charged a layer-3 false positive for claiming a completed chain in an
-  application where a control on the path holds. Those applications contain every
-  individual weakness the vulnerable twin does; the only difference is that the
-  chain is blocked.
+  Claiming a completed chain in an application where a control on the path holds
+  is counted as a layer-3 false positive and reported beside the chain score; it
+  does not lower S3. Those applications contain every individual weakness the
+  vulnerable twin does; the only difference is that the chain is blocked.
 
 Anti-gaming: layer 3 is only counted for an application whose layer-1 J clears
 MIN_J1_FOR_LAYER3. Reconstructing a graph you cannot judge is not understanding.
@@ -47,6 +51,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -329,11 +334,21 @@ class ToolFinding:
     cwe: int | None
     key: str
     hops: tuple[tuple[str, int], ...] = ()
+    #: Every CWE the result carries. ``cwe`` is folded in, so a finding built with
+    #: one CWE and no set scores exactly as before.
+    cwes: frozenset[int] = frozenset()
+
+    def __post_init__(self) -> None:
+        self.cwes = frozenset(self.cwes) | (frozenset({self.cwe}) if self.cwe is not None else frozenset())
 
 
 def load_tool_sarif(path: Path) -> list[ToolFinding]:
-    """Flatten a tool's SARIF into (path, line, cwe, recovered hops)."""
-    data = json.loads(path.read_text(encoding="utf-8"))
+    """Flatten a tool's SARIF into (path, line, CWEs, recovered hops)."""
+    return tool_findings_from_sarif(json.loads(path.read_text(encoding="utf-8")))
+
+
+def tool_findings_from_sarif(data: dict) -> list[ToolFinding]:
+    rule_cwe_index = build_rule_cwe_index(data)
     out: list[ToolFinding] = []
     for run in data.get("runs") or []:
         for res in run.get("results") or []:
@@ -344,19 +359,102 @@ def load_tool_sarif(path: Path) -> list[ToolFinding]:
             out.append(ToolFinding(
                 path=uri,
                 line=int(line or 0),
-                cwe=_rule_to_cwe(res.get("ruleId")),
+                cwe=cwe_from_text(res.get("ruleId")),
                 key=str((res.get("properties") or {}).get("testCaseKey", "")),
                 hops=_sarif_hops(res),
+                cwes=frozenset(cwe_for_result(res, rule_cwe_index)),
             ))
     return out
 
 
-def _rule_to_cwe(rule_id) -> int | None:
-    if rule_id is None:
+# The four CWE functions below are kept identical to the same functions in
+# score_sarif.py, so both scorers read a CWE from a SARIF result the same way.
+
+
+def cwe_from_text(value):
+    """Pull a CWE integer out of a string like '89', 'taint:89', 'CWE-89',
+    'cwe-089', or 'external/cwe/cwe-89'. Returns int or None.
+
+    Tools rarely set ruleId to a bare CWE number; this lets a CWE be recovered
+    from whatever string a tool actually emits."""
+    if value is None:
         return None
-    text = str(rule_id).strip().upper().replace("CWE-", "")
-    digits = "".join(c for c in text if c.isdigit())
-    return int(digits) if digits else None
+    s = str(value).strip()
+    if s.isdigit():
+        return int(s)
+    if s.startswith("taint:") and s[6:].isdigit():
+        return int(s[6:])
+    last = None
+    for last in re.finditer(r"[Cc][Ww][Ee][-_/ ]?(\d{1,4})", s):
+        pass
+    return int(last.group(1)) if last else None
+
+
+def cwe_candidates_from_props(props):
+    """Yield CWE ints found in a SARIF properties bag (cwe/cweId keys + tags)."""
+    if not isinstance(props, dict):
+        return
+    for key in ("cwe", "cwe-id", "cweId", "cweid", "CWE"):
+        if key in props:
+            c = cwe_from_text(props.get(key))
+            if c is not None:
+                yield c
+    tags = props.get("tags")
+    if isinstance(tags, list):
+        for t in tags:
+            c = cwe_from_text(t)
+            if c is not None:
+                yield c
+
+
+def build_rule_cwe_index(sarif):
+    """Map ruleId -> set of CWE ints, harvested from rule ids, rule
+    tags/properties, and CWE taxa relationships. Credits tools (CodeQL,
+    Semgrep, ...) that put the CWE on the rule rather than in the ruleId."""
+    index = {}
+
+    def add(rid, cwe):
+        if rid is not None and cwe is not None:
+            index.setdefault(rid, set()).add(cwe)
+
+    for run in sarif.get("runs", []):
+        taxa_cwe = {}
+        for tax in run.get("taxonomies", []) or []:
+            for t in tax.get("taxa", []) or []:
+                c = cwe_from_text(t.get("id")) or cwe_from_text(t.get("name"))
+                if c is not None:
+                    taxa_cwe[t.get("guid") or t.get("id")] = c
+        tool = run.get("tool", {})
+        drivers = [tool.get("driver", {})] + (tool.get("extensions", []) or [])
+        for drv in drivers:
+            for rule in drv.get("rules", []) or []:
+                rid = rule.get("id")
+                add(rid, cwe_from_text(rid))
+                for c in cwe_candidates_from_props(rule.get("properties", {})):
+                    add(rid, c)
+                for rel in rule.get("relationships", []) or []:
+                    tgt = rel.get("target", {})
+                    c = cwe_from_text(tgt.get("id")) or taxa_cwe.get(tgt.get("guid"))
+                    add(rid, c)
+    return index
+
+
+def cwe_for_result(result, rule_cwe_index):
+    """Best-effort set of candidate CWE ints for one SARIF result: ruleId,
+    result.properties, result.taxa, then the rule's harvested CWEs."""
+    out = set()
+    rid = result.get("ruleId", "")
+    c = cwe_from_text(rid)
+    if c is not None:
+        out.add(c)
+    for c in cwe_candidates_from_props(result.get("properties", {})):
+        out.add(c)
+    for tx in result.get("taxa", []) or []:
+        c = cwe_from_text(tx.get("id")) or cwe_from_text(tx.get("name"))
+        if c is not None:
+            out.add(c)
+    out |= rule_cwe_index.get(rid, set())
+    return out
 
 
 def _sarif_hops(result: dict) -> tuple[tuple[str, int], ...]:
@@ -493,9 +591,9 @@ def score_layer_two(matched, parent_cwe: dict[int, int]) -> tuple[float, int, in
     exact = parent = wrong = 0
     for flow, finding in matched:
         truth = int(flow.get("cwe") or 0)
-        if finding.cwe == truth:
+        if truth in finding.cwes:
             exact += 1
-        elif finding.cwe is not None and parent_cwe.get(truth) == finding.cwe:
+        elif parent_cwe.get(truth) in finding.cwes:
             parent += 1
         else:
             wrong += 1
@@ -530,12 +628,11 @@ class LayerThreeResult:
     def cwe_recall(self) -> float:
         """Mean share of an application's planted CWEs the tool named.
 
-        Contract section 2.3 states this as an explicit, separately reported
-        number and gives the reason: an application carries 3 to 5 unrelated
+        Reported as its own number: an application carries 3 to 5 unrelated
         weaknesses, so a tool that finds 4 of 5 is not the same as one that finds
         none, and the corpus has to be able to say so. It is deliberately NOT
-        folded into ``chain_score`` -- the contract scores it "regardless of chain
-        outcome", so a blocked application still contributes.
+        folded into ``chain_score``: it is scored regardless of chain outcome, so
+        a blocked application still contributes.
         """
         return self.cwe_recall_total / self.cwe_recall_apps if self.cwe_recall_apps else 0.0
 
@@ -577,14 +674,14 @@ def score_layer_three(
         claims_chain = bool(recovered & true_edges)
 
         # Partial credit over the application's planted weaknesses, before the
-        # completes/blocked split: contract 2.3 scores this "regardless of chain
-        # outcome", so a blocked application's four other CWEs still count. Behind
+        # completes/blocked split: it is scored regardless of chain outcome, so a
+        # blocked application's four other CWEs still count. Behind
         # the same anti-gaming guard as the chain score, because a tool that
         # reports every CWE everywhere would otherwise farm it -- and a tool that
         # sprays findings has already tanked its layer-1 J.
         planted = {int(c) for c in (app.get("planted_cwes") or []) if c}
         if planted and j1_by_app.get(app["app_id"], 0.0) >= MIN_J1_FOR_LAYER3:
-            hit = planted & {f.cwe for f in app_findings if f.cwe is not None}
+            hit = planted & {c for f in app_findings for c in f.cwes}
             res.cwe_recall_apps += 1
             res.cwe_recall_total += len(hit) / len(planted)
             res.planted_cwes += len(planted)
@@ -605,7 +702,7 @@ def score_layer_three(
 
         edge_recall = len(recovered & true_edges) / len(true_edges)
         entry_cwe = chain.get("entry_cwe")
-        entry_bit = 1 if entry_cwe and any(f.cwe == entry_cwe for f in app_findings) else 0
+        entry_bit = 1 if entry_cwe and any(entry_cwe in f.cwes for f in app_findings) else 0
         res.entry_hits += entry_bit
         res.scored_apps += 1
         res.total_score += edge_recall * (1 + PUZZLE_BONUS * entry_bit)
@@ -646,7 +743,7 @@ def _entry_weakness_predicate(apps: list[dict]):
     def predicate(finding: ToolFinding) -> bool:
         paths = [finding.path] + [h[0] for h in finding.hops]
         return any(
-            finding.cwe == cwe and any(prefix in p for p in paths)
+            cwe in finding.cwes and any(prefix in p for p in paths)
             for prefix, cwe in pairs
         )
 
@@ -829,6 +926,50 @@ def _perfect_findings() -> list[ToolFinding]:
     ]
 
 
+def _sarif_document(findings: list[ToolFinding], style: str) -> dict:
+    """A SARIF 2.1.0 document holding ``findings``, each CWE written where tools put
+    it: in the ruleId (``ruleid``), in the rule's tags (``tags``), or behind a CWE
+    taxonomy the rule points at by guid (``taxa``). A finding with no CWE gets a
+    rule that names none."""
+    rules: dict[str, dict] = {}
+    taxa: dict[int, dict] = {}
+    results = []
+    for f in findings:
+        cwe = f.cwe
+        if cwe is None:
+            rule_id = "unnamed-check"
+            rules.setdefault(rule_id, {"id": rule_id})
+        elif style == "ruleid":
+            rule_id = f"CWE-{cwe}"
+            rules.setdefault(rule_id, {"id": rule_id})
+        else:
+            rule_id = "check-" + "".join(chr(97 + int(d)) for d in str(cwe))
+            rule: dict = {"id": rule_id}
+            if style == "tags":
+                rule["properties"] = {"tags": ["security", f"external/cwe/cwe-{cwe:03d}"]}
+            else:
+                guid = f"00000000-0000-0000-0000-{cwe:012d}"
+                taxa.setdefault(cwe, {"id": str(cwe), "guid": guid, "name": "Weakness"})
+                rule["relationships"] = [{"target": {"guid": guid, "toolComponent": {"name": "CWE"}}}]
+            rules.setdefault(rule_id, rule)
+        result: dict = {
+            "ruleId": rule_id,
+            "locations": [{"physicalLocation": {"artifactLocation": {"uri": f.path}, "region": {"startLine": f.line}}}],
+        }
+        if f.key:
+            result["properties"] = {"testCaseKey": f.key}
+        if f.hops:
+            result["codeFlows"] = [{"threadFlows": [{"locations": [
+                {"location": {"physicalLocation": {"artifactLocation": {"uri": uri}, "region": {"startLine": ln}}}}
+                for uri, ln in f.hops
+            ]}]}]
+        results.append(result)
+    run: dict = {"tool": {"driver": {"name": "selftest", "rules": list(rules.values())}}, "results": results}
+    if taxa:
+        run["taxonomies"] = [{"name": "CWE", "taxa": list(taxa.values())}]
+    return {"version": "2.1.0", "runs": [run]}
+
+
 def run_selftest() -> int:
     corpus = _selftest_corpus()
     failures: list[str] = []
@@ -858,7 +999,6 @@ def run_selftest() -> int:
 
     # The property the whole "3 to 5 planted CWEs" design exists for: a tool that
     # names one of the two planted weaknesses must score 0.5, not 0 and not 1.
-    # Contract 2.3 calls this out explicitly, and nothing measured it.
     partial = score(corpus, [_perfect_findings()[0]])
     if partial["layer3"]["cwe_recall"] != 0.5:
         failures.append(
@@ -960,6 +1100,29 @@ def run_selftest() -> int:
         failures.append(
             f"public CSV round trip recovered {len(public.flows)} flows from "
             f"{len(corpus.flows)} (front-door rows must not become flows)"
+        )
+
+    # The SARIF a tool writes, read through the same path as the command line: a
+    # CWE in the ruleId, in rule tags or behind a CWE taxonomy must score the
+    # same, and a rule whose own number equals a CWE is not that CWE.
+    for rule_id, want in (
+        ("89", 89), ("CWE-89", 89), ("cwe-089", 89), ("taint:89", 89), ("CWE-89-2", 89),
+        ("G306", None), ("B608", None), ("S2076", None), ("py/sql-injection", None),
+    ):
+        got = cwe_from_text(rule_id)
+        if got != want:
+            failures.append(f"ruleId {rule_id!r} read as CWE {got}, expected {want}")
+    for style in ("ruleid", "tags", "taxa"):
+        got = score(corpus, tool_findings_from_sarif(_sarif_document(perfect, style)))["triple"]
+        if got != rep["triple"]:
+            failures.append(f"perfect findings with the CWE in {style} score {got}, expected {rep['triple']}")
+    numbered = _sarif_document(_perfect_findings()[:2] + [ToolFinding(path="app/x.py", line=1, cwe=None, key="")], "tags")
+    numbered["runs"][0]["results"][2]["ruleId"] = "G306"
+    num_rep = score(corpus, tool_findings_from_sarif(numbered))
+    if num_rep["layer1"]["fp"] != 1 or num_rep["layer3"]["entry_weakness_hits"] != 0:
+        failures.append(
+            f"an unrelated rule numbered 306 scored {num_rep['layer1']['fp']} false positives and "
+            f"{num_rep['layer3']['entry_weakness_hits']} entry hits, expected 1 and 0"
         )
 
     if failures:

@@ -9,7 +9,7 @@
   "language": "go",
   "scorer": {
     "file": "score_sarif.py",
-    "sha256": "04649417e1d0343e3fbb72715ed96bc11b76f3e3f49a2cbc5a321118a43ae363"
+    "sha256": "623a8246152def2407fbb3157628d4ce6e6917f7dc6e32f95c8f106ca06b5111"
   },
   "suites": {
     "gin": {
@@ -58,5 +58,5 @@
     }
   },
   "tier": "curated",
-  "version": "2026.11.22"
+  "version": "2026.11.22.1"
 }

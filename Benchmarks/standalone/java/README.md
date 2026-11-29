@@ -1,4 +1,4 @@
-# BenchProctor 2026.11.22 -- java (curated tier)
+# BenchProctor 2026.11.22.1 -- java (curated tier)
 
 SAST benchmark bundle. Frameworks: jakarta, jakarta-legacy, jakarta-lts, spring, spring-legacy, spring-lts.
 

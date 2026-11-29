@@ -1,4 +1,4 @@
-# BenchProctor 2026.11.22 -- rust (curated tier)
+# BenchProctor 2026.11.22.1 -- rust (curated tier)
 
 SAST benchmark bundle. Frameworks: actix_web, actix_web-legacy, axum, axum-legacy.
 

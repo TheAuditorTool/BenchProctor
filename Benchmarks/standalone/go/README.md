@@ -1,4 +1,4 @@
-# BenchProctor 2026.11.22 -- go (curated tier)
+# BenchProctor 2026.11.22.1 -- go (curated tier)
 
 SAST benchmark bundle. Frameworks: gin, gin-legacy, net_http, net_http-legacy.
 

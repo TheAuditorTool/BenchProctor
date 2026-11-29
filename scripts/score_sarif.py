@@ -3,11 +3,17 @@
 
 Usage:
     python score_sarif.py <tool_output.sarif> <expectedresults.csv>
-        [--categories a,b,...] [--skip-categories x,y,...]
+        [--categories a,b,...] [--skip-categories x,y,...] [--match-mode cwe|filename]
 
-Accepts any SARIF 2.1.0 file. A test case is considered "detected" if the
-tool produced at least one finding whose location URI contains the test
-file name (e.g., benchmark_test_00042.go).
+Accepts any SARIF 2.1.0 file. By default a test case is "detected" when the
+tool reported at least one finding on the case's file (e.g.,
+benchmark_test_00042.go, any line) that carries the case's CWE. A finding
+carries every CWE its result names: in the ruleId, in the result's or its
+rule's properties and tags, or in CWE taxa. --match-mode filename drops the
+CWE check. Test code annotated with vuln-code-snippet markers can be scored
+by line range instead (--annotations-dir); the scorer stops with an error
+when a case in the answer key has no annotation, rather than scoring it as
+missed.
 
 Two scoring methods are computed:
 
@@ -79,6 +85,10 @@ def extract_test_name_from_uri(uri):
     if m:
         return "BenchmarkTest" + m.group(1)
     return None
+
+
+# The four CWE functions below are kept identical to the same functions in
+# score_apps.py, so both scorers read a CWE from a SARIF result the same way.
 
 
 def cwe_from_text(value):
@@ -167,49 +177,16 @@ def cwe_for_result(result, rule_cwe_index):
     return out
 
 
-def load_sarif_detections_filename(sarif_path):
-    """Parse SARIF and return set of detected test names.
-
-    Two matching modes (both checked for every result):
-      1. URI-based: extracts BenchmarkTestNNNNN from file paths (Go)
-      2. Key-based: reads properties.testCaseKey from result (Bash/Rust)
-    """
-    with open(sarif_path, "r", encoding="utf-8") as f:
-        sarif = json.load(f)
-
-    detected = set()
-
-    for run in sarif.get("runs", []):
-        for result in run.get("results", []):
-            # Mode 1: URI-based matching (Go: one file per test case)
-            locations = result.get("locations", [])
-            for loc in locations:
-                phys = loc.get("physicalLocation", {})
-                artifact = phys.get("artifactLocation", {})
-                uri = artifact.get("uri", "")
-                if uri:
-                    name = extract_test_name_from_uri(uri)
-                    if name:
-                        detected.add(name)
-
-            # Mode 2: Key-based matching (Bash/Rust: annotation-resolved)
-            props = result.get("properties", {})
-            tc_key = props.get("testCaseKey")
-            if tc_key:
-                detected.add(tc_key)
-
-    return detected
-
-
 def load_sarif_findings(sarif_path):
-    """Parse SARIF and return list of (file, line, ruleId) tuples for all findings."""
+    """Parse SARIF and return a list of (file, line, CWE set) tuples for all findings."""
     with open(sarif_path, "r", encoding="utf-8") as f:
         sarif = json.load(f)
 
+    rule_cwe_index = build_rule_cwe_index(sarif)
     findings = []
     for run in sarif.get("runs", []):
         for result in run.get("results", []):
-            rule_id = result.get("ruleId", "")
+            cwes = cwe_for_result(result, rule_cwe_index)
             locations = result.get("locations", [])
             for loc in locations:
                 phys = loc.get("physicalLocation", {})
@@ -218,7 +195,7 @@ def load_sarif_findings(sarif_path):
                 region = phys.get("region", {})
                 line = region.get("startLine", 0)
                 if uri and line:
-                    findings.append((uri, line, rule_id))
+                    findings.append((uri, line, cwes))
 
     return findings
 
@@ -276,17 +253,17 @@ def compute_detections_annotation(expected, findings, annotations):
 
     A test case is "detected" if a SARIF finding's (file, line) falls
     within the annotation's (file, start_line, end_line) range AND the
-    finding's ruleId CWE matches the test case's expected CWE.
+    finding carries the test case's expected CWE.
     Correct CWE classification required.
     """
     detected = set()
 
-    # Build lookup: normalized_file -> list of (line, ruleId)
+    # Build lookup: normalized_file -> list of (line, CWE set)
     finding_map = defaultdict(list)
-    for uri, line, rule_id in findings:
+    for uri, line, cwes in findings:
         # Normalize: strip leading paths to get relative
         normalized = uri.replace("\\", "/")
-        finding_map[normalized].append((line, rule_id))
+        finding_map[normalized].append((line, cwes))
 
     for key, info in expected.items():
         ann = annotations.get(key)
@@ -301,17 +278,10 @@ def compute_detections_annotation(expected, findings, annotations):
         # Check all path variants for the annotation file
         for fpath, line_rules in finding_map.items():
             if fpath.endswith(ann_file) or ann_file.endswith(fpath) or fpath == ann_file:
-                for line, rule_id in line_rules:
-                    if ann_start <= line <= ann_end:
-                        # CWE-aware: strip "taint:" prefix, parse CWE number
-                        cwe_str = rule_id.replace("taint:", "")
-                        try:
-                            finding_cwe = int(cwe_str)
-                        except (ValueError, TypeError):
-                            continue
-                        if finding_cwe == expected_cwe:
-                            detected.add(key)
-                            break
+                for line, cwes in line_rules:
+                    if ann_start <= line <= ann_end and expected_cwe in cwes:
+                        detected.add(key)
+                        break
                 if key in detected:
                     break
 
@@ -557,7 +527,7 @@ def main():
         print("  expectedresults.csv    Ground-truth CSV shipped next to each suite's testcode/")
         print("  --match-mode MODE      cwe (default): a finding must carry the test's CWE")
         print("                         filename: any finding on the file counts (no CWE check)")
-        print("  --annotations-dir DIR  Extra annotation source dir (Rust/Bash/PHP/Ruby corpora)")
+        print("  --annotations-dir DIR  Score by vuln-code-snippet line ranges in DIR (annotated test code only)")
         print("  --categories A,B       Score only these categories (the tool's declared scope)")
         print("  --skip-categories X,Y  Leave these categories out (declared out of scope)")
         print()
@@ -621,9 +591,19 @@ def main():
         pass
 
     if use_annotations:
-        print("Mode: annotation-based matching (Rust/Bash/PHP/Ruby)")
+        print("Mode: annotation-based matching (vuln-code-snippet line ranges)")
         annotations = scan_annotations(annotations_dirs)
         print("  Annotations found: %d" % len(annotations))
+        missing = sorted(name for name in expected if name not in annotations)
+        if missing:
+            print("Error: %d of %d cases in the answer key have no vuln-code-snippet annotation under:"
+                  % (len(missing), len(expected)), file=sys.stderr)
+            for d in annotations_dirs:
+                print("  %s" % d, file=sys.stderr)
+            print("  First missing: %s" % ", ".join(missing[:5]), file=sys.stderr)
+            print("  An answer key whose cases are files (BenchmarkTestNNNNN) is scored without --annotations-dir.",
+                  file=sys.stderr)
+            sys.exit(1)
         findings = load_sarif_findings(sarif_path)
         print("  SARIF findings: %d" % len(findings))
         detected = compute_detections_annotation(expected, findings, annotations)

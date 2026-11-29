@@ -1,4 +1,4 @@
-# BenchProctor 2026.11.22 -- c (curated tier)
+# BenchProctor 2026.11.22.1 -- c (curated tier)
 
 SAST benchmark bundle. Frameworks: standalone, standalone-legacy.
 

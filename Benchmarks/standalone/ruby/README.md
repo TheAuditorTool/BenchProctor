@@ -1,4 +1,4 @@
-# BenchProctor 2026.11.22 -- ruby (curated tier)
+# BenchProctor 2026.11.22.1 -- ruby (curated tier)
 
 SAST benchmark bundle. Frameworks: rails, rails-legacy, sinatra, sinatra-legacy.
 

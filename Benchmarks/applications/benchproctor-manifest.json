@@ -11,7 +11,7 @@
   "language": "applications",
   "scorer": {
     "file": "score_apps.py",
-    "sha256": "be421b062b9cc8961a136f7eb4383ac033473d39d9959f5e6ac8170979a58edd"
+    "sha256": "01bbe39f455a068b1f27c9520c8c3bdbf1d6602a5fdbae26ae5229f11f939fa0"
   },
   "suites": {
     "express-django": {
@@ -130,5 +130,5 @@
     }
   },
   "tier": "curated",
-  "version": "2026.11.22"
+  "version": "2026.11.22.1"
 }
