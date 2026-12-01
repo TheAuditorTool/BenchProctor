@@ -2,27 +2,29 @@
 package testcode
 
 import (
+	"io"
 	"net/http"
-	"strconv"
-
-	"github.com/go-ldap/ldap/v3"
+	"net/url"
+	"regexp"
+	"strings"
 )
 
 func BenchmarkTest00073(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(userID)
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
+	rawBytes, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer ldapConn.Close()
-	isAdmin, cmpErr := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if cmpErr != nil {
-		http.Error(w, cmpErr.Error(), http.StatusInternalServerError)
+	rawBody := string(rawBytes)
+	var data string
+	if rawBody != "" {
+		data = rawBody
+	}
+	parsedURL, parseErr := url.Parse(data)
+	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	targetUrl := data
+	http.RedirectHandler(targetUrl, http.StatusFound).ServeHTTP(w, r)
 }

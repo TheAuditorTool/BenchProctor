@@ -2,23 +2,56 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
+	"os"
+	"strconv"
+	"strings"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00147(c *gin.Context) {
-	header, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+	refererValue := c.GetHeader("Referer")
+	relayPrefix := ""
+	if len(refererValue) > 0 {
+		relayPrefix = strings.ToLower(refererValue[:1])
+	}
+	var data string
+	switch relayPrefix {
+	case "h":
+		data = refererValue
+	case "f":
+		data = refererValue
+	default:
+		data = refererValue
+	}
+	var _num float64
+	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	uploadName := header.Filename
-	var data string
-	if uploadName != "" {
-		data = uploadName
+	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
+	directoryFile, openErr := os.Open("/var/app/data/users.xml")
+	if openErr != nil {
+		c.String(http.StatusInternalServerError, openErr.Error())
+		return
 	}
-	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	defer directoryFile.Close()
+	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
+	if xmlErr != nil {
+		c.String(http.StatusInternalServerError, xmlErr.Error())
+		return
+	}
+	roleExpr, exprErr := xpath.Compile("//user[@name='" + boundedVal + "']/role")
+	if exprErr != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
+		return
+	}
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		c.Header("X-User-Role", roleNode.InnerText())
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

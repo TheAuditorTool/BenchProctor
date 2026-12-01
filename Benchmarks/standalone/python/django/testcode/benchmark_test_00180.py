@@ -1,19 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.core.cache import cache
-import json
+import urllib.parse
 
 
 def BenchmarkTest00180(request):
-    raw_body = request.body.decode('utf-8')
-    try:
-        data = json.loads(raw_body).get('value', raw_body)
-    except (json.JSONDecodeError, AttributeError):
-        data = raw_body
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    processed = _coerced
-    cache.set('active_tenant', str(processed), None)
-    return JsonResponse({"saved": True})
+    multipart_value = request.POST.get('multipart_field', '')
+    data = '{}'.format(multipart_value)
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JsonResponse({'status': 'ok'})
+    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
+    return resp

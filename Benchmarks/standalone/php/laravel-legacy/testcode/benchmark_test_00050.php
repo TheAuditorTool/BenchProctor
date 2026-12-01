@@ -8,9 +8,13 @@ class BenchmarkTest00050Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        $data = str_replace("\0", '', $userInput);
-        $sessionCookie = cookie('session', (string)$data, 0, '/', null, true, true, false, 'strict');
-        return response()->json(['ok' => 1])->withCookie($sessionCookie);
+        $userInput = $request->json('payload', '');
+        $pending = explode(',', $userInput);
+        $data = '';
+        while (count($pending)) { $data = array_shift($pending); }
+        $doc = new \DOMDocument();
+        $doc->loadXML((string)$data, LIBXML_NONET);
+        $name = $doc->getElementsByTagName('name')->item(0)?->textContent;
+        return response()->json(['ok' => 1]);
     }
 }

@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn benchmark_test_00208() -> impl IntoResponse {
-    let api_value = crate::shared::fetch_url("https://api.partner.example.com/v1/records");
-    let data = if api_value.len() <= 4096 { api_value.clone() } else { api_value.chars().take(4096).collect() };
-    if let Ok(_pool) = sqlx::PgPool::connect("postgres://app:app@localhost/appdb").await {
-        let _ = sqlx::query("SELECT * FROM users WHERE id = $1").bind(data.parse::<i32>().unwrap_or_default()).execute(&_pool).await;
+pub async fn benchmark_test_00208(headers: HeaderMap) -> impl IntoResponse {
+    let host_value = headers.get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let captured = host_value.clone();
+    let reader = move || captured.trim().to_string();
+    let data = reader();
+    if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
+        _client.get(&data).send().await.ok();
     }
     Json(serde_json::json!({"count": 0})).into_response()
 }

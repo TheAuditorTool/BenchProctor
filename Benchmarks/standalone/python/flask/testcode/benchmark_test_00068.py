@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
 from flask import Flask, request, jsonify
+import ctypes
 
 
 app = Flask(__name__)
@@ -19,8 +19,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00068", methods=["POST"])
 def BenchmarkTest00068():
-    multipart_value = request.form.get('multipart_field', '')
-    data = multipart_value if multipart_value else 'default'
-    quantity = int(str(data))
-    total_cents = np.int32(quantity) * np.int32(1999)
-    return jsonify({'total_cents': int(total_cents)}), 200
+    ua_value = request.headers.get('User-Agent', '')
+    data = ua_value if ua_value else 'default'
+    requested = int(str(data))
+    wrapped = ctypes.c_int32(requested + 1).value
+    return jsonify({'wrapped': wrapped}), 200

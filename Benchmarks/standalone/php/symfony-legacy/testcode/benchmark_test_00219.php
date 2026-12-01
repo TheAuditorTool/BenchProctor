@@ -11,17 +11,11 @@ class BenchmarkTest00219Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        $pending = explode(',', $userInput);
-        $data = '';
-        while (count($pending)) { $data = array_shift($pending); }
-        $scheme = strtolower((string) parse_url($data, PHP_URL_SCHEME));
-        $host = parse_url($data, PHP_URL_HOST) ?: '';
-        if (!in_array($scheme, ['http', 'https'], true) || preg_match('/[\x00-\x20\\\\]/', (string) $data) || !preg_match('#^(api\\.corp\\.lan|cdn\\.shopcdn\\.io)$#', $host)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $targetUrl = $data;
-        $outbound = new \GuzzleHttp\Psr7\Request('GET', (string)$targetUrl);
-        $http = new \GuzzleHttp\Client(['timeout' => 5]);
-        $upstream = $http->send($outbound);
+        $userInput = $request->headers->get('Authorization', '');
+        [$data] = [$userInput, 'http'];
+        $hashCtx = hash_init('md4');
+        hash_update($hashCtx, (string)$data);
+        $digest = hash_final($hashCtx);
         return new JsonResponse(["committed" => true]);
     }
 }

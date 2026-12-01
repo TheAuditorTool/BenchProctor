@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import numpy as np
-from urllib.parse import unquote
-from fastapi import Form
 from starlette.responses import JSONResponse
+import json
+from app_runtime import db
 
 
 app = FastAPI()
@@ -22,14 +21,11 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00128")
-async def BenchmarkTest00128(request: Request, field: str = Form('')):
-    field_value = field
-    data = unquote(field_value)
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    processed = _bounded
-    quantity = int(processed)
-    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
-    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)
+async def BenchmarkTest00128(request: Request):
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(graphql_var)
+    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    value = result['name']
+    return JSONResponse({'name': str(value)}, status_code=200)

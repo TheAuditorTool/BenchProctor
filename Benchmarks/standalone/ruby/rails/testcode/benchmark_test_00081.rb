@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "cgi/escape"
 
 class BenchmarkTest00081Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,17 +12,14 @@ class BenchmarkTest00081Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00081
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      attr_reader :text
-      def characters(string)
-        (@text ||= +"") << string
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::Parser.new(handler)
-    parser.parse(data) { |ctx| ctx.replace_entities = true }
-    render json: { text: handler.text }
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    data = CGI.unescape(user_input)
+    unless data =~ /\A[a-zA-Z0-9_.#\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    ActiveRecord::Base.connection.execute("SELECT * FROM users WHERE id = '" + processed + "'")
+    render json: { status: "ok" }
   end
 end

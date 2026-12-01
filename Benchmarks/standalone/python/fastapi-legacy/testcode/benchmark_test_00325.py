@@ -1,12 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from pydantic import BaseModel
 from starlette.responses import JSONResponse
-from app_runtime import db
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 app = FastAPI()
 
@@ -24,9 +19,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00325")
-async def BenchmarkTest00325(request: Request, req: UserInput):
-    json_value = req.payload
-    data = str(json_value).replace('\x00', '')
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    value = result['name']
-    return JSONResponse({'name': str(value)}, status_code=200)
+async def BenchmarkTest00325(request: Request):
+    user_id = request.query_params.get('id', '')
+    data = bytes.fromhex(user_id).decode('utf-8', 'ignore')
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('session', str(data), secure=True, httponly=True, samesite='Strict')
+    return resp

@@ -5,6 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
@@ -32,18 +33,12 @@ public class BenchmarkTest00207 {
 
     @POST
     @Path("/BenchmarkTest00207")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00207(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        String prefix = fieldValue.length() > 0 ? fieldValue.substring(0, 1).toLowerCase() : "";
-        String data;
-        switch (prefix) {
-            case "h": data = fieldValue.toLowerCase(); break;
-            case "f": data = fieldValue.toUpperCase(); break;
-            default: data = fieldValue.strip(); break;
-        }
-        String digestHex = org.apache.commons.codec.digest.DigestUtils.sha1Hex(data);
+    public Response BenchmarkTest00207(@jakarta.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String multipartValue = multipartField != null ? multipartField : "";
+        String data = String.join(" ", multipartValue.split("[ \\t]+"));
+        String digestHex = org.apache.commons.codec.digest.DigestUtils.sha256Hex(data);
         response.setHeader("X-Hash", digestHex);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }

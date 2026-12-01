@@ -2,32 +2,28 @@
 package testcode
 
 import (
-	"context"
+	"crypto/sha512"
 	"encoding/hex"
+	"io"
+	"io/ioutil"
 	"net/http"
-	"os/exec"
-	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00004(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	hexBytes, _ := hex.DecodeString(cookieValue)
-	data := string(hexBytes)
-	allowedBins := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
-	if !allowedBins[data] {
-		c.String(http.StatusForbidden, "forbidden")
-		return
+	rawBody := string(rawBytes)
+	var data string
+	if rawBody != "" {
+		data = rawBody
 	}
-	allowedBin := data
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", allowedBin)
-	output, _ := cmd.CombinedOutput()
-	c.Data(200, "text/plain", output)
+	digest := sha512.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

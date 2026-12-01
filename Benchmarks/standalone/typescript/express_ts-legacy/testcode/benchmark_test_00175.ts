@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as jsYaml from "js-yaml";
 
 export const BenchmarkTest00175 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (await db.query("SELECT text FROM comments WHERE post_id = $1", [1])).rows[0].text;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const recordCount = boundedVal;
-  if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { res.status(400).json({ error: "too many records" }); return; }
-  const table = new ArrayBuffer(recordCount * 64);
-  res.json({ allocated: table.byteLength }); return;
+  const userInput = (req.headers["user-agent"] as string) || "";
+  const _input = String(userInput);
+  let data;
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.JSON_SCHEMA }) as { title?: unknown } | null;
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }

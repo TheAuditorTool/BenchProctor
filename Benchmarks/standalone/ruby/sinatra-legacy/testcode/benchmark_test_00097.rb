@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
+require "nokogiri"
 
 class BenchmarkTest00097 < Sinatra::Base
   before do
@@ -19,10 +19,18 @@ class BenchmarkTest00097 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00097" do
-    user_input = params[:q].to_s
-    data = format("%<value>s", value: user_input)
-    URI.open(data).read
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    processed = data
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + processed.to_s + "']/role")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ roles: roles.map(&:text) })
   end
 end

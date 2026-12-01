@@ -2,11 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00114() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=$(make_reader)
-  awk -v name="$data" 'BEGIN { system("getent group " name) }'
+  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
+  data="${user_input:-default}"
+  sqlite3 /var/app/data/app.db "SELECT * FROM users WHERE id = '$data'"
 }
 
 benchmark_test_00114 "$@"

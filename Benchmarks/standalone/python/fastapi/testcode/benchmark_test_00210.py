@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import urllib.request
-from urllib.parse import urlparse
-import json
-from starlette.responses import JSONResponse
-import re
+from lxml import etree
+from dataclasses import dataclass
+from fastapi.responses import JSONResponse
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = FastAPI()
 
@@ -24,13 +27,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00210")
 async def BenchmarkTest00210(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    data = json.loads(graphql_var).get('value', '')
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = data
-    outbound = urllib.request.Request(str(target_url), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
+    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
+    form = FormData(payload=upload_name)
+    data = form.payload
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
     return {"updated": True}

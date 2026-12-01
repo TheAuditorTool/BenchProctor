@@ -1,14 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from urllib.parse import urlparse
-from flask import Flask, jsonify
-import socket
-import urllib.parse
-import re
-import os
-import redis
+from Crypto.Hash import MD4
+from flask import Flask, request, jsonify
 
-
-redis_client = redis.Redis.from_url(os.environ.get("REDIS_URL", "redis://cache:6379"))
 
 app = Flask(__name__)
 
@@ -26,12 +19,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00124", methods=["POST"])
 def BenchmarkTest00124():
-    redis_value = redis_client.get('user_data')
-    data = str(redis_value).replace('\x00', '')
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return jsonify({'error': 'forbidden host'}), 403
-    target_url = data
-    s = socket.create_connection((urllib.parse.urlparse(str(target_url)).hostname, 80))
-    s.close()
-    return jsonify({"result": "success"})
+    auth_header = request.headers.get('Authorization', '')
+    data, _sep, _rest = str(auth_header).partition('\x00')
+    digest = MD4.new(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

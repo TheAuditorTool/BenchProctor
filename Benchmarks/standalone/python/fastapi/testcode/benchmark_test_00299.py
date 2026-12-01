@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from app_runtime import db
-from fastapi.responses import JSONResponse
+import subprocess
+from starlette.responses import JSONResponse
+import re
 
 
 app = FastAPI()
@@ -21,8 +22,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00299")
 async def BenchmarkTest00299(request: Request):
-    with open('/etc/app/config.json', 'r') as fh:
-        config_value = fh.read()
-    data = '%s' % (config_value,)
-    db.execute('SELECT * FROM users WHERE id = :id', {'id': data})
+    raw_body = (await request.body()).decode('utf-8')
+    data = raw_body if raw_body else 'default'
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    subprocess.Popen('echo ' + str(processed), shell=True).wait()
     return {"updated": True}

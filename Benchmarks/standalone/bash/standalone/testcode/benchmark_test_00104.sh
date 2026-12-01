@@ -2,11 +2,14 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00104() {
-  user_input="$HTTP_X_FORWARDED_FOR"
-  data=""
-  IFS="," read -ra _tokens <<< "${user_input}"
-  for token in "${_tokens[@]}"; do data="$token"; done
-  printf '%s' "$data" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo AES256 -o /var/app/run/record.gpg 3<<<"$DATA_ENC_KEY"
+  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
+  _prefix="${user_input:0:1}"
+  case "$_prefix" in
+    h|H) data=$(printf '%s' "${user_input}" | tr '[:upper:]' '[:lower:]');;
+    f|F) data=$(printf '%s' "${user_input}" | tr '[:lower:]' '[:upper:]');;
+    *) data="${user_input}";;
+  esac
+  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
 }
 
 benchmark_test_00104 "$@"

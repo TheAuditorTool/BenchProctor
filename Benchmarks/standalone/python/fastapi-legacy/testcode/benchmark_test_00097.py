@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from http.cookies import SimpleCookie
-from starlette.responses import JSONResponse
+from starlette.responses import HTMLResponse
+from jinja2 import Environment
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -21,11 +22,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00097")
 async def BenchmarkTest00097(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    data, _sep, _rest = str(auth_header).partition('\x00')
-    cookie = SimpleCookie()
-    cookie['session'] = str(data)
-    cookie['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers.append('set-cookie', cookie['session'].OutputString())
-    return resp
+    referer_value = request.headers.get('referer', '')
+    parts = str(referer_value).split(',')
+    data = ' '.join(parts)
+    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(data))
+    return HTMLResponse(page)

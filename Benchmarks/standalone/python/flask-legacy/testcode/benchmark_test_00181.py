@@ -1,14 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap3
-from dataclasses import dataclass
-from flask import Flask, request, jsonify
-import os
+import re
+from flask import Flask, jsonify
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 app = Flask(__name__)
 
@@ -24,11 +17,12 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00181", methods=["POST"])
-def BenchmarkTest00181():
-    raw_body = request.get_data(as_text=True)
-    form = FormData(payload=raw_body)
-    data = form.payload
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-    return jsonify({"result": "success"})
+@app.route("/BenchmarkTest00181/<path_param>", methods=["POST"])
+def BenchmarkTest00181(path_param):
+    path_value = path_param
+    data = ' '.join(str(path_value).split())
+    match = re.match(r'^[^@]+@([^@]+)$', str(data))
+    if match is None:
+        return jsonify({'error': 'not an email address'}), 400
+    domain = match.group(1)
+    return jsonify({'domain': domain}), 200

@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
 class BenchmarkTest00240 < Sinatra::Base
   before do
@@ -19,20 +18,11 @@ class BenchmarkTest00240 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00240" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    def _normalize_local(v)
-      v.to_s.strip
-    end
-    data = _normalize_local(user_input)
-    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + processed.to_s + "']/role")
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    eval(data)
     content_type :json
-    JSON.generate({ roles: roles.map(&:text) })
+    JSON.generate({ status: "ok" })
   end
 end

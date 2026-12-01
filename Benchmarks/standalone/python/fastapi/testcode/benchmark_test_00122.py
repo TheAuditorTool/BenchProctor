@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
+from starlette.responses import Response
+from urllib.parse import urlparse
 from starlette.responses import JSONResponse
-import urllib.parse
+import re
 
 
 app = FastAPI()
@@ -21,8 +23,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00122")
 async def BenchmarkTest00122(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    encoded_session = urllib.parse.quote(str(ua_value), safe='')
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers['set-cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+    xml_value = (await request.body()).decode('utf-8')
+    parsed = urlparse(xml_value)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", xml_value) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    target_url = xml_value
+    return Response(status_code=302, headers={'Location': str(target_url)})

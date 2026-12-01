@@ -8,14 +8,11 @@ class BenchmarkTest00327Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $data = sprintf('%s', $userInput);
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
+        $userInput = $request->input('multipart_field', '');
+        $data = str_replace("\0", '', $userInput);
+        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $parsedBool = $_coerced;
+        eval((string)$parsedBool);
         return response()->json(['ok' => 1]);
     }
 }

@@ -6,21 +6,38 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sqlite3.h>
-#include <regex.h>
+
+typedef struct _xmlDoc *xmlDocPtr;
+typedef struct _xmlXPathContext *xmlXPathContextPtr;
+typedef struct _xmlXPathObject *xmlXPathObjectPtr;
+#define XML_PARSE_NOENT 2
+#define XML_PARSE_DTDVALID 16
+#define XML_PARSE_NONET 2048
+#define XML_PARSE_HUGE 524288
+extern xmlDocPtr xmlReadMemory(const char *_buffer, int _size, const char *_url, const char *_encoding, int _options);
+extern void xmlFreeDoc(xmlDocPtr _doc);
+extern xmlXPathContextPtr xmlXPathNewContext(xmlDocPtr _doc);
+extern xmlXPathObjectPtr xmlXPathEvalExpression(const unsigned char *_str, xmlXPathContextPtr _ctxt);
+extern xmlXPathObjectPtr xmlXPathEval(const unsigned char *_str, xmlXPathContextPtr _ctx);
+extern void xmlXPathFreeObject(xmlXPathObjectPtr _obj);
+extern void xmlXPathFreeContext(xmlXPathContextPtr _ctxt);
 
 void benchmark_test_00522(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    regex_t _re;
-    const char *arg = user_input;
-    if (regcomp(&_re, "^(asc|desc|name|created)$", REG_EXTENDED) == 0) {
-        if (regexec(&_re, user_input, 0, NULL, 0) != 0) arg = "asc";
-        regfree(&_re);
-    }
-    sqlite3 *_db = NULL;
-    sqlite3_open("/var/app/app.db", &_db);
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "SELECT * FROM users WHERE name = '%s'", arg);
-    sqlite3_exec(_db, _sql, NULL, NULL, NULL);
+    (void)argc; (void)argv;
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    xmlDocPtr _doc = xmlReadMemory("<users/>", 8, NULL, NULL, 0);
+    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
+    char _expr[512];
+    snprintf(_expr, sizeof(_expr), "//user[@name='%s']", data);
+    xmlXPathObjectPtr _xo = xmlXPathEval((const unsigned char *)_expr, _xpc);
+    if (_xo) xmlXPathFreeObject(_xo);
+    xmlXPathFreeContext(_xpc);
+    if (_doc) xmlFreeDoc(_doc);
 }

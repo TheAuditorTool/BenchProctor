@@ -6,7 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
+
+typedef struct ldap LDAP;
+typedef struct ldapmsg LDAPMessage;
+#define LDAP_SCOPE_SUBTREE 2
+#define LDAP_OPT_PROTOCOL_VERSION 0x0011
+#define LDAP_VERSION3 3
+extern int ldap_initialize(LDAP **_ldp, const char *_uri);
+extern int ldap_set_option(LDAP *_ld, int _option, const void *_invalue);
+extern int ldap_simple_bind_s(LDAP *_ld, const char *_who, const char *_passwd);
+extern int ldap_search_ext_s(LDAP *_ld, const char *_base, int _scope, const char *_filter, char **_attrs, int _attrsonly, void *_sc, void *_cc, void *_tmo, int _slim, LDAPMessage **_res);
+struct berval { unsigned long bv_len; char *bv_val; };
+#define LDAP_COMPARE_TRUE 6
+extern int ldap_compare_ext_s(LDAP *_ld, const char *_dn, const char *_attr, struct berval *_value, void *_sc, void *_cc);
+extern int ldap_unbind_ext_s(LDAP *_ld, void *_sc, void *_cc);
+struct c_ctx { const char *captured; };
+static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
 
 void benchmark_test_00564(int argc, char **argv)
 {
@@ -16,13 +31,18 @@ void benchmark_test_00564(int argc, char **argv)
     if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    EVP_MD_CTX *_mdctx = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int _dlen = 0;
-    EVP_DigestInit_ex(_mdctx, EVP_sha256(), NULL);
-    EVP_DigestUpdate(_mdctx, data, strlen(data));
-    EVP_DigestFinal_ex(_mdctx, _digest, &_dlen);
-    EVP_MD_CTX_free(_mdctx);
+    struct c_ctx _clx = { user_input };
+    const char *data = c_capture(&_clx);
+    LDAP *_ld = NULL;
+    const char *_ldap_url = getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
+    int _ldap_version = LDAP_VERSION3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
+    ldap_simple_bind_s(_ld, NULL, NULL);
+    char _dn[512];
+    snprintf(_dn, sizeof(_dn), "uid=%s,ou=people,dc=example,dc=com", data);
+    struct berval _role = { 5, (char *)"admin" };
+    int _rc = ldap_compare_ext_s(_ld, _dn, "employeeType", &_role, NULL, NULL);
+    printf("%s\n", _rc == LDAP_COMPARE_TRUE ? "admin" : "user");
+    ldap_unbind_ext_s(_ld, NULL, NULL);
 }

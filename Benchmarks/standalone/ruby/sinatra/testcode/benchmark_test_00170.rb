@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
 class BenchmarkTest00170 < Sinatra::Base
   before do
@@ -18,12 +19,17 @@ class BenchmarkTest00170 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00170" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    data = "%s" % user_input
-    unless %w[ls cat date whoami].include?(data.to_s)
-      halt 400, JSON.generate({ error: "forbidden" })
-      return
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
+      data = user_input
     end
-    IO.popen(["sh", "-c", data.to_s], &:read)
+    aes = OpenSSL::Cipher::AES.new(256, :ECB)
+    aes.encrypt
+    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    ciphertext = aes.update(data.to_s) + aes.final
+    content_type :json
+    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
   end
 end

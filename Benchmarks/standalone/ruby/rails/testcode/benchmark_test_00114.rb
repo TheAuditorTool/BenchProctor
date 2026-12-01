@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "cgi/escape"
 
 class BenchmarkTest00114Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,11 +12,15 @@ class BenchmarkTest00114Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00114
-    user_input = request.body.read
-    data = sprintf("%s", user_input)
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
-    render json: { roles: roles.map(&:text) }
+    user_input = params[:id].to_s
+    data = CGI.unescape(user_input)
+    resolved = File.realpath(File.join("/var/app/data", data)) rescue nil
+    unless resolved && (resolved == "/var/app/data" || resolved.start_with?("/var/app/data/"))
+      render json: { error: "forbidden" }, status: 403
+      return
+    end
+    checked_path = resolved
+    File.write(checked_path, "data")
+    render json: { status: "ok" }
   end
 end

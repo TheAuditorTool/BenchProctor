@@ -2,23 +2,29 @@
 package testcode
 
 import (
-	"fmt"
-	"io"
+	"bytes"
+	"html/template"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00016(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	headerValue := c.GetHeader("X-Custom-Header")
+	trimField := func(v string) string { return strings.TrimSpace(v) }
+	data := trimField(headerValue)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	rawBody := string(rawBytes)
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", rawBody)
-	data := relayBuilder.String()
-	c.Redirect(http.StatusFound, data)
+	processed := data
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Data(200, "text/html", bioPage.Bytes())
 }

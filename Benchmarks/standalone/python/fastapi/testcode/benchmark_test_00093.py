@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import ldap3
-import json
-import os
+import io
+from lxml import etree
 from fastapi.responses import JSONResponse
 
 
@@ -23,8 +22,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00093")
 async def BenchmarkTest00093(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    data = '%s' % (graphql_var,)
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    xml_value = (await request.body()).decode('utf-8')
+    parts = str(xml_value).split(',')
+    data = ' '.join(parts)
+    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
+        element.clear()
     return {"updated": True}

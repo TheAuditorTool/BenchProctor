@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, jsonify
-from app_runtime import db
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+from flask import Flask, request, jsonify
+import os
+import hashlib
 
 
 app = Flask(__name__)
@@ -19,7 +21,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00187", methods=["POST"])
 def BenchmarkTest00187():
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = str(db_value).replace('\x00', '')
-    exec(str(data))
-    return jsonify({"result": "success"})
+    referer_value = request.headers.get('Referer', '')
+    strip_value = lambda v: v.strip()
+    data = strip_value(referer_value)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    nonce = os.urandom(12)
+    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
+    return jsonify({'length': len(ciphertext)}), 200

@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
+const crypto = require("crypto");
+const stream = require("node:stream");
 
 async function BenchmarkTest00174(req, res) {
-  const userInput = req.body?.variables?.input || "";
+  const userInput = req.cookies.session_token || "";
   const pending = String(userInput).split(',');
   const collected = [];
   while (pending.length) { collected.push(pending.shift()); }
   const data = collected.join(',');
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
+  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
   res.json({ done: true });
 }
 

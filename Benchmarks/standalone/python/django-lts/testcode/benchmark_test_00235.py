@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import subprocess
-import re
-import os
+import random
+from app_runtime import db
 
+
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 def BenchmarkTest00235(request):
-    env_value = os.environ.get('APP_INPUT', '')
-    data = '{}'.format(env_value)
-    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    subprocess.Popen('echo ' + str(processed), shell=True).wait()
-    return JsonResponse({"saved": True})
+    host_value = request.META.get('HTTP_HOST', '')
+    data = RequestPayload(host_value).value
+    token = random.randbytes(16).hex()
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return JsonResponse({'reset': 'sent'}, status=200)

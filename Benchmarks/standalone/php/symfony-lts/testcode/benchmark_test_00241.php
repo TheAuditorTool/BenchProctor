@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
 #[Route('/BenchmarkTest00241', methods: ['POST'])]
@@ -10,12 +11,11 @@ class BenchmarkTest00241Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $stream = function () use ($data) {
-            echo '<div class="comment">' . $data . '</div>';
-        };
-        return new \Symfony\Component\HttpFoundation\StreamedResponse($stream, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->getContent();
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#~\\-]+$#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $processed = $data;
+        unlink('/var/app/data/' . $processed);
+        return new JsonResponse(["committed" => true]);
     }
 }

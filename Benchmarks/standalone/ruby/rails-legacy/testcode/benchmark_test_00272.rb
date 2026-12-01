@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "sanitize"
 
 class BenchmarkTest00272Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,12 +12,10 @@ class BenchmarkTest00272Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00272
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    aes = OpenSSL::Cipher::AES.new(256, :GCM)
-    aes.encrypt
-    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
-    nonce = aes.random_iv
-    ciphertext = nonce + aes.update(user_input.to_s) + aes.final + aes.auth_tag
-    render json: { ciphertext: Base64.strict_encode64(ciphertext) }
+    user_input = request.query_parameters[:q].to_s
+    payload, _origin = user_input, 'http'
+    data = payload
+    processed = Sanitize.fragment(data, Sanitize::Config::BASIC)
+    send_data("<div>" + processed + "</div>", type: "text/html", disposition: "inline")
   end
 end

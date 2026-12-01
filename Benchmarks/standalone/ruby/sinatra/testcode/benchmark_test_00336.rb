@@ -18,13 +18,16 @@ class BenchmarkTest00336 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00336" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    return halt 404, JSON.generate({ error: "not found" }) if plan.nil?
-    limit = plan.fetch(:requests)
+    user_input = request.env["HTTP_HOST"].to_s
+    data = user_input.gsub("\u0000", "")
+    resolved = File.realpath(File.join("/var/app/data", data)) rescue nil
+    unless resolved && (resolved == "/var/app/data" || resolved.start_with?("/var/app/data/"))
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    checked_path = resolved
+    content = File.read(checked_path)
     content_type :json
-    JSON.generate({ requests: limit })
+    JSON.generate({ content: content })
   end
 end

@@ -3,18 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class BenchmarkTest00039Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $data . "']");
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Authorization', '');
+        $data = sprintf('%s', $userInput);
+        $rng = new \Random\Randomizer(new \Random\Engine\Secure());
+        $token = bin2hex($rng->getBytes(16));
+        DB::statement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

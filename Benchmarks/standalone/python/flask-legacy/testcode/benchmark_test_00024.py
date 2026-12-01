@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
+import io
+import xml.sax
 from flask import Flask, request, jsonify
-from app_runtime import db
 
 
 app = Flask(__name__)
@@ -20,10 +20,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00024", methods=["POST"])
 def BenchmarkTest00024():
-    auth_header = request.headers.get('Authorization', '')
-    data = auth_header if auth_header else 'default'
-    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    db.execute("SELECT * FROM users WHERE id = '" + str(processed) + "'")
+    raw_body = request.get_data(as_text=True)
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, True)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(raw_body)))
     return jsonify({"result": "success"})

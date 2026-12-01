@@ -8,8 +8,9 @@ class BenchmarkTest00098Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        [$data] = [$userInput, 'http'];
-        return response('', 302)->header('Location', (string)$data);
+        $userInput = $request->json('payload', '');
+        $data = json_decode($userInput, true)['value'] ?? '';
+        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
+        return response()->json(['ok' => 1]);
     }
 }

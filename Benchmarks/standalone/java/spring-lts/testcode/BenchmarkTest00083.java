@@ -19,19 +19,17 @@ public class BenchmarkTest00083 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/BenchmarkTest00083")
-    public void BenchmarkTest00083(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String envValue = java.util.Optional.ofNullable(System.getenv("APP_INPUT")).orElse("");
-        java.util.Properties box = new java.util.Properties();
-        box.setProperty("value", envValue);
-        String data = box.getProperty("value", "");
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        java.util.Map<String, Object> sessionProfile = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
-        if (sessionProfile == null) {
-            sessionProfile = new java.util.concurrent.ConcurrentHashMap<>();
-            request.getSession().setAttribute("profile", sessionProfile);
-        }
-        sessionProfile.putAll(java.util.Map.of("displayName", data));
+    @PostMapping("/BenchmarkTest00083")
+    public void BenchmarkTest00083(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fieldValue = field != null ? field : "";
+        java.util.List<String> tokens = new java.util.ArrayList<>();
+        for (String token : fieldValue.split(",")) { tokens.add(token.trim()); }
+        String data = String.join(",", tokens);
+        java.util.Map<String, String> regionEndpoints = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
+        String regionEndpoint = regionEndpoints.get(data);
+        if (regionEndpoint == null) { response.sendError(404, "unknown region"); return; }
+        boolean secureEndpoint = regionEndpoint.startsWith("https://");
+        response.setHeader("X-Region-Secure", String.valueOf(secureEndpoint));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

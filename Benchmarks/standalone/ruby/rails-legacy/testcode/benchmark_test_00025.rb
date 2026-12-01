@@ -11,10 +11,12 @@ class BenchmarkTest00025Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00025
-    user_input = request.headers["X-Forwarded-For"].to_s
-    data = "%s" % user_input
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("aes-256-cbc"), OpenSSL::PKCS7::BINARY)
-    render json: { envelope: envelope.to_pem }
+    user_input = request.headers["Authorization"].to_s
+    payload, _origin = user_input, 'http'
+    data = payload
+    hasher = OpenSSL::Digest.new("MD5")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
+    render json: { digest: digest }
   end
 end

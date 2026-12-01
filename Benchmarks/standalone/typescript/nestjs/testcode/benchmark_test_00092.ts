@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Post } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 const Cookies = createParamDecorator(
@@ -26,9 +26,12 @@ export class BenchmarkController {
   @Post("BenchmarkTest00092")
   async BenchmarkTest00092(@Cookies("session_token") cookieToken: string): Promise<unknown> {
     const userInput = cookieToken || "";
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    childProcess.execFile("echo", [String(data)], (_err: Error | null, stdout: string) => console.log(stdout));
-    return { created: true };
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (e) { data = userInput; }
+    if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const processed = data;
+    const fileContent = fs.readFileSync("/var/app/data/" + processed, "utf8");
+    return fileContent;
   }
 }

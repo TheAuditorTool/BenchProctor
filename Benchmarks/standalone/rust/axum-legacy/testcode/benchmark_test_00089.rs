@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::extract::Query;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn benchmark_test_00089(body: Bytes) -> impl IntoResponse {
-    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = graphql_var.to_string();
-    if let Ok(_pkg) = sxd_document::parser::parse("<users><user id='1' role='admin'/><user id='2' role='member'/></users>") {
-        let _doc = _pkg.as_document();
-        let _factory = sxd_xpath::Factory::new();
-        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", data)) {
-            let _ = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root());
+pub async fn benchmark_test_00089(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    let user_id = params.get("id").cloned().unwrap_or_default();
+    let data = user_id.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    if let Ok(_target) = reqwest::Url::parse(&data) {
+        let _request = reqwest::Request::new(reqwest::Method::GET, _target);
+        if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
+            _client.execute(_request).await.ok();
         }
     }
     Json(serde_json::json!({"count": 0})).into_response()

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const jsYaml = require("js-yaml");
+const nodeUtil = require("util");
 
 const BenchmarkTest00352 = async (ctx) => {
-  const userInput = (await db.query("SELECT name FROM users WHERE id = $1", [1])).rows[0].name;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA });
-  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
+  const userInput = ctx.request.headers["user-agent"] || "";
+  const data = nodeUtil.format("%s", userInput);
+  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  eval(processed);
+  ctx.body = { ack: true };
 }
 
 module.exports = { BenchmarkTest00352 };

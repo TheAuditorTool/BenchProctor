@@ -4,17 +4,20 @@ use axum::response::IntoResponse;
 use axum::response::Json;
 
 pub async fn benchmark_test_00107(headers: HeaderMap) -> impl IntoResponse {
-    let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let _prefix: String = auth_header.chars().next().map(|c| c.to_lowercase().to_string()).unwrap_or_default();
-    let data = match _prefix.as_str() {
-        "h" => auth_header.to_lowercase(),
-        "f" => auth_header.to_uppercase(),
-        _ => auth_header.trim().to_string(),
-    };
-    use cbc::cipher::{BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
-    let legacy_key = hex::decode(std::env::var("LEGACY_3DES_KEY").unwrap_or_default()).unwrap_or_default();
-    let iv: [u8; 8] = rand::random();
-    let _ciphertext = cbc::Encryptor::<des::TdesEde3>::new_from_slices(&legacy_key, &iv).map(|c| c.encrypt_padded_vec_mut::<Pkcs7>(data.as_bytes())).unwrap_or_default();
-    tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+    let forwarded_ip = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut pending: std::collections::VecDeque<String> = forwarded_ip.split(',').map(String::from).collect();
+    let mut data = String::new();
+    while let Some(item) = pending.pop_front() { data = item; }
+    use aes::cipher::{BlockEncrypt, KeyInit};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    if let Ok(_aes) = aes::Aes256::new_from_slice(&data_key) {
+        let mut _ciphertext = data.as_bytes().to_vec();
+        let _pad = 16 - _ciphertext.len() % 16;
+        _ciphertext.resize(_ciphertext.len() + _pad, _pad as u8);
+        for _block in _ciphertext.chunks_exact_mut(16) {
+            _aes.encrypt_block(aes::cipher::generic_array::GenericArray::from_mut_slice(_block));
+        }
+        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+    }
     Json(serde_json::json!({"count": 0})).into_response()
 }

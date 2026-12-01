@@ -19,14 +19,14 @@ public class BenchmarkTest00024 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/BenchmarkTest00024/{pathId}")
-    public void BenchmarkTest00024(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", pathValue);
-        String data = sw.toString();
-        request.getServletContext().setAttribute("siteBanner", data);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping("/BenchmarkTest00024")
+    public void BenchmarkTest00024(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String headerValue = xCustomHeader != null ? xCustomHeader : "";
+        String data = String.join(" ", headerValue.split("[ \\t]+"));
+        java.net.URI parsed = java.net.URI.create(data);
+        String parsedHost = parsed.getHost() == null ? "" : parsed.getHost();
+        if (!parsedHost.matches("^(api\\.svc\\.local|cdn\\.acmecdn\\.net)$")) { response.sendError(403); return; }
+        String targetUrl = data;
+        response.sendRedirect(targetUrl);
     }
 }

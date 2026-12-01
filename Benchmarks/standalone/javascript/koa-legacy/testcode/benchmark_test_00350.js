@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
 
 const BenchmarkTest00350 = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data = parts.join(',');
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
+  const userInput = ctx.request.headers.referer || "";
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = data;
+  Object.assign(ctx.session, { data: String(processed), expiresAt: Date.now() + 900000 });
+  ctx.body = { ack: true };
 }
 
 module.exports = { BenchmarkTest00350 };

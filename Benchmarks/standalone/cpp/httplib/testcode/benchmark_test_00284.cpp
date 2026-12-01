@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstring>
 #include <unordered_map>
 
 namespace httplib {
@@ -15,6 +16,7 @@ struct Response {
     void set_header(const std::string &key, const std::string &val);
     void set_redirect(const std::string &url, int status);
     int status;
+    std::string body;
 };
 struct Result {};
 struct Client {
@@ -22,17 +24,15 @@ struct Client {
     Result Post(const std::string &path, const std::string &body, const std::string &content_type);
 };
 }
-struct RatePlan { int limit; };
 
 void benchmark_test_00284(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
+    std::string user_input = req.get_header_value("Cookie");
     std::string data;
     try { data = user_input; } catch (...) { data.clear(); }
-    static const RatePlan _basic{10}, _pro{100};
-    std::unordered_map<std::string, const RatePlan *> _plans{{"basic", &_basic}, {"pro", &_pro}};
-    const RatePlan *_plan = _plans[data];
-    int _limit = _plan ? _plan->limit : 0;
-    std::cout << "limit " << _limit << std::endl;
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    std::cout << _p << std::endl;
+    delete[] _p;
     res.set_content("ok", "text/plain");
 }

@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
 
 class BenchmarkTest00041Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,9 +11,9 @@ class BenchmarkTest00041Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00041
-    user_input = cookies[:session_token].to_s
-    data = Base64.decode64(user_input)
-    ActiveRecord::Base.connection.exec_query("SELECT * FROM users WHERE id = '" + data + "'", "SQL", [], prepare: true)
-    render json: { status: "ok" }
+    user_input = request.headers["X-Forwarded-For"].to_s
+    data = "%s" % user_input
+    content = File.read("/var/app/data/" + data)
+    render json: { content: content }
   end
 end

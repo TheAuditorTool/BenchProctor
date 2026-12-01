@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Param, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as libxmljs from "libxmljs";
-import { IsString } from "class-validator";
+import * as net from "net";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -22,12 +18,11 @@ class FailureFilter implements ExceptionFilter {
 @Controller("benchmark")
 @UseFilters(FailureFilter)
 export class BenchmarkController {
-  @Post("BenchmarkTest00208")
-  @UsePipes(new ValidationPipe())
-  async BenchmarkTest00208(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
-    const data = String(userInput).replace(/\u0000/g, "");
-    libxmljs.parseXml(data, { noent: false, dtdload: false, nonet: true } as libxmljs.XMLParseOptions);
+  @Post("BenchmarkTest00208/:id")
+  async BenchmarkTest00208(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const data = nodeUtil.format("%s", userInput);
+    net.connect(80, new URL(String(data)).hostname);
     return { created: true };
   }
 }

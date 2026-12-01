@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <regex>
 #include <unordered_map>
 
 namespace httplib {
@@ -16,6 +18,7 @@ struct Response {
     void set_header(const std::string &key, const std::string &val);
     void set_redirect(const std::string &url, int status);
     int status;
+    std::string body;
 };
 struct Result {};
 struct Client {
@@ -27,12 +30,17 @@ struct Client {
 void benchmark_test_00204(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.body;
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) data.push_back(_c);
-    char *_dst = new char[16];
-    std::strncpy(_dst, data.c_str(), 15);
-    _dst[15] = '\0';
-    delete[] _dst;
+    std::string _doc = std::string("{\"field\":\"") + user_input + "\"}";
+    std::string::size_type _fs = _doc.find("\"field\":\"") + 9;
+    std::string::size_type _fe = _doc.find('"', _fs);
+    std::string data = _doc.substr(_fs, _fe - _fs);
+    static const std::regex _schema("^[a-zA-Z0-9_.%]+$");
+    if (!std::regex_match(data, _schema)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string arg = data;
+    std::string _cmd = std::string("getent passwd -- ") + arg;
+    const char *_sp_argv[] = { "sh", "-c", _cmd.c_str(), nullptr };
+    char *const _sp_env[] = { nullptr };
+    pid_t _pid;
+    if (posix_spawn(&_pid, "/bin/sh", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
     res.set_content("ok", "text/plain");
 }

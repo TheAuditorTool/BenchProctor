@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Res } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Post, Res } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { stringifySetCookie } from "cookie";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -18,12 +23,10 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00161")
-  async BenchmarkTest00161(@Headers("authorization") auth: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = auth || "";
-    res.append(
-      "Set-Cookie",
-      stringifySetCookie({ name: "session", value: String(userInput), path: "/", httpOnly: true, sameSite: "strict" }),
-    );
+  async BenchmarkTest00161(@Cookies("session_token") cookieToken: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = cookieToken || "";
+    const data = Buffer.from(userInput, "base64").toString();
+    res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
     return { created: true };
   }
 }

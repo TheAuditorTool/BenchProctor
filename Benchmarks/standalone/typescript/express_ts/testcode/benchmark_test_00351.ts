@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as ldapjs from "ldapjs";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 
 export const BenchmarkTest00351 = async (req: Request, res: Response): Promise<void> => {
   const userInput = (req.body as string) || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const _parsed = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(data);
-  if (!_parsed.success) { res.status(400).json({error:"invalid"}); return; }
-  const processed = _parsed.data;
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + processed + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
+  const data = String(userInput).replace(/\u0000/g, "");
+  const blockKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
+  const blockIv = crypto.randomBytes(12);
+  const sealer = crypto.createCipheriv("aes-256-gcm", blockKey, blockIv);
+  stream.Readable.from([String(data)]).pipe(sealer).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([blockIv, sealer.getAuthTag()])));
   res.json({ accepted: true });
 }

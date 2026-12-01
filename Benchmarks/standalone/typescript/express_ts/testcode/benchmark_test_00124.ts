@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as ldapjs from "ldapjs";
+import * as net from "net";
 
 export const BenchmarkTest00124 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.referer as string) || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  const password = String(req.body?.password ?? "");
-  if (!password) { res.status(400).json({ error: "password required" }); return; }
-  const authenticated = await new Promise<boolean>((resolve) => {
-    ldapClient.bind("uid=" + processed + ",ou=people,dc=example,dc=com", password, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
-  });
-  res.json({ authenticated }); return;
+  const userInput = (req.body?.multipart_field as string) || "";
+  const formData = Object.freeze({ payload: userInput });
+  const data = formData.payload;
+  let _host = "";
+  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
+  const targetUrl = data;
+  net.connect(80, new URL(String(targetUrl)).hostname);
+  res.json({ accepted: true });
 }

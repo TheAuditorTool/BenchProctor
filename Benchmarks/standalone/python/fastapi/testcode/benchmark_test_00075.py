@@ -1,12 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import base64
-import os
-from sqlalchemy import create_engine
-from fastapi.responses import JSONResponse
+from starlette.responses import JSONResponse
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 app = FastAPI()
 
@@ -25,8 +20,16 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00075")
 async def BenchmarkTest00075(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    data = base64.b64decode(cookie_value).decode('utf-8', 'ignore')
-    with _engine.connect() as conn:
-        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(data) + "'")
-    return {"updated": True}
+    xml_value = (await request.body()).decode('utf-8')
+    parts = []
+    for token in str(xml_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    try:
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid integer'}, status_code=400)
+    processed = _bounded
+    requested = int(processed)
+    allocated = min(requested + 1, 2147483647)
+    return JSONResponse({'allocated': allocated}, status_code=200)

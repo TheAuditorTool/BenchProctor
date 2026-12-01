@@ -4,7 +4,6 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
 
 #[Route('/BenchmarkTest00064', methods: ['POST'])]
@@ -12,12 +11,13 @@ class BenchmarkTest00064Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = vsprintf('%1$s', [$userInput]);
-        $scheme = strtolower((string) parse_url($data, PHP_URL_SCHEME));
-        $host = parse_url($data, PHP_URL_HOST) ?: '';
-        if (!in_array($scheme, ['http', 'https'], true) || preg_match('/[\x00-\x20\\\\]/', (string) $data) || !preg_match('#^(api\\.corp\\.lan|cdn\\.shopcdn\\.io)$#', $host)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $targetUrl = $data;
-        return new Response('', 302, ['Location' => (string)$targetUrl]);
+        $userInput = $request->getContent();
+        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $payload->value();
+        $_coerced = max(0, min((int)$data, 1048576));
+        $boundedVal = $_coerced;
+        $requested = (int) $boundedVal;
+        $allocated = (int) ($requested + 1);
+        return new JsonResponse(['allocated' => $allocated], 200);
     }
 }

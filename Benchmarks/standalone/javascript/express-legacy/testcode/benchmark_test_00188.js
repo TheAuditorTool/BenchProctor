@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const fs = require("fs");
 
 async function BenchmarkTest00188(req, res) {
-  const userInput = req.body.multipart_field || "";
-  const formData = Object.freeze({ payload: userInput });
-  const data = formData.payload;
-  vm.runInNewContext(String(data), { Math });
+  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
+  fs.writeFileSync("/var/uploads/" + userInput, "data");
   res.json({ done: true });
 }
 

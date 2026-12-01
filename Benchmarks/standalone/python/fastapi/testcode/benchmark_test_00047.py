@@ -1,7 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+import ctypes
+from starlette.responses import JSONResponse
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = FastAPI()
 
@@ -20,8 +26,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00047")
 async def BenchmarkTest00047(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    parts = str(upload_name).split(',')
-    data = ' '.join(parts)
-    request.app.state.active_tenant = str(data)
-    return {"updated": True}
+    header_value = request.headers.get('x-custom-header', '')
+    reader = make_reader(header_value)
+    data = reader()
+    count = int(str(data))
+    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
+    return JSONResponse({'allocated': len(records)}, status_code=200)

@@ -18,10 +18,14 @@ class BenchmarkTest00183 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00183" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    headers["Location"] = data
-    halt 302
+    user_input = request.cookies["session_token"].to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    content = File.read("/var/app/data/" + data)
+    content_type :json
+    JSON.generate({ content: content })
   end
 end

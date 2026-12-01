@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import RedirectResponse
-from fastapi.responses import JSONResponse
+from starlette.responses import JSONResponse
+import urllib.parse
 
 
 app = FastAPI()
@@ -21,7 +21,13 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00284")
 async def BenchmarkTest00284(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    parts = str(xml_value).split(',')
-    data = ' '.join(parts)
-    return RedirectResponse(url=str(data))
+    ua_value = request.headers.get('user-agent', '')
+    pending = list(str(ua_value).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers['set-cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
+    return resp

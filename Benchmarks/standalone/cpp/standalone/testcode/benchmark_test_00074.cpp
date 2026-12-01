@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
+#include <unistd.h>
+#include <fcntl.h>
 
 void benchmark_test_00074(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_ORIGIN");
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    auto _fn = [](const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); };
-    std::string data = _fn(user_input);
-    const int _unit_cents = 1999;
-    int _qty = std::atoi(data.c_str());
-    int _total = _qty * _unit_cents;
-    std::cout << "total=" << _total << std::endl;
+    unsigned char _rnd[16];
+    int _fd = open("/dev/urandom", O_RDONLY);
+    if (_fd < 0) return;
+    ssize_t _got = read(_fd, _rnd, sizeof(_rnd));
+    close(_fd);
+    if (_got != static_cast<ssize_t>(sizeof(_rnd))) return;
+    char _hex[33];
+    for (int _i = 0; _i < 16; ++_i) std::snprintf(_hex + 2 * _i, 3, "%02x", _rnd[_i]);
+    std::cout << "token for " << user_input << ": " << _hex << std::endl;
 }

@@ -3,16 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class BenchmarkTest00175Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        $data = "{$userInput}";
-        $result = DB::table('users')->where('id', $data)->first();
-        $value = $result->name;
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Host', '');
+        $data = ($userInput !== null) ? $userInput : '';
+        $_coerced = max(0, min((int)$data, 1048576));
+        $boundedVal = $_coerced;
+        $quantity = (int) $boundedVal;
+        $lineTotal = intval($quantity * 1999);
+        return response()->json(['line_total_cents' => $lineTotal], 200);
     }
 }

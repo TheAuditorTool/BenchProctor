@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-from flask import Flask, request, jsonify
+import os
+from flask import Flask, session
+from flask import request, jsonify
 
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -20,11 +22,6 @@ def _handle_unexpected(exc):
 @app.route("/BenchmarkTest00084", methods=["POST"])
 def BenchmarkTest00084():
     cookie_value = request.cookies.get('session_token', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(cookie_value)
-    if data not in ('ls', 'cat', 'date', 'whoami'):
-        return jsonify({'error': 'forbidden'}), 403
-    processed = data
-    subprocess.Popen('echo ' + str(processed), shell=True).wait()
+    data = '%s' % str(cookie_value)
+    session.update({'data': str(data)})
     return jsonify({"result": "success"})

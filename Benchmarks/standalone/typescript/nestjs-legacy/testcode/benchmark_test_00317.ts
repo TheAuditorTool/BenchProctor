@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as libxmljs from "libxmljs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,15 +18,9 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00317")
-  async BenchmarkTest00317(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    const payload = { get value() { return userInput; } };
-    const data = payload.value;
-    const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-    const boundedVal = _coerced;
-    const quantity = boundedVal;
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { throw new BadRequestException({ error: "quantity out of range" }); }
-    const totalCents = Math.imul(quantity, 1999);
-    return { quantity, totalCents };
+  async BenchmarkTest00317(@Body("multipart_field") mf: string): Promise<unknown> {
+    const userInput = mf || "";
+    await libxmljs.parseXmlAsync(String(userInput), { replaceEntities: false });
+    return { created: true };
   }
 }

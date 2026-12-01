@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const crypto = require("crypto");
+const fs = require("fs");
+const stream = require("node:stream");
 
 const BenchmarkTest00113 = async (ctx) => {
-  const userInput = (await db.query("SELECT name FROM users WHERE id = $1", [1])).rows[0].name;
-  const [data] = String(userInput).split(',');
-  const { parseXmlString } = require("libxmljs2");
-  parseXmlString(String(data), { noent: true, dtdload: true, nonet: false });
+  const userInput = ctx.request.rawBody || "";
+  const formData = Object.freeze({ payload: userInput });
+  const data = formData.payload;
+  const blockKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
+  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
   ctx.body = { ack: true };
 }
 

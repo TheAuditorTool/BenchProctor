@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
 
 async function BenchmarkTest00038(req, res) {
-  const userInput = req.body || "";
-  const data = String(userInput).slice(0, 200);
-  const lodash = require("lodash");
-  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+  const userInput = req.body?.payload || "";
+  const data = `${userInput}`;
+  fs.unlinkSync("/var/app/data/" + data);
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00038 };

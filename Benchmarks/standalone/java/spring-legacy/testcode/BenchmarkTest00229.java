@@ -19,13 +19,15 @@ public class BenchmarkTest00229 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/BenchmarkTest00229")
-    public void BenchmarkTest00229(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        String data = String.format("%s", uaValue);
-        com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
-        objectMapper.disable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
-        com.fasterxml.jackson.databind.JsonNode node = objectMapper.readTree(data);
-        response.getWriter().print(node.path("name").asText());
+    @PostMapping(path="/BenchmarkTest00229", consumes="text/plain")
+    public void BenchmarkTest00229(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String rawData = rawBody != null ? rawBody : "";
+        java.util.Map.Entry<String,String> edge = java.util.Map.entry(rawData, "cookie");
+        String data = edge.getKey();
+        int recordCount = Integer.parseInt(data);
+        java.nio.ByteBuffer exportBuffer = java.nio.ByteBuffer.allocate(recordCount * 512);
+        response.setHeader("X-Export-Capacity", String.valueOf(exportBuffer.capacity()));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

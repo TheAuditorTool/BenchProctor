@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request
-from flask import render_template_string
-from flask import jsonify
+import io
+import xml.sax
+import defusedxml.sax
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
@@ -20,6 +21,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00320", methods=["POST"])
 def BenchmarkTest00320():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    data = ' '.join(str(forwarded_ip).split())
-    return render_template_string('<div>{{ value|safe }}</div>', value=str(data))
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    data = str(json_value).replace('\x00', '')
+    parser = defusedxml.sax.make_parser()
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return jsonify({"result": "success"})

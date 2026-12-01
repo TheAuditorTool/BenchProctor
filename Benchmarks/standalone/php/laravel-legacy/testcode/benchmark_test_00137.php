@@ -8,13 +8,12 @@ class BenchmarkTest00137Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $data = vsprintf('%1$s', [$userInput]);
+        $userInput = $request->json('payload', '');
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
         if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
         $processed = $data;
-        $stream = function () use ($processed) {
-            echo '<div class="comment">' . $processed . '</div>';
-        };
-        return response()->stream($stream, 200, ['Content-Type' => 'text/html']);
+        $actions = ['asc' => 'sort_asc', 'desc' => 'sort_desc', 'name' => 'by_name', 'created' => 'by_date'];
+        $result = $actions[(string)$processed] ?? 'noop';
+        return response()->json(['ok' => 1]);
     }
 }

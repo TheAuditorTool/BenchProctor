@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
+from lxml import etree
 from flask import Flask, request, jsonify
-import re
-from pathlib import Path
 
 
 app = Flask(__name__)
@@ -20,9 +19,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00208", methods=["POST"])
 def BenchmarkTest00208():
-    cookie_value = request.cookies.get('session_token', '')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(cookie_value)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = cookie_value
-    Path('/var/app/data/' + str(processed)).write_text('data')
+    raw_body = request.get_data(as_text=True)
+    strip_value = lambda v: v.strip()
+    data = strip_value(raw_body)
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    find_user(tree)
     return jsonify({"result": "success"})

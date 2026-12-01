@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import subprocess
-from fastapi.responses import JSONResponse
+from lxml import etree
+from starlette.responses import JSONResponse
+import re
 
 
 app = FastAPI()
@@ -21,9 +22,11 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00101")
 async def BenchmarkTest00101(request: Request):
-    referer_value = request.headers.get('referer', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(referer_value)
-    subprocess.run('echo ' + str(data), shell=True)
+    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
+    data, _sep, _rest = str(upload_name).partition('\x00')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    tree.xpath('/users/user[@name="' + str(processed) + '"]')
     return {"updated": True}

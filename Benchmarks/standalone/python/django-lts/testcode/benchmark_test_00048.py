@@ -1,13 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import os
+from django.shortcuts import redirect
 
 
 def BenchmarkTest00048(request):
-    raw_body = request.body.decode('utf-8')
-    if raw_body:
-        data = raw_body
-    else:
-        data = ''
-    os.unlink('/var/app/data/' + str(data))
-    return JsonResponse({"saved": True})
+    cookie_value = request.COOKIES.get('session_token', '')
+    data = ' '.join(str(cookie_value).split())
+    return redirect(str(data))

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
 
 export const BenchmarkTest00004 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.authorization as string) || "";
-  const data = Buffer.from(userInput, "base64").toString();
-  const allowedFiles = new Set(["config.json", "index.html", "readme.md"]);
-  if (!allowedFiles.has(data)) { res.status(403).json({error:"forbidden"}); return; }
-  const checkedPath = "/var/app/data/" + data;
-  fs.writeFileSync(checkedPath, "data");
-  res.json({ accepted: true });
+  const userInput = ((req.body.variables?.input) as string) || "";
+  const data = String(userInput).slice(0, 200);
+  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+  const boundedVal = _coerced;
+  const recordCount = boundedVal;
+  if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { res.status(400).json({ error: "too many records" }); return; }
+  const table = new ArrayBuffer(recordCount * 64);
+  res.json({ allocated: table.byteLength }); return;
 }

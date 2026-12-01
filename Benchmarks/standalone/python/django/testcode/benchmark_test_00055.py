@@ -1,12 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import numpy as np
-import os
+import json
 
 
 def BenchmarkTest00055(request):
-    env_value = os.environ.get('APP_INPUT', '')
-    data = env_value if env_value else 'default'
-    quantity = int(str(data))
-    total_cents = np.int32(quantity) * np.int32(1999)
-    return JsonResponse({'total_cents': int(total_cents)}, status=200)
+    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    try:
+        data = json.loads(header_value).get('value', header_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = header_value
+    try:
+        _coerced = float(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    processed = _coerced
+    eval(str(processed))
+    return JsonResponse({"saved": True})

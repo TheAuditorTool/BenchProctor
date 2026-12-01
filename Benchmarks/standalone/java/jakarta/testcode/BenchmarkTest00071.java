@@ -33,13 +33,15 @@ public class BenchmarkTest00071 {
     @GET
     @Path("/BenchmarkTest00071")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00071(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        String data;
-        try { data = String.valueOf(Integer.parseInt(originValue)); }
-        catch (NumberFormatException e) { data = originValue; }
-        String digestHex = org.apache.commons.codec.digest.DigestUtils.sha256Hex(data);
-        response.setHeader("X-Hash", digestHex);
+    public Response BenchmarkTest00071(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String cookieValue = sessionToken != null ? sessionToken : "";
+        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = transform.apply(cookieValue);
+        javax.crypto.Cipher cipher = javax.crypto.Cipher.getInstance("DESede/CBC/PKCS5Padding");
+        byte[] desedeIv = new byte[8]; new java.security.SecureRandom().nextBytes(desedeIv);
+        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("LEGACY_DESEDE_KEY"), "")), "DESede"), new javax.crypto.spec.IvParameterSpec(desedeIv));
+        byte[] ct = cipher.doFinal(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(ct));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "open-uri"
 
 class BenchmarkTest00165 < Sinatra::Base
   before do
@@ -19,14 +19,9 @@ class BenchmarkTest00165 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00165" do
-    user_input = request.body.read
-    data = format("%<value>s", value: user_input)
-    aes = OpenSSL::Cipher::AES.new(256, :GCM)
-    aes.encrypt
-    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
-    nonce = aes.random_iv
-    ciphertext = nonce + aes.update(data.to_s) + aes.final + aes.auth_tag
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    URI.open(user_input, redirect: false).read
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
+    JSON.generate({ status: "ok" })
   end
 end

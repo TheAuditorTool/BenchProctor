@@ -2,33 +2,40 @@
 package testcode
 
 import (
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"regexp"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
 func BenchmarkTest00088(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	jsonValue := reqBody.Payload
-	capture := func() string { return strings.TrimSpace(jsonValue) }
-	data := capture()
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+	xmlBody := string(rawBytes)
+	data := fmt.Sprintf("%s", xmlBody)
+	var _num int
+	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
+		c.String(http.StatusBadRequest, "invalid integer")
 		return
 	}
-	processed := data
-	c.Set("data", processed)
+	if _num < 0 {
+		_num = 0
+	} else if _num > 2147483647 {
+		_num = 2147483647
+	}
+	boundedVal := strconv.Itoa(_num)
+	const unitPriceCents int32 = 129999
+	quantity, err := strconv.ParseInt(boundedVal, 10, 32)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid quantity")
+		return
+	}
+	lineTotal := int64(quantity) * int64(unitPriceCents)
+	DB.Exec("INSERT INTO invoice_lines (sku, qty, total_cents) VALUES ($1, $2, $3)", "SKU-4410", quantity, lineTotal)
+	c.JSON(200, gin.H{"code": "OK"})
 }

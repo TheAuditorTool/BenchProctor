@@ -2,19 +2,23 @@
 package testcode
 
 import (
-	"crypto/sha3"
-	"encoding/hex"
+	"fmt"
 	"net/http"
+	"os"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00263(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	form := submissionForm{payload: originValue}
-	data := form.payload
-	strongDigest := sha3.New256()
-	strongDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(strongDigest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	jsonValue := reqBody.Payload
+	data := fmt.Sprintf("%s", jsonValue)
+	os.Remove("/var/app/data/" + data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

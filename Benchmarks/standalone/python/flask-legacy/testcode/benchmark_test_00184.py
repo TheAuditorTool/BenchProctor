@@ -1,13 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import Flask, jsonify
-from app_runtime import db
+import hashlib
+from flask import Flask, request, jsonify
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 app = Flask(__name__)
 
@@ -23,11 +17,10 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00184/<path_param>", methods=["POST"])
-def BenchmarkTest00184(path_param):
-    path_value = path_param
-    reader = make_reader(path_value)
-    data = reader()
-    token = random.randbytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'token': str(token)}), 200
+@app.route("/BenchmarkTest00184", methods=["POST"])
+def BenchmarkTest00184():
+    xml_value = request.get_data(as_text=True)
+    strip_value = lambda v: v.strip()
+    data = strip_value(xml_value)
+    digest = hashlib.md5(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

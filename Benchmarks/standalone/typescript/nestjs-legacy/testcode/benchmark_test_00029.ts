@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as ldapjs from "ldapjs";
+import * as shared from "./shared";
+const { db } = shared;
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Database from "better-sqlite3";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -18,19 +25,16 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00029")
-  async BenchmarkTest00029(@Headers("origin") origin: string): Promise<unknown> {
-    const userInput = origin || "";
-    const _input = String(userInput);
+  @UsePipes(new ValidationPipe())
+  async BenchmarkTest00029(@Body() dto: UserInputDto): Promise<unknown> {
+    const userInput = dto.payload;
     let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
-    }
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + processed + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+    try { data = JSON.parse(userInput).value || ""; }
+    catch (e) { data = String(userInput); }
+    const _coerced = parseInt(String(data), 10);
+    const parsedId = _coerced;
+    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+    appDb.prepare("SELECT id, name FROM users WHERE name = '" + parsedId + "'").all();
     return { created: true };
   }
 }

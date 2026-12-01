@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import random
-from starlette.responses import JSONResponse
-from app_runtime import db
+import subprocess
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -22,12 +21,7 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00061")
 async def BenchmarkTest00061(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    pending = list(str(xml_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    token = '%032x' % random.SystemRandom().getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JSONResponse({'token': str(token)}, status_code=200)
+    auth_header = request.headers.get('authorization', '')
+    data = '%s' % (auth_header,)
+    subprocess.run('echo ' + str(data), shell=True)
+    return {"updated": True}

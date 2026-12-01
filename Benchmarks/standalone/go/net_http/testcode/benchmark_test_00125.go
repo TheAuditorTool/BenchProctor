@@ -3,12 +3,17 @@ package testcode
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 )
 
 func BenchmarkTest00125(w http.ResponseWriter, r *http.Request) {
-	multipartValue := r.FormValue("multipart_field")
-	data := strings.ReplaceAll(multipartValue, "\x00", "")
-	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	userID := r.URL.Query().Get("id")
+	var data string
+	for _, token := range strings.Split(userID, ",") {
+		data = token
+	}
+	requested, _ := strconv.Atoi(data)
+	wrapped := int32(requested + 1)
+	w.Header().Set("X-Wrapped", strconv.Itoa(int(wrapped)))
 }

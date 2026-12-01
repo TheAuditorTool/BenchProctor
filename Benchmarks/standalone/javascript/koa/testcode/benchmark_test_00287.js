@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const stream = require("node:stream");
 
 const BenchmarkTest00287 = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
-  ctx.body = { ack: true };
+  const userInput = ctx.request.headers["x-forwarded-for"] || "";
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  ctx.type = "html";
+  ctx.body = stream.Readable.from(["<section>" + data + "</section>"]);
 }
 
 module.exports = { BenchmarkTest00287 };

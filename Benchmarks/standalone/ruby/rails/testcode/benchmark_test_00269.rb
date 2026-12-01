@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
 
 class BenchmarkTest00269Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,8 +11,15 @@ class BenchmarkTest00269Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00269
-    user_input = Net::HTTP.get(URI("https://api.intra.net/data"))
-    data = "#{user_input}"
-    redirect_to data, allow_other_host: true
+    user_input = (params[:variables] || {})[:input].to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    hasher = OpenSSL::Digest.new("SHA256")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
+    render json: { digest: digest }
   end
 end

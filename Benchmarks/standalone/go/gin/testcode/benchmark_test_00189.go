@@ -2,23 +2,15 @@
 package testcode
 
 import (
-	"net/http"
-	"os"
-	"regexp"
+	"fmt"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00189(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	data := strings.ReplaceAll(headerValue, "\x00", "")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	processed := data
-	os.WriteFile("/var/app/data/"+processed, []byte("data"), 0644)
-	c.JSON(200, gin.H{"code": "OK"})
+	authHeader := c.GetHeader("Authorization")
+	data := strings.Join(strings.FieldsFunc(authHeader, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	c.Header("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", data)
 }

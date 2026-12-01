@@ -8,10 +8,10 @@ class BenchmarkTest00005Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $data = sprintf('%s', $userInput);
-        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
+        $userInput = $request->json('payload', '');
+        $transform = fn (string $v): string => trim($v);
+        $data = $transform($userInput);
+        $processed = \Parsedown::instance()->setSafeMode(true)->text($data);
         $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $processed]);
         return response($html)->header('Content-Type', 'text/html');
     }

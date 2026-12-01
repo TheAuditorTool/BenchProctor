@@ -32,14 +32,15 @@ public class BenchmarkTest00168 {
     }
 
     @GetMapping("/BenchmarkTest00168")
-    public void BenchmarkTest00168(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String apiBody = java.util.Optional.ofNullable(new java.io.BufferedReader(new java.io.InputStreamReader(java.net.URI.create("https://api.svc.local/data").toURL().openStream())).readLine()).orElse("");
-        String data;
-        if (apiBody.length() > 256) { data = apiBody.substring(0, 256); }
-        else { data = apiBody; }
-        try (PreparedStatement ps = connection.prepareStatement("SELECT * FROM users WHERE id = ?")) {
-            ps.setString(1, data);
-            try (ResultSet rs = ps.executeQuery()) { rs.next(); }
+    public void BenchmarkTest00168(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String authHeader = authorization != null ? authorization : "";
+        java.io.StringWriter sw = new java.io.StringWriter();
+        new java.io.PrintWriter(sw).printf("%s", authHeader);
+        String data = sw.toString();
+        String sortKey = data.replaceAll("[^a-zA-Z0-9_]", "");
+        try (Statement stmt = connection.createStatement();
+             ResultSet rs = stmt.executeQuery("SELECT * FROM users ORDER BY " + sortKey)) {
+            rs.next();
         }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");

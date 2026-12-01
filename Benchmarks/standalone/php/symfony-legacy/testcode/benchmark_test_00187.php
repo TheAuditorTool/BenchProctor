@@ -11,12 +11,12 @@ class BenchmarkTest00187Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+$#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        exec('tar -czf /tmp/backup.tgz ' . (string)$processed);
+        $userInput = $request->headers->get('Host', '');
+        $pending = explode(',', $userInput);
+        $data = '';
+        while (count($pending)) { $data = array_shift($pending); }
+        $checkedPath = '/var/app/data/' . basename($data);
+        file_put_contents((string)$checkedPath, 'data');
         return new JsonResponse(["committed" => true]);
     }
 }

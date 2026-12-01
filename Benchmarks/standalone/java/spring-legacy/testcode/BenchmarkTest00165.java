@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.WebDataBinder;
@@ -21,13 +20,20 @@ public class BenchmarkTest00165 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/BenchmarkTest00165")
-    public void BenchmarkTest00165(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        String data;
-        if (fieldValue.length() > 256) { data = fieldValue.substring(0, 256); }
-        else { data = fieldValue; }
-        Files.delete(Paths.get("/var/app/data/" + data));
+    @PostMapping(path="/BenchmarkTest00165", consumes="multipart/form-data")
+    public void BenchmarkTest00165(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String uploadName = file != null ? file.getOriginalFilename() : "";
+        java.util.Deque<String> pending = new java.util.ArrayDeque<>(java.util.Arrays.asList(uploadName.split(",")));
+        java.util.List<String> lowered = new java.util.ArrayList<>();
+        while (!pending.isEmpty()) { lowered.add(pending.poll().toLowerCase()); }
+        String data = String.join(",", lowered);
+        String ticketRef;
+        try (java.util.Scanner ticketScan = new java.util.Scanner(data)) {
+            ticketRef = ticketScan.findInLine("TCK-[0-9]{6}");
+        }
+        if (ticketRef == null) { response.sendError(400, "no ticket reference"); return; }
+        String ticketNumber = ticketRef.substring(4);
+        response.setHeader("X-Ticket-Number", ticketNumber);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

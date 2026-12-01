@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <unistd.h>
+#include <functional>
 #include <unordered_map>
 
 namespace httplib {
@@ -10,11 +12,17 @@ struct Request {
     std::unordered_map<std::string, std::string> path_params;
     std::string body;
 };
+struct DataSink {
+    std::function<bool(const char *, size_t)> write;
+    std::function<void()> done;
+};
 struct Response {
     void set_content(const std::string &s, const std::string &type);
     void set_header(const std::string &key, const std::string &val);
     void set_redirect(const std::string &url, int status);
+    void set_chunked_content_provider(const std::string &content_type, std::function<bool(size_t, DataSink &)> provider) { std::string _chunks; DataSink _sink; _sink.write = [&_chunks](const char *_d, size_t _n) { _chunks.append(_d, _n); return true; }; _sink.done = [] {}; provider(0, _sink); set_content(_chunks, content_type); }
     int status;
+    std::string body;
 };
 struct Result {};
 struct Client {
@@ -22,23 +30,16 @@ struct Client {
     Result Post(const std::string &path, const std::string &body, const std::string &content_type);
 };
 }
-typedef void CURL;
-extern "C" CURL *curl_easy_init(void);
-extern "C" int curl_easy_setopt(CURL *, int, ...);
-extern "C" int curl_easy_perform(CURL *);
-extern "C" void curl_easy_cleanup(CURL *);
-enum { CURLOPT_URL = 10002, CURLOPT_SSL_VERIFYPEER = 64, CURLOPT_SSL_VERIFYHOST = 81, CURLOPT_SSL_VERIFYSTATUS = 232, CURLOPT_POSTFIELDS = 10015, CURLOPT_CUSTOMREQUEST = 10036, CURLOPT_WRITEFUNCTION = 20011, CURLOPT_WRITEDATA = 10001 };
-struct Payload { std::string value; };
+static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
 
 void benchmark_test_00103(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Authorization");
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    std::string _hurl = data;
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_URL, _hurl.c_str());
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_param_value("field");
+    std::string data = cpp_own(user_input);
+    std::string _html = std::string("<div class=\"comment\" data-author=\"") + data + "\">" + data + "</div>";
+    res.set_chunked_content_provider("text/html", [_html](size_t, httplib::DataSink &_sink) {
+        _sink.write(_html.data(), _html.size());
+        _sink.done();
+        return true;
+    });
 }

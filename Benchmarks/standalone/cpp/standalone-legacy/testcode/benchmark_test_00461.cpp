@@ -2,14 +2,14 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
-#include <regex>
 
-void benchmark_test_00461(int, char **)
+void benchmark_test_00461(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    static const std::regex _re("^[a-zA-Z0-9 _.%\\-]+$");
-    std::string arg = std::regex_match(user_input, _re) ? user_input : std::string("default");
-    execl("/bin/sh", "sh", "-c", arg.c_str(), (char *)nullptr);
+    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
+    std::string data;
+    std::string::size_type _w = 0;
+    while (_w < user_input.size()) { data.push_back(user_input[_w]); ++_w; }
+    const char _buf[16] = "fixedcontent12";
+    int _i = std::atoi(data.c_str());
+    std::cout << _buf[_i] << std::endl;
 }

@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
-from flask import Flask, jsonify
-import os
-import pika
+import urllib.request
+from urllib.parse import urlparse
+from urllib.parse import unquote
+from flask import Flask, request, jsonify
+import re
 
 
-def _amqp_receive(queue):
-    with pika.BlockingConnection(pika.URLParameters(os.environ.get("AMQP_URL", "amqp://guest:guest@broker:5672/%2F"))) as connection:
-        channel = connection.channel()
-        channel.queue_declare(queue=queue, durable=True)
-        return channel.basic_get(queue=queue, auto_ack=True)[2]
+class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
 
 app = Flask(__name__)
 
@@ -27,8 +29,13 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00046", methods=["POST"])
 def BenchmarkTest00046():
-    msg_value = (_amqp_receive('app-events') or b'').decode()
-    parts = str(msg_value).split(',')
-    data = ' '.join(parts)
-    requests.get(str(data))
+    cookie_value = request.cookies.get('session_token', '')
+    data = unquote(cookie_value)
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return jsonify({'error': 'forbidden host'}), 403
+    target_url = data
+    outbound = urllib.request.Request(str(target_url), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(outbound, timeout=10) as upstream:
+        upstream.read()
     return jsonify({"result": "success"})

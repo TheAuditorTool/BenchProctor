@@ -3,10 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00248 < Sinatra::Base
   before do
@@ -22,9 +18,9 @@ class BenchmarkTest00248 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00248" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    data = Base64.decode64(user_input)
-    DB["SELECT * FROM users WHERE id = '" + data + "'"].prepare(:select, :user_lookup).call
+    user_input = request.cookies["session_token"].to_s
+    cookie_value = Rack::Utils.escape(user_input.to_s)
+    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict"
     content_type :json
     JSON.generate({ status: "ok" })
   end

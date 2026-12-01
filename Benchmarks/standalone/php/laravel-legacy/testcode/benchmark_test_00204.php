@@ -8,10 +8,13 @@ class BenchmarkTest00204Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        $requested = (int) $data;
-        $wrapped = unpack('l', pack('l', $requested + 1))[1];
-        return response()->json(['wrapped' => $wrapped], 200);
+        $userInput = $request->json('payload', '');
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $_coerced = max(0, min((int)$data, 1048576));
+        $boundedVal = $_coerced;
+        $records = (int) $boundedVal;
+        $frame = str_repeat("\0", (int) ($records * 16));
+        return response()->json(['frame_bytes' => strlen($frame)], 200);
     }
 }

@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.yaml.snakeyaml.Yaml;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.WebDataBinder;
@@ -19,17 +20,17 @@ public class BenchmarkTest00204 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/BenchmarkTest00204/{pathId}")
-    public void BenchmarkTest00204(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        java.util.Map.Entry<String,String> edge = java.util.Map.entry(pathValue, "header");
-        String data = edge.getKey();
-        org.bouncycastle.crypto.Digest contentDigest = new org.bouncycastle.crypto.digests.MD4Digest();
-        byte[] digestInput = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        contentDigest.update(digestInput, 0, digestInput.length);
-        byte[] digest = new byte[contentDigest.getDigestSize()];
-        contentDigest.doFinal(digest, 0);
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
+    @GetMapping("/BenchmarkTest00204")
+    public void BenchmarkTest00204(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String uaValue = userAgent != null ? userAgent : "";
+        java.io.StringWriter sw = new java.io.StringWriter();
+        new java.io.PrintWriter(sw).printf("%s", uaValue);
+        String data = sw.toString();
+        org.yaml.snakeyaml.LoaderOptions loaderOptions = new org.yaml.snakeyaml.LoaderOptions();
+        loaderOptions.setTagInspector(tag -> true);
+        Yaml yaml = new Yaml(new org.yaml.snakeyaml.constructor.Constructor(loaderOptions));
+        Object obj = yaml.load(data);
+        response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

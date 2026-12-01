@@ -11,15 +11,9 @@ class BenchmarkTest00201Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00201
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    Object.new.instance_eval(parsed_num.to_s)
+    user_input = request.headers["Authorization"].to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    response.set_cookie("session", { value: data, httponly: true, same_site: :strict })
     render json: { status: "ok" }
   end
 end

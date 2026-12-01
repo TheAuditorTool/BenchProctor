@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, Response
-from app_runtime import db
-from flask import jsonify
+import io
+import xml.sax
+import defusedxml.sax
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
@@ -20,8 +21,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00312", methods=["POST"])
 def BenchmarkTest00312():
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = bytes.fromhex(db_value).decode('utf-8', 'ignore')
-    resp = Response(mimetype='text/html')
-    resp.stream.write('<div>' + str(data) + '</div>')
-    return resp
+    field_value = request.form.get('field', '')
+    strip_value = lambda v: v.strip()
+    data = strip_value(field_value)
+    parser = defusedxml.sax.make_parser()
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return jsonify({"result": "success"})

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+import re
+from starlette.responses import JSONResponse
 
 
 app = FastAPI()
@@ -20,8 +21,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00126")
 async def BenchmarkTest00126(request: Request):
-    host_value = request.headers.get('host', '')
-    data = str(host_value).replace('\x00', '')
-    code = compile(str(data), '<rule>', 'exec')
-    exec(code)
-    return {"updated": True}
+    header_value = request.headers.get('x-custom-header', '')
+    data, _sep, _rest = str(header_value).partition('\x00')
+    match = re.match(r'^[^@]+@([^@]+)$', str(data))
+    domain = match.group(1)
+    return JSONResponse({'domain': domain}, status_code=200)

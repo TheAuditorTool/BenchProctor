@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from dataclasses import dataclass
-from flask import Flask, jsonify
-from lxml import etree
-from app_runtime import db
+import os
+from flask import Flask, session
+from flask import request, jsonify
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -26,9 +28,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00271", methods=["POST"])
 def BenchmarkTest00271():
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    form = FormData(payload=db_value)
-    data = form.payload
-    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(data).encode(), _parser)
+    multipart_value = request.form.get('multipart_field', '')
+    data = RequestPayload(multipart_value).value
+    session.update({'data': str(data)})
     return jsonify({"result": "success"})

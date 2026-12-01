@@ -9,6 +9,11 @@ import org.springframework.web.bind.WebDataBinder;
 @RestController
 @Validated
 public class BenchmarkTest00236 {
+    private static class GraphQLRequest {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public GraphQLRequest() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -19,16 +24,12 @@ public class BenchmarkTest00236 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/BenchmarkTest00236")
-    public void BenchmarkTest00236(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        String data;
-        try { data = String.valueOf(Integer.parseInt(hostValue)); }
-        catch (NumberFormatException e) { data = hostValue; }
-        int requested = Integer.parseInt(data);
-        int allocSize = requested + 1;
-        response.setHeader("X-Alloc-Size", String.valueOf(allocSize));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping(path="/BenchmarkTest00236", consumes="application/json")
+    public void BenchmarkTest00236(@RequestBody GraphQLRequest req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        String data = String.join(" ", graphqlVar.split("[ \\t]+"));
+        request.getSession().setAttribute("displayName", data);
+        String greetingName = String.valueOf(request.getSession().getAttribute("displayName"));
+        response.getWriter().print("{\"greetingLength\":" + greetingName.length() + "}");
     }
 }

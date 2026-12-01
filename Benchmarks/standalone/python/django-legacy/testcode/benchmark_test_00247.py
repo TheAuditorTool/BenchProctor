@@ -1,13 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import os
+from dataclasses import dataclass
+import urllib.parse
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 def BenchmarkTest00247(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(origin_value)
-    checked_path = os.path.join('/var/app/data', os.path.basename(data))
-    os.unlink(checked_path)
-    return JsonResponse({"saved": True})
+    field_value = request.POST.get('field', '')
+    form = FormData(payload=field_value)
+    data = form.payload
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JsonResponse({'status': 'ok'})
+    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
+    return resp

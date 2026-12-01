@@ -2,12 +2,11 @@
 package testcode
 
 import (
-	"fmt"
+	"context"
 	"net/http"
-	"os"
-	"strconv"
-
-	"github.com/antchfx/xmlquery"
+	"os/exec"
+	"regexp"
+	"time"
 )
 
 func BenchmarkTest00142(w http.ResponseWriter, r *http.Request) {
@@ -16,28 +15,16 @@ func BenchmarkTest00142(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	headerValue := r.Header.Get("X-Custom-Header")
-	var _num float64
-	if _, _err := fmt.Sscanf(headerValue, "%f", &_num); _err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
+	unpack := func(v string) (string, bool) { return v, v != "" }
+	data, _ := unpack(headerValue)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+boundedVal+"']")
-	if queryErr != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	processed := data
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+processed+"'))")
+	output, _ := cmd.CombinedOutput()
+	w.Write(output)
 }

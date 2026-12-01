@@ -2,23 +2,28 @@
 package testcode
 
 import (
+	"io"
 	"net/http"
-	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00148(c *gin.Context) {
-	var dbValue string
-	DB.QueryRow("SELECT name FROM users LIMIT 1").Scan(&dbValue)
-	data := strings.Join(strings.FieldsFunc(dbValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
-	if parseErr != nil {
-		c.String(http.StatusBadRequest, "malformed order")
+	rawBytes, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	orderTotal := totalNode.InnerText()
-	c.JSON(http.StatusOK, map[string]string{"total": orderTotal})
+	rawBody := string(rawBytes)
+	form := submissionForm{payload: rawBody}
+	data := form.payload
+	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := fetchClient.Get(data)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

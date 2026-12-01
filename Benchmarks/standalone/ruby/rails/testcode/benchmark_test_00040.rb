@@ -11,15 +11,8 @@ class BenchmarkTest00040Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00040
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      render json: { error: "forbidden host" }, status: 403
-      return
-    end
-    target_url = data
-    redirect_back_or_to(target_url, allow_other_host: true)
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    response.set_cookie("session", { value: user_input, secure: true, httponly: true, same_site: :strict })
+    render json: { status: "ok" }
   end
 end

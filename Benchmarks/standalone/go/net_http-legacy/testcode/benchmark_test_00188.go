@@ -4,6 +4,11 @@ package testcode
 import (
 	"fmt"
 	"net/http"
+	"regexp"
+	"strings"
+
+	"github.com/antchfx/xmlquery"
+	"github.com/go-playground/validator/v10"
 )
 
 func BenchmarkTest00188(w http.ResponseWriter, r *http.Request) {
@@ -11,9 +16,22 @@ func BenchmarkTest00188(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var commentText string
-	DB.QueryRow("SELECT text FROM comments LIMIT 1").Scan(&commentText)
-	data := fmt.Sprintf("%s", commentText)
-	trustedSettings.Store("partner_callback_host", data)
+	hostValue := r.Host
+	data := fmt.Sprintf("%s", hostValue)
+	validate := validator.New()
+	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(fl.Field().String())
+	})
+	if err := validate.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	processed := data
+	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
+	if xmlErr != nil {
+		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
+		return
+	}
+	xmlquery.FindOne(xmlDoc, "//user[@name='"+processed+"']")
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

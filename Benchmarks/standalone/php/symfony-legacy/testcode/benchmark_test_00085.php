@@ -11,15 +11,13 @@ class BenchmarkTest00085Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NONET);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
+        $userInput = $request->headers->get('User-Agent', '');
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $iv = random_bytes(12);
+        $tag = '';
+        $_ct = openssl_encrypt((string)$data, 'aes-256-gcm', getenv('DATA_ENC_KEY'), 0, $iv, $tag);
+        $ciphertext = base64_encode($iv . $tag . $_ct);
         return new JsonResponse(["committed" => true]);
     }
 }

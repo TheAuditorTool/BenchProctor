@@ -11,14 +11,13 @@ void benchmark_test_00560(int argc, char **argv)
 {
     const char *user_input = (argc > 1) ? argv[1] : "";
     char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    char _resolved[1024];
-    char _joined[1024];
-    snprintf(_joined, sizeof(_joined), "/var/app/data/%s", data);
-    if (realpath(_joined, _resolved) == NULL) return;
-    if (strncmp(_resolved, "/var/app/data/", 14) != 0) return;
-    const char *arg = _resolved;
-    remove(arg);
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\n') *_r = ' ';
+    size_t _n = strlen(data);
+    char *_p = malloc(_n + 1);
+    if (_p == NULL) return;
+    memcpy(_p, data, _n + 1);
+    printf("%s\n", _p);
+    memset(_p, 0, _n + 1);
+    free(_p);
 }

@@ -11,10 +11,11 @@ class BenchmarkTest00112Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        file_get_contents((string)$data);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        $thunk = function () use ($userInput) { return trim($userInput); };
+        $data = $thunk();
+        $errno = 0; $errstr = '';
+        fsockopen((string) parse_url((string)$data, PHP_URL_HOST), 80, $errno, $errstr, 30);
         return new JsonResponse(["committed" => true]);
     }
 }

@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import { Controller, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { PrismaClient } from "@prisma/client";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -20,14 +18,12 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00076")
-  async BenchmarkTest00076(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const blockKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
-    const blockIv = crypto.randomBytes(12);
-    const sealer = crypto.createCipheriv("aes-256-gcm", blockKey, blockIv);
-    stream.Readable.from([String(data)]).pipe(sealer).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([blockIv, sealer.getAuthTag()])));
+  async BenchmarkTest00076(@Req() req: Request): Promise<unknown> {
+    const userInput = ((req as any).rawBody as string) || "";
+    const transform = (v: string): string => v.trim();
+    const data: string = transform(userInput);
+    const _prisma = new PrismaClient();
+    await _prisma.user.findUnique({ where: { id: data } });
     return { created: true };
   }
 }

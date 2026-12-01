@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const zod = require("zod");
+const crypto = require("crypto");
+const fs = require("fs");
 
 async function BenchmarkTest00303(req, res) {
-  const userInput = req.headers.referer || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const _parsed = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(data);
-  if (!_parsed.success) { res.status(400).json({error:"invalid"}); return; }
-  const processed = _parsed.data;
-  childProcess.execSync("echo " + processed);
+  const userInput = req.headers["user-agent"] || "";
+  const parts = [];
+  for (const token of String(userInput).split(',')) { parts.push(token); }
+  const data = parts.join(',');
+  const _sk = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
+  const _siv = crypto.randomBytes(12);
+  const _scipher = crypto.createCipheriv("aes-256-gcm", _sk, _siv);
+  const _sct = Buffer.concat([_scipher.update(String(data), "utf8"), _scipher.final()]);
+  const _stag = _scipher.getAuthTag();
+  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([_siv, _stag, _sct]));
   res.json({ done: true });
 }
 

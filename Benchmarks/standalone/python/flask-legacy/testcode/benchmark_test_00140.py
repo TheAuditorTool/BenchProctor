@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import Flask, request, jsonify
-import json
-from app_runtime import db
+import os
+from http.cookies import SimpleCookie
+from flask import Flask, make_response
+from flask import request, jsonify
 
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -21,11 +22,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00140", methods=["POST"])
 def BenchmarkTest00140():
-    ua_value = request.headers.get('User-Agent', '')
-    try:
-        data = json.loads(ua_value).get('value', ua_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = ua_value
-    token = '%032x' % random.Random().getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'token': str(token)}), 200
+    forwarded_ip = request.headers.get('X-Forwarded-For', '')
+    cookie = SimpleCookie()
+    cookie['session'] = str(forwarded_ip)
+    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.headers.add('Set-Cookie', cookie['session'].OutputString())
+    return resp

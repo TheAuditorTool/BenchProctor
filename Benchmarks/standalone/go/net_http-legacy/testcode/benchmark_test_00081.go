@@ -2,10 +2,10 @@
 package testcode
 
 import (
-	"fmt"
-	"net"
+	"crypto/rand"
+	"encoding/hex"
+	"io/ioutil"
 	"net/http"
-	"net/url"
 	"strings"
 )
 
@@ -14,23 +14,17 @@ func BenchmarkTest00081(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	cookieValue := cookieObj.Value
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", cookieValue)
-	data := relayBuilder.String()
-	dialURL, dialErr := url.Parse(data)
-	if dialErr != nil {
-		http.Error(w, "invalid url", http.StatusBadRequest)
-		return
-	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	xmlBody := string(rawBytes)
+	segments := strings.Split(xmlBody, ",")
+	data := strings.Join(segments, " ")
+	buf := make([]byte, 32)
+	rand.Read(buf)
+	resetToken := hex.EncodeToString(buf)
+	DB.Exec("UPDATE users SET token_hash = $1 WHERE email = $2", resetToken, data)
+	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
 }

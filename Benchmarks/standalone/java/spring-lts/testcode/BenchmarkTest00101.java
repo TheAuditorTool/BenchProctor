@@ -19,15 +19,18 @@ public class BenchmarkTest00101 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/BenchmarkTest00101/{pathId}")
-    public void BenchmarkTest00101(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", pathValue);
-        String data = sw.toString();
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        org.springframework.http.ResponseCookie sessionCookie = org.springframework.http.ResponseCookie.from("session", cookieValue).path("/").secure(true).httpOnly(true).sameSite("Strict").build();
-        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, sessionCookie.toString());
+    @GetMapping("/BenchmarkTest00101")
+    public void BenchmarkTest00101(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String uaValue = userAgent != null ? userAgent : "";
+        String prefix = uaValue.length() > 0 ? uaValue.substring(0, 1).toLowerCase() : "";
+        String data;
+        switch (prefix) {
+            case "h": data = uaValue.toLowerCase(); break;
+            case "f": data = uaValue.toUpperCase(); break;
+            default: data = uaValue.strip(); break;
+        }
+        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

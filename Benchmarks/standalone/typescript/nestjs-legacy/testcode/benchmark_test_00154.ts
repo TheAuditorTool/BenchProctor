@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import { Controller, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -20,12 +17,10 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00154")
-  async BenchmarkTest00154(@Headers("host") host: string): Promise<unknown> {
-    const userInput = host || "";
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const blockKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
-    stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
+  async BenchmarkTest00154(@Req() req: Request): Promise<unknown> {
+    const userInput = ((req as any).rawBody as string) || "";
+    const data = Buffer.from(userInput, "utf-8").toString();
+    Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
     return { created: true };
   }
 }

@@ -1,7 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
+import urllib.request
 from flask import Flask, request, jsonify
 
+
+class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
 
 app = Flask(__name__)
 
@@ -19,11 +26,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00334", methods=["POST"])
 def BenchmarkTest00334():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    data = f'{graphql_var!s}'
-    allowed = {'config.json', 'index.html', 'readme.md'}
-    if data not in allowed:
-        return jsonify({'error': 'forbidden'}), 403
-    checked_path = '/var/app/data/' + data
-    os.unlink(checked_path)
+    referer_value = request.headers.get('Referer', '')
+    parts = []
+    for token in str(referer_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(outbound, timeout=10) as upstream:
+        upstream.read()
     return jsonify({"result": "success"})

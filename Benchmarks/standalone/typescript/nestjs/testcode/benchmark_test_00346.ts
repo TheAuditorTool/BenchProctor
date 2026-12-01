@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import lodash from "lodash";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,11 +19,12 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00346")
-  async BenchmarkTest00346(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    const payload = { get value() { return userInput; } };
-    const data = payload.value;
-    new Function("return (" + String(data) + ");")();
-    return { created: true };
+  @UseInterceptors(FileInterceptor("file"))
+  async BenchmarkTest00346(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const userInput = file?.originalname || "";
+    const formData = Object.freeze({ payload: userInput });
+    const data = formData.payload;
+    const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }

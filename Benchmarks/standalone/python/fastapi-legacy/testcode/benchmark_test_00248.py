@@ -1,8 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
+from lxml import etree
+import re
+from pydantic import BaseModel
 from starlette.responses import JSONResponse
-from app_runtime import db
 
+
+class UserInput(BaseModel):
+    payload: str = ''
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = FastAPI()
 
@@ -20,9 +29,13 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00248")
-async def BenchmarkTest00248(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    data, _sep, _rest = str(raw_body).partition('\x00')
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    value = result['name']
-    return JSONResponse({'name': str(value)}, status_code=200)
+async def BenchmarkTest00248(request: Request, req: UserInput):
+    json_value = req.payload
+    reader = make_reader(json_value)
+    data = reader()
+    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
+    return {"updated": True}

@@ -11,10 +11,11 @@ class BenchmarkTest00100Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        $request->getSession()->set('data', (string) $data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        $transform = fn (string $v): string => trim($v);
+        $data = $transform($userInput);
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('session', (string)$data, 0, '/', null, true, true, false, 'Strict'));
+        return $resp;
     }
 }

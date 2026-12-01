@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
 
 class BenchmarkTest00066 < Sinatra::Base
   before do
@@ -19,9 +18,9 @@ class BenchmarkTest00066 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00066" do
-    user_input = params[:multipart_field].to_s
-    digest = Digest::SHA256.base64digest(user_input.to_s)
-    content_type :json
-    JSON.generate({ digest: digest })
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    data = sprintf("%s", user_input)
+    content_type :html
+    erb "<p><%= Rack::Utils.escape_html(comment) %></p>", locals: { comment: data }
   end
 end

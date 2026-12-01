@@ -2,24 +2,25 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 )
 
 func BenchmarkTest00244(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+	authHeader := r.Header.Get("Authorization")
+	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
+	data := applyPolicy(authHeader)
+	proc, err := os.StartProcess("/bin/echo", []string{"echo", data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	pending := strings.Split(graphqlVar, ",")
-	var data string
-	for len(pending) > 0 {
-		data = pending[0]
-		pending = pending[1:]
+	procState, err := proc.Wait()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	os.Remove("/var/app/data/" + data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
 }

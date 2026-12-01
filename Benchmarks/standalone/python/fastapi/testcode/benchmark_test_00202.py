@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import ctypes
-from starlette.responses import JSONResponse
+import subprocess
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -19,15 +19,12 @@ async def _handle_unexpected(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"error": "internal"})
 
 
-@app.post("/BenchmarkTest00202")
-async def BenchmarkTest00202(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    data = ' '.join(str(forwarded_ip).split())
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    processed = _bounded
-    count = int(processed)
-    records = ctypes.create_string_buffer(min(count, 65536) * 64)
-    return JSONResponse({'allocated': len(records)}, status_code=200)
+@app.post("/BenchmarkTest00202/{id}")
+async def BenchmarkTest00202(request: Request, id: str):
+    path_value = id
+    parts = []
+    for token in str(path_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    subprocess.run('echo ' + str(data), shell=True)
+    return {"updated": True}

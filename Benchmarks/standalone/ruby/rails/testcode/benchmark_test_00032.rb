@@ -11,15 +11,14 @@ class BenchmarkTest00032Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00032
-    user_input = User.first&.name.to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    unless %w[config.json index.html readme.md].include?(data.to_s)
-      render json: { error: "forbidden" }, status: 403
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    data = user_input ? user_input : ''
+    host = URI.parse(data).host rescue ""
+    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
+      render json: { error: "forbidden host" }, status: 403
       return
     end
-    checked_path = data
-    File.delete(checked_path)
-    render json: { status: "ok" }
+    target_url = data
+    redirect_to target_url, allow_other_host: true
   end
 end

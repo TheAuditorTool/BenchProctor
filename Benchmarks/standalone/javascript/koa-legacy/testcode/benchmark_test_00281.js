@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
 
 const BenchmarkTest00281 = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  childProcess.spawn("echo " + processed, { shell: true, stdio: "inherit" });
+  const userInput = ctx.request.rawBody || "";
+  const payload = { get value() { return userInput; } };
+  const data = payload.value;
+  ctx.session.data = String(data);
   ctx.body = { ack: true };
 }
 

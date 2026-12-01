@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, session
-from flask import request, jsonify
+from flask import Flask, request
+from flask import jsonify
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -22,6 +25,6 @@ def _handle_unexpected(exc):
 @app.route("/BenchmarkTest00175", methods=["POST"])
 def BenchmarkTest00175():
     host_value = request.headers.get('Host', '')
-    data = '{}'.format(host_value)
-    session['data'] = str(data)
-    return jsonify({"result": "success"})
+    reader = make_reader(host_value)
+    data = reader()
+    return '', 302, {'Location': str(data)}

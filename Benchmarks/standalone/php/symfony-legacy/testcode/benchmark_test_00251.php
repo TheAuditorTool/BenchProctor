@@ -4,6 +4,7 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
 
 #[Route('/BenchmarkTest00251', methods: ['POST'])]
@@ -11,15 +12,10 @@ class BenchmarkTest00251Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
-        $pipes = [];
-        $snippet = proc_open([PHP_BINARY, '-r', (string)$parsedBool], [1 => ['pipe', 'w']], $pipes);
-        $result = stream_get_contents($pipes[1]);
-        proc_close($snippet);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        $data = ($userInput !== null) ? $userInput : '';
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $processed = $data;
+        return new Response('<div>' . $processed . '</div>', 200, ['Content-Type' => 'text/html']);
     }
 }

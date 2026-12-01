@@ -2,26 +2,34 @@
 package testcode
 
 import (
+	"io/ioutil"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00030(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	data := strings.ReplaceAll(headerValue, "\x00", "")
-	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
-	if parseErr != nil {
-		c.String(http.StatusBadRequest, "malformed order")
+	refererValue := c.GetHeader("Referer")
+	var data string
+	if refererValue != "" {
+		data = refererValue
+	}
+	parsedURL, parseErr := url.Parse(data)
+	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	if totalNode == nil {
-		c.String(http.StatusBadRequest, "order total missing")
+	targetUrl := data
+	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := fetchClient.Get(targetUrl)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	orderTotal := totalNode.InnerText()
-	c.JSON(http.StatusOK, map[string]string{"total": orderTotal})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

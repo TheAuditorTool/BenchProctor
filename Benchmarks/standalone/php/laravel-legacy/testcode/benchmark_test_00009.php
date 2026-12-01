@@ -8,10 +8,10 @@ class BenchmarkTest00009Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        $digest = hash('sha256', (string)$data);
+        $userInput = $request->cookie('session_token', '');
+        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $form->payload;
+        eval((string)$data);
         return response()->json(['ok' => 1]);
     }
 }

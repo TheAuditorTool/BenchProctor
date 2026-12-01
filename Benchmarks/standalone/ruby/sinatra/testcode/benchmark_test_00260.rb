@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
 
 class BenchmarkTest00260 < Sinatra::Base
   before do
@@ -25,7 +24,9 @@ class BenchmarkTest00260 < Sinatra::Base
     else
       data = user_input
     end
-    digest = Digest::SHA1.base64digest(data.to_s)
+    hasher = OpenSSL::Digest.new("SHA256")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
     content_type :json
     JSON.generate({ digest: digest })
   end

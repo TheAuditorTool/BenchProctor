@@ -20,15 +20,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00051")
 async def BenchmarkTest00051(request: Request):
-    referer_value = request.headers.get('referer', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(referer_value)
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    processed = _coerced
-    code = compile(str(processed), '<rule>', 'exec')
-    exec(code)
-    return {"updated": True}
+    raw_body = (await request.body()).decode('utf-8')
+    strip_value = lambda v: v.strip()
+    data = strip_value(raw_body)
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('session', str(data), secure=True, httponly=True, samesite='Strict')
+    return resp

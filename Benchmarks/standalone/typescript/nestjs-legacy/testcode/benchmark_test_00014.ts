@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Controller, Headers, Post, Res } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -19,17 +17,15 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00014")
-  async BenchmarkTest00014(@Req() req: Request): Promise<unknown> {
-    const userInput = (await db.query("SELECT name FROM users WHERE id = $1", [1])).rows[0].name;
+  async BenchmarkTest00014(@Headers("host") host: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = host || "";
     const _input = String(userInput);
     let data;
     switch (_input.startsWith('{') ? 'json' : 'text') {
       case 'json': data = _input.normalize('NFC'); break;
       default: data = _input; break;
     }
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    Object.assign(req.session, { data: String(processed), expiresAt: Date.now() + 900000 });
+    res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
     return { created: true };
   }
 }

@@ -3,24 +3,20 @@ package testcode
 
 import (
 	"net/http"
-	"regexp"
 	"strings"
 )
 
 func BenchmarkTest00032(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
+	pathValue := strings.TrimPrefix(r.URL.Path, "/api/")
+	var data string
+	for _, token := range strings.Split(pathValue, ",") {
+		data = token
 	}
-	cookieValue := cookieObj.Value
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(cookieValue)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if scanErr := row.Scan(&name); scanErr == nil {
+		result = &name
 	}
-	processed := data
-	trustedSettings.Store("partner_callback_host", processed)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
 }

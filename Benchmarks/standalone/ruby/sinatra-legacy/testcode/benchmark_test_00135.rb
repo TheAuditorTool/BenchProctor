@@ -18,9 +18,10 @@ class BenchmarkTest00135 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00135" do
-    user_input = params[:multipart_field].to_s
-    data = format("%<value>s", value: user_input)
-    JSON::Parser.new(data, create_additions: false).parse
+    user_input = request.body.read
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    response.set_cookie(:session, { value: data, secure: true, httponly: true, same_site: :strict })
     content_type :json
     JSON.generate({ status: "ok" })
   end

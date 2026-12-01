@@ -1,7 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
+from lxml import etree
 from flask import Flask, request, jsonify
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = Flask(__name__)
 
@@ -19,10 +24,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00161", methods=["POST"])
 def BenchmarkTest00161():
-    referer_value = request.headers.get('Referer', '')
-    parts = []
-    for token in str(referer_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    digest = hashlib.sha256(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+    user_id = request.args.get('id', '')
+    reader = make_reader(user_id)
+    data = reader()
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    find_user(tree)
+    return jsonify({"result": "success"})

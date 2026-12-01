@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00211/{id}")]
+#[actix_web::post("/benchmark_test_00211")]
 pub async fn benchmark_test_00211(req: HttpRequest) -> HttpResponse {
-    let path_value = req.match_info().get("id").unwrap_or("").to_string();
-    let data = path_value.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    let rows: u32 = data.parse().unwrap_or(0);
-    let _records: Vec<u8> = Vec::with_capacity((rows * 512) as usize);
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    let cookie_value = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
+    let (payload, _origin) = (cookie_value.clone(), "http");
+    let data = payload;
+    return HttpResponse::Ok().insert_header((actix_web::http::header::SET_COOKIE, format!("session={}; HttpOnly; SameSite=Strict", urlencoding::encode(&data)))).json(serde_json::json!({"stored": true}));
 }

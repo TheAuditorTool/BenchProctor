@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
@@ -19,13 +20,14 @@ public class BenchmarkTest00009 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/BenchmarkTest00009", consumes="multipart/form-data")
-    public void BenchmarkTest00009(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        String data = String.format("%s", multipartValue);
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    @GetMapping("/BenchmarkTest00009")
+    public void BenchmarkTest00009(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String originValue = origin != null ? origin : "";
+        String data;
+        if (originValue.length() > 256) { data = originValue.substring(0, 256); }
+        else { data = originValue; }
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.addHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

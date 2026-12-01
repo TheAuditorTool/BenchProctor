@@ -2,28 +2,32 @@
 package testcode
 
 import (
-	"encoding/json"
-	"io"
+	"net"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00206(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(graphqlVar)
-	resp, err := http.Get(data)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	hostValue := c.Request.Host
+	data := strings.Join(strings.FieldsFunc(hostValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	parsedURL, parseErr := url.Parse(data)
+	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	targetUrl := data
+	dialURL, dialErr := url.Parse(targetUrl)
+	if dialErr != nil {
+		c.String(http.StatusBadRequest, "invalid url")
+		return
+	}
+	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
+	if err == nil {
+		defer conn.Close()
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

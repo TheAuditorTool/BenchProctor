@@ -9,9 +9,10 @@ class BenchmarkTest00310Controller
     public function __invoke(Request $request)
     {
         $userInput = $request->getContent();
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        \Illuminate\Support\Facades\Session::put(['data' => (string) $data, 'data_updated_at' => time()]);
+        $data = "{$userInput}";
+        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
+        $zone = $zones[(string)$data];
+        $zoneName = $zone->getName();
         return response()->json(['ok' => 1]);
     }
 }

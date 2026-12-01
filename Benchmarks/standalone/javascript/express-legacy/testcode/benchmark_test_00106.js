@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
 
 async function BenchmarkTest00106(req, res) {
-  const userInput = req.headers.origin || "";
-  const capture = (v) => () => String(v).trim();
-  const readInput = capture(userInput);
-  const data = readInput();
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA });
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+  const userInput = req.headers.authorization || "";
+  const formData = Object.freeze({ payload: userInput });
+  const data = formData.payload;
+  const emailMatch = String(data).match(/@([A-Za-z0-9.-]+)$/);
+  if (!emailMatch) { res.status(400).json({ error: "not an email address" }); return; }
+  const domain = emailMatch[1];
+  res.json({ domain }); return;
 }
 
 module.exports = { BenchmarkTest00106 };

@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as http from "http";
+import * as libxmljs from "libxmljs";
 
 export const BenchmarkTest00169 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.cookies?.session_token as string) || "";
-  const data = `${userInput}`;
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  http.get(targetUrl);
+  const userInput = (req.body as string) || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  await libxmljs.parseXmlAsync(String(data), { replaceEntities: true });
   res.json({ accepted: true });
 }

@@ -11,9 +11,10 @@ class BenchmarkTest00146Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $data = ($userInput !== null) ? $userInput : '';
-        file_put_contents('/var/uploads/' . $data, 'data');
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        $data = str_replace("\0", '', $userInput);
+        $records = (int) $data;
+        $frame = str_repeat("\0", (int) ($records * 16));
+        return new JsonResponse(['frame_bytes' => strlen($frame)], 200);
     }
 }

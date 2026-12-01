@@ -2,14 +2,18 @@
 // SPDX-License-Identifier: Apache-2.0
 namespace App\Http\Controllers;
 
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class BenchmarkTest00335Controller
 {
-    public function __invoke()
+    public function __invoke(Request $request)
     {
-        $userInput = DB::selectOne('SELECT text FROM comments LIMIT 1')->text;
-        unserialize($userInput);
-        return response()->json(['ok' => 1]);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $data = str_replace("\0", '', $userInput);
+        mt_srand(ctype_digit((string)$data) ? (int)$data : 42);
+        $token = mt_rand();
+        DB::statement('UPDATE users SET token_hash = ? WHERE email = ?', [(string)$token, (string)$data]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

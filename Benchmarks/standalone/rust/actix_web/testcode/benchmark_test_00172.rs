@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-#[actix_web::post("/benchmark_test_00172")]
-pub async fn benchmark_test_00172(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    let data = field_value.replace("\t", " ");
-    let _coerced = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on");
-    let processed = _coerced.to_string();
-    let _profile = std::collections::BTreeMap::from([("display_name".to_string(), processed.clone()), ("profile_complete".to_string(), "true".to_string())]);
-    if let Ok(mut _session) = crate::shared::SESSION_STORE.lock() {
-        _session.extend(_profile);
-    }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+#[actix_web::post("/benchmark_test_00172/{id}")]
+pub async fn benchmark_test_00172(req: HttpRequest) -> HttpResponse {
+    let path_value = req.match_info().get("id").unwrap_or("").to_string();
+    let data = if path_value.len() <= 4096 { path_value.clone() } else { path_value.chars().take(4096).collect() };
+    let _chunk = web::Bytes::from(format!("<div>{}</div>", data));
+    let mut _response = HttpResponse::Ok();
+    _response.content_type("text/html; charset=utf-8");
+    return _response.streaming(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }));
 }

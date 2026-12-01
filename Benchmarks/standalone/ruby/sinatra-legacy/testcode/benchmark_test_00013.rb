@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "socket"
 
 class BenchmarkTest00013 < Sinatra::Base
-  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,9 +19,19 @@ class BenchmarkTest00013 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00013" do
-    user_input = params[:field].to_s
-    data = format("%<value>s", value: user_input)
-    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
+    user_input = request.body.read
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
+      data = user_input
+    end
+    host = URI.parse(data).host rescue ""
+    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
+      halt 403, JSON.generate({ error: "forbidden host" })
+      return
+    end
+    target_url = data
+    TCPSocket.new(URI.parse(target_url.to_s).host, 80).close
     content_type :json
     JSON.generate({ status: "ok" })
   end

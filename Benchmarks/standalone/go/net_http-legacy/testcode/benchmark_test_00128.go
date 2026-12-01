@@ -2,14 +2,11 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"net"
 	"net/http"
-	"os"
+	"net/url"
+	"regexp"
 	"strings"
-
-	"golang.org/x/crypto/chacha20poly1305"
 )
 
 func BenchmarkTest00128(w http.ResponseWriter, r *http.Request) {
@@ -17,22 +14,22 @@ func BenchmarkTest00128(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_, header, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+	multipartValue := r.FormValue("multipart_field")
+	data, _ := url.QueryUnescape(multipartValue)
+	parsedURL, parseErr := url.Parse(data)
+	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	uploadName := header.Filename
-	segments := strings.Split(uploadName, ",")
-	data := strings.Join(segments, " ")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	aead, err := chacha20poly1305.NewX(keyHash[:])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	targetUrl := data
+	dialURL, dialErr := url.Parse(targetUrl)
+	if dialErr != nil {
+		http.Error(w, "invalid url", http.StatusBadRequest)
 		return
 	}
-	nonce := make([]byte, aead.NonceSize())
-	rand.Read(nonce)
-	cipherOut := aead.Seal(nonce, nonce, []byte(data), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "xchacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
+	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
+	if err == nil {
+		defer conn.Close()
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

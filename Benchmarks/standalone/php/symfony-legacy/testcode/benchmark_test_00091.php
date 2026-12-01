@@ -11,14 +11,11 @@ class BenchmarkTest00091Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->request->get('field', '');
+        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $form->payload;
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->set('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
+        return $resp;
     }
 }

@@ -2,8 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00041() {
-  reset_code=`uuidgen --random`
-  echo "$reset_code"
+  user_input="`cat /dev/stdin`"
+  normalize() { local _v="$1"; printf "%s" "$_v" | tr -d "\r\n"; }
+  data=`normalize "$user_input"`
+  printf '%s' "$data" | sha1sum
 }
 
 benchmark_test_00041 "$@"

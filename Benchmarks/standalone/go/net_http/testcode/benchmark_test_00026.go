@@ -2,41 +2,24 @@
 package testcode
 
 import (
-	"io"
 	"net/http"
 	"os"
-	"strconv"
-
-	"github.com/antchfx/xmlquery"
+	"regexp"
+	"strings"
 )
 
 func BenchmarkTest00026(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	hostValue := r.Host
+	data := hostValue
+	if _, after, ok := strings.Cut(hostValue, ","); ok {
+		data = after
+	}
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	xmlBody := string(rawBytes)
-	var data string
-	if xmlBody != "" {
-		data = xmlBody
-	}
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
-	if queryErr != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
+	processed := data
+	os.WriteFile("/var/app/data/"+processed, []byte("data"), 0644)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

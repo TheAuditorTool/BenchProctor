@@ -18,14 +18,14 @@ class BenchmarkTest00192 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00192" do
-    user_input = params[:upload][:filename].to_s rescue ""
+    user_input = params[:id].to_s
     _prefix = user_input[0,1].downcase
     data = case _prefix
            when 'h' then user_input.downcase
            when 'f' then user_input.upcase
            else user_input.strip
            end
-    JSON.parse(data)
+    response.redirect(data, 303)
     content_type :json
     JSON.generate({ status: "ok" })
   end

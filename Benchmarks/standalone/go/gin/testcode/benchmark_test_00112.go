@@ -2,8 +2,6 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
 	"net/http"
 	"strings"
 
@@ -11,14 +9,12 @@ import (
 )
 
 func BenchmarkTest00112(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(uaValue)
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
+	userID := c.Query("id")
+	data := strings.Join(strings.FieldsFunc(userID, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE id = ?", data).Scan(&matched).Error; err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Data(200, "text/html", bioPage.Bytes())
+	c.JSON(200, gin.H{"code": "OK"})
 }

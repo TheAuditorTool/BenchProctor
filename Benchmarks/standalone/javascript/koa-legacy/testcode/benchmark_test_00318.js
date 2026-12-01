@@ -1,17 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
 
 const BenchmarkTest00318 = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  const password = String((ctx.request.body && ctx.request.body.password) || "");
-  if (!password) { ctx.status = 400; ctx.body = { error: "password required" }; return; }
-  const authenticated = await new Promise((resolve) => {
-    ldapClient.bind("uid=" + data + ",ou=people,dc=example,dc=com", password, (err) => { ldapClient.unbind(); resolve(!err); });
-  });
-  ctx.body = { authenticated }; return;
+  const userInput = (ctx.request.files && ctx.request.files.file && ctx.request.files.file.name) || "";
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  const minstd = { state: (Date.now() % 2147483646) + 1, next() { this.state = (this.state * 48271) % 2147483647; return this.state; } };
+  const token = minstd.next().toString(36) + minstd.next().toString(36) + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
 module.exports = { BenchmarkTest00318 };

@@ -1,17 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from cryptography.fernet import Fernet
-import os
+import ctypes
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 def BenchmarkTest00203(request):
-    raw_body = request.body.decode('utf-8')
-    reader = make_reader(raw_body)
-    data = reader()
-    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    count = int(str(forwarded_ip))
+    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
+    return JsonResponse({'allocated': len(records)}, status=200)

@@ -9,12 +9,14 @@
 
 void benchmark_test_00529(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
+    const char *user_input = (argc > 1) ? argv[1] : "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    char _dst[16];
-    strcpy(_dst, data);
-    printf("%s\n", _dst);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\n') *_r = ' ';
+    size_t _n = strlen(data);
+    int _mode;
+    if (_n > 64) _mode = 2;
+    else if (_n > 0) _mode = 1;
+    else _mode = 0;
+    printf("%d\n", _mode);
 }

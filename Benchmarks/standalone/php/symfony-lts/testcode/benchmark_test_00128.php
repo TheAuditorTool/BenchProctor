@@ -4,7 +4,6 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
 #[Route('/BenchmarkTest00128', methods: ['POST'])]
@@ -12,12 +11,10 @@ class BenchmarkTest00128Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        $data = "{$userInput}";
-        $scheme = strtolower((string) parse_url($data, PHP_URL_SCHEME));
-        $host = parse_url($data, PHP_URL_HOST) ?: '';
-        if (!in_array($scheme, ['http', 'https'], true) || preg_match('/[\x00-\x20\\\\]/', (string) $data) || !preg_match('#^(api\\.corp\\.lan|cdn\\.shopcdn\\.io)$#', $host)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $targetUrl = $data;
-        return new Response('', 302, ['Location' => (string)$targetUrl]);
+        $userInput = $request->getContent();
+        $data = (!empty($userInput)) ? $userInput : '';
+        $quotedArg = escapeshellarg((string)$data);
+        system('gzip -f /var/app/reports/' . (string)$quotedArg);
+        return new JsonResponse(["committed" => true]);
     }
 }

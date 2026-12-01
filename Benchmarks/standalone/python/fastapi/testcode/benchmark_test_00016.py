@@ -2,7 +2,6 @@
 from fastapi import FastAPI, Request
 import hashlib
 from starlette.responses import JSONResponse
-import json
 
 
 app = FastAPI()
@@ -22,10 +21,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00016")
 async def BenchmarkTest00016(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    if graphql_var:
-        data = graphql_var
-    else:
-        data = ''
-    digest = hashlib.sha1(str(data).encode()).hexdigest()
+    auth_header = request.headers.get('authorization', '')
+    parts = str(auth_header).split(',')
+    data = ' '.join(parts)
+    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
     return JSONResponse({'digest': str(digest)}, status_code=200)

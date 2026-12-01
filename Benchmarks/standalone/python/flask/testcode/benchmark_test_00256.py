@@ -1,16 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.fernet import Fernet
-from flask import Flask, jsonify
-import os
-from app_runtime import db
+import re
+from flask import Flask, request, jsonify
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
 
@@ -28,7 +19,14 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00256", methods=["POST"])
 def BenchmarkTest00256():
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = RequestPayload(db_value).value
-    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
-    return jsonify({'length': len(ciphertext)}), 200
+    host_value = request.headers.get('Host', '')
+    parts = []
+    for token in str(host_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    with open('/var/app/data/' + str(processed), 'r') as fh:
+        content = fh.read()
+    return content

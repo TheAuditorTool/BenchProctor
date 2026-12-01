@@ -2,25 +2,23 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00251(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	var data string
-	if len(refererValue) > 0 {
-		data = refererValue
-	} else {
-		data = "default"
+	authHeader := c.GetHeader("Authorization")
+	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
+	data := applyPolicy(authHeader)
+	query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
+	rows, err := DB.Query(query)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
-	}
-	upstream := upstreams[data]
-	upstreamHost := upstream.Host
-	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
+	defer rows.Close()
+	c.JSON(200, gin.H{"code": "OK"})
 }

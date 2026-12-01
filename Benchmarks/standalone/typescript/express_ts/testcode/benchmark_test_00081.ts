@@ -2,10 +2,13 @@
 import { Request, Response } from "express";
 
 export const BenchmarkTest00081 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-custom-header"] as string) || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  new Function("return (" + String(processed) + ");")();
-  res.json({ accepted: true });
+  const userInput = (req.body?.field as string) || "";
+  const formData = Object.freeze({ payload: userInput });
+  const data = formData.payload;
+  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+  const boundedVal = _coerced;
+  const quantity = boundedVal;
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { res.status(400).json({ error: "quantity out of range" }); return; }
+  const totalCents = Math.imul(quantity, 1999);
+  res.json({ quantity, totalCents }); return;
 }

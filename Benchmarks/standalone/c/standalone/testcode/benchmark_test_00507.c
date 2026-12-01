@@ -6,23 +6,20 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
 
-struct c_payload { const char *value; };
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
 void benchmark_test_00507(int argc, char **argv)
 {
     (void)argc; (void)argv;
     const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    EVP_MD_CTX *_mdctx = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int _dlen = 0;
-    EVP_DigestInit_ex(_mdctx, EVP_md4(), NULL);
-    EVP_DigestUpdate(_mdctx, data, strlen(data));
-    EVP_DigestFinal_ex(_mdctx, _digest, &_dlen);
-    EVP_MD_CTX_free(_mdctx);
+    const char *data = c_passthrough(user_input);
+    char *_parts[2];
+    _parts[0] = malloc(strlen(data) + 1);
+    if (_parts[0] == NULL) return;
+    strcpy(_parts[0], data);
+    _parts[1] = NULL;
+    printf("%s\n", _parts[0]);
+    for (int _k = 0; _k < 2; _k++) free(_parts[_k]);
 }

@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
 #[actix_web::post("/benchmark_test_00242")]
-pub async fn benchmark_test_00242(req: HttpRequest) -> HttpResponse {
-    let referer_value = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = referer_value.to_string();
-    use aes_gcm::aead::{Aead, KeyInit};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    if let Ok(_gcm) = aes_gcm::Aes256Gcm::new_from_slice(&data_key) {
-        let _nonce: [u8; 12] = rand::random();
-        let mut _ciphertext = _nonce.to_vec();
-        _ciphertext.extend(_gcm.encrypt(&_nonce.into(), data.as_bytes()).unwrap_or_default());
-        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+pub async fn benchmark_test_00242(body: web::Bytes) -> HttpResponse {
+    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let data = match graphql_var.chars().next() { Some(_) => graphql_var.clone(), None => "default".to_string() };
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.\\-]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let processed = data.clone();
+    if let Ok(mut _app_context) = crate::shared::APP_CONTEXT.write() {
+        _app_context.insert("partner_tier".to_string(), processed.clone());
     }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

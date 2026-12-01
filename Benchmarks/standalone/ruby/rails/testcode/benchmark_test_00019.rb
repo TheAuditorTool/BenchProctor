@@ -11,8 +11,10 @@ class BenchmarkTest00019Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00019
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    system("echo " + user_input)
+    user_input = request.body.read
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    File.delete("/var/app/data/" + data)
     render json: { status: "ok" }
   end
 end

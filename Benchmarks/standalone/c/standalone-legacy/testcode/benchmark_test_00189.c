@@ -7,27 +7,18 @@
 #include <stdint.h>
 #include <time.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
 void benchmark_test_00189(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
-    }
-    const char *user_input = user_input_buf;
-    const char *data = c_passthrough(user_input);
-    char *_p = malloc(strlen(data) + 1);
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    size_t _n = strlen(data);
+    char *_p = malloc(_n + 1);
     if (_p == NULL) return;
-    strcpy(_p, data);
+    memcpy(_p, data, _n + 1);
     printf("%s\n", _p);
-    if (strchr(_p, ';') != NULL) free(_p);
     free(_p);
+    memset(_p, 0, _n + 1);
 }

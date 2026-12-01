@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as fs from "fs";
 
 export const BenchmarkTest00158 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.referer as string) || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)![1];
-  res.json({ domain }); return;
+  const userInput = (req.headers.authorization as string) || "";
+  const pending: string[] = String(userInput).split(',');
+  const collected: string[] = [];
+  while (pending.length) { collected.push(pending.shift() ?? ""); }
+  const data: string = collected.join(',');
+  const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
+  res.send(fileContent);
 }

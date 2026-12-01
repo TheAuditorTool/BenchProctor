@@ -1,14 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import random
+import yaml
 from starlette.responses import JSONResponse
-from app_runtime import db
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 app = FastAPI()
 
@@ -25,11 +19,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"error": "internal"})
 
 
-@app.post("/BenchmarkTest00313/{id}")
-async def BenchmarkTest00313(request: Request, id: str):
-    path_value = id
-    reader = make_reader(path_value)
-    data = reader()
-    token = random.randbytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JSONResponse({'token': str(token)}, status_code=200)
+@app.post("/BenchmarkTest00313")
+async def BenchmarkTest00313(request: Request):
+    ua_value = request.headers.get('user-agent', '')
+    data = ua_value if ua_value else 'default'
+    parsed = yaml.safe_load(data)
+    return JSONResponse({'parsed': str(parsed)}, status_code=200)

@@ -1,14 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import io
-import xml.sax
-import defusedxml.sax
+from django.utils.safestring import mark_safe
+from django.http import HttpResponse
 
 
-def BenchmarkTest00216(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    data = f'{multipart_value!s}'
-    parser = defusedxml.sax.make_parser()
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return JsonResponse({"saved": True})
+def BenchmarkTest00216(request, path_param):
+    path_value = path_param
+    if path_value:
+        data = path_value
+    else:
+        data = ''
+    return HttpResponse(mark_safe('<div>' + str(data) + '</div>'))

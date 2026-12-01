@@ -1,14 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 
 export const BenchmarkTest00142 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = ((req.body?.variables?.input) as string) || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  if (!row) { res.status(404).json({error:"not found"}); return; }
-  const value = (row as any).name;
-  res.json({ accepted: true });
+  const userInput = (req.headers.origin as string) || "";
+  const data = String(userInput).slice(0, 200);
+  return res.status(302).set("Location", String(data)).end();
 }

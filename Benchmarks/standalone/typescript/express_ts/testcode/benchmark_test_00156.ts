@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as jsYaml from "js-yaml";
 
 export const BenchmarkTest00156 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = ((req.body?.variables?.input) as string) || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  req.app.locals.announcement = String(processed);
-  res.json({ accepted: true });
+  const userInput = (req.query.id as string) || "";
+  const data = userInput != null ? userInput : '';
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA }) as { title?: unknown } | null;
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }

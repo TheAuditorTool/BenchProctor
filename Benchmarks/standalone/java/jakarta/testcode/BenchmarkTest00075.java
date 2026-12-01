@@ -5,6 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
@@ -30,22 +31,20 @@ public class BenchmarkTest00075 {
         }
     }
 
-    @GET
+    @POST
     @Path("/BenchmarkTest00075")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00075(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        String prefix = userId.length() > 0 ? userId.substring(0, 1).toLowerCase() : "";
+    public Response BenchmarkTest00075(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String uploadName = fileDetail.getFileName();
         String data;
-        switch (prefix) {
-            case "h": data = userId.toLowerCase(); break;
-            case "f": data = userId.toUpperCase(); break;
-            default: data = userId.strip(); break;
-        }
+        try { data = String.valueOf(Integer.parseInt(uploadName)); }
+        catch (NumberFormatException e) { data = uploadName; }
         java.net.URI parsed = java.net.URI.create(data);
         String parsedHost = parsed.getHost() == null ? "" : parsed.getHost();
         if (!parsedHost.matches("^(api\\.svc\\.local|cdn\\.acmecdn\\.net)$")) { return Response.status(403).build(); }
         String targetUrl = data;
-        return Response.status(Response.Status.FOUND).header("Location", targetUrl).build();
+        response.sendRedirect(targetUrl);
+        return Response.ok().build();
     }
 }

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Req, BadRequestException } from "@nestjs/common";
+import { Controller, Post, Req, ForbiddenException } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as ldapjs from "ldapjs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,16 +18,16 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00249")
-  async BenchmarkTest00249(@Query("id") id: string, @Req() req: Request): Promise<unknown> {
-    const userInput = id || "";
-    const data = String(userInput).replace(/\u0000/g, "");
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    const password = String(req.body.password ?? "");
-    if (!password) { throw new BadRequestException({ error: "password required" }); }
-    const authenticated = await new Promise<boolean>((resolve) => {
-      ldapClient.bind("uid=" + data + ",ou=people,dc=example,dc=com", password, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
-    });
-    return { authenticated };
+  async BenchmarkTest00249(@Req() req: Request): Promise<unknown> {
+    const userInput = ((req as any).rawBody as string) || "";
+    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+    const data = tokens.join(' ');
+    let _host = "";
+    try { _host = new URL(String(data)).hostname; } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { throw new ForbiddenException({error:"host not allowed"}); }
+    const targetUrl = data;
+    const outbound = { method: "get", url: String(targetUrl), timeout: 5000, maxRedirects: 0 };
+    await axios.request(outbound);
+    return { created: true };
   }
 }

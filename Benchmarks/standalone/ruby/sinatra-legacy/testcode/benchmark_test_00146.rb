@@ -18,15 +18,16 @@ class BenchmarkTest00146 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00146" do
-    user_input = request.cookies["session_token"].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
+      data = user_input
     end
-    processed = data
-    content_type :html
-    erb "<p><%= comment %></p>", locals: { comment: processed }
+    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+    return halt 404, JSON.generate({ error: "not found" }) if match.nil?
+    domain = match[:domain].downcase
+    content_type :json
+    JSON.generate({ domain: domain })
   end
 end

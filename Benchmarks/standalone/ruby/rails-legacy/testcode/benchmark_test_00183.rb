@@ -11,15 +11,10 @@ class BenchmarkTest00183Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00183
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    RubyVM::InstructionSequence.compile(processed.to_s).eval
-    render json: { status: "ok" }
+    user_input = params[:id].to_s
+    data = user_input.gsub("\u0000", "")
+    token = rand(1000000)
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO reset_tokens (account, token) VALUES (?, ?)", data.to_s, token]))
+    render json: { reset: "sent" }
   end
 end

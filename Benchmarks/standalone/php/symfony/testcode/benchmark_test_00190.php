@@ -11,10 +11,12 @@ class BenchmarkTest00190Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        [$data] = [$userInput, 'http'];
-        $quotedArg = escapeshellarg((string)$data);
-        exec('tar -czf /tmp/backup.tgz ' . (string)$quotedArg);
+        $userInput = $request->getContent();
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        $hashCtx = hash_init('sha256');
+        hash_update($hashCtx, (string)$data);
+        $digest = hash_final($hashCtx);
         return new JsonResponse(["committed" => true]);
     }
 }

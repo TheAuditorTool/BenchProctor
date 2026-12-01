@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as childProcess from "child_process";
 
 export const BenchmarkTest00050 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body.multipart_field as string) || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  new Function("return (" + String(data) + ");")();
+  const userInput = (req.headers.referer as string) || "";
+  const transform = (v: string): string => v.trim();
+  const data: string = transform(userInput);
+  childProcess.execSync("echo " + data);
   res.json({ accepted: true });
 }

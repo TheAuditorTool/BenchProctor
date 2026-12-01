@@ -2,21 +2,20 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
-	"os"
+	"os/exec"
 	"strings"
+	"time"
 )
 
 func BenchmarkTest00286(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	segments := strings.Split(fieldValue, ",")
-	data := strings.Join(segments, " ")
-	allowed := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !allowed[data] {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	checkedPath := "/var/app/data/" + data
-	os.Remove(checkedPath)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	pathValue := strings.TrimPrefix(r.URL.Path, "/api/")
+	unpack := func(v string) (string, bool) { return v, v != "" }
+	data, _ := unpack(pathValue)
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
+	output, _ := cmd.CombinedOutput()
+	w.Write(output)
 }

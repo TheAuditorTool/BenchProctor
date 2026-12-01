@@ -8,11 +8,9 @@ class BenchmarkTest00192Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $data = vsprintf('%1$s', [$userInput]);
-        $hashCtx = hash_init('sha256');
-        hash_update($hashCtx, (string)$data);
-        $digest = hash_final($hashCtx);
+        $userInput = $request->header('X-Custom-Header', '');
+        [$data] = [$userInput, 'http'];
+        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
         return response()->json(['ok' => 1]);
     }
 }

@@ -18,13 +18,13 @@ class BenchmarkTest00302 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00302" do
-    user_input = params[:id].to_s
-    def _normalize_local(v)
-      v.to_s.strip
-    end
-    data = _normalize_local(user_input)
-    system("echo " + data)
+    user_input = params[:q].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+    return halt 404, JSON.generate({ error: "not found" }) if match.nil?
+    domain = match[:domain].downcase
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ domain: domain })
   end
 end

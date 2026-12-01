@@ -2,9 +2,14 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00010() {
-  user_input="$HTTP_AUTHORIZATION"
-  data=`echo "$user_input" | base64 -d 2>/dev/null || echo ""`
-  printf '%s' "$data" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo CAST5 --allow-old-cipher-algos -o /var/app/run/record.gpg 3<<<"$DATA_ENC_KEY"
+  user_input="$HTTP_X_FORWARDED_FOR"
+  _prefix="${user_input:0:1}"
+  case "$_prefix" in
+    h|H) data=`printf '%s' "${user_input}" | tr '[:upper:]' '[:lower:]'`;;
+    f|F) data=`printf '%s' "${user_input}" | tr '[:lower:]' '[:upper:]'`;;
+    *) data="${user_input}";;
+  esac
+  echo -n "$data" | sha256sum
 }
 
 benchmark_test_00010 "$@"

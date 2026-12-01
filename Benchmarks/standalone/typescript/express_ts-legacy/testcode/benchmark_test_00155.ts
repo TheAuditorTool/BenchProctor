@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as ldapjs from "ldapjs";
+import * as nunjucks from "nunjucks";
 
 export const BenchmarkTest00155 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.authorization as string) || "";
-  const pending: string[] = String(userInput).split(',');
-  const collected: string[] = [];
-  while (pending.length) { collected.push(pending.shift() ?? ""); }
-  const data: string = collected.join(',');
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const userInput = (req.headers["x-custom-header"] as string) || "";
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
   const processed = data;
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + processed + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
-  res.json({ accepted: true });
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
+  res.send(page);
 }

@@ -2,39 +2,22 @@
 package testcode
 
 import (
-	"net"
 	"net/http"
-	"net/url"
-	"regexp"
+	"os/exec"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00296(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
+	userID := c.Query("id")
+	capture := func() string { return strings.TrimSpace(userID) }
+	data := capture()
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	data := cookieValue
-	if _, after, ok := strings.Cut(cookieValue, ","); ok {
-		data = after
-	}
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	targetUrl := data
-	dialURL, dialErr := url.Parse(targetUrl)
-	if dialErr != nil {
-		c.String(http.StatusBadRequest, "invalid url")
-		return
-	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "text/plain", output)
 }

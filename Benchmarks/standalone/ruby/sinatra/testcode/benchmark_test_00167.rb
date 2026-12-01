@@ -3,9 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+require "yaml"
 
 class BenchmarkTest00167 < Sinatra::Base
   before do
@@ -21,11 +19,10 @@ class BenchmarkTest00167 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00167" do
-    user_input = DB[:comments].first&.fetch(:text, "").to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    eval(parsed_bool)
+    user_input = params[:multipart_field].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    YAML.unsafe_load(data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

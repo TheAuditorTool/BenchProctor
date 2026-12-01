@@ -1,7 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
+import yaml
 from starlette.responses import JSONResponse
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = FastAPI()
 
@@ -20,16 +26,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00224")
 async def BenchmarkTest00224(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    if raw_body:
-        data = raw_body
-    else:
-        data = ''
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    processed = _coerced
-    code = compile(str(processed), '<rule>', 'exec')
-    exec(code)
-    return {"updated": True}
+    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
+    reader = make_reader(upload_name)
+    data = reader()
+    parsed = yaml.safe_load(data)
+    return JSONResponse({'parsed': str(parsed)}, status_code=200)

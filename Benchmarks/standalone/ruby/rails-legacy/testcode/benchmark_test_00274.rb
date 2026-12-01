@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "securerandom"
 
 class BenchmarkTest00274Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,13 +12,11 @@ class BenchmarkTest00274Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00274
-    user_input = request.referer.to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    render inline: "<p><%= raw comment %></p>", locals: { comment: processed }
+    user_input = request.headers["X-Custom-Header"].to_s
+    data = ''
+    user_input.split(',').each { |token| data = token }
+    token = SecureRandom.alphanumeric(24)
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO reset_tokens (account, token) VALUES (?, ?)", data.to_s, token]))
+    render json: { reset: "sent" }
   end
 end

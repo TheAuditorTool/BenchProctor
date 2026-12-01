@@ -4,12 +4,26 @@ use axum::response::IntoResponse;
 use axum::response::Json;
 
 pub async fn benchmark_test_00223(headers: HeaderMap) -> impl IntoResponse {
-    let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let transform = |v: String| v.trim().to_string();
-    let data = transform(auth_header.clone());
-    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-        if let Ok(mut _stmt) = _conn.prepare("SELECT * FROM users WHERE name = :name") {
-            let _ = _stmt.exists(rusqlite::named_params! { ":name": data });
+    let forwarded_ip = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let _prefix: String = forwarded_ip.chars().next().map(|c| c.to_lowercase().to_string()).unwrap_or_default();
+    let data = match _prefix.as_str() {
+        "h" => forwarded_ip.to_lowercase(),
+        "f" => forwarded_ip.to_uppercase(),
+        _ => forwarded_ip.trim().to_string(),
+    };
+    use cbc::cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
+    use hmac::Mac;
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    let mac_key = hex::decode(std::env::var("DATA_MAC_KEY").unwrap_or_default()).unwrap_or_default();
+    let iv: [u8; 16] = rand::random();
+    if let Ok(_aes) = cbc::Encryptor::<aes::Aes256>::new_from_slices(&data_key, &iv) {
+        let _sealed = _aes.encrypt_padded_vec::<Pkcs7>(data.as_bytes());
+        let mut _ciphertext = iv.to_vec();
+        _ciphertext.extend_from_slice(&_sealed);
+        if let Ok(mut _mac) = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(&mac_key) {
+            _mac.update(&_ciphertext);
+            _ciphertext.extend_from_slice(&_mac.finalize().into_bytes());
+            tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
         }
     }
     Json(serde_json::json!({"count": 0})).into_response()

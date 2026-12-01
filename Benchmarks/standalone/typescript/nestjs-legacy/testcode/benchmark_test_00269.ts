@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Post } from "@nestjs/common";
+import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as net from "net";
-import * as nodeUtil from "util";
+import * as crypto from "crypto";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -25,10 +23,12 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00269")
-  async BenchmarkTest00269(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const userInput = cookieToken || "";
-    const data = nodeUtil.format("%s", userInput);
-    net.connect(80, new URL(String(data)).hostname);
-    return { created: true };
+  @UsePipes(new ValidationPipe())
+  async BenchmarkTest00269(@Body() dto: UserInputDto): Promise<unknown> {
+    const userInput = dto.payload;
+    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+    const data = tokens.join(' ');
+    const token = crypto.randomBytes(16).toString("hex");
+    return { token, label: String(data) };
   }
 }

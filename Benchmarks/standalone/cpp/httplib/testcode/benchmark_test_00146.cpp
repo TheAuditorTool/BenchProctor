@@ -16,6 +16,7 @@ struct Response {
     void set_header(const std::string &key, const std::string &val);
     void set_redirect(const std::string &url, int status);
     int status;
+    std::string body;
 };
 struct Result {};
 struct Client {
@@ -26,14 +27,17 @@ struct Client {
 
 void benchmark_test_00146(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    std::string data = user_input;
-    for (char &_c : data) if (_c == '\n') _c = ' ';
-    size_t _n = data.size();
-    char *_p = new char[_n + 1];
-    std::memcpy(_p, data.c_str(), _n + 1);
+    std::string user_input = req.path_params.at("id");
+    std::string _raw = user_input;
+    auto _closure = [&_raw]() { std::string::size_type _e = _raw.find_last_not_of(" \t\r\n"); return _e == std::string::npos ? _raw : _raw.substr(0, _e + 1); };
+    std::string data = _closure();
+    char *_p = new char[16];
+    std::strcpy(_p, "pending");
     std::cout << _p << std::endl;
-    std::memset(_p, 0, _n + 1);
+    delete[] _p;
+    _p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    std::cout << _p << std::endl;
     delete[] _p;
     res.set_content("ok", "text/plain");
 }

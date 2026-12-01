@@ -8,12 +8,8 @@ class BenchmarkTest00088Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $stream = function () use ($data) {
-            echo '<div class="comment">' . $data . '</div>';
-        };
-        return response()->stream($stream, 200, ['Content-Type' => 'text/html']);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        return \Illuminate\Support\Facades\Redirect::away((string)$data);
     }
 }

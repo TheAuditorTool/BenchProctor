@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, Res } from "@nestjs/common";
+import { Controller, Headers, Post, Res } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -16,12 +16,16 @@ class FailureFilter implements ExceptionFilter {
 @Controller("benchmark")
 @UseFilters(FailureFilter)
 export class BenchmarkController {
-  @Post("BenchmarkTest00018/:id")
-  async BenchmarkTest00018(@Param("id") pathId: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = pathId;
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    res.cookie("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
+  @Post("BenchmarkTest00018")
+  async BenchmarkTest00018(@Headers("origin") origin: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = origin || "";
+    const _input = String(userInput);
+    let data;
+    switch (_input.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = _input.normalize('NFC'); break;
+      default: data = _input; break;
+    }
+    res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
     return { created: true };
   }
 }

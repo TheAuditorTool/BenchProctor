@@ -21,15 +21,13 @@ class BenchmarkTest00106 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00106" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    data = user_input ? user_input : ''
-    unless data =~ /\A[a-zA-Z0-9_.#\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    DB.fetch("SELECT * FROM users WHERE id = '" + processed + "'").all
+    user_input = params[:id].to_s
+    data = ''
+    user_input.split(',').each { |token| data = token }
+    prng = Random.new
+    token = prng.bytes(16).unpack1("H*")
+    DB[:reset_tokens].insert(account: data.to_s, token: token)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ reset: "sent" })
   end
 end

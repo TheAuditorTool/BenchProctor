@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const nunjucks = require("nunjucks");
 
 async function BenchmarkTest00155(req, res) {
   const userInput = req.headers.referer || "";
-  const data = String(userInput).slice(0, 200);
-  const allowedFiles = new Set(["config.json", "index.html", "readme.md"]);
-  if (!allowedFiles.has(data)) { res.status(403).json({error:"forbidden"}); return; }
-  const checkedPath = "/var/app/data/" + data;
-  fs.unlinkSync(checkedPath);
-  res.json({ done: true });
+  const capture = (v) => () => String(v).trim();
+  const readInput = capture(userInput);
+  const data = readInput();
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+  res.send(page);
 }
 
 module.exports = { BenchmarkTest00155 };

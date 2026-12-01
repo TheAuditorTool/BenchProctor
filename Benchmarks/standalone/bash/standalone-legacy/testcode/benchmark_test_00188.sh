@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00188() {
-  user_input="$USER_COMMENT"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  printf '%s' "$data" | xmllint --stream --noent --nonet -
+  user_input="$HTTP_REFERER"
+  _first_line() { IFS= read -r _line; printf '%s' "$_line"; }
+  data=`printf "%s\n" "${user_input}" | _first_line`
+  printf "%s" "$data" | openssl enc -des-ede3-cbc -pbkdf2 -iter 600000 -pass env:DATA_ENC_KEY -out /var/app/run/record.enc
 }
 
 benchmark_test_00188 "$@"

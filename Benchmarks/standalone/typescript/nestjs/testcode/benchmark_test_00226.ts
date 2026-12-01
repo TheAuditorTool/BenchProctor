@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as ldapjs from "ldapjs";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Controller, Headers, Post } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -19,17 +17,14 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00226")
-  @UseInterceptors(FileInterceptor("file"))
-  async BenchmarkTest00226(@UploadedFile() file: Express.Multer.File, @Req() req: Request): Promise<unknown> {
-    const userInput = file?.originalname || "";
-    const data = userInput != null ? userInput : '';
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    const password = String(req.body?.password ?? "");
-    if (!password) { throw new BadRequestException({ error: "password required" }); }
-    const authenticated = await new Promise<boolean>((resolve) => {
-      ldapClient.bind("uid=" + data + ",ou=people,dc=example,dc=com", password, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
-    });
-    return { authenticated };
+  async BenchmarkTest00226(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const userInput = hdr || "";
+    const pending: string[] = String(userInput).split(',');
+    const collected: string[] = [];
+    while (pending.length) { collected.push(pending.shift() ?? ""); }
+    const data: string = collected.join(',');
+    const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+    const { quota } = planQuotas.get(String(data))!;
+    return { quota };
   }
 }

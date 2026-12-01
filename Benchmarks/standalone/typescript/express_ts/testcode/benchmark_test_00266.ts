@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as libxmljs from "libxmljs";
+import * as childProcess from "child_process";
 
 export const BenchmarkTest00266 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body?.field as string) || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  await libxmljs.parseXmlAsync(String(data), { replaceEntities: true });
+  const userInput = (req.query.id as string) || "";
+  function normalize(value: string): string { return value.normalize("NFC"); }
+  const data: string = normalize(userInput);
+  childProcess.exec("echo " + data, (_err: Error | null, stdout: string) => console.log(stdout));
   res.json({ accepted: true });
 }

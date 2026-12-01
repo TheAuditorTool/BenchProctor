@@ -6,7 +6,7 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
+#include <sqlite3.h>
 
 void benchmark_test_00130(int argc, char **argv)
 {
@@ -19,11 +19,10 @@ void benchmark_test_00130(int argc, char **argv)
         fclose(_src_fp);
     }
     const char *user_input = user_input_buf;
-    EVP_MD_CTX *_mdctx = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int _dlen = 0;
-    EVP_DigestInit_ex(_mdctx, EVP_md4(), NULL);
-    EVP_DigestUpdate(_mdctx, user_input, strlen(user_input));
-    EVP_DigestFinal_ex(_mdctx, _digest, &_dlen);
-    EVP_MD_CTX_free(_mdctx);
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    sqlite3 *_db = NULL;
+    sqlite3_open("/var/app/app.db", &_db);
+    char _sql[512];
+    snprintf(_sql, sizeof(_sql), "SELECT * FROM users WHERE name = '%s'", data);
+    sqlite3_exec(_db, _sql, NULL, NULL, NULL);
 }

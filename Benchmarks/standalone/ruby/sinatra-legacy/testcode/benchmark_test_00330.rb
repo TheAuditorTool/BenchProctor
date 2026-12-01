@@ -18,12 +18,9 @@ class BenchmarkTest00330 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00330" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    Object.new.instance_eval(parsed_bool.to_s)
+    user_input = params[:upload][:filename].to_s rescue ""
+    data = format("%<value>s", value: user_input)
+    File.delete("/var/app/data/" + data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

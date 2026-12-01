@@ -21,15 +21,11 @@ public class BenchmarkTest00106 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record FormData(String payload) {}
-
-    @PostMapping(path="/BenchmarkTest00106", consumes="application/xml")
-    public void BenchmarkTest00106(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        FormData payload = new FormData(xmlValue);
-        String data = payload.payload();
+    @GetMapping("/BenchmarkTest00106")
+    public void BenchmarkTest00106(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String headerValue = xCustomHeader != null ? xCustomHeader : "";
         try {
-            java.net.http.HttpRequest httpReq = java.net.http.HttpRequest.newBuilder(java.net.URI.create(data)).GET().build();
+            java.net.http.HttpRequest httpReq = java.net.http.HttpRequest.newBuilder(java.net.URI.create(headerValue)).GET().build();
             java.net.http.HttpResponse<String> httpResp = java.net.http.HttpClient.newHttpClient().send(httpReq, java.net.http.HttpResponse.BodyHandlers.ofString());
             response.setHeader("X-Fetch-Status", String.valueOf(httpResp.statusCode()));
         } catch (Exception e) { response.sendError(502); }

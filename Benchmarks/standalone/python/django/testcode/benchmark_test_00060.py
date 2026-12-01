@@ -1,13 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import io
-import defusedxml.ElementTree
-from app_runtime import db
+import ldap
+import os
 
 
-def BenchmarkTest00060(request):
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    data = f'{comment_value!s}'
-    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
-        element.clear()
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+def BenchmarkTest00060(request, path_param):
+    path_value = path_param
+    data = RequestPayload(path_value).value
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
     return JsonResponse({"saved": True})

@@ -2,19 +2,17 @@
 // SPDX-License-Identifier: Apache-2.0
 namespace App\Controller;
 
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
 
 #[Route('/BenchmarkTest00106', methods: ['POST'])]
 class BenchmarkTest00106Controller
 {
-    public function __invoke(Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT name FROM users LIMIT 1');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $conn->executeQuery('SELECT * FROM users WHERE id = ?', [$data]);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->query->get('id', '');
+        $data = str_replace("\0", '', $userInput);
+        return new Response('<div>' . $data . '</div>', 200, ['Content-Type' => 'text/html']);
     }
 }

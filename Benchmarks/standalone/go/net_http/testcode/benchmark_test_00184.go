@@ -2,15 +2,25 @@
 package testcode
 
 import (
-	"fmt"
-	"math/rand/v2"
+	"encoding/json"
 	"net/http"
+	"strconv"
 )
 
 func BenchmarkTest00184(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	tokenRNG := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-	apiToken := fmt.Sprintf("%016x", tokenRNG.Uint64())
-	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", userID, apiToken)
-	RespondJSON(w, http.StatusOK, map[string]string{"token": apiToken})
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	jsonValue := reqBody.Payload
+	var data string
+	if jsonValue != "" {
+		data = jsonValue
+	}
+	requested, _ := strconv.Atoi(data)
+	wrapped := int32(requested + 1)
+	w.Header().Set("X-Wrapped", strconv.Itoa(int(wrapped)))
 }

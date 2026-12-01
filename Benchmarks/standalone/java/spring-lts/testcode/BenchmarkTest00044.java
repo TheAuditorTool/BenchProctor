@@ -22,10 +22,10 @@ public class BenchmarkTest00044 {
     @GetMapping("/BenchmarkTest00044")
     public void BenchmarkTest00044(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
         String authHeader = authorization != null ? authorization : "";
-        java.util.function.Supplier<String> valueSupplier = () -> authHeader.strip();
-        String data = valueSupplier.get();
-        long randValue = new java.util.SplittableRandom().nextLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
+        java.io.StringWriter sw = new java.io.StringWriter();
+        new java.io.PrintWriter(sw).printf("%s", authHeader);
+        String data = sw.toString();
+        new ProcessBuilder("echo", data).start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

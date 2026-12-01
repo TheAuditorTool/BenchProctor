@@ -2,14 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00028() {
-  user_input="$1"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=$(make_reader)
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  timeout 10 sh -c "getent passwd $processed"
+  user_input="$HTTP_X_CUSTOM_HEADER"
+  data=$(echo "$user_input" | xxd -r -p 2>/dev/null || echo "")
+  _bool_re='^(true|false|1|0)$'
+  if [[ ! "$data" =~ $_bool_re ]]; then echo "invalid bool" >&2; exit 1; fi
+  parsed_bool="$data"
+  xmlstarlet sel -t -v "//user[name='$parsed_bool']/email" /var/data/users.xml
 }
 
 benchmark_test_00028 "$@"

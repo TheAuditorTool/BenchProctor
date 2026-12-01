@@ -19,11 +19,22 @@ public class BenchmarkTest00133 {
         return ResponseEntity.status(500).body("request failed");
     }
 
+    private static String normalize(String v) { return v.strip(); }
+
     @GetMapping("/BenchmarkTest00133")
-    public void BenchmarkTest00133(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        long randValue = java.util.random.RandomGenerator.of("SecureRandom").nextLong() ^ authHeader.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
+    public void BenchmarkTest00133(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String uaValue = userAgent != null ? userAgent : "";
+        String data = normalize(uaValue);
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.NamingEnumeration<javax.naming.NameClassPair> groupEntries = ctx.list("cn=" + data + ",ou=groups,dc=example,dc=com");
+            int groupSize = 0;
+            while (groupEntries.hasMore()) { groupEntries.next(); groupSize++; }
+            response.setHeader("X-Group-Size", String.valueOf(groupSize));
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

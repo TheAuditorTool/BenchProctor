@@ -8,12 +8,12 @@ class BenchmarkTest00016Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $outbound = new \GuzzleHttp\Psr7\Request('GET', (string)$data);
-        $http = new \GuzzleHttp\Client(['timeout' => 5]);
-        $upstream = $http->send($outbound);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Custom-Header', '');
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        $stream = function () use ($data) {
+            echo '<div class="comment">' . $data . '</div>';
+        };
+        return response()->stream($stream, 200, ['Content-Type' => 'text/html']);
     }
 }

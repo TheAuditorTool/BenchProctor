@@ -5,18 +5,15 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
 
 #[Route('/BenchmarkTest00248', methods: ['POST'])]
 class BenchmarkTest00248Controller
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $data = vsprintf('%1$s', [$userInput]);
-        $result = $conn->fetchAssociative('SELECT name FROM users WHERE id = ?', [$data]);
-        if ($result === false) { return new JsonResponse(["error" => "not found"], 404); }
-        $value = $result['name'];
+        $userInput = $request->request->get('multipart_field', '');
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $content = file_get_contents('/var/app/data/' . (string)$data);
         return new JsonResponse(["committed" => true]);
     }
 }

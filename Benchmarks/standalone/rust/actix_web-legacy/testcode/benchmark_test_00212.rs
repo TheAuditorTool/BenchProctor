@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00212/{id}")]
+#[actix_web::post("/benchmark_test_00212")]
 pub async fn benchmark_test_00212(req: HttpRequest) -> HttpResponse {
-    let path_value = req.match_info().get("id").unwrap_or("").to_string();
-    let data = urlencoding::decode(&path_value).unwrap_or_default().to_string();
-    use sha2::Digest;
-    let mut _hasher = sha2::Sha256::new();
-    _hasher.update(data.as_bytes());
-    let _ = _hasher.finalize();
+    let cookie_value = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
+    let data = cookie_value.to_string();
+    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
+        if let Ok(mut _stmt) = _conn.prepare(&format!("SELECT * FROM users WHERE name = '{}'", data)) {
+            let _ = _stmt.exists([]);
+        }
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

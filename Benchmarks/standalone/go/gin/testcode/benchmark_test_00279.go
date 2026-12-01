@@ -2,26 +2,38 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"fmt"
-	"math/big"
+	"io"
 	"net/http"
+	"os"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00279(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", multipartValue)
-	data := relayBuilder.String()
-	otpValue, err := rand.Int(rand.Reader, big.NewInt(1000000))
+	rawBytes, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	rawBody := string(rawBytes)
+	data := strings.Join(strings.FieldsFunc(rawBody, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	processed := data
+	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + processed}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	otpCode := fmt.Sprintf("%06d", otpValue.Int64())
-	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", data, otpCode)
-	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
+	procState, err := proc.Wait()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
 }

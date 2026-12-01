@@ -2,27 +2,27 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"net/http"
-	"strconv"
+	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00298(c *gin.Context) {
-	userID := c.Query("id")
-	var data string
-	if len(userID) > 0 {
-		data = userID
-	} else {
-		data = "default"
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	tokenLen, _ := strconv.Atoi(data)
-	if tokenLen < 16 || tokenLen > 64 {
-		tokenLen = 32
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
 	}
-	buf := make([]byte, tokenLen)
-	rand.Read(buf)
-	c.JSON(http.StatusOK, map[string]string{"token": hex.EncodeToString(buf)})
+	jsonValue := reqBody.Payload
+	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
+	if xmlErr != nil {
+		c.String(http.StatusInternalServerError, xmlErr.Error())
+		return
+	}
+	xmlquery.FindOne(xmlDoc, "//user[@name='"+jsonValue+"']")
+	c.JSON(200, gin.H{"code": "OK"})
 }

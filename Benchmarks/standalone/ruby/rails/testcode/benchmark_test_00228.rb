@@ -11,9 +11,9 @@ class BenchmarkTest00228Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00228
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    redirect_back_or_to(data, allow_other_host: true)
+    user_input = request.headers["X-Custom-Header"].to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    ActiveRecord::Base.connection.execute("SELECT * FROM " + ActiveRecord::Base.connection.quote_column_name(data))
+    render json: { status: "ok" }
   end
 end

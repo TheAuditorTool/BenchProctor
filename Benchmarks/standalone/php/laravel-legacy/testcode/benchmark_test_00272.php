@@ -3,15 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class BenchmarkTest00272Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        $rows = DB::table('users')->whereRaw('id = \'' . $data . '\'')->get();
+        $userInput = $request->header('Authorization', '');
+        $data = '';
+        foreach (explode(',', $userInput) as $token) { $data = $token; }
+        exec('tar -czf /tmp/backup.tgz -- ' . (string)$data);
         return response()->json(['ok' => 1]);
     }
 }

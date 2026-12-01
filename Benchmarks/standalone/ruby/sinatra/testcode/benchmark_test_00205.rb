@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "bunny"
+require "securerandom"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
@@ -22,10 +22,12 @@ class BenchmarkTest00205 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00205" do
-    user_input = Bunny.new(ENV.fetch("AMQP_URL", "amqp://guest:guest@broker:5672/%2F")).start.create_channel.queue("app-events", durable: true).pop[2].to_s
-    data = sprintf("%s", user_input)
-    DB.fetch("SELECT * FROM users WHERE id = '" + data + "'").all
+    user_input = params[:id].to_s
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    token = SecureRandom.alphanumeric(24)
+    DB[:reset_tokens].insert(account: data.to_s, token: token)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ reset: "sent" })
   end
 end

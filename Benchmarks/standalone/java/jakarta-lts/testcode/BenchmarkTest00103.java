@@ -30,23 +30,25 @@ public class BenchmarkTest00103 {
         }
     }
 
-    record FormData(String payload) {}
-
     @GET
     @Path("/BenchmarkTest00103")
     @Produces(MediaType.APPLICATION_JSON)
     public Response BenchmarkTest00103(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
         String originValue = origin != null ? origin : "";
-        FormData payload = new FormData(originValue);
-        String data = payload.payload();
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher blockMode = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.engines.AESEngine.newInstance());
-        blockMode.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[blockMode.getOutputSize(plain.length)];
-        int sealedLen = blockMode.processBytes(plain, 0, plain.length, sealed, 0);
-        sealedLen += blockMode.doFinal(sealed, sealedLen);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.util.Arrays.copyOf(sealed, sealedLen)));
+        String data;
+        if (originValue.length() > 256) { data = originValue.substring(0, 256); }
+        else { data = originValue; }
+        if (!data.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { return Response.status(400).build(); }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.NamingEnumeration<javax.naming.NameClassPair> groupEntries = ctx.list("cn=" + data + ",ou=groups,dc=example,dc=com");
+            int groupSize = 0;
+            while (groupEntries.hasMore()) { groupEntries.next(); groupSize++; }
+            response.setHeader("X-Group-Size", String.valueOf(groupSize));
+        } finally { ctx.close(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

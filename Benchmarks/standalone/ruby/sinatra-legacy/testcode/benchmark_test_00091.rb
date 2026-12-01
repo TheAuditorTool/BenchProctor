@@ -18,9 +18,11 @@ class BenchmarkTest00091 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00091" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    user_input = request.env["HTTP_ORIGIN"].to_s
     data = "#{user_input}"
-    File.write("/var/uploads/" + data, "data")
+    _coerced = Float(data, exception: false).to_s
+    parsed_num = _coerced
+    settings.set(:announcement, parsed_num.to_s)
     content_type :json
     JSON.generate({ status: "ok" })
   end

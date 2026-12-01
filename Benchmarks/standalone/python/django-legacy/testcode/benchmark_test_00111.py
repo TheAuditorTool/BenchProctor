@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
+from django.core.cache import cache
 from dataclasses import dataclass
-import json
 
 
 @dataclass
@@ -11,9 +10,8 @@ class FormData:
     content_type: str = 'text/plain'
 
 def BenchmarkTest00111(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    form = FormData(payload=json_value)
+    ua_value = request.META.get('HTTP_USER_AGENT', '')
+    form = FormData(payload=ua_value)
     data = form.payload
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    domain = match.group(1)
-    return JsonResponse({'domain': domain}, status=200)
+    cache.set('active_tenant', str(data), None)
+    return JsonResponse({"saved": True})

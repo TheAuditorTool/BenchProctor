@@ -2,17 +2,42 @@
 package testcode
 
 import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00074(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	capture := func() string { return strings.TrimSpace(authHeader) }
-	data := capture()
-	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
-	c.JSON(200, gin.H{"code": "OK"})
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	jsonValue := reqBody.Payload
+	segments := strings.Split(jsonValue, ",")
+	data := strings.Join(segments, " ")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	blockCipher, err := aes.NewCipher(keyHash[:])
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	gcm, err := cipher.NewGCM(blockCipher)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	nonce := make([]byte, gcm.NonceSize())
+	rand.Read(nonce)
+	cipherOut := gcm.Seal(nonce, nonce, []byte(data), nil)
+	c.JSON(http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
 }

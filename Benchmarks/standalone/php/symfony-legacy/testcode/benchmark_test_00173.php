@@ -11,15 +11,11 @@ class BenchmarkTest00173Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+$#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $processed . "']/email)");
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $outbound = new \GuzzleHttp\Psr7\Request('GET', (string)$data);
+        $http = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
+        $upstream = $http->send($outbound);
         return new JsonResponse(["committed" => true]);
     }
 }

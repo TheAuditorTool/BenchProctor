@@ -1,10 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import os
-from starlette.responses import PlainTextResponse
-import json
-from fastapi.responses import JSONResponse
+import numpy as np
+from starlette.responses import JSONResponse
 
+
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 app = FastAPI()
 
@@ -23,9 +28,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00155")
 async def BenchmarkTest00155(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    data = ' '.join(str(graphql_var).split())
-    checked_path = os.path.join('/var/app/data', os.path.basename(data))
-    with open(checked_path, 'r') as fh:
-        content = fh.read()
-    return PlainTextResponse(content)
+    ua_value = request.headers.get('user-agent', '')
+    data = RequestPayload(ua_value).value
+    quantity = int(str(data))
+    total_cents = np.int32(quantity) * np.int32(1999)
+    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)

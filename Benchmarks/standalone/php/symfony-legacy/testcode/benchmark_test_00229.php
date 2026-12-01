@@ -11,10 +11,12 @@ class BenchmarkTest00229Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        $claims = openssl_decrypt((string)$data, 'aes-256-ecb', getenv('DATA_ENC_KEY'));
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $data = '';
+        foreach (explode(',', $userInput) as $token) { $data = $token; }
+        $outbound = new \GuzzleHttp\Psr7\Request('GET', (string)$data);
+        $http = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
+        $upstream = $http->send($outbound);
         return new JsonResponse(["committed" => true]);
     }
 }

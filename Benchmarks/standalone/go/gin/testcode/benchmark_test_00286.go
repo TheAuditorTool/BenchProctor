@@ -2,25 +2,36 @@
 package testcode
 
 import (
-	"bytes"
-	"fmt"
-	"html/template"
+	"encoding/json"
 	"net/http"
+	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"github.com/microcosm-cc/bluemonday"
 )
 
 func BenchmarkTest00286(c *gin.Context) {
-	var commentText string
-	DB.QueryRow("SELECT text FROM comments LIMIT 1").Scan(&commentText)
-	data := fmt.Sprintf("%s", commentText)
-	processed := bluemonday.UGCPolicy().Sanitize(data)
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	var data string
+	if len(graphqlVar) > 0 {
+		data = graphqlVar
+	} else {
+		data = "default"
+	}
+	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
+	if parseErr != nil {
+		c.String(http.StatusBadRequest, "malformed order")
 		return
 	}
-	c.Data(200, "text/html", bioPage.Bytes())
+	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
+	if totalNode == nil {
+		c.String(http.StatusBadRequest, "order total missing")
+		return
+	}
+	orderTotal := totalNode.InnerText()
+	c.JSON(http.StatusOK, map[string]string{"total": orderTotal})
 }

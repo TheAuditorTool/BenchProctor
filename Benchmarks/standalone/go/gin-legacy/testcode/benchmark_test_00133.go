@@ -2,9 +2,10 @@
 package testcode
 
 import (
-	"context"
 	"fmt"
-	"os/exec"
+	"io/ioutil"
+	"math/rand"
+	"net/http"
 	"strings"
 	"time"
 
@@ -12,13 +13,18 @@ import (
 )
 
 func BenchmarkTest00133(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", refererValue)
-	data := relayBuilder.String()
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", data)
-	output, _ := cmd.CombinedOutput()
-	c.Data(200, "text/plain", output)
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	rawBody := string(rawBytes)
+	var data string
+	for _, token := range strings.Split(rawBody, ",") {
+		data = token
+	}
+	tokenRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
+	apiToken := fmt.Sprintf("%016x", tokenRNG.Uint64())
+	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
+	c.JSON(http.StatusOK, map[string]string{"token": apiToken})
 }

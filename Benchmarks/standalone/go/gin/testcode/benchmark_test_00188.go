@@ -2,34 +2,22 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"fmt"
 	"net/http"
 	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00188(c *gin.Context) {
-	userID := c.Query("id")
-	hexBytes, _ := hex.DecodeString(userID)
-	data := string(hexBytes)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+	authHeader := c.GetHeader("Authorization")
+	data := strings.Join(strings.FieldsFunc(authHeader, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
 	processed := data
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + processed + "'")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer rows.Close()
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Header("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", processed)
 }

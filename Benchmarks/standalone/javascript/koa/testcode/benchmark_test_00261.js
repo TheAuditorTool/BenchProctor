@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const vm = require("node:vm");
 
 const BenchmarkTest00261 = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  const value = row.name;
+  const userInput = ctx.request.headers["x-forwarded-for"] || "";
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  vm.runInNewContext(String(processed), { Math });
   ctx.body = { ack: true };
 }
 

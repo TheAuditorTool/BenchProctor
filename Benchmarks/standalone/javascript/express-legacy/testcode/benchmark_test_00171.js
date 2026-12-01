@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
+const path = require("path");
+const fs = require("fs");
 
 async function BenchmarkTest00171(req, res) {
-  const userInput = req.headers.referer || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
+  const userInput = req.body || "";
+  const formData = Object.freeze({ payload: userInput });
+  const data = formData.payload;
+  const resolved = path.resolve("/var/app/data", data);
+  if (!resolved.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  const checkedPath = resolved;
+  fs.writeFileSync(checkedPath, "data");
   res.json({ done: true });
 }
 

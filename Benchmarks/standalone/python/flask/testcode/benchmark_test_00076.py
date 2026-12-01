@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives import padding
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from flask import Flask, request, jsonify
-import os
-import hashlib
+from app_runtime import db
 
 
 app = Flask(__name__)
@@ -22,11 +19,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00076", methods=["POST"])
 def BenchmarkTest00076():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    data = f'{forwarded_ip!s}'
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    padder = padding.PKCS7(128).padder()
-    padded = padder.update(str(data).encode()) + padder.finalize()
-    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-    ciphertext = encryptor.update(padded) + encryptor.finalize()
-    return jsonify({'length': len(ciphertext)}), 200
+    field_value = request.form.get('field', '')
+    data = str(field_value).replace('\x00', '')
+    db.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+    return jsonify({"result": "success"})

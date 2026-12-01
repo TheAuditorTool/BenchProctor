@@ -1,12 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from Crypto.Hash import SHA256
-from pydantic import BaseModel
-from starlette.responses import JSONResponse
+from lxml import etree
+import json
+from fastapi.responses import JSONResponse
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 app = FastAPI()
 
@@ -24,8 +21,13 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00163")
-async def BenchmarkTest00163(request: Request, req: UserInput):
-    json_value = req.payload
-    data = json_value if json_value else 'default'
-    digest = SHA256.new(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+async def BenchmarkTest00163(request: Request):
+    forwarded_ip = request.headers.get('x-forwarded-for', '')
+    try:
+        data = json.loads(forwarded_ip).get('value', forwarded_ip)
+    except (json.JSONDecodeError, AttributeError):
+        data = forwarded_ip
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    find_user(tree)
+    return {"updated": True}

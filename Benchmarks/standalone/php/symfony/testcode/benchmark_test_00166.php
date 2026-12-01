@@ -11,13 +11,10 @@ class BenchmarkTest00166Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = vsprintf('%1$s', [$userInput]);
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
+        $userInput = $request->cookies->get('session_token', '');
+        $data = urldecode($userInput);
+        $sealed = base64_decode((string)$data, true) ?: '';
+        $claims = openssl_decrypt(substr($sealed, 28), 'aes-256-gcm', getenv('DATA_ENC_KEY'), OPENSSL_RAW_DATA, substr($sealed, 0, 12), substr($sealed, 12, 16));
         return new JsonResponse(["committed" => true]);
     }
 }

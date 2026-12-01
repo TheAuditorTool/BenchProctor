@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const stream = require("node:stream");
 
 const BenchmarkTest00060 = async (ctx) => {
-  const userInput = process.env.APP_INPUT || "";
+  const userInput = ctx.request.headers.origin || "";
   const trim = (v) => String(v).trim();
   const data = trim(userInput);
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("sha256")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+  JSON.parse(data);
   ctx.body = { ack: true };
 }
 

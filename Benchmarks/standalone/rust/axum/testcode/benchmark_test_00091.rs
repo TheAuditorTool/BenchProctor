@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::extract::Query;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn benchmark_test_00091(body: Bytes) -> impl IntoResponse {
-    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let _prefix: String = graphql_var.chars().next().map(|c| c.to_lowercase().to_string()).unwrap_or_default();
-    let data = match _prefix.as_str() {
-        "h" => graphql_var.to_lowercase(),
-        "f" => graphql_var.to_uppercase(),
-        _ => graphql_var.trim().to_string(),
-    };
-    crate::shared::store_session("data", &data);
+pub async fn benchmark_test_00091(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    let user_id = params.get("id").cloned().unwrap_or_default();
+    let data = String::from_utf8_lossy(&hex::decode(&user_id).unwrap_or_default()).to_string();
+    let _q = format!("SELECT * FROM users WHERE id = '{}'", data);
+    if let Ok(_pool) = sqlx::PgPool::connect("postgres://app:app@localhost/appdb").await {
+        let _ = sqlx::query(sqlx::AssertSqlSafe(_q)).execute(&_pool).await;
+    }
     Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
 from flask import Flask, request, jsonify
+import os
+import hashlib
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
 
 
 app = Flask(__name__)
@@ -19,7 +22,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00173", methods=["POST"])
 def BenchmarkTest00173():
-    field_value = request.form.get('field', '')
-    data = '%s' % str(field_value)
-    parsed = json.loads(data)
-    return jsonify({'parsed': str(parsed)}), 200
+    raw_body = request.get_data(as_text=True)
+    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(raw_body).encode(), 8))
+    return jsonify({'length': len(ciphertext)}), 200

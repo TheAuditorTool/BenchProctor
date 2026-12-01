@@ -1,20 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import urllib.request
-from urllib.parse import urlparse
-from pydantic import BaseModel
-from starlette.responses import JSONResponse
-import re
+from lxml import etree
+from fastapi import Form
+from fastapi.responses import JSONResponse
 
-
-class UserInput(BaseModel):
-    payload: str = ''
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 app = FastAPI()
 
@@ -32,14 +21,12 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00210")
-async def BenchmarkTest00210(request: Request, req: UserInput):
-    json_value = req.payload
-    data = RequestPayload(json_value).value
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = data
-    outbound = urllib.request.Request(str(target_url), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
+async def BenchmarkTest00210(request: Request, field: str = Form('')):
+    field_value = field
+    if field_value:
+        data = field_value
+    else:
+        data = ''
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
     return {"updated": True}

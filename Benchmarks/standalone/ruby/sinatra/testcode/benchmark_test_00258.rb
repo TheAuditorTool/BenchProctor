@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "open-uri"
 
 class BenchmarkTest00258 < Sinatra::Base
   before do
@@ -18,9 +19,14 @@ class BenchmarkTest00258 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00258" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    data = user_input ? user_input : ''
-    response.set_cookie(:session, { value: data, httponly: true, same_site: :strict })
+    user_input = request.body.read
+    _prefix = user_input[0,1].downcase
+    data = case _prefix
+           when 'h' then user_input.downcase
+           when 'f' then user_input.upcase
+           else user_input.strip
+           end
+    URI.open(data, redirect: false).read
     content_type :json
     JSON.generate({ status: "ok" })
   end

@@ -5,13 +5,11 @@ use axum::response::Json;
 
 pub async fn benchmark_test_00123(headers: HeaderMap) -> impl IntoResponse {
     let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    use aes_gcm::aead::{Aead, KeyInit};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    if let Ok(_gcm) = aes_gcm::Aes256Gcm::new_from_slice(&data_key) {
-        let _nonce: [u8; 12] = rand::random();
-        let mut _ciphertext = _nonce.to_vec();
-        _ciphertext.extend(_gcm.encrypt(aes_gcm::Nonce::from_slice(&_nonce), auth_header.as_bytes()).unwrap_or_default());
-        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+    let data = if auth_header.len() <= 4096 { auth_header.clone() } else { auth_header.chars().take(4096).collect() };
+    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
+        ldap3::drive!(_conn);
+        let _ = _ldap.compare(&format!("uid={},ou=people,dc=example,dc=com", data), "employeeType", "manager").await;
+        let _ = _ldap.unbind().await;
     }
     Json(serde_json::json!({"count": 0})).into_response()
 }

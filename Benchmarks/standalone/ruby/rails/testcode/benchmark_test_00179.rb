@@ -11,16 +11,10 @@ class BenchmarkTest00179Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00179
-    user_input = User.first&.name.to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    return render json: { error: "not found" }, status: 404 if plan.nil?
-    limit = plan.fetch(:requests)
-    render json: { requests: limit }
+    user_input = cookies[:session_token].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    Object.new.instance_eval(data.to_s)
+    render json: { status: "ok" }
   end
 end

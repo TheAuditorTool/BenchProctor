@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
+require "nokogiri"
 
 class BenchmarkTest00254Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,20 +12,17 @@ class BenchmarkTest00254Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00254
-    user_input = request.headers["Authorization"].to_s
-    _prefix = user_input[0,1].downcase
-    data = case _prefix
-           when 'h' then user_input.downcase
-           when 'f' then user_input.upcase
-           else user_input.strip
-           end
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      render json: { error: "forbidden host" }, status: 403
+    user_input = request.headers["X-Forwarded-For"].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
       return
     end
-    target_url = data
-    URI.open(target_url).read
-    render json: { status: "ok" }
+    processed = data
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + processed.to_s + "']/role")
+    render json: { roles: roles.map(&:text) }
   end
 end

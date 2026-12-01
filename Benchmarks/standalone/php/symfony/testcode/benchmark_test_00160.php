@@ -11,9 +11,11 @@ class BenchmarkTest00160Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $userInput . "']");
+        $userInput = $request->cookies->get('session_token', '');
+        $data = "{$userInput}";
+        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
+        $zone = $zones[(string)$data];
+        $zoneName = $zone->getName();
         return new JsonResponse(["committed" => true]);
     }
 }

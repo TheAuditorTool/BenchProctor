@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -18,9 +18,13 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00100")
-  async BenchmarkTest00100(@Headers("origin") origin: string): Promise<unknown> {
-    const userInput = origin || "";
-    crypto.createHash("sha256").update(userInput).digest("hex");
-    return { created: true };
+  async BenchmarkTest00100(@Headers("authorization") auth: string): Promise<unknown> {
+    const userInput = auth || "";
+    const pending: string[] = String(userInput).split(',');
+    const collected: string[] = [];
+    while (pending.length) { collected.push(pending.shift() ?? ""); }
+    const data: string = collected.join(',');
+    const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
+    return fileContent;
   }
 }

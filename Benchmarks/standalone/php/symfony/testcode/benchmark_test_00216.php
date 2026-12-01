@@ -11,9 +11,11 @@ class BenchmarkTest00216Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
+        $userInput = $request->headers->get('Host', '');
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        $errno = 0; $errstr = '';
+        fsockopen((string) parse_url((string)$data, PHP_URL_HOST), 80, $errno, $errstr, 30);
         return new JsonResponse(["committed" => true]);
     }
 }

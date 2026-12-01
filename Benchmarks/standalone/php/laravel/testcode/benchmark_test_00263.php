@@ -2,21 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 namespace App\Http\Controllers;
 
-use Illuminate\Support\Facades\DB;
+use Illuminate\Http\Request;
 
 class BenchmarkTest00263Controller
 {
-    public function __invoke()
+    public function __invoke(Request $request)
     {
-        $userInput = DB::selectOne('SELECT name FROM users LIMIT 1')->name;
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
+        $userInput = $request->header('Authorization', '');
+        $data = sprintf('%s', $userInput);
+        $upload = $request->file((string)$data);
+        $value = $upload->getClientOriginalName();
         return response()->json(['ok' => 1]);
     }
 }

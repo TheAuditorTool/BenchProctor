@@ -12,7 +12,8 @@ class BenchmarkTest00274Controller < ApplicationController
   end
   def benchmark_test_00274
     user_input = request.headers["X-Forwarded-For"].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    render inline: "<p><%= raw comment %></p>", locals: { comment: data }
+    data = "#{user_input}"
+    Marshal.load(data)
+    render json: { status: "ok" }
   end
 end

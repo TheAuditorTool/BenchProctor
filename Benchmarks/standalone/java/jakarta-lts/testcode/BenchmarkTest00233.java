@@ -33,15 +33,12 @@ public class BenchmarkTest00233 {
     @GET
     @Path("/BenchmarkTest00233")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00233(@Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String envValue = java.util.Optional.ofNullable(System.getenv("APP_INPUT")).orElse("");
-        String data = String.format("%s", envValue);
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        jakarta.servlet.http.Cookie sessionCookie = new jakarta.servlet.http.Cookie("session", cookieValue);
-        sessionCookie.setPath("/");
-        sessionCookie.setHttpOnly(true);
-        sessionCookie.setAttribute("SameSite", "Strict");
-        response.addCookie(sessionCookie);
+    public Response BenchmarkTest00233(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String hostValue = host != null ? host : "";
+        java.io.StringWriter sw = new java.io.StringWriter();
+        new java.io.PrintWriter(sw).printf("%s", hostValue);
+        String data = sw.toString();
+        request.getServletContext().setAttribute("siteBanner", data);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

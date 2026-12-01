@@ -11,11 +11,9 @@ class BenchmarkTest00326Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00326
-    user_input = request.query_parameters[:q].to_s
-    data = user_input ? user_input : ''
-    result = User.find_by(name: data)
-    return render json: { error: "not found" }, status: 404 if result.nil?
-    value = result.name
-    render json: { name: value }
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    data = user_input.gsub("\u0000", "")
+    Marshal.load(data)
+    render json: { status: "ok" }
   end
 end

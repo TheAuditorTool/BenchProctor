@@ -3,19 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class BenchmarkTest00149Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $pending = explode(',', $userInput);
-        $data = '';
-        while (count($pending)) { $data = array_shift($pending); }
-        $iv = random_bytes(12);
-        $tag = '';
-        $_ct = openssl_encrypt((string)$data, 'aes-256-gcm', getenv('DATA_ENC_KEY'), 0, $iv, $tag);
-        $ciphertext = base64_encode($iv . $tag . $_ct);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Referer', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        $tokenBytes = random_bytes(16);
+        $token = bin2hex($tokenBytes);
+        DB::statement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

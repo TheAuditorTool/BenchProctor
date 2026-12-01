@@ -2,11 +2,11 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"strings"
 
-	"golang.org/x/crypto/sha3"
+	"github.com/antchfx/xmlquery"
 )
 
 func BenchmarkTest00124(w http.ResponseWriter, r *http.Request) {
@@ -14,15 +14,24 @@ func BenchmarkTest00124(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	pending := strings.Split(userID, ",")
-	var data string
-	for len(pending) > 0 {
-		data = pending[0]
-		pending = pending[1:]
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	strongDigest := sha3.New256()
-	strongDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(strongDigest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	jsonValue := reqBody.Payload
+	var data string
+	if jsonValue != "" {
+		data = jsonValue
+	}
+	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
+	if parseErr != nil {
+		http.Error(w, "malformed order", http.StatusBadRequest)
+		return
+	}
+	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
+	orderTotal := totalNode.InnerText()
+	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
 }

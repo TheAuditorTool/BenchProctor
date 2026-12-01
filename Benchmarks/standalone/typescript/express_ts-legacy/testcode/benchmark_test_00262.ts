@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import lodash from "lodash";
+import * as fs from "fs";
+import * as crypto from "crypto";
 
 export const BenchmarkTest00262 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+  const userInput = (req.cookies?.session_token as string) || "";
+  const data = String(userInput).slice(0, 200);
+  const _sk = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
+  const _siv = crypto.randomBytes(12);
+  const _scipher = crypto.createCipheriv("aes-256-gcm", _sk, _siv);
+  const _sct = Buffer.concat([_scipher.update(String(data), "utf8"), _scipher.final()]);
+  const _stag = _scipher.getAuthTag();
+  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([_siv, _stag, _sct]));
+  res.json({ accepted: true });
 }

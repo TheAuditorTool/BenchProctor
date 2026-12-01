@@ -2,13 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00170() {
-  user_input="$HTTP_HOST"
-  if _parsed=`printf "%d" "${user_input}" 2>/dev/null`; then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
+  user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
+  data="${user_input//$'\x00'/}"
+  printf '%s' "$data" | openssl enc -aes-256-ctr -pbkdf2 -iter 600000 -pass env:DATA_ENC_KEY -out /var/app/run/record.enc
 }
 
 benchmark_test_00170 "$@"

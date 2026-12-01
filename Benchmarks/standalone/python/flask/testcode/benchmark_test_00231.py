@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, jsonify
+import re
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
@@ -17,11 +17,15 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00231/<path_param>", methods=["POST"])
-def BenchmarkTest00231(path_param):
-    path_value = path_param
-    def normalize(value):
-        return value.strip()
-    data = normalize(path_value)
-    os.system('echo ' + str(data))
-    return jsonify({"result": "success"})
+@app.route("/BenchmarkTest00231", methods=["POST"])
+def BenchmarkTest00231():
+    field_value = request.form.get('field', '')
+    if field_value:
+        data = field_value
+    else:
+        data = ''
+    match = re.match(r'^[^@]+@([^@]+)$', str(data))
+    if match is None:
+        return jsonify({'error': 'not an email address'}), 400
+    domain = match.group(1)
+    return jsonify({'domain': domain}), 200

@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
 class BenchmarkTest00220 < Sinatra::Base
-  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,16 +18,10 @@ class BenchmarkTest00220 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00220" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
+    user_input = request.env["HTTP_REFERER"].to_s
     tokens = user_input.split(',')
     data = tokens.join(' ')
-    schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.\-]+\z/) }
-    unless schema.call(value: data.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    session.update(display_name: processed.to_s, updated_at: Time.now.to_i)
+    IO.popen(["sh", "-c", "echo " + data], &:read)
     content_type :json
     JSON.generate({ status: "ok" })
   end

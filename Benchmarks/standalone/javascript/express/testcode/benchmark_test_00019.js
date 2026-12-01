@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
 
 async function BenchmarkTest00019(req, res) {
-  const userInput = req.body || "";
-  const data = `${userInput}`;
-  nodeSerialize.unserialize(data);
+  const userInput = req.headers.host || "";
+  const [data] = String(userInput).split(',');
+  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const processed = data;
+  req.session.data = String(processed);
   res.json({ done: true });
 }
 

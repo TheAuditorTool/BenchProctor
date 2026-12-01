@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00132() {
-  user_input="`mysql -N -e 'SELECT name FROM users LIMIT 1'`"
-  printf -v data "%s" "${user_input}"
-  rm -f "/var/app/data/$data"
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  data=`echo "$user_input" | jq -r '.value // empty' 2>/dev/null || echo ""`
+  echo "$data" | xmllint --noent --nonet - > /dev/null 2>&1
 }
 
 benchmark_test_00132 "$@"

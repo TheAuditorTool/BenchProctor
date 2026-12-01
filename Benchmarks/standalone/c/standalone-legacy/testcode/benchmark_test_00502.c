@@ -6,14 +6,20 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libgen.h>
 
 void benchmark_test_00502(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    char *_found = strchr(data, '=');
-    printf("%c\n", *_found);
+    (void)argc; (void)argv;
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    char _bn_copy[512];
+    snprintf(_bn_copy, sizeof(_bn_copy), "%s", data);
+    char _bn_path[1024];
+    snprintf(_bn_path, sizeof(_bn_path), "/var/app/data/%s", basename(_bn_copy));
+    const char *arg = _bn_path;
+    FILE *_f = fopen(arg, "w");
+    if (_f) fclose(_f);
 }

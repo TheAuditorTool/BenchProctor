@@ -20,10 +20,18 @@ public class BenchmarkTest00123 {
     }
 
     @GetMapping("/BenchmarkTest00123")
-    public void BenchmarkTest00123(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        java.util.Map.Entry<String,String> kv = java.util.Map.entry(uaValue, "query");
-        String data = kv.getKey();
-        response.getWriter().print("<div>" + data + "</div>");
+    public void BenchmarkTest00123(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String hostValue = host != null ? host : "";
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        byte[] streamNonce = new byte[12]; new java.security.SecureRandom().nextBytes(streamNonce);
+        org.bouncycastle.crypto.modes.ChaCha20Poly1305 aead = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
+        aead.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), streamNonce));
+        byte[] plain = hostValue.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[aead.getOutputSize(plain.length)];
+        int sealedLen = aead.processBytes(plain, 0, plain.length, sealed, 0);
+        aead.doFinal(sealed, sealedLen);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

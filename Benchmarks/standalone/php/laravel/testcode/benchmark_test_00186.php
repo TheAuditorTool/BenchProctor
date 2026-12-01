@@ -3,18 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class BenchmarkTest00186Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
+        $userInput = $request->header('Authorization', '');
         $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
         $data = $payload->value();
-        $_coerced = max(0, min((int)$data, 1048576));
-        $boundedVal = $_coerced;
-        $quantity = (int) $boundedVal;
-        $lineTotal = intval($quantity * 1999);
-        return response()->json(['line_total_cents' => $lineTotal], 200);
+        mt_srand(ctype_digit((string)$data) ? (int)$data : 42);
+        $token = mt_rand();
+        DB::statement('UPDATE users SET token_hash = ? WHERE email = ?', [(string)$token, (string)$data]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

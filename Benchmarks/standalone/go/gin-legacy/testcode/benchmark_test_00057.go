@@ -2,21 +2,36 @@
 package testcode
 
 import (
-	"encoding/base64"
 	"io/ioutil"
 	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00057(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	decodedBytes, _ := base64.StdEncoding.DecodeString(authHeader)
-	data := string(decodedBytes)
-	content, err := ioutil.ReadFile("/var/app/data/" + data)
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+	fieldValue := c.PostForm("field")
+	var data string
+	if len(fieldValue) > 0 {
+		data = fieldValue
+	} else {
+		data = "default"
+	}
+	parsedURL, parseErr := url.Parse(data)
+	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	c.Data(200, "text/plain", content)
+	targetUrl := data
+	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := fetchClient.Get(targetUrl)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

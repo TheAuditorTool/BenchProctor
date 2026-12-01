@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-from lxml import etree
+from flask import Flask, current_app
+from flask import request, jsonify
+from pydantic import Field, ValidationError, create_model
 
 
 app = Flask(__name__)
@@ -19,8 +20,16 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00019", methods=["POST"])
 def BenchmarkTest00019():
-    raw_body = request.get_data(as_text=True)
-    data = '{}'.format(raw_body)
-    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(data).encode(), _parser)
+    ua_value = request.headers.get('User-Agent', '')
+    pending = list(str(ua_value).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    try:
+        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.\\-]+$")))(value=str(data))
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    processed = data
+    current_app.config['ACTIVE_TENANT'] = str(processed)
     return jsonify({"result": "success"})

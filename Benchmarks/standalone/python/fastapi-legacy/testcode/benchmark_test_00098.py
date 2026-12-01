@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from lxml import etree
+from starlette.responses import StreamingResponse
+import re
 from starlette.responses import JSONResponse
 
 
@@ -21,13 +22,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00098")
 async def BenchmarkTest00098(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    data = '%s' % str(ua_value)
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
-    return {"updated": True}
+    referer_value = request.headers.get('referer', '')
+    data = referer_value if referer_value else 'default'
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    return StreamingResponse(iter(['<div>' + str(processed) + '</div>']), media_type='text/html')

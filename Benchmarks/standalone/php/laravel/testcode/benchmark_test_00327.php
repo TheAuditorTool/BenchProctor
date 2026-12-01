@@ -8,10 +8,10 @@ class BenchmarkTest00327Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->query('id', '');
+        $data = "{$userInput}";
+        $processed = \Parsedown::instance()->setSafeMode(true)->text($data);
+        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $processed]);
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

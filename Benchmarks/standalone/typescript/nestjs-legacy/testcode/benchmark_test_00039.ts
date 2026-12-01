@@ -1,8 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, Res } from "@nestjs/common";
+import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Database from "better-sqlite3";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -16,12 +24,13 @@ class FailureFilter implements ExceptionFilter {
 @Controller("benchmark")
 @UseFilters(FailureFilter)
 export class BenchmarkController {
-  @Post("BenchmarkTest00039/:id")
-  async BenchmarkTest00039(@Param("id") pathId: string, @Res() res: Response): Promise<unknown> {
-    const userInput = pathId;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    return res.status(302).set("Location", String(data)).end();
+  @Post("BenchmarkTest00039")
+  @UsePipes(new ValidationPipe())
+  async BenchmarkTest00039(@Body() dto: UserInputDto): Promise<unknown> {
+    const userInput = dto.payload;
+    const [data] = String(userInput).split(',');
+    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+    appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
+    return { created: true };
   }
 }

@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "net/ldap"
 
 class BenchmarkTest00296 < Sinatra::Base
   before do
@@ -18,14 +19,12 @@ class BenchmarkTest00296 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00296" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    data = format("%<value>s", value: user_input)
-    unless %w[config.json index.html readme.md].include?(data.to_s)
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
-    end
-    checked_path = data
-    File.write(checked_path, "data")
+    user_input = params[:id].to_s
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
     content_type :json
     JSON.generate({ status: "ok" })
   end

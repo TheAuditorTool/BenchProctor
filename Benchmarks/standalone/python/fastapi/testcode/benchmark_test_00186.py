@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
+import io
+import defusedxml.ElementTree
 from fastapi.responses import JSONResponse
 
 
@@ -20,10 +22,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00186")
 async def BenchmarkTest00186(request: Request):
-    host_value = request.headers.get('host', '')
-    if host_value:
-        data = host_value
-    else:
-        data = ''
-    eval(str(data))
+    raw_body = (await request.body()).decode('utf-8')
+    data = ' '.join(str(raw_body).split())
+    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
+        element.clear()
     return {"updated": True}

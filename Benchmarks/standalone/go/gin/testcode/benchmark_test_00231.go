@@ -2,6 +2,8 @@
 package testcode
 
 import (
+	"crypto/md5"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -9,13 +11,10 @@ import (
 )
 
 func BenchmarkTest00231(c *gin.Context) {
-	header, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
-		return
-	}
-	uploadName := header.Filename
-	data := strings.ReplaceAll(uploadName, "\x00", "")
-	http.SetCookie(c.Writer, &http.Cookie{Name: "session", Value: data, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	c.JSON(200, gin.H{"code": "OK"})
+	refererValue := c.GetHeader("Referer")
+	trimField := func(v string) string { return strings.TrimSpace(v) }
+	data := trimField(refererValue)
+	hash := md5.Sum([]byte(data))
+	hashStr := fmt.Sprintf("%x", hash)
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

@@ -30,20 +30,16 @@ public class BenchmarkTest00173 {
         }
     }
 
-    @POST
+    @GET
     @Path("/BenchmarkTest00173")
-    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00173(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        String data = String.format("%s", xmlValue);
-        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
-        staxFactory.setProperty(javax.xml.stream.XMLInputFactory.SUPPORT_DTD, false);
-        staxFactory.setProperty(javax.xml.stream.XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
-        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(data));
-        StringBuilder xmlText = new StringBuilder();
-        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+    public Response BenchmarkTest00173(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String hostValue = host != null ? host : "";
+        java.util.Properties box = new java.util.Properties();
+        box.setProperty("value", hostValue);
+        String data = box.getProperty("value", "");
+        String digestHex = org.apache.commons.codec.digest.DigestUtils.sha1Hex(data);
+        response.setHeader("X-Hash", digestHex);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

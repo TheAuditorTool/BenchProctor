@@ -1,16 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
-use url::Url;
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
 #[actix_web::post("/benchmark_test_00241")]
-pub async fn benchmark_test_00241(req: HttpRequest, body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let mut data = String::new();
-    for token in raw_body.split(',') { data = token.to_string(); }
-    let parsed = Url::parse(&data).unwrap_or_else(|_| Url::parse("http://invalid").unwrap());
-    static _RE_HOST: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(api\\.priv\\.local|cdn\\.edgecdn\\.io)$").unwrap());
-    if !_RE_HOST.is_match(parsed.host_str().unwrap_or("")) { return HttpResponse::Forbidden().finish(); }
-    let target_url = data.clone();
-    use actix_web::Responder;
-    actix_web::web::Redirect::to(target_url.clone()).respond_to(&req).map_into_boxed_body()
+pub async fn benchmark_test_00241(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let multipart_value = {
+        let mut _mv = String::new();
+        if let Some(Ok(mut _field)) = payload.next().await {
+            let mut _buf: Vec<u8> = Vec::new();
+            while let Some(Ok(_chunk)) = _field.next().await {
+                _buf.extend_from_slice(&_chunk);
+            }
+            _mv = String::from_utf8_lossy(&_buf).to_string();
+        }
+        _mv
+    };
+    let data: String = multipart_value.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| multipart_value.clone());
+    let mut _rng = fastrand::Rng::new();
+    let _token = _rng.u64(..);
+    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

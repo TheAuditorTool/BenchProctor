@@ -5,6 +5,7 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import java.io.*;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
@@ -33,22 +34,14 @@ public class BenchmarkTest00235 {
     @GET
     @Path("/BenchmarkTest00235")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00235(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = transform.apply(authHeader);
-        class SchemaInput {
-            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.\\-]+$") final String value;
-            SchemaInput(String value) { this.value = value; }
+    public Response BenchmarkTest00235(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String originValue = origin != null ? origin : "";
+        String data = originValue.replace("\u0000", "");
+        byte[] serBytes = java.util.Base64.getDecoder().decode(data);
+        try (ObjectInputStream ois = new ObjectInputStream(new java.io.ByteArrayInputStream(serBytes))) {
+            Object obj = ois.readObject();
+            response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
         }
-        javax.validation.Validator schemaValidator = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!schemaValidator.validate(new SchemaInput(data)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
-        java.util.Map<String, Object> sessionProfile = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
-        if (sessionProfile == null) {
-            sessionProfile = new java.util.concurrent.ConcurrentHashMap<>();
-            request.getSession().setAttribute("profile", sessionProfile);
-        }
-        sessionProfile.putAll(java.util.Map.of("displayName", data));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

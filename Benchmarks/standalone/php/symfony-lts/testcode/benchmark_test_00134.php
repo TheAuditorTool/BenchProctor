@@ -11,11 +11,12 @@ class BenchmarkTest00134Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $requested = (int) $data;
-        $wrapped = unpack('l', pack('l', $requested + 1))[1];
-        return new JsonResponse(['wrapped' => $wrapped], 200);
+        $userInput = $request->getContent();
+        $data = '';
+        foreach (explode(',', $userInput) as $token) { $data = $token; }
+        $doc = new \DOMDocument();
+        $doc->loadXML((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
+        $name = $doc->getElementsByTagName('name')->item(0)?->textContent;
+        return new JsonResponse(["committed" => true]);
     }
 }

@@ -8,10 +8,11 @@ class BenchmarkTest00049Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        session(['data' => (string) $data]);
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $form->payload;
+        ini_set('yaml.decode_php', '0');
+        $document = yaml_parse((string)$data);
         return response()->json(['ok' => 1]);
     }
 }

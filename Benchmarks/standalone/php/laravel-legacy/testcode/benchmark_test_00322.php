@@ -8,10 +8,11 @@ class BenchmarkTest00322Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        $data = "{$userInput}";
-        $records = (int) $data;
-        $frame = str_repeat("\0", (int) ($records * 16));
-        return response()->json(['frame_bytes' => strlen($frame)], 200);
+        $userInput = $request->header('X-Custom-Header', '');
+        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $payload->value();
+        $upload = $request->file((string)$data);
+        $value = $upload->getClientOriginalName();
+        return response()->json(['ok' => 1]);
     }
 }

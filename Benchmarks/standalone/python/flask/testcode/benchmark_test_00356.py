@@ -1,7 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
+import json
 from flask import Flask, request, jsonify
-from app_runtime import db
+import importlib
 
+
+def _revive_typed(fields):
+    type_name = fields.pop('__type__', None)
+    if type_name is None:
+        return fields
+    module_name, _, class_name = type_name.rpartition('.')
+    return getattr(importlib.import_module(module_name), class_name)(**fields)
 
 app = Flask(__name__)
 
@@ -19,8 +27,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00356", methods=["POST"])
 def BenchmarkTest00356():
-    cookie_value = request.cookies.get('session_token', '')
-    data = '{}'.format(cookie_value)
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    value = result['name']
-    return jsonify({'name': str(value)}), 200
+    forwarded_ip = request.headers.get('X-Forwarded-For', '')
+    data = '%s' % str(forwarded_ip)
+    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
+    return jsonify({'parsed': str(parsed)}), 200

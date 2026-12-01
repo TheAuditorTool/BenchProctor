@@ -8,10 +8,17 @@ class BenchmarkTest00202Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        file_put_contents('/var/uploads/' . $data, 'data');
+        $userInput = $request->cookie('session_token', '');
+        $_prefix = strtolower(substr($userInput, 0, 1));
+        $data = '';
+        switch ($_prefix) {
+            case 'h': $data = strtolower($userInput); break;
+            case 'f': $data = strtoupper($userInput); break;
+            default: $data = trim($userInput); break;
+        }
+        $hashCtx = hash_init('md4');
+        hash_update($hashCtx, (string)$data);
+        $digest = hash_final($hashCtx);
         return response()->json(['ok' => 1]);
     }
 }

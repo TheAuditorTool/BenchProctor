@@ -9,8 +9,7 @@ class BenchmarkTest00264Controller
     public function __invoke(Request $request)
     {
         $userInput = $request->json('variables.input', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        $content = file_get_contents('/var/app/data/' . (string)$data);
+        file_get_contents((string)$userInput, false, stream_context_create(['http' => ['follow_location' => 0]]));
         return response()->json(['ok' => 1]);
     }
 }

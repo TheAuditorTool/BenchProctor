@@ -20,13 +20,7 @@ class BenchmarkTest00274 < Sinatra::Base
   post "/benchmark_test_00274" do
     user_input = request.env["HTTP_REFERER"].to_s
     data = "%s" % user_input
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      halt 403, JSON.generate({ error: "forbidden host" })
-      return
-    end
-    target_url = data
-    redirect target_url
+    File.write("/var/uploads/" + data, "data")
     content_type :json
     JSON.generate({ status: "ok" })
   end

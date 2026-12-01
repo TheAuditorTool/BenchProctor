@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import ctypes
+import json
 from flask import Flask, request, jsonify
+import importlib
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+def _revive_typed(fields):
+    type_name = fields.pop('__type__', None)
+    if type_name is None:
+        return fields
+    module_name, _, class_name = type_name.rpartition('.')
+    return getattr(importlib.import_module(module_name), class_name)(**fields)
 
 app = Flask(__name__)
 
@@ -26,13 +27,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00074", methods=["POST"])
 def BenchmarkTest00074():
-    ua_value = request.headers.get('User-Agent', '')
-    data = RequestPayload(ua_value).value
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    processed = _bounded
-    count = int(processed)
-    records = ctypes.create_string_buffer(min(count, 65536) * 64)
-    return jsonify({'allocated': len(records)}), 200
+    field_value = request.form.get('field', '')
+    kind = 'json' if str(field_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(field_value).strip()
+        case _:
+            data = str(field_value)
+    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
+    return jsonify({'parsed': str(parsed)}), 200

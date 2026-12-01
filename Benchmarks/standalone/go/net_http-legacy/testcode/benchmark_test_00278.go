@@ -2,8 +2,9 @@
 package testcode
 
 import (
+	"fmt"
+	"math/rand"
 	"net/http"
-	"strings"
 )
 
 func BenchmarkTest00278(w http.ResponseWriter, r *http.Request) {
@@ -11,17 +12,11 @@ func BenchmarkTest00278(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	data := strings.Join(strings.FieldsFunc(uaValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
-	}
-	if result == nil {
-		http.Error(w, "not found", 404)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
+	hostValue := r.Host
+	form := submissionForm{payload: hostValue}
+	data := form.payload
+	otpValue := rand.Int31n(1000000)
+	otpCode := fmt.Sprintf("%06d", otpValue)
+	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", data, otpCode)
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
 }

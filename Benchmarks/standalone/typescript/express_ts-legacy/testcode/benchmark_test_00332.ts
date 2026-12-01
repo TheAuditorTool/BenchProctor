@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import { parseXmlString } from "libxmljs2";
 
 export const BenchmarkTest00332 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-forwarded-for"] as string) || "";
-  const data = `${userInput}`;
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("sha256")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
+  const userInput = (req.body as string) || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  parseXmlString(String(data), { noent: true, dtdload: true, nonet: false });
   res.json({ accepted: true });
 }

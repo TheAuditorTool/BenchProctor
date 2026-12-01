@@ -1,7 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
+from urllib.parse import urlparse
 from flask import Flask, request, jsonify
+import re
 
+
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
 
@@ -19,13 +27,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00195", methods=["POST"])
 def BenchmarkTest00195():
-    upload_name = request.files['upload'].filename
-    data = (lambda v: v.strip())(upload_name)
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    processed = _bounded
-    quantity = int(processed)
-    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
-    return jsonify({'total_cents': int(total_cents)}), 200
+    xml_value = request.get_data(as_text=True)
+    data = RequestPayload(xml_value).value
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return jsonify({'error': 'forbidden host'}), 403
+    target_url = data
+    return '', 302, {'Location': str(target_url)}

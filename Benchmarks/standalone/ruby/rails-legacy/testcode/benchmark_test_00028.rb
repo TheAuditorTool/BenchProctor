@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "socket"
 
 class BenchmarkTest00028Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,15 +13,8 @@ class BenchmarkTest00028Controller < ApplicationController
   end
   def benchmark_test_00028
     user_input = request.body.read
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      render json: { error: "forbidden host" }, status: 403
-      return
-    end
-    target_url = data
-    response.set_header("Location", target_url)
-    head :found
+    data = user_input.split(/[ \t]+/).join(" ")
+    TCPSocket.new(URI.parse(data.to_s).host, 80).close
+    render json: { status: "ok" }
   end
 end

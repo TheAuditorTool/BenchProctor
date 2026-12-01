@@ -2,12 +2,13 @@
 package testcode
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"net/http"
-	"strings"
 
-	"github.com/antchfx/xmlquery"
+	mdparser "github.com/yuin/goldmark/v2/parser"
+	mdhtml "github.com/yuin/goldmark/v2/renderer/html"
 )
 
 func BenchmarkTest00131(w http.ResponseWriter, r *http.Request) {
@@ -18,11 +19,10 @@ func BenchmarkTest00131(w http.ResponseWriter, r *http.Request) {
 	}
 	rawBody := string(rawBytes)
 	data := fmt.Sprintf("%s", rawBody)
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']")
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	var mdBuf bytes.Buffer
+	mdSource := []byte(data)
+	_ = mdhtml.New().Render(&mdBuf, mdSource, mdparser.New().Parse(mdSource))
+	processed := mdBuf.String()
+	htmlOut := "<div>" + processed + "</div>"
+	w.Write([]byte(htmlOut))
 }

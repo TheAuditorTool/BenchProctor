@@ -2,10 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00181() {
-  user_input="$HTTP_AUTHORIZATION"
-  normalize() { local _v="$1"; printf "%s" "$_v" | tr -d "\r\n"; }
-  data=$(normalize "$user_input")
-  timeout 10 sh -c "getent passwd $data"
+  user_input="$HTTP_REFERER"
+  data=$(printf "%s" "$user_input")
+  echo "data" > "/var/uploads/$data"
 }
 
 benchmark_test_00181 "$@"

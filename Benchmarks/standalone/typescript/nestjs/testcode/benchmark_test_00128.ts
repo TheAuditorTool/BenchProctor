@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Controller, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,13 +18,12 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00128")
-  async BenchmarkTest00128(@Body("field") field: string): Promise<unknown> {
-    const userInput = field || "";
-    const capture = (v: string) => (): string => v.trim();
-    const readInput = capture(userInput);
-    const data: string = readInput();
-    const recordCount = parseInt(String(data), 10);
-    const table = new ArrayBuffer((recordCount * 64) >>> 0);
-    return { allocated: table.byteLength };
+  @UseInterceptors(FileInterceptor("file"))
+  async BenchmarkTest00128(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const userInput = file?.originalname || "";
+    const data = `${userInput}`;
+    const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    new Function("return (" + String(processed) + ");")();
+    return { created: true };
   }
 }

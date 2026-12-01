@@ -8,14 +8,11 @@ class BenchmarkTest00256Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        $data = urldecode($userInput);
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NONET);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Forwarded-For', '');
+        $data = sprintf('%s', $userInput);
+        $stream = function () use ($data) {
+            echo '<div class="comment">' . e($data) . '</div>';
+        };
+        return response()->stream($stream, 200, ['Content-Type' => 'text/html']);
     }
 }

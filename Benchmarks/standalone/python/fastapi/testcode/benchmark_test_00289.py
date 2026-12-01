@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import ldap3
-import re
-from dataclasses import dataclass
+import hashlib
+from pydantic import BaseModel
 from starlette.responses import JSONResponse
-import os
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+class UserInput(BaseModel):
+    payload: str = ''
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = FastAPI()
 
@@ -28,13 +28,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00289")
-async def BenchmarkTest00289(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    form = FormData(payload=xml_value)
-    data = form.payload
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(processed) + ')', attributes=['cn'])
-    return {"updated": True}
+async def BenchmarkTest00289(request: Request, req: UserInput):
+    json_value = req.payload
+    reader = make_reader(json_value)
+    data = reader()
+    digest = hashlib.sha1(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

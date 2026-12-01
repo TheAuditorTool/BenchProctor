@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Res } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Headers, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,9 +17,12 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00015")
-  async BenchmarkTest00015(@Headers("host") host: string, @Res() res: Response): Promise<unknown> {
-    const userInput = host || "";
-    const data = String(userInput).replace(/\u0000/g, "");
-    return res.status(302).set("Location", String(data)).end();
+  async BenchmarkTest00015(@Headers("origin") origin: string, @Req() req: Request): Promise<unknown> {
+    const userInput = origin || "";
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (e) { data = userInput; }
+    req.app.locals.announcement = String(data);
+    return { created: true };
   }
 }

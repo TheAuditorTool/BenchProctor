@@ -4,10 +4,10 @@ The operational guide: how to pick the cases you want, run a scanner against the
 score. For what the release is and why it is built the way it is, see [README.md](README.md); for
 the release history, see [changelog.md](changelog.md).
 
-The current release is `2026.11.22.1`, the cases and answer keys of `2026.11.22` with both scorers
-fixed: 15,372 standalone cases, one file per case, in all 11 languages, and 368 multi-service
-applications. It is published as plain files in `Benchmarks/`;
-nothing needs unpacking. Earlier releases are under [`archive/`](archive/), one zip per release.
+The current release is `2026.12.01`, a fresh draw scored by scorer 2.0: 15,372 standalone cases,
+one file per case, in all 11 languages, and 368 multi-service applications. It is published as
+plain files in `Benchmarks/`; nothing needs unpacking. Earlier releases are under
+[`archive/`](archive/), one zip per release.
 
 ## 1. Pick your cases
 
@@ -45,8 +45,14 @@ Benchmarks/standalone/<language>/
   README.md                          folder-local notes, including what each generation folder targets
   <framework>[-legacy|-lts]/
     testcode/                        the cases you scan
-    expectedresults-2026.11.22.csv   the answer key for this folder
+    expectedresults-2026.12.01.csv   the answer key for this folder
 ```
+
+Each answer-key row is `test name, category, real vulnerability, CWE, mount form`. The fifth
+column says how the case is wired into its folder's router: in the JavaScript and TypeScript
+folders, an inline `require`, a top-level or destructured `require`, a named or namespace import, a
+sub-router module (`router_1.js` and so on beside the cases) or a route table; `fixed` in a folder
+whose framework wires every case one way. Tools and scorers that read four columns are unaffected.
 
 Every framework folder except C, C++ and Bash also carries its language's dependency manifest next
 to `testcode/`, listing the packages its cases import at exact versions of that generation's line:
@@ -55,9 +61,9 @@ to `testcode/`, listing the packages its cases import at exact versions of that 
 want to run a case. Some frameworks carry other build files their toolchain needs, such as
 `tsconfig.json`. None of them hold labels.
 
-Compiling some C and C++ cases needs a library's development headers (SQLite, libcurl and OpenSSL
-for C; hiredis and the RabbitMQ C client for C++), because neither standard library has an SQL,
-HTTP, cryptography or message-queue API. See
+Compiling some C cases needs a library's development headers (SQLite, libcurl and OpenSSL),
+because the C standard library has no SQL, HTTP or cryptography API; the C++ cases include only
+standard and POSIX headers. See
 [C and C++ prerequisites](README.md#c-and-c-prerequisites) for the install commands.
 
 ## 3. Run and score a standalone folder
@@ -68,16 +74,19 @@ your-tool scan Benchmarks/standalone/java/spring/testcode --format sarif -o resu
 
 # score against that folder's answer key
 python Benchmarks/standalone/java/score_sarif.py results.sarif \
-  Benchmarks/standalone/java/spring/expectedresults-2026.11.22.csv
+  Benchmarks/standalone/java/spring/expectedresults-2026.12.01.csv
 ```
 
 Score each generation folder against its own answer key: test names restart in every folder, so
 one SARIF file per folder keeps the matching unambiguous.
 
-The scorer matches a finding to a case by file and recovers the finding's CWE from the SARIF
-`ruleId`, the result or rule `properties` or `tags` (for example `external/cwe/cwe-089`), or CWE
-`taxa`. If your tool emits no CWE at all, add `--match-mode filename`: any finding on a vulnerable
-file then counts. That mode rewards over-flagging, so prefer the default when your tool emits CWEs.
+The scorer matches a finding to a case by file, and counts the case as detected when the finding
+names its CWE or a narrower form of it (the CWE families are listed in [SCORING.md](SCORING.md)). It
+reads every CWE a finding names from the SARIF `ruleId`, the result or rule `properties` or `tags`
+(for example `external/cwe/cwe-089`), or the CWE taxonomy. If your tool emits no CWE at all, add
+`--match-mode filename`: any finding on a vulnerable file then counts. That mode rewards
+over-flagging, so prefer the default when your tool emits CWEs. A SARIF that reaches the cases under
+two folders is refused: scan and score one folder at a time.
 
 If your tool does not attempt some classes, declare its scope: `--skip-categories ldapi,sqli`
 leaves those classes out, and `--categories null_deref,use_after_free` scores only those. The
@@ -91,6 +100,8 @@ The scorer prints a confusion matrix and, from it, three numbers:
 - `TPR` (true-positive rate): the share of vulnerable cases your tool flagged.
 - `FPR` (false-positive rate): the share of safe cases your tool flagged.
 - `J` (Youden's J = TPR - FPR): the headline score.
+- Naming precision, beside the score and never part of it: 1.0 when every detection named its class
+  and no other, lower when findings named several classes at once.
 
 `J` is reported two ways. **Category-averaged** weights each class equally, so a few large classes
 cannot dominate; **flat aggregate** weights every case equally. A perfect tool scores `J = +100%`.
@@ -111,8 +122,8 @@ Benchmarks/applications/
   README.md                                 folder-local notes
   <service-graph>/
     applications/<application>/             one project: docker-compose.yml and services/<service>/
-    expectedresults-2026.11.22.csv          one row per labeled flow, with its file and line
-    expectedresults-chains-2026.11.22.csv   the service graph and whether the chain completes
+    expectedresults-2026.12.01.csv          one row per labeled flow: its file and its sink statement's lines
+    expectedresults-chains-2026.12.01.csv   the service graph and whether the chain completes
 ```
 
 Each application is written in one generation of both its services, legacy or modern, and each
@@ -122,8 +133,8 @@ targets. Scan a service graph's `applications/` directory as one tree, then scor
 ```bash
 your-tool scan Benchmarks/applications/nestjs-spring/applications --format sarif -o results.sarif
 python Benchmarks/applications/score_apps.py \
-  --flows  Benchmarks/applications/nestjs-spring/expectedresults-2026.11.22.csv \
-  --chains Benchmarks/applications/nestjs-spring/expectedresults-chains-2026.11.22.csv \
+  --flows  Benchmarks/applications/nestjs-spring/expectedresults-2026.12.01.csv \
+  --chains Benchmarks/applications/nestjs-spring/expectedresults-chains-2026.12.01.csv \
   --tool-sarif results.sarif
 ```
 
@@ -131,14 +142,31 @@ The scorer reports a triple and never averages it into one number:
 
 - **Flow judgment** (Youden's J): did the tool decide correctly whether each labeled flow is
   exploitable?
-- **CWE identification**: for the flows it judged correctly, did it name the right CWE? The exact
-  CWE scores 1, its parent in the CWE hierarchy scores a half.
+- **CWE identification**: for the flows it judged correctly, did it name the right CWE? Naming the
+  flow's CWE or a narrower form of it scores 1; naming its parent in the CWE hierarchy scores a half.
+  Naming precision, beside it and never in it: 1.0 when a flow's findings name its class and no
+  other, 1/k when they name k classes.
 - **Chain reconstruction**: how much of the service graph did the tool recover, and did it name the
-  weakness at the entry that makes the rest reachable?
+  weakness at the entry that makes the rest reachable? Each application is scored against what it
+  can give, so a perfect answer scores 1.0 on every application, with or without a front door; an
+  application whose flow judgment is below the floor scores 0 and stays in the mean. Beside it:
+  planted-CWE recall (how many of each application's planted weaknesses the tool named, each by a
+  finding on the sink statement of the flow that plants it), chain J (completed chains claimed
+  against blocked chains left unclaimed; a chain is claimed only when the tool's code flows cover
+  every edge of it), front-door J (weak front doors reported against controlled ones), and chain
+  precision.
 
-A finding matches a flow by file and line, with a tolerance of two lines. Its CWEs are read as
-`score_sarif.py` reads them: from the `ruleId`, the result or rule `properties` or `tags`, or CWE
-`taxa`.
+A finding judges a flow when it is on the flow's file and its line is inside the flow's sink
+statement: the answer key's `line` to `line_end`, the first and last line of the statement that
+performs the flow's dangerous operation (one line for most flows; more where the statement opens a
+block or continues its arguments). Each flow is judged once. A second finding on a judged flow, and
+a finding on no declared flow (a Dockerfile, a lockfile, a dependency advisory), are reported and
+never counted as false positives. The entry weakness counts only from a finding on the entry
+service's file that judged no flow. Its CWEs are read as
+`score_sarif.py` reads them, and a result SARIF marks as no finding (kind `pass`, `notApplicable`
+or `informational`, a suppressed result, a baseline result the scan no longer finds) is not read. Artifact URIs may be relative to the service graph's folder, to its
+`applications/` directory, or absolute; scan one graph per SARIF. [SCORING.md](SCORING.md) has every
+rule.
 
 ## 5. Verify the files
 

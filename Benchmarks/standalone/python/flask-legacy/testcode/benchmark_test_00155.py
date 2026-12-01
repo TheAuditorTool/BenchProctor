@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import html
-from flask import Flask, request
-from flask import jsonify
+import ldap3
+from flask import Flask, request, jsonify
+import os
 
 
 app = Flask(__name__)
@@ -20,7 +20,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00155", methods=["POST"])
 def BenchmarkTest00155():
-    user_id = request.args.get('id', '')
-    data = str(user_id).replace('\x00', '')
-    processed = html.escape(data)
-    return '<div>' + str(processed) + '</div>'
+    host_value = request.headers.get('Host', '')
+    data = f'{host_value!s}'
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return jsonify({"result": "success"})

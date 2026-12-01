@@ -2,11 +2,10 @@
 import { Request, Response } from "express";
 
 export const BenchmarkTest00331 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.authorization as string) || "";
-  const data = userInput != null ? userInput : '';
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const plan = planQuotas.get(String(data));
-  if (!plan) { res.status(404).json({ error: "unknown plan" }); return; }
-  const { quota } = plan;
-  res.json({ quota }); return;
+  const userInput = (req.headers["user-agent"] as string) || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const emailMatch = String(data).match(/@([A-Za-z0-9.-]+)$/);
+  if (!emailMatch) { res.status(400).json({ error: "not an email address" }); return; }
+  const domain = emailMatch[1];
+  res.json({ domain }); return;
 }

@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-from app_runtime import db
+from django.shortcuts import redirect
+from urllib.parse import unquote
 
 
 def BenchmarkTest00007(request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = db_value if db_value else 'default'
-    db.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
-    return JsonResponse({"saved": True})
+    cookie_value = request.COOKIES.get('session_token', '')
+    data = unquote(cookie_value)
+    return redirect(str(data))

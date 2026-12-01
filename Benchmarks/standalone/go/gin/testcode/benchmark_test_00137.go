@@ -3,19 +3,29 @@ package testcode
 
 import (
 	"fmt"
-	"math/rand/v2"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00137(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(forwardedIP)
-	otpValue := rand.Int32N(1000000)
-	otpCode := fmt.Sprintf("%06d", otpValue)
-	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", data, otpCode)
-	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
+	header, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
+		return
+	}
+	uploadName := header.Filename
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", uploadName)
+	data := relayBuilder.String()
+	var _num float64
+	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
+		return
+	}
+	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
+	trustedSettings.Store("partner_callback_host", boundedVal)
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -11,11 +11,8 @@ class BenchmarkTest00145Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = base64_decode($userInput);
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = $doc->getElementsByTagName('name')->item(0)?->textContent;
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $digest = hash('sha256', (string)$userInput);
         return new JsonResponse(["committed" => true]);
     }
 }

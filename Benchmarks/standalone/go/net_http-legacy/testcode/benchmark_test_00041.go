@@ -2,11 +2,11 @@
 package testcode
 
 import (
-	"context"
+	"encoding/hex"
 	"net/http"
-	"os/exec"
 	"strings"
-	"time"
+
+	"golang.org/x/crypto/md4"
 )
 
 func BenchmarkTest00041(w http.ResponseWriter, r *http.Request) {
@@ -14,12 +14,11 @@ func BenchmarkTest00041(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(headerValue)
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", data)
-	output, _ := cmd.CombinedOutput()
-	w.Write(output)
+	multipartValue := r.FormValue("multipart_field")
+	segments := strings.Split(multipartValue, ",")
+	data := strings.Join(segments, " ")
+	legacyDigest := md4.New()
+	legacyDigest.Write([]byte(data))
+	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

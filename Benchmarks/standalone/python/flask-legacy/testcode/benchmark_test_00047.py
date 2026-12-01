@@ -1,17 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from http.cookies import SimpleCookie
-from flask import Flask, make_response
-from flask import jsonify
+from dataclasses import dataclass
+from flask import Flask, request, jsonify
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -25,14 +22,13 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00047/<path_param>", methods=["POST"])
-def BenchmarkTest00047(path_param):
-    path_value = path_param
-    reader = make_reader(path_value)
-    data = reader()
-    cookie = SimpleCookie()
-    cookie['session'] = str(data)
-    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers.add('Set-Cookie', cookie['session'].OutputString())
-    return resp
+@app.route("/BenchmarkTest00047", methods=["POST"])
+def BenchmarkTest00047():
+    xml_value = request.get_data(as_text=True)
+    form = FormData(payload=xml_value)
+    data = form.payload
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    code = compile(str(processed), '<rule>', 'exec')
+    exec(code)
+    return jsonify({"result": "success"})

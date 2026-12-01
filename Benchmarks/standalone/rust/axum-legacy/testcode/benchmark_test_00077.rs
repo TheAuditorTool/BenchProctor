@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use rand::rngs::OsRng;
 
-pub async fn benchmark_test_00077() -> impl IntoResponse {
-    let msg_value = crate::shared::queue_get_message("app-events");
-    let data = String::from_utf8_lossy(msg_value.as_bytes()).to_string();
-    if let Ok(_target) = reqwest::Url::parse(&data) {
-        let _request = reqwest::Request::new(reqwest::Method::GET, _target);
-        let _client = reqwest::Client::new();
-        _client.execute(_request).await.ok();
-    }
+pub async fn benchmark_test_00077(headers: HeaderMap) -> impl IntoResponse {
+    let host_value = headers.get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let transform = |v: String| v.trim().to_string();
+    let data = transform(host_value.clone());
+    use rand::RngCore;
+    let mut _rng = rand::rngs::OsRng;
+    let _token = _rng.next_u64();
+    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
     Json(serde_json::json!({"count": 0})).into_response()
 }

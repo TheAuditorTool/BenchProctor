@@ -1,9 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import os
 from starlette.responses import JSONResponse
-import json
 
+
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 app = FastAPI()
 
@@ -22,16 +27,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00252")
 async def BenchmarkTest00252(request: Request):
-    env_value = os.environ.get('APP_INPUT', '')
-    try:
-        data = json.loads(env_value).get('value', env_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = env_value
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    processed = _coerced
-    code = compile(str(processed), '<rule>', 'exec')
-    exec(code)
-    return {"updated": True}
+    origin_value = request.headers.get('origin', '')
+    data = RequestPayload(origin_value).value
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
+    return resp

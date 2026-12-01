@@ -11,10 +11,9 @@ class BenchmarkTest00041Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00041
-    user_input = request.headers["Authorization"].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    User.where(id: data).to_a
-    render json: { status: "ok" }
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    redirect_to data, allow_other_host: true
   end
 end

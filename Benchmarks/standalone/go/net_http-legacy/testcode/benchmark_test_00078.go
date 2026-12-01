@@ -3,8 +3,9 @@ package testcode
 
 import (
 	"net/http"
-	"regexp"
 	"strings"
+
+	"github.com/antchfx/xmlquery"
 )
 
 func BenchmarkTest00078(w http.ResponseWriter, r *http.Request) {
@@ -13,13 +14,13 @@ func BenchmarkTest00078(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	refererValue := r.Header.Get("Referer")
-	data := func(v string) string { return strings.TrimSpace(v) }(refererValue)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	trimField := func(v string) string { return strings.TrimSpace(v) }
+	data := trimField(refererValue)
+	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
+	if xmlErr != nil {
+		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
 		return
 	}
-	processed := data
-	htmlOut := "<div>" + processed + "</div>"
-	w.Write([]byte(htmlOut))
+	xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']")
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

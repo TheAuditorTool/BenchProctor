@@ -2,8 +2,9 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 )
@@ -13,16 +14,15 @@ func BenchmarkTest00025(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	var data string
-	for _, token := range strings.Split(authHeader, ",") {
-		data = token
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	originValue := r.Header.Get("Origin")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", originValue)
+	data := relayBuilder.String()
+	parsedURL, parseErr := url.Parse(data)
+	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	processed := data
-	ioutil.WriteFile("/var/app/data/"+processed, []byte("data"), 0644)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	targetUrl := data
+	http.Redirect(w, r, targetUrl, http.StatusFound)
 }

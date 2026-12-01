@@ -11,11 +11,11 @@ class BenchmarkTest00178Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00178
-    user_input = Comment.first&.text.to_s
-    data = format("%<value>s", value: user_input)
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    session.update(display_name: parsed_num.to_s, updated_at: Time.now.to_i)
+    user_input = request.headers["X-Forwarded-For"].to_s
+    data = "%s" % user_input
+    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    parsed_bool = _coerced
+    eval(parsed_bool)
     render json: { status: "ok" }
   end
 end

@@ -18,10 +18,10 @@ class BenchmarkTest00049 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00049" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    File.delete("/var/app/data/" + data)
+    user_input = request.cookies["session_token"].to_s
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    eval(data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

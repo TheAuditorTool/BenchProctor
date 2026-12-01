@@ -11,124 +11,124 @@
   "language": "applications",
   "scorer": {
     "file": "score_apps.py",
-    "sha256": "01bbe39f455a068b1f27c9520c8c3bdbf1d6602a5fdbae26ae5229f11f939fa0"
+    "sha256": "5cc684f3fbebccc26c4c37cf2a119453d229e68ded1372893540d7673bfdd96b"
   },
   "suites": {
     "express-django": {
       "apps": 64,
       "chains_complete": 32,
-      "chains_csv": "expectedresults-chains-2026.11.22.csv",
-      "chains_sha256": "328c187b4c5f1652386f92c3e07295bedb848f7232e00b5efc54684de631b87c",
-      "csv_sha256": "cf3e3d05cf26585e786c9fcdf0a1e3117755536521c332250a17090f327337b3",
+      "chains_csv": "expectedresults-chains-2026.12.01.csv",
+      "chains_sha256": "894992c0f47a106d2efe6c388d76c57bf78dcf522a78c6e3e53315f90da1e39a",
+      "csv_sha256": "4b17571552c2a791db5094aa5b453852e17b64314abf60edf567d885d2b95179",
       "edges": 64,
-      "entry_rows": 58,
-      "expectedresults_csv": "expectedresults-2026.11.22.csv",
-      "flows": 920,
+      "entry_rows": 52,
+      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "flows": 919,
       "flows_by_kind": {
-        "benign": 639,
-        "planted": 217,
+        "benign": 640,
+        "planted": 215,
         "primary": 64
       },
-      "published_files": 2018,
-      "safe": 665,
-      "vulnerable": 255
+      "published_files": 2044,
+      "safe": 666,
+      "vulnerable": 253
     },
     "express_ts-flask": {
       "apps": 64,
       "chains_complete": 32,
-      "chains_csv": "expectedresults-chains-2026.11.22.csv",
-      "chains_sha256": "0a363a870ecb12f01c6b4087fc6ffa5c3e9bbe9177b8a914436451c36b4921f0",
-      "csv_sha256": "c0a9dcf3cfea73df9cec6dd890177be4cd7f1c066d7d0d04cf722aa2bcbf022e",
+      "chains_csv": "expectedresults-chains-2026.12.01.csv",
+      "chains_sha256": "4b741978cf80e3d514a45f3249053a81b4d703a14ec1a5d2942f7ad2e644a461",
+      "csv_sha256": "e60b71ea86789b459edd628e838883bf7a1ac84cc1774605e4eed4f37a0943a7",
       "edges": 64,
-      "entry_rows": 57,
-      "expectedresults_csv": "expectedresults-2026.11.22.csv",
+      "entry_rows": 56,
+      "expectedresults_csv": "expectedresults-2026.12.01.csv",
       "flows": 920,
       "flows_by_kind": {
-        "benign": 639,
-        "planted": 217,
+        "benign": 640,
+        "planted": 216,
         "primary": 64
       },
-      "published_files": 2129,
-      "safe": 665,
-      "vulnerable": 255
+      "published_files": 2188,
+      "safe": 666,
+      "vulnerable": 254
     },
     "express_ts-httplib": {
       "apps": 48,
       "chains_complete": 24,
-      "chains_csv": "expectedresults-chains-2026.11.22.csv",
-      "chains_sha256": "f9b8233b8c970d591bd6c1ea5162c97583cc87f2bf78a85de7734ce072b7864f",
-      "csv_sha256": "3524422b16b746ae6bd41c9df4eeaa76e91309f975202b5c8eab5758153cd760",
+      "chains_csv": "expectedresults-chains-2026.12.01.csv",
+      "chains_sha256": "5668094818229e146efc4f28bdc874ffd428053e4e7f4066d51ad747ebb7f349",
+      "csv_sha256": "2fc32b8f35bc1e82ffaaf6a173e9e1fe48f30df74d16135fc134e9a7464faad3",
       "edges": 48,
-      "entry_rows": 34,
-      "expectedresults_csv": "expectedresults-2026.11.22.csv",
-      "flows": 691,
+      "entry_rows": 37,
+      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "flows": 692,
       "flows_by_kind": {
-        "benign": 479,
+        "benign": 480,
         "planted": 164,
         "primary": 48
       },
-      "published_files": 1609,
-      "safe": 499,
+      "published_files": 1606,
+      "safe": 500,
       "vulnerable": 192
     },
     "fastapi-spring": {
       "apps": 64,
       "chains_complete": 32,
-      "chains_csv": "expectedresults-chains-2026.11.22.csv",
-      "chains_sha256": "69a615a33bd03a53792b7101713e4ea83adfbccd22a3025d3e210f9de53d9095",
-      "csv_sha256": "012b44814d49056cc3389fdd638e1e82d9b5fe60234442dd5a5ee970369172a7",
+      "chains_csv": "expectedresults-chains-2026.12.01.csv",
+      "chains_sha256": "7bea9e93c7180386a82674bbdaba6b3d74b71ab09b04e3b0e7669a65b55ce6a0",
+      "csv_sha256": "cd1f83865a841f12a0356af6dfddd5cd247ee41943b5c031d68f53c65550438f",
       "edges": 64,
-      "entry_rows": 55,
-      "expectedresults_csv": "expectedresults-2026.11.22.csv",
-      "flows": 918,
+      "entry_rows": 53,
+      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "flows": 921,
       "flows_by_kind": {
-        "benign": 639,
-        "planted": 215,
+        "benign": 640,
+        "planted": 217,
         "primary": 64
       },
-      "published_files": 1919,
-      "safe": 665,
-      "vulnerable": 253
+      "published_files": 1951,
+      "safe": 666,
+      "vulnerable": 255
     },
     "jakarta-nestjs": {
       "apps": 64,
       "chains_complete": 32,
-      "chains_csv": "expectedresults-chains-2026.11.22.csv",
-      "chains_sha256": "cbb7e996b85d399591ed4e8fe79f1d0bcac2805f4d80aa84aa7840673a8351bb",
-      "csv_sha256": "384cb62f1c48a3590f070b4282f17b82a26263a2349d99ba73dd3c427cfab5cd",
+      "chains_csv": "expectedresults-chains-2026.12.01.csv",
+      "chains_sha256": "9afd7cbf5a173921890b2538a153cc7c9808068dd23db70eaf41e224d9afdb06",
+      "csv_sha256": "9b9a944aa6272ac91c600cf5809637dba8fec9081c2340ac4cb757feae96140c",
       "edges": 64,
-      "entry_rows": 55,
-      "expectedresults_csv": "expectedresults-2026.11.22.csv",
-      "flows": 918,
+      "entry_rows": 54,
+      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "flows": 920,
       "flows_by_kind": {
-        "benign": 639,
-        "planted": 215,
+        "benign": 640,
+        "planted": 216,
         "primary": 64
       },
-      "published_files": 2134,
-      "safe": 665,
-      "vulnerable": 253
+      "published_files": 2167,
+      "safe": 666,
+      "vulnerable": 254
     },
     "nestjs-spring": {
       "apps": 64,
       "chains_complete": 32,
-      "chains_csv": "expectedresults-chains-2026.11.22.csv",
-      "chains_sha256": "d14e882dee5edf038a46a91f1dff08391ee1f5770740b0f4c33ab67f63163959",
-      "csv_sha256": "301fc6fc792544ff7d89b3091ef0d4808645440cc6aa93d59276afdca3be9800",
+      "chains_csv": "expectedresults-chains-2026.12.01.csv",
+      "chains_sha256": "b9aafe7e3f6c216ed5a2395643c4dfa4b0f9d335aeaed90eb93ca84d6484d8db",
+      "csv_sha256": "3e1ee2d7fd543e24a0386fc059601097cc063a775d4fd54dc88eaf6565d43f98",
       "edges": 64,
-      "entry_rows": 57,
-      "expectedresults_csv": "expectedresults-2026.11.22.csv",
-      "flows": 917,
+      "entry_rows": 54,
+      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "flows": 922,
       "flows_by_kind": {
-        "benign": 639,
-        "planted": 214,
+        "benign": 640,
+        "planted": 218,
         "primary": 64
       },
-      "published_files": 2128,
-      "safe": 665,
-      "vulnerable": 252
+      "published_files": 2211,
+      "safe": 666,
+      "vulnerable": 256
     }
   },
   "tier": "curated",
-  "version": "2026.11.22.1"
+  "version": "2026.12.01"
 }

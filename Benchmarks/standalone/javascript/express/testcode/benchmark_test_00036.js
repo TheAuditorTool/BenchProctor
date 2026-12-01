@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeUtil = require("util");
+const libxmljs = require("libxmljs");
 
 async function BenchmarkTest00036(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const formData = Object.freeze({ payload: userInput });
-  const data = formData.payload;
-  req.session.data = String(data);
+  const userInput = req.body || "";
+  const data = nodeUtil.format("%s", userInput);
+  libxmljs.parseXml(data, { noent: false, dtdload: false, nonet: true });
   res.json({ done: true });
 }
 

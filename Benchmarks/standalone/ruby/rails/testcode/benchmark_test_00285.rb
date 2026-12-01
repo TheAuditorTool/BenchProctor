@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
 
 class BenchmarkTest00285Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,13 +11,11 @@ class BenchmarkTest00285Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00285
-    user_input = (params[:variables] || {})[:input].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    _cipher = OpenSSL::Cipher.new("des-ede3-cbc")
-    _cipher.encrypt
-    _cipher.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, _cipher.key_len]
-    iv = _cipher.random_iv
-    ciphertext = iv + _cipher.update(data.to_s) + _cipher.final
-    render json: { ciphertext: Base64.strict_encode64(ciphertext) }
+    user_input = cookies[:session_token].to_s
+    data = "#{user_input}"
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans[data.to_s]
+    limit = plan.fetch(:requests)
+    render json: { requests: limit }
   end
 end

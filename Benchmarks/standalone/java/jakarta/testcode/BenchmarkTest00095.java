@@ -5,6 +5,8 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
@@ -33,13 +35,16 @@ public class BenchmarkTest00095 {
     @GET
     @Path("/BenchmarkTest00095")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00095(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        String data = String.join(" ", userId.split("[ \\t]+"));
-        String processed = data.matches("^(status|info|list|show)$") ? data : "status";
-        ProcessBuilder pb = new ProcessBuilder(new String[]{"sh", "-c", "echo " + processed});
-        pb.redirectErrorStream(true);
-        pb.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response BenchmarkTest00095(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String refererValue = referer != null ? referer : "";
+        java.util.List<String> tokens = new java.util.ArrayList<>();
+        for (String token : refererValue.split(",")) { tokens.add(token.trim()); }
+        String data = String.join(",", tokens);
+        java.nio.file.Path base = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path resolved = base.resolve(data).normalize();
+        if (!resolved.startsWith(base)) { return Response.status(403).build(); }
+        String checkedPath = resolved.toString();
+        Files.write(Paths.get(checkedPath), "data".getBytes());
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

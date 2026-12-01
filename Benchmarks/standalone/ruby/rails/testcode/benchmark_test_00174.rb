@@ -11,11 +11,10 @@ class BenchmarkTest00174Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00174
-    user_input = request.headers["Authorization"].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    result = User.find_by(name: data)
-    value = result.name
-    render json: { name: value }
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    User.find_by_sql("SELECT * FROM users WHERE id = '" + data + "'")
+    render json: { status: "ok" }
   end
 end

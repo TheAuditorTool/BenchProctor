@@ -32,19 +32,18 @@ public class BenchmarkTest00071 {
 
     @POST
     @Path("/BenchmarkTest00071")
-    @Consumes(MediaType.APPLICATION_XML)
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00071(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
+    public Response BenchmarkTest00071(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String rawData = rawBody != null ? rawBody : "";
         String data;
-        try { data = String.valueOf(Integer.parseInt(xmlValue)); }
-        catch (NumberFormatException e) { data = xmlValue; }
-        try { Integer.parseInt(data); }
-        catch (NumberFormatException e) { return Response.status(400).build(); }
-        var boundedVal = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
-        int recordCount = boundedVal;
-        java.nio.ByteBuffer exportBuffer = java.nio.ByteBuffer.allocate(recordCount * 512);
-        response.setHeader("X-Export-Capacity", String.valueOf(exportBuffer.capacity()));
+        try { data = String.valueOf(Integer.parseInt(rawData)); }
+        catch (NumberFormatException e) { data = rawData; }
+        String processed = data.matches("^(admin|operator|viewer|auditor)$") ? data : "admin";
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + processed + "']/@role");
+        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource(new java.io.StringReader("<users><user name=\"alice\" role=\"viewer\"/><user name=\"bob\" role=\"admin\"/></users>")));
+        response.setHeader("X-User-Role", userRole);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

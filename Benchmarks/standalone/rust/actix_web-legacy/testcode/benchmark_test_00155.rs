@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
+use rand::rngs::OsRng;
 
 #[actix_web::post("/benchmark_test_00155")]
 pub async fn benchmark_test_00155(body: web::Bytes) -> HttpResponse {
-    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data: String = graphql_var.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| graphql_var.clone());
-    use rand::{Rng, SeedableRng};
-    let _seed: u64 = data.bytes().fold(0u64, |a, b| a.wrapping_add(b as u64));
-    let mut _rng = rand::rngs::StdRng::seed_from_u64(_seed);
-    let _token: u64 = _rng.gen();
-    crate::shared::store_session("csrf_token", &_token.to_string());
+    let xml_value = String::from_utf8_lossy(&body).to_string();
+    let data = xml_value.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    use rand::RngCore;
+    let mut _rng = rand::rngs::OsRng;
+    let _token = _rng.next_u64();
+    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

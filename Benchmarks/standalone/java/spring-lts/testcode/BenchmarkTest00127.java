@@ -20,17 +20,10 @@ public class BenchmarkTest00127 {
     }
 
     @GetMapping("/BenchmarkTest00127")
-    public void BenchmarkTest00127(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : cookieValue.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        java.util.Map<String, Object> sessionProfile = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
-        if (sessionProfile == null) {
-            sessionProfile = new java.util.concurrent.ConcurrentHashMap<>();
-            request.getSession().setAttribute("profile", sessionProfile);
-        }
-        sessionProfile.putAll(java.util.Map.of("displayName", data));
+    public void BenchmarkTest00127(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String refererValue = referer != null ? referer : "";
+        String data = java.net.URLDecoder.decode(refererValue, java.nio.charset.StandardCharsets.UTF_8);
+        request.getServletContext().setAttribute("siteBanner", data);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

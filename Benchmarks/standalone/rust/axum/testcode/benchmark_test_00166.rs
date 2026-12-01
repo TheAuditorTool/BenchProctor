@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
+use axum::extract::Query;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn benchmark_test_00166(headers: HeaderMap) -> impl IntoResponse {
-    let ua_value = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = if ua_value.len() <= 4096 { ua_value.clone() } else { ua_value.chars().take(4096).collect() };
-    if !["config.json", "index.html", "readme.md"].contains(&data.as_str()) { return (StatusCode::FORBIDDEN, "").into_response(); }
-    let checked_path = format!("/var/app/data/{}", data);
-    tokio::fs::remove_file(&checked_path).await.ok();
+pub async fn benchmark_test_00166(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    let user_id = params.get("id").cloned().unwrap_or_default();
+    let (payload, _origin) = (user_id.clone(), "http");
+    let data = payload;
+    let _profile = std::collections::BTreeMap::from([("display_name".to_string(), data.clone()), ("profile_complete".to_string(), "true".to_string())]);
+    if let Ok(mut _session) = crate::shared::SESSION_STORE.lock() {
+        _session.extend(_profile);
+    }
     Json(serde_json::json!({"count": 0})).into_response()
 }

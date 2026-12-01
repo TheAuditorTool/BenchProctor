@@ -1,16 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import numpy as np
 from starlette.responses import JSONResponse
-import json
+import os
+import hashlib
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 app = FastAPI()
 
@@ -29,13 +24,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00200")
 async def BenchmarkTest00200(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    data = RequestPayload(graphql_var).value
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    processed = _bounded
-    quantity = int(processed)
-    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
-    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)
+    auth_header = request.headers.get('authorization', '')
+    strip_value = lambda v: v.strip()
+    data = strip_value(auth_header)
+    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

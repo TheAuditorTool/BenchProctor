@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "digest"
 
 class BenchmarkTest00112 < Sinatra::Base
   before do
@@ -18,13 +19,11 @@ class BenchmarkTest00112 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00112" do
-    user_input = request.body.read
-    payload, _origin = user_input, 'http'
-    data = payload
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    return halt 404, JSON.generate({ error: "not found" }) if match.nil?
-    domain = match[:domain].downcase
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    digest = Digest::SHA256.base64digest(data.to_s)
     content_type :json
-    JSON.generate({ domain: domain })
+    JSON.generate({ digest: digest })
   end
 end

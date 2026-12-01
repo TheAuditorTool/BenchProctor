@@ -2,34 +2,43 @@
 package testcode
 
 import (
+	"io/ioutil"
+	"net"
 	"net/http"
+	"net/url"
 	"regexp"
-	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
 )
 
 func BenchmarkTest00091(c *gin.Context) {
-	var dbValue string
-	DB.QueryRow("SELECT name FROM users LIMIT 1").Scan(&dbValue)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(dbValue) {
-		c.String(http.StatusBadRequest, "invalid option")
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	processed := dbValue
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		c.String(http.StatusInternalServerError, ldapErr.Error())
+	xmlBody := string(rawBytes)
+	var data string
+	if len(xmlBody) > 0 {
+		data = xmlBody
+	} else {
+		data = "default"
+	}
+	parsedURL, parseErr := url.Parse(data)
+	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	defer ldapConn.Close()
-	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + processed + "))"
-	pagedResult, searchErr := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
-	if searchErr != nil {
-		c.String(http.StatusInternalServerError, searchErr.Error())
+	targetUrl := data
+	dialURL, dialErr := url.Parse(targetUrl)
+	if dialErr != nil {
+		c.String(http.StatusBadRequest, "invalid url")
 		return
 	}
-	c.Header("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
+	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
+	if err == nil {
+		defer conn.Close()
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

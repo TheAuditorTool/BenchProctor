@@ -8,14 +8,10 @@ class BenchmarkTest00075Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        if ($item === null) { return response()->json(["error" => "not found"], 404); }
-        $price = $item->getAttribute('price');
+        $userInput = $request->header('User-Agent', '');
+        if (!preg_match('#^(asc|desc|name|created)$#', (string)$userInput)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $processed = $userInput;
+        system('gzip -f /var/app/reports/' . (string)$processed);
         return response()->json(['ok' => 1]);
     }
 }

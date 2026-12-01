@@ -1,14 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import re
+import subprocess
+from flask import Flask, jsonify
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
 
@@ -24,13 +17,12 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00278", methods=["POST"])
-def BenchmarkTest00278():
-    cookie_value = request.cookies.get('session_token', '')
-    data = RequestPayload(cookie_value).value
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    code = compile(str(processed), '<rule>', 'exec')
-    exec(code)
+@app.route("/BenchmarkTest00278/<path_param>", methods=["POST"])
+def BenchmarkTest00278(path_param):
+    path_value = path_param
+    parts = []
+    for token in str(path_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    subprocess.run('echo ' + str(data), shell=True)
     return jsonify({"result": "success"})

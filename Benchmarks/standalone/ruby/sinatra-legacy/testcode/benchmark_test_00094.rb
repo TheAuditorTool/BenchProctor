@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "socket"
+require "yaml"
 
 class BenchmarkTest00094 < Sinatra::Base
   before do
@@ -19,9 +19,10 @@ class BenchmarkTest00094 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00094" do
-    user_input = params[:id].to_s
-    data = sprintf("%s", user_input)
-    TCPSocket.new(URI.parse(data.to_s).host, 80).close
+    user_input = request.body.read
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    YAML.safe_load(data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

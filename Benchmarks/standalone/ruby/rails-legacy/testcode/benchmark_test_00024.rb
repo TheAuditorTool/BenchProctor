@@ -11,8 +11,9 @@ class BenchmarkTest00024Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00024
-    user_input = request.host.to_s
-    eval(user_input)
-    render json: { status: "ok" }
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    data = format("%<value>s", value: user_input)
+    content = File.read("/var/app/data/" + data)
+    render json: { content: content }
   end
 end

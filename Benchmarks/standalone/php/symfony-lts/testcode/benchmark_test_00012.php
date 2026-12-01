@@ -11,11 +11,11 @@ class BenchmarkTest00012Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $pending = explode(',', $userInput);
-        $data = '';
-        while (count($pending)) { $data = array_shift($pending); }
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->request->get('field', '');
+        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $form->payload;
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->set('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
+        return $resp;
     }
 }

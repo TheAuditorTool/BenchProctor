@@ -9,20 +9,9 @@
 
 void benchmark_test_00132(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    const char *user_input = user_input_buf;
-    size_t _n = strlen(user_input);
-    char *_p = malloc(_n + 1);
-    if (_p == NULL) return;
-    memcpy(_p, user_input, _n + 1);
-    printf("%s\n", _p);
-    memset(_p, 0, _n + 1);
-    free(_p);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char _dst[16];
+    if (strlen(user_input) < sizeof(_dst)) strcpy(_dst, user_input);
+    else _dst[0] = '\0';
+    printf("%s\n", _dst);
 }

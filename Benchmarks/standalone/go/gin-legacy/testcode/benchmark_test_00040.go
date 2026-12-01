@@ -2,20 +2,20 @@
 package testcode
 
 import (
-	"fmt"
 	"io/ioutil"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00040(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	userID := c.Query("id")
+	data := strings.Join(strings.FieldsFunc(userID, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	content, err := ioutil.ReadFile("/var/app/data/" + data)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusNotFound, "not found")
 		return
 	}
-	rawBody := string(rawBytes)
-	data := fmt.Sprintf("%s", rawBody)
-	http.RedirectHandler(data, http.StatusFound).ServeHTTP(c.Writer, c.Request)
+	c.Data(200, "text/plain", content)
 }

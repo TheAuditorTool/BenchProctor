@@ -2,14 +2,9 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/rc4"
-	"crypto/sha256"
 	"fmt"
+	"math/rand"
 	"net/http"
-	"os"
-	"strings"
 )
 
 func BenchmarkTest00271(w http.ResponseWriter, r *http.Request) {
@@ -17,22 +12,15 @@ func BenchmarkTest00271(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	hostValue := r.Host
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", hostValue)
-	data := relayBuilder.String()
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	messageKey := hmac.New(sha256.New, keyHash[:])
-	messageKey.Write(salt)
-	streamCipher, err := rc4.NewCipher(messageKey.Sum(nil)[:16])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	userID := r.URL.Query().Get("id")
+	var data string
+	if len(userID) > 0 {
+		data = userID
+	} else {
+		data = "default"
 	}
-	cipherOut := make([]byte, len(data))
-	streamCipher.XORKeyStream(cipherOut, []byte(data))
-	cipherOut = append(salt, cipherOut...)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
+	otpValue := rand.Int31n(1000000)
+	otpCode := fmt.Sprintf("%06d", otpValue)
+	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", data, otpCode)
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
 }

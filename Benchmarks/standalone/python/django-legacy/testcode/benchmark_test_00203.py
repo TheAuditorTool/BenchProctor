@@ -1,20 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+import json
 import os
 import hashlib
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 def BenchmarkTest00203(request):
-    user_id = request.GET.get('id', '')
-    reader = make_reader(user_id)
-    data = reader()
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    data = ' '.join(str(json_value).split())
+    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
     return JsonResponse({'length': len(ciphertext)}, status=200)

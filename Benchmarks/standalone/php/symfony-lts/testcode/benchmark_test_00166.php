@@ -11,10 +11,11 @@ class BenchmarkTest00166Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $request->getSession()->set('data', (string) $data);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $payload->value();
+        ini_set('yaml.decode_php', '1');
+        $document = yaml_parse((string)$data);
         return new JsonResponse(["committed" => true]);
     }
 }

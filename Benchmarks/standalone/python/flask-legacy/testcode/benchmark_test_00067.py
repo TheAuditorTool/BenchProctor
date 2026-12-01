@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-import re
+from cryptography.fernet import Fernet
 from flask import Flask, request, jsonify
+import os
 
 
 app = Flask(__name__)
@@ -20,13 +20,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00067", methods=["POST"])
 def BenchmarkTest00067():
-    referer_value = request.headers.get('Referer', '')
-    if referer_value:
-        data = referer_value
-    else:
-        data = ''
-    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    subprocess.Popen('echo ' + str(processed), shell=True).wait()
-    return jsonify({"result": "success"})
+    ua_value = request.headers.get('User-Agent', '')
+    strip_value = lambda v: v.strip()
+    data = strip_value(ua_value)
+    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
+    return jsonify({'length': len(ciphertext)}), 200

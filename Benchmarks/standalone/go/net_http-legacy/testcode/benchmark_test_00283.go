@@ -2,9 +2,11 @@
 package testcode
 
 import (
+	"bytes"
+	"fmt"
+	"html"
+	"html/template"
 	"net/http"
-	"net/url"
-	"strings"
 )
 
 func BenchmarkTest00283(w http.ResponseWriter, r *http.Request) {
@@ -12,14 +14,14 @@ func BenchmarkTest00283(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	capture := func() string { return strings.TrimSpace(headerValue) }
-	data := capture()
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
+	userID := r.URL.Query().Get("id")
+	data := fmt.Sprintf("%s", userID)
+	processed := html.EscapeString(data)
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	upstream := upstreams[data]
-	upstreamHost := upstream.Host
-	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
+	w.Write(bioPage.Bytes())
 }

@@ -2,12 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00046() {
-  user_input="$(sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1)"
-  printf -v data "%s" "${user_input}"
-  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "not a number" >&2; exit 1; fi
-  requested=$data
-  alloc_size=$((requested + 1))
-  echo "alloc:$alloc_size"
+  user_input="$HTTP_X_CUSTOM_HEADER"
+  data=$(echo "$user_input" | xxd -r -p 2>/dev/null || echo "")
+  _schema_re='^[a-zA-Z0-9#._-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  processed="$data"
+  mysql -e "SELECT * FROM users WHERE id = '$processed'"
 }
 
 benchmark_test_00046 "$@"

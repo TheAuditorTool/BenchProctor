@@ -8,11 +8,10 @@ class BenchmarkTest00274Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $data . "']");
+        $userInput = $request->header('X-Custom-Header', '');
+        $data = ($userInput !== null) ? $userInput : '';
+        $digestBytes = sodium_crypto_generichash((string)$data);
+        $digest = sodium_bin2hex($digestBytes);
         return response()->json(['ok' => 1]);
     }
 }

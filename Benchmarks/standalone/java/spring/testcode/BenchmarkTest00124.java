@@ -22,15 +22,16 @@ public class BenchmarkTest00124 {
     @PostMapping("/BenchmarkTest00124")
     public void BenchmarkTest00124(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
         String fieldValue = field != null ? field : "";
-        String prefix = fieldValue.length() > 0 ? fieldValue.substring(0, 1).toLowerCase() : "";
         String data;
-        switch (prefix) {
-            case "h": data = fieldValue.toLowerCase(); break;
-            case "f": data = fieldValue.toUpperCase(); break;
-            default: data = fieldValue.strip(); break;
-        }
-        String digestHex = org.apache.commons.codec.digest.DigestUtils.sha1Hex(data);
-        response.setHeader("X-Hash", digestHex);
+        try { data = String.valueOf(Integer.parseInt(fieldValue)); }
+        catch (NumberFormatException e) { data = fieldValue; }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            ctx.search("ou=people,dc=example,dc=com", "(uid=" + data + ")", new javax.naming.directory.SearchControls());
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

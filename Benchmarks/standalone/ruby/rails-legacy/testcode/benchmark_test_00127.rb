@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
 class BenchmarkTest00127Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,13 +12,13 @@ class BenchmarkTest00127Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00127
-    user_input = request.headers["Origin"].to_s
-    def _normalize_local(v)
-      v.to_s.strip
-    end
-    data = _normalize_local(user_input)
-    checked_path = "/var/app/data/" + File.basename(data)
-    File.delete(checked_path)
-    render json: { status: "ok" }
+    user_input = request.headers["Authorization"].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    aes = OpenSSL::Cipher::AES.new(256, :ECB)
+    aes.encrypt
+    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    ciphertext = aes.update(data.to_s) + aes.final
+    render json: { ciphertext: Base64.strict_encode64(ciphertext) }
   end
 end

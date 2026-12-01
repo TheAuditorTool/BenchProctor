@@ -7,23 +7,16 @@
 #include <stdint.h>
 #include <time.h>
 
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
 void benchmark_test_00494(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    const char *user_input = user_input_buf;
-    char _resolved[1024];
-    char _joined[1024];
-    snprintf(_joined, sizeof(_joined), "/var/app/data/%s", user_input);
-    if (realpath(_joined, _resolved) == NULL) return;
-    if (strncmp(_resolved, "/var/app/data/", 14) != 0) return;
-    const char *arg = _resolved;
-    FILE *_f = fopen(arg, "w");
-    if (_f) fclose(_f);
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    const char *data = c_passthrough(user_input);
+    int _req = atoi(data);
+    int _alloc = _req + 1;
+    char *_buf = malloc((size_t)_alloc);
+    if (_buf) free(_buf);
 }

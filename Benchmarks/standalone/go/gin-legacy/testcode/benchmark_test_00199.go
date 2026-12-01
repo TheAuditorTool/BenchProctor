@@ -2,24 +2,28 @@
 package testcode
 
 import (
-	"crypto/sha512"
-	"encoding/hex"
-	"fmt"
-	"io"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00199(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
+	uaValue := c.GetHeader("User-Agent")
+	pending := strings.Split(uaValue, ",")
+	var data string
+	for len(pending) > 0 {
+		data = pending[0]
+		pending = pending[1:]
+	}
+	const exportRecordSize = 512
+	recordCount, err := strconv.ParseInt(data, 10, 32)
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusBadRequest, "invalid record count")
 		return
 	}
-	data := fmt.Sprintf("%s", cookieValue)
-	digest := sha512.New()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
+	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	c.JSON(200, gin.H{"code": "OK"})
 }

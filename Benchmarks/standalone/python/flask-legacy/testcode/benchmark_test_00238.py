@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, jsonify
-from app_runtime import db
+from flask import Flask, render_template_string
+from flask import jsonify
 
 
 app = Flask(__name__)
@@ -17,12 +17,8 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00238", methods=["POST"])
-def BenchmarkTest00238():
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    parts = []
-    for token in str(db_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    db.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
-    return jsonify({"result": "success"})
+@app.route("/BenchmarkTest00238/<path_param>", methods=["POST"])
+def BenchmarkTest00238(path_param):
+    path_value = path_param
+    data = ' '.join(str(path_value).split())
+    return render_template_string('<div>{{ value|safe }}</div>', value=str(data))

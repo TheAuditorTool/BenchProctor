@@ -2,20 +2,29 @@
 package testcode
 
 import (
-	"context"
-	"os/exec"
-	"time"
+	"bytes"
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
+	"net/http"
+	"os"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00246(c *gin.Context) {
-	userID := c.Query("id")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(userID)
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", data)
-	output, _ := cmd.CombinedOutput()
-	c.Data(200, "text/plain", output)
+	uaValue := c.GetHeader("User-Agent")
+	form := submissionForm{payload: uaValue}
+	data := form.payload
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	cipherBlock, _ := des.NewTripleDESCipher(keyHash[:24])
+	iv := make([]byte, des.BlockSize)
+	rand.Read(iv)
+	padLen := des.BlockSize - len(data)%des.BlockSize
+	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
+	cipherOut := make([]byte, len(ptext))
+	cipher.NewCBCEncrypter(cipherBlock, iv).CryptBlocks(cipherOut, ptext)
+	c.JSON(http.StatusOK, map[string]string{"alg": "3des-cbc", "out": fmt.Sprintf("%x%x", iv, cipherOut)})
 }

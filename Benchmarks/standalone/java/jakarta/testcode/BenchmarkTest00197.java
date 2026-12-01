@@ -30,19 +30,20 @@ public class BenchmarkTest00197 {
         }
     }
 
-    @GET
-    @Path("/BenchmarkTest00197/{pathId}")
+    @POST
+    @Path("/BenchmarkTest00197")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00197(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        String data = String.join(" ", pathValue.split("[ \\t]+"));
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.StreamCipher rc4 = new org.bouncycastle.crypto.engines.RC4Engine();
-        rc4.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[plain.length];
-        rc4.processBytes(plain, 0, plain.length, sealed, 0);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+    public Response BenchmarkTest00197(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String rawData = rawBody != null ? rawBody : "";
+        java.util.Map.Entry<String,String> entry = java.util.Map.entry(rawData, "cookie");
+        String data = entry.getKey();
+        try { Integer.parseInt(data); }
+        catch (NumberFormatException e) { return Response.status(400).build(); }
+        var boundedVal = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
+        long requested = boundedVal;
+        long allocSize = requested + 1;
+        response.setHeader("X-Alloc-Size", String.valueOf(allocSize));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

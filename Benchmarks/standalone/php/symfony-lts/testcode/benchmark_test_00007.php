@@ -11,13 +11,13 @@ class BenchmarkTest00007Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        $iv = random_bytes(12);
-        $tag = '';
-        $_ct = openssl_encrypt((string)$data, 'aes-256-gcm', getenv('DATA_ENC_KEY'), 0, $iv, $tag);
-        $ciphertext = base64_encode($iv . $tag . $_ct);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
+        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
+        ldap_bind($ldap, getenv('LDAP_BIND_DN'), getenv('LDAP_BIND_PASS'));
+        $entries = ldap_list($ldap, 'ou=people,dc=example,dc=com', '(mail=' . $data . ')', ['uid', 'cn']);
         return new JsonResponse(["committed" => true]);
     }
 }

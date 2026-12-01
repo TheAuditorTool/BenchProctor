@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as ldapjs from "ldapjs";
+import { Controller, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -18,12 +18,9 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00139")
-  async BenchmarkTest00139(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    const [data] = String(userInput).split(',');
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
-    return { created: true };
+  async BenchmarkTest00139(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const reportSpec = jsYaml.load(String(userInput), { schema: jsYaml.JSON_SCHEMA }) as { title?: unknown } | null;
+    return { title: String(reportSpec?.title ?? "") };
   }
 }

@@ -2,37 +2,26 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"bytes"
+	"html/template"
 	"net/http"
-	"path/filepath"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00260(c *gin.Context) {
-	header, err := c.FormFile("upload")
+	cookieValue, err := c.Cookie("session_token")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	uploadName := header.Filename
-	data := uploadName
-	if _, after, ok := strings.Cut(uploadName, ","); ok {
-		data = after
-	}
-	baseDir := "/var/app/data"
-	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
-	resolvedPath, resolveErr := filepath.EvalSymlinks(cleanPath)
-	if resolveErr != nil {
-		c.String(http.StatusForbidden, "access denied")
+	unpack := func(v string) (string, bool) { return v, v != "" }
+	data, _ := unpack(cookieValue)
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	if resolvedPath != baseDir && !strings.HasPrefix(resolvedPath, baseDir+"/") {
-		c.String(http.StatusForbidden, "access denied")
-		return
-	}
-	checkedPath := resolvedPath
-	ioutil.WriteFile(checkedPath, []byte("data"), 0644)
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "text/html", bioPage.Bytes())
 }

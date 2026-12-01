@@ -8,9 +8,9 @@ class BenchmarkTest00321Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        return \Illuminate\Support\Facades\Redirect::away((string)$data);
+        $userInput = $request->json('payload', '');
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        return response()->json(['ok' => 1]);
     }
 }

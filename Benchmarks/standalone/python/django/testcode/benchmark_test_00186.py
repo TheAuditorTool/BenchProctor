@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from Crypto.Hash import SHA256
+import hashlib
 
 
 def BenchmarkTest00186(request):
-    user_id = request.GET.get('id', '')
-    data = bytes.fromhex(user_id).decode('utf-8', 'ignore')
-    digest = SHA256.new(str(data).encode()).hexdigest()
+    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+    parts = str(auth_header).split(',')
+    data = ' '.join(parts)
+    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
     return JsonResponse({'digest': str(digest)}, status=200)

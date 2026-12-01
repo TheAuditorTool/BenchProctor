@@ -8,11 +8,13 @@ class BenchmarkTest00279Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $errno = 0; $errstr = '';
-        fsockopen((string) parse_url((string)$data, PHP_URL_HOST), 80, $errno, $errstr, 30);
+        $userInput = $request->header('User-Agent', '');
+        $data = "{$userInput}";
+        $catalog = new \DOMDocument();
+        $catalog->load('/var/app/data/catalog.xml');
+        $item = $catalog->getElementById((string)$data);
+        if ($item === null) { return response()->json(["error" => "not found"], 404); }
+        $price = $item->getAttribute('price');
         return response()->json(['ok' => 1]);
     }
 }

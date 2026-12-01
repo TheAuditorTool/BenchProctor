@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
 #[actix_web::post("/benchmark_test_00261")]
-pub async fn benchmark_test_00261(req: HttpRequest) -> HttpResponse {
-    let origin_value = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = match origin_value.chars().next() { Some(_) => origin_value.clone(), None => "default".to_string() };
-    let quantity: u32 = data.parse().unwrap_or(0);
-    let total_cents = quantity * 1299;
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &total_cents.to_string());
+pub async fn benchmark_test_00261(body: web::Bytes) -> HttpResponse {
+    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let mut data = String::new();
+    for token in json_value.split(',') { data = token.to_string(); }
+    use sha2::Digest;
+    let mut _hasher = sha2::Sha256::new();
+    _hasher.update(data.as_bytes());
+    let _ = _hasher.finalize();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Flask, request, jsonify
+from flask import Flask, current_app
+from flask import request, jsonify
 
 
 app = Flask(__name__)
@@ -19,13 +19,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00152", methods=["POST"])
 def BenchmarkTest00152():
-    origin_value = request.headers.get('Origin', '')
-    data = '%s' % (origin_value,)
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
+    user_id = request.args.get('id', '')
+    if user_id:
+        data = user_id
+    else:
+        data = ''
+    current_app.config['ACTIVE_TENANT'] = str(data)
     return jsonify({"result": "success"})

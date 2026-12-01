@@ -11,10 +11,11 @@ class BenchmarkTest00143Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        eval((string)$data);
+        $userInput = $request->headers->get('Host', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
+        $zone = $zones[(string)$data];
+        $zoneName = $zone->getName();
         return new JsonResponse(["committed" => true]);
     }
 }

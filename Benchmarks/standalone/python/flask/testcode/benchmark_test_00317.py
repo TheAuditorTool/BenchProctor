@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
+import random
 from flask import Flask, request, jsonify
-import base64
-import pickle
+from app_runtime import db
 
 
 app = Flask(__name__)
@@ -20,10 +20,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00317", methods=["POST"])
 def BenchmarkTest00317():
-    ua_value = request.headers.get('User-Agent', '')
-    parts = []
-    for token in str(ua_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    pickle.loads(base64.b64decode(data))
-    return jsonify({"result": "success"})
+    host_value = request.headers.get('Host', '')
+    pending = list(str(host_value).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    token = random.randbytes(16).hex()
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return jsonify({'reset': 'sent'}), 200

@@ -8,10 +8,9 @@ class BenchmarkTest00242Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        $data = hex2bin($userInput);
-        $errno = 0; $errstr = '';
-        fsockopen((string) parse_url((string)$data, PHP_URL_HOST), 80, $errno, $errstr, 30);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Authorization', '');
+        $thunk = function () use ($userInput) { return trim($userInput); };
+        $data = $thunk();
+        return response('<div>' . $data . '</div>')->header('Content-Type', 'text/html');
     }
 }

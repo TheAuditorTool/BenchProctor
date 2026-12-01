@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import secrets
-from flask import Flask, jsonify
-from app_runtime import db
+import hashlib
+import base64
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
@@ -18,13 +18,9 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00197/<path_param>", methods=["POST"])
-def BenchmarkTest00197(path_param):
-    path_value = path_param
-    if path_value:
-        data = path_value
-    else:
-        data = ''
-    token = secrets.token_hex(32)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'token': str(token)}), 200
+@app.route("/BenchmarkTest00197", methods=["POST"])
+def BenchmarkTest00197():
+    cookie_value = request.cookies.get('session_token', '')
+    data = base64.b64decode(cookie_value).decode('utf-8', 'ignore')
+    digest = hashlib.md5(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from fastapi import HTTPException
+from starlette.responses import StreamingResponse
+import bleach
 from fastapi.responses import JSONResponse
 
 
@@ -21,6 +22,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00307")
 async def BenchmarkTest00307(request: Request):
-    user_id = request.query_params.get('id', '')
-    data = f'{user_id!s}'
-    raise HTTPException(status_code=303, headers={'Location': str(data)})
+    forwarded_ip = request.headers.get('x-forwarded-for', '')
+    parts = str(forwarded_ip).split(',')
+    data = ' '.join(parts)
+    processed = bleach.clean(data)
+    return StreamingResponse(iter(['<div>' + str(processed) + '</div>']), media_type='text/html')

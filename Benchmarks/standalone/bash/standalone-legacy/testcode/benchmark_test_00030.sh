@@ -3,8 +3,13 @@
 
 benchmark_test_00030() {
   user_input="$QUERY_STRING"
-  data="${user_input:-default}"
-  printf '%s' "$data" | openssl enc -aes-256-ecb -pbkdf2 -iter 600000 -pass env:DATA_ENC_KEY -out /var/app/run/record.enc
+  data=""
+  while IFS= read -r line || [ -n "$line" ]; do data+="$line"$'\n'; done <<< "$user_input"
+  data="${data%$'\n'}"
+  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  processed="$data"
+  xmllint --xpath "//user[name='$processed']" /var/data/users.xml
 }
 
 benchmark_test_00030 "$@"

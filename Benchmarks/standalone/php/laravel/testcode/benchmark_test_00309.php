@@ -8,11 +8,11 @@ class BenchmarkTest00309Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $hashCtx = hash_init('sha256');
-        hash_update($hashCtx, (string)$data);
-        $digest = hash_final($hashCtx);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->getContent();
+        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $payload->value();
+        $requested = (int) $data;
+        $allocated = (int) ($requested + 1);
+        return response()->json(['allocated' => $allocated], 200);
     }
 }

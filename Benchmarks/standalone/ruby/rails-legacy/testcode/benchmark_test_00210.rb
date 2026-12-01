@@ -11,11 +11,14 @@ class BenchmarkTest00210Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00210
-    user_input = request.body.read
-    payload, _origin = user_input, 'http'
-    data = payload
-    result = User.find_by(name: data)
-    value = result.name
-    render json: { name: value }
+    user_input = request.query_parameters[:q].to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    User.find_by_sql("SELECT * FROM users ORDER BY #{processed}")
+    render json: { status: "ok" }
   end
 end

@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, ForbiddenException } from "@nestjs/common";
+import { Controller, Param, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -19,15 +16,14 @@ class FailureFilter implements ExceptionFilter {
 @Controller("benchmark")
 @UseFilters(FailureFilter)
 export class BenchmarkController {
-  @Post("BenchmarkTest00102")
-  async BenchmarkTest00102(): Promise<unknown> {
-    const userInput = (await db.query("SELECT text FROM comments WHERE post_id = $1", [1])).rows[0].text;
-    const formData = Object.freeze({ payload: userInput });
-    const data = formData.payload;
-    const allowedFiles = new Set(["config.json", "index.html", "readme.md"]);
-    if (!allowedFiles.has(data)) { throw new ForbiddenException({error:"forbidden"}); }
-    const checkedPath = "/var/app/data/" + data;
-    fs.unlinkSync(checkedPath);
-    return { created: true };
+  @Post("BenchmarkTest00102/:id")
+  async BenchmarkTest00102(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const payload = { get value() { return userInput; } };
+    const data = payload.value;
+    const emailMatch = String(data).match(/@([A-Za-z0-9.-]+)$/);
+    if (!emailMatch) { throw new BadRequestException({ error: "not an email address" }); }
+    const domain = emailMatch[1];
+    return { domain };
   }
 }

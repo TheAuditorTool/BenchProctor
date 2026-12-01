@@ -1,21 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Path;
-use axum::http::StatusCode;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn benchmark_test_00256(Path(path_id): Path<String>) -> impl IntoResponse {
-    let path_value = path_id.clone();
-    let (payload, _origin) = (path_value.clone(), "http");
-    let data = payload;
-    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !_RE_ENUM.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let processed = data.clone();
-    if let Ok(_pkg) = sxd_document::parser::parse("<users><user id='1' role='admin'/><user id='2' role='member'/></users>") {
-        let _doc = _pkg.as_document();
-        let _factory = sxd_xpath::Factory::new();
-        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", processed)) {
-            let _ = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root());
+pub async fn benchmark_test_00256(headers: HeaderMap) -> impl IntoResponse {
+    let cookie_value = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
+    let data = cookie_value.to_string();
+    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
+        if let Ok(mut _stmt) = _conn.prepare(&format!("SELECT * FROM users WHERE name = '{}'", data)) {
+            let _ = _stmt.exists([]);
         }
     }
     Json(serde_json::json!({"count": 0})).into_response()

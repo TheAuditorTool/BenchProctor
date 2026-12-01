@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as crypto from "crypto";
 
 export const BenchmarkTest00085 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.params.id as string) || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  if (!row) { res.status(404).json({error:"not found"}); return; }
-  const value = (row as any).name;
+  const userInput = (req.body.field as string) || "";
+  const payload = { get value() { return userInput; } };
+  const data = payload.value;
+  crypto.createHash("md5").update(data).digest("hex");
   res.json({ accepted: true });
 }

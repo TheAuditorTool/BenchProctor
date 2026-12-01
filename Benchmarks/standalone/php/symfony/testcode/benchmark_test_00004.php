@@ -11,11 +11,12 @@ class BenchmarkTest00004Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
-        [$data] = [$userInput, 'http'];
-        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::create('session')->withValue((string)$data)->withPath('/')->withSecure(false)->withHttpOnly(true)->withSameSite('strict');
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie($sessionCookie);
-        return $resp;
+        $userInput = $request->request->get('field', '');
+        $thunk = function () use ($userInput) { return trim($userInput); };
+        $data = $thunk();
+        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $processed = $data;
+        system('gzip -f /var/app/reports/' . (string)$processed);
+        return new JsonResponse(["committed" => true]);
     }
 }

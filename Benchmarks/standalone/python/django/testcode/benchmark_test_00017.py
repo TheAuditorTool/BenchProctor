@@ -1,13 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from django.http import HttpResponse
-import json
+from django.http import JsonResponse
+import requests
 
 
 def BenchmarkTest00017(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    data = ' '.join(str(graphql_var).split())
-    checked_path = os.path.join('/var/app/data', os.path.basename(data))
-    with open(checked_path, 'r') as fh:
-        content = fh.read()
-    return HttpResponse(content)
+    raw_body = request.body.decode('utf-8')
+    data = '{}'.format(raw_body)
+    requests.get(str(data), allow_redirects=False)
+    return JsonResponse({"saved": True})

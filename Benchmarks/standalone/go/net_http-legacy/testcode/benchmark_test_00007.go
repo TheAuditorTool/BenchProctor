@@ -2,10 +2,13 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/aes"
+	"crypto/sha256"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strings"
+	"os"
 )
 
 func BenchmarkTest00007(w http.ResponseWriter, r *http.Request) {
@@ -13,13 +16,24 @@ func BenchmarkTest00007(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	data := strings.ReplaceAll(headerValue, "\x00", "")
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	targetUrl := data
-	http.Redirect(w, r, targetUrl, http.StatusFound)
+	rawBody := string(rawBytes)
+	data := string(bytes.TrimSpace([]byte(rawBody)))
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	blockCipher, err := aes.NewCipher(keyHash[:])
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	padLen := aes.BlockSize - len(data)%aes.BlockSize
+	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
+	cipherOut := make([]byte, len(ptext))
+	for off := 0; off < len(ptext); off += aes.BlockSize {
+		blockCipher.Encrypt(cipherOut[off:off+aes.BlockSize], ptext[off:off+aes.BlockSize])
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-ecb", "out": fmt.Sprintf("%x", cipherOut)})
 }

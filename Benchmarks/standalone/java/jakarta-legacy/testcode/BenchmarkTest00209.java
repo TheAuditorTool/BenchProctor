@@ -33,16 +33,13 @@ public class BenchmarkTest00209 {
     @GET
     @Path("/BenchmarkTest00209")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00209(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        java.util.function.Supplier<String> valueSupplier = () -> headerValue.strip();
-        String data = valueSupplier.get();
-        String ticketRef;
-        try (java.util.Scanner ticketScan = new java.util.Scanner(data)) {
-            ticketRef = ticketScan.findInLine("TCK-[0-9]{6}");
-        }
-        String ticketNumber = ticketRef.substring(4);
-        response.setHeader("X-Ticket-Number", ticketNumber);
+    public Response BenchmarkTest00209(@javax.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String uaValue = userAgent != null ? userAgent : "";
+        java.io.StringWriter sw = new java.io.StringWriter();
+        new java.io.PrintWriter(sw).printf("%s", uaValue);
+        String data = sw.toString();
+        Object codeResult = new javax.el.ELProcessor().eval(data);
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

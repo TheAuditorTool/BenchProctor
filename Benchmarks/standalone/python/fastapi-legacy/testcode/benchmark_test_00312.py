@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from http.cookies import SimpleCookie
-from starlette.responses import JSONResponse
+from starlette.responses import RedirectResponse
+from urllib.parse import urlparse
 from dataclasses import dataclass
+from starlette.responses import JSONResponse
+import re
 
 
 @dataclass
@@ -27,12 +29,11 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00312")
 async def BenchmarkTest00312(request: Request):
-    host_value = request.headers.get('host', '')
-    form = FormData(payload=host_value)
+    referer_value = request.headers.get('referer', '')
+    form = FormData(payload=referer_value)
     data = form.payload
-    cookie = SimpleCookie()
-    cookie['session'] = str(data)
-    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers.append('set-cookie', cookie['session'].OutputString())
-    return resp
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    target_url = data
+    return RedirectResponse(url=str(target_url))

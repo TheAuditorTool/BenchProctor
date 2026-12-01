@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Form;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn benchmark_test_00276() -> impl IntoResponse {
-    let db_value = crate::shared::db_fetch_one("SELECT name FROM users LIMIT 1");
-    let data: String = db_value.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| db_value.clone());
-    let checked_path = format!("/var/app/data/{}", std::path::Path::new(&data).file_name().and_then(|n| n.to_str()).unwrap_or(""));
-    tokio::fs::remove_file(&checked_path).await.ok();
+pub async fn benchmark_test_00276(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let field_value = form.get("field").cloned().unwrap_or_default();
+    let data = if field_value.len() <= 4096 { field_value.clone() } else { field_value.chars().take(4096).collect() };
+    crate::shared::store_session("data", &data);
     Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -3,20 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class BenchmarkTest00284Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $rows = DB::table('users')->whereRaw('id = \'' . $data . '\'')->get();
         return response()->json(['ok' => 1]);
     }
 }

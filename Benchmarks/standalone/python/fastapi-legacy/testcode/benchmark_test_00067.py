@@ -1,11 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import os
-from sqlalchemy import create_engine
+import urllib.request
 from fastapi.responses import JSONResponse
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
 
 app = FastAPI()
 
@@ -24,8 +28,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00067")
 async def BenchmarkTest00067(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    data, _sep, _rest = str(auth_header).partition('\x00')
-    with _engine.connect() as conn:
-        conn.exec_driver_sql('SELECT * FROM "' + str(data).replace('"', '""') + '"')
+    header_value = request.headers.get('x-custom-header', '')
+    data = str(header_value).replace('\x00', '')
+    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(outbound, timeout=10) as upstream:
+        upstream.read()
     return {"updated": True}

@@ -11,12 +11,9 @@ class BenchmarkTest00050Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00050
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    result = User.find_by(name: data)
-    return render json: { error: "not found" }, status: 404 if result.nil?
-    value = result.name
-    render json: { name: value }
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    data = "#{user_input}"
+    Object.new.instance_eval(data.to_s)
+    render json: { status: "ok" }
   end
 end

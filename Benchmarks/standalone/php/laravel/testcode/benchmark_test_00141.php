@@ -8,9 +8,9 @@ class BenchmarkTest00141Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        $data = str_replace("\0", '', $userInput);
-        $sessionCookie = cookie('session', (string)$data, 0, '/', null, true, true, false, 'strict');
-        return response()->json(['ok' => 1])->withCookie($sessionCookie);
+        $userInput = $request->json('variables.input', '');
+        $data = json_decode($userInput, true)['value'] ?? '';
+        unlink('/var/app/data/' . $data);
+        return response()->json(['ok' => 1]);
     }
 }

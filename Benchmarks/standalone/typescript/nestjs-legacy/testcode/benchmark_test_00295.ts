@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, StreamableFile } from "@nestjs/common";
-import { Request, Response } from "express";
-import isoDompurify from "isomorphic-dompurify";
+import { Controller, Post, Query } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,13 +18,12 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00295")
-  async BenchmarkTest00295(@Req() req: Request): Promise<unknown> {
-    const userInput = ((req as any).rawBody as string) || "";
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { parts.push(token); }
-    const data: string = parts.join(',');
-    const _clean = isoDompurify.sanitize(data);
-    const processed = _clean;
-    return new StreamableFile(Buffer.from("<section>" + processed + "</section>"), { type: "text/html; charset=utf-8" });
+  async BenchmarkTest00295(@Query("id") id: string): Promise<unknown> {
+    const userInput = id || "";
+    const _raw = userInput;
+    const data = (_raw && _raw.length > 0) ? _raw : 'default';
+    const _knex = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+    await _knex.raw("SELECT * FROM users WHERE id = '" + data + "'");
+    return { created: true };
   }
 }

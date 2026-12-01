@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
 #include <unordered_map>
 
 namespace httplib {
@@ -16,6 +15,7 @@ struct Response {
     void set_header(const std::string &key, const std::string &val);
     void set_redirect(const std::string &url, int status);
     int status;
+    std::string body;
 };
 struct Result {};
 struct Client {
@@ -33,19 +33,14 @@ extern "C" xmlXPathObjectPtr xmlXPathEvalExpression(const unsigned char *, xmlXP
 extern "C" void xmlXPathFreeObject(xmlXPathObjectPtr);
 extern "C" void xmlXPathFreeContext(xmlXPathContextPtr);
 enum { XML_PARSE_NOENT = 2, XML_PARSE_DTDLOAD = 4, XML_PARSE_DTDVALID = 16, XML_PARSE_NONET = 2048, XML_PARSE_HUGE = 524288 };
-typedef struct _xmlParserCtxt xmlParserCtxt; typedef xmlParserCtxt *xmlParserCtxtPtr;
-extern "C" xmlParserCtxtPtr xmlNewParserCtxt(void);
-extern "C" xmlDocPtr xmlCtxtReadMemory(xmlParserCtxtPtr, const char *, int, const char *, const char *, int);
-extern "C" void xmlFreeParserCtxt(xmlParserCtxtPtr);
 
-void benchmark_test_00258(const httplib::Request &, httplib::Response &res)
+void benchmark_test_00258(const httplib::Request &req, httplib::Response &res)
 {
-    const char *user_input_env = std::getenv("DB_ROW_VALUE");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string _xdoc = user_input;
-    xmlParserCtxtPtr _xpc = xmlNewParserCtxt();
-    xmlDocPtr _xd = xmlCtxtReadMemory(_xpc, _xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NONET);
+    std::string user_input = req.body;
+    std::string data = user_input;
+    for (char &_c : data) if (_c == '\n') _c = ' ';
+    std::string _xdoc = data;
+    xmlDocPtr _xd = xmlReadMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NONET);
     if (_xd) xmlFreeDoc(_xd);
-    xmlFreeParserCtxt(_xpc);
     res.set_content("ok", "text/plain");
 }

@@ -30,18 +30,15 @@ public class BenchmarkTest00136 {
         }
     }
 
-    record FormData(String payload) {}
-
     @POST
     @Path("/BenchmarkTest00136")
-    @Consumes(MediaType.APPLICATION_XML)
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00136(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        FormData payload = new FormData(xmlValue);
-        String data = payload.payload();
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response BenchmarkTest00136(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String rawData = rawBody != null ? rawBody : "";
+        String data;
+        if (rawData.length() > 256) { data = rawData.substring(0, 256); }
+        else { data = rawData; }
+        return Response.ok("<div>" + data + "</div>", MediaType.TEXT_HTML).build();
     }
 }

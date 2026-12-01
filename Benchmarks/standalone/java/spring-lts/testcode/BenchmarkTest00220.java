@@ -19,16 +19,23 @@ public class BenchmarkTest00220 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/BenchmarkTest00220")
-    public void BenchmarkTest00220(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        String data;
-        try { data = String.valueOf(Integer.parseInt(authHeader)); }
-        catch (NumberFormatException e) { data = authHeader; }
+    record FormData(String payload) {}
+
+    @PostMapping(path="/BenchmarkTest00220", consumes="multipart/form-data")
+    public void BenchmarkTest00220(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String multipartValue = multipartField != null ? multipartField : "";
+        FormData payload = new FormData(multipartValue);
+        String data = payload.payload();
         java.net.URI parsed = java.net.URI.create(data);
         String parsedHost = parsed.getHost() == null ? "" : parsed.getHost();
         if (!parsedHost.matches("^(api\\.svc\\.local|cdn\\.acmecdn\\.net)$")) { response.sendError(403); return; }
         String targetUrl = data;
-        response.sendRedirect(targetUrl);
+        org.apache.hc.client5.http.classic.methods.HttpGet fetchRequest = new org.apache.hc.client5.http.classic.methods.HttpGet(targetUrl);
+        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient fetchClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().disableRedirectHandling().build()) {
+            int fetchStatus = fetchClient.execute(fetchRequest, fetchResponse -> fetchResponse.getCode());
+            response.setHeader("X-Fetch-Status", String.valueOf(fetchStatus));
+        }
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

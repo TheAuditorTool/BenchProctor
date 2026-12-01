@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import ldap
+import subprocess
 from starlette.responses import JSONResponse
-import os
 import re
 
 
@@ -23,11 +22,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00275")
 async def BenchmarkTest00275(request: Request):
-    host_value = request.headers.get('host', '')
-    data = ' '.join(str(host_value).split())
+    raw_body = (await request.body()).decode('utf-8')
+    data = '%s' % str(raw_body)
     if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
     processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    subprocess.run('echo ' + str(processed), shell=True)
     return {"updated": True}

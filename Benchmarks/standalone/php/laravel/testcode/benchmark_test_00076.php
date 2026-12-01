@@ -8,9 +8,9 @@ class BenchmarkTest00076Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $data = vsprintf('%1$s', [$userInput]);
-        $digest = md5((string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Forwarded-For', '');
+        $thunk = function () use ($userInput) { return trim($userInput); };
+        $data = $thunk();
+        return response('<div>' . $data . '</div>')->header('Content-Type', 'text/html');
     }
 }

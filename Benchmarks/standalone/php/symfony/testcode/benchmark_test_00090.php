@@ -11,11 +11,13 @@ class BenchmarkTest00090Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        $data = sprintf('%s', $userInput);
-        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+$#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        system('gzip -f /var/app/reports/' . (string)$processed);
+        $userInput = $request->getContent();
+        $reader = new \XMLReader();
+        $reader->XML((string)$userInput, null, LIBXML_NOENT | LIBXML_DTDLOAD);
+        $name = '';
+        while ($reader->read()) {
+            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
+        }
         return new JsonResponse(["committed" => true]);
     }
 }

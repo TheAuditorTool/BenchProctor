@@ -11,15 +11,10 @@ class BenchmarkTest00103Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NONET);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
+        $userInput = $request->query->get('id', '');
+        $data = str_replace("\0", '', $userInput);
+        $session = $request->getSession();
+        $session->replace(array_merge($session->all(), ['data' => (string) $data, 'data_updated_at' => time()]));
         return new JsonResponse(["committed" => true]);
     }
 }

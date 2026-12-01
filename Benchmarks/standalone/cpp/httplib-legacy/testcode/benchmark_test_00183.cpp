@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
 #include <cstring>
 #include <unordered_map>
 
@@ -17,6 +16,7 @@ struct Response {
     void set_header(const std::string &key, const std::string &val);
     void set_redirect(const std::string &url, int status);
     int status;
+    std::string body;
 };
 struct Result {};
 struct Client {
@@ -25,16 +25,13 @@ struct Client {
 };
 }
 
-void benchmark_test_00183(const httplib::Request &, httplib::Response &res)
+void benchmark_test_00183(const httplib::Request &req, httplib::Response &res)
 {
-    const char *user_input_env = std::getenv("DB_ROW_VALUE");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string user_input = req.body;
     std::string data;
-    if (!user_input.empty()) data = user_input;
-    char *_dst = new char[16];
-    size_t _n = data.size();
-    std::memcpy(_dst, data.c_str(), _n + 1);
-    std::cout << _dst << std::endl;
-    delete[] _dst;
+    data.reserve(user_input.size());
+    for (char _c : user_input) data.push_back(_c);
+    const char *_found = std::strchr(data.c_str(), '=');
+    std::cout << *_found << std::endl;
     res.set_content("ok", "text/plain");
 }

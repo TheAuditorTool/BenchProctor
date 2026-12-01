@@ -1,11 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ctypes
+from django.contrib.auth.models import User
 
 
 def BenchmarkTest00210(request):
-    host_value = request.META.get('HTTP_HOST', '')
-    data = ' '.join(str(host_value).split())
-    requested = int(str(data))
-    wrapped = ctypes.c_int32(requested + 1).value
-    return JsonResponse({'wrapped': wrapped}, status=200)
+    user_id = request.GET.get('id', '')
+    data = '%s' % str(user_id)
+    matches = len(User.objects.raw('SELECT * FROM "' + str(data).replace('"', '""') + '"'))
+    return JsonResponse({'matches': matches}, status=200)

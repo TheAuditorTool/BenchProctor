@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "sanitize"
 
 class BenchmarkTest00277 < Sinatra::Base
   before do
@@ -18,11 +19,11 @@ class BenchmarkTest00277 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00277" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    response.set_cookie(:session, { value: data, httponly: true, same_site: :strict })
-    content_type :json
-    JSON.generate({ status: "ok" })
+    user_input = params[:field].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    processed = Sanitize.fragment(data, Sanitize::Config::BASIC)
+    content_type :html
+    "<div>" + processed + "</div>"
   end
 end

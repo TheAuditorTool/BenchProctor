@@ -2,29 +2,14 @@
 package testcode
 
 import (
-	"encoding/hex"
-	"fmt"
 	"net/http"
-	"regexp"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00003(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	hexBytes, _ := hex.DecodeString(headerValue)
-	data := string(hexBytes)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	processed := data
-	query := fmt.Sprintf("SELECT * FROM users ORDER BY %s", processed)
-	rows, err := DB.Query(query)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer rows.Close()
+	pathValue := c.Param("id")
+	sessionCookie := &http.Cookie{Name: "session", Value: pathValue, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
 	c.JSON(200, gin.H{"code": "OK"})
 }

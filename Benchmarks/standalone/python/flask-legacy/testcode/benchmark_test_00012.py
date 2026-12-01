@@ -1,8 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, Response
-import bleach
-from flask import request
-from flask import jsonify
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
@@ -22,8 +19,10 @@ def _handle_unexpected(exc):
 @app.route("/BenchmarkTest00012", methods=["POST"])
 def BenchmarkTest00012():
     header_value = request.headers.get('X-Custom-Header', '')
-    data = '%s' % str(header_value)
-    processed = bleach.clean(data)
-    resp = Response(mimetype='text/html')
-    resp.stream.write('<div>' + str(processed) + '</div>')
-    return resp
+    def normalize(value):
+        return value.strip()
+    data = normalize(header_value)
+    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    label = plan_labels.get(str(data))
+    value = label.upper()
+    return jsonify({'plan': value}), 200

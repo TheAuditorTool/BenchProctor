@@ -1,23 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from sqlalchemy import text
+import ldap
+import re
+from starlette.responses import JSONResponse
 import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
-from fastapi.responses import JSONResponse
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
 
 app = FastAPI()
 
@@ -36,9 +23,11 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00231")
 async def BenchmarkTest00231(request: Request):
-    user_id = request.query_params.get('id', '')
-    parts = str(user_id).split(',')
-    data = ' '.join(parts)
-    with Session(_engine) as _session:
-        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
+    origin_value = request.headers.get('origin', '')
+    data = '{}'.format(origin_value)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
     return {"updated": True}

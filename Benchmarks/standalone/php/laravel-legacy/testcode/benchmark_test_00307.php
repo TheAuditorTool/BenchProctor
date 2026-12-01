@@ -8,12 +8,8 @@ class BenchmarkTest00307Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        $data = hex2bin($userInput);
-        $pipes = [];
-        $snippet = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $pipes);
-        $result = stream_get_contents($pipes[1]);
-        proc_close($snippet);
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        eval((string)$userInput);
         return response()->json(['ok' => 1]);
     }
 }

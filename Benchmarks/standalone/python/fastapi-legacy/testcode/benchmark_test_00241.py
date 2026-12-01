@@ -1,15 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-from starlette.responses import JSONResponse
 import os
-import hashlib
+import re
+from starlette.responses import JSONResponse
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 app = FastAPI()
 
@@ -28,10 +22,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00241")
 async def BenchmarkTest00241(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    reader = make_reader(ua_value)
-    data = reader()
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+    origin_value = request.headers.get('origin', '')
+    data = origin_value if origin_value else 'default'
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    os.unlink('/var/app/data/' + str(processed))
+    return {"updated": True}

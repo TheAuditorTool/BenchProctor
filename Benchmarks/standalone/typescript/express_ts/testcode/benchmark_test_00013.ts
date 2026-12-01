@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeUtil from "util";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
 
 export const BenchmarkTest00013 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = ((req as any).files?.[0]?.originalname as string) || "";
-  const data = nodeUtil.format("%s", userInput);
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
-  xpath.select("//user[name='" + data + "']", xmlDoc);
+  const userInput = (req.body as string) || "";
+  const data = userInput != null ? userInput : '';
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const processed = data;
+  eval(processed);
   res.json({ accepted: true });
 }

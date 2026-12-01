@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+import secrets
+from flask import Flask, jsonify
 from app_runtime import db
 
 
@@ -17,10 +18,11 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00166", methods=["POST"])
-def BenchmarkTest00166():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    data = str(json_value).replace('\x00', '')
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    value = result['name']
-    return jsonify({'name': str(value)}), 200
+@app.route("/BenchmarkTest00166/<path_param>", methods=["POST"])
+def BenchmarkTest00166(path_param):
+    path_value = path_param
+    strip_value = lambda v: v.strip()
+    data = strip_value(path_value)
+    token = secrets.token_hex(32)
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return jsonify({'reset': 'sent'}), 200

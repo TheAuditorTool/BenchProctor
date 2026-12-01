@@ -1,17 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from pathlib import Path
+from lxml import etree
+import json
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 def BenchmarkTest00058(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    data = RequestPayload(header_value).value
-    Path('/var/app/data/' + str(data)).write_text('data')
+    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    try:
+        data = json.loads(forwarded_ip).get('value', forwarded_ip)
+    except (json.JSONDecodeError, AttributeError):
+        data = forwarded_ip
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    find_user(tree)
     return JsonResponse({"saved": True})

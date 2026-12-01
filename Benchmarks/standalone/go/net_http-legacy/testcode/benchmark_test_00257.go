@@ -2,8 +2,7 @@
 package testcode
 
 import (
-	"crypto/md5"
-	"fmt"
+	"encoding/json"
 	"net/http"
 	"strings"
 )
@@ -13,9 +12,14 @@ func BenchmarkTest00257(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	data := strings.ReplaceAll(headerValue, "\x00", "")
-	hash := md5.Sum([]byte(data))
-	hashStr := fmt.Sprintf("%x", hash)
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	data := graphqlVar
+	if _, after, ok := strings.Cut(graphqlVar, ","); ok {
+		data = after
+	}
+	http.Redirect(w, r, data, http.StatusFound)
 }

@@ -2,7 +2,6 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
 	"strings"
 
@@ -10,19 +9,13 @@ import (
 )
 
 func BenchmarkTest00041(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
-	}
-	capture := func() string { return strings.TrimSpace(cookieValue) }
-	data := capture()
-	query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
-	rows, err := DB.Query(query)
-	if err != nil {
+	uaValue := c.GetHeader("User-Agent")
+	segments := strings.Split(uaValue, ",")
+	data := strings.Join(segments, " ")
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer rows.Close()
 	c.JSON(200, gin.H{"code": "OK"})
 }

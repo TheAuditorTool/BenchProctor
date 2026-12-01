@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: Apache-2.0
+import { Request, Response } from "express";
+import * as http from "http";
+
+export const normalizeEscalation = async (req: Request, res: Response): Promise<void> => {
+  const summary = (req.body as string) || "";
+  const grievance = String(summary).replace(/\u0000/g, "");
+  let _host = "";
+  try { _host = new URL(String(grievance)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
+  const inquiry = grievance;
+  http.get(inquiry);
+  res.json({ accepted: true });
+}

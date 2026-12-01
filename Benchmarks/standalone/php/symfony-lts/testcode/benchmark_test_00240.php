@@ -11,11 +11,11 @@ class BenchmarkTest00240Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
+        $userInput = $request->cookies->get('session_token', '');
         $_coerced = max(0, min((int)$userInput, 1048576));
         $boundedVal = $_coerced;
-        $quantity = (int) $boundedVal;
-        $lineTotal = intval($quantity * 1999);
-        return new JsonResponse(['line_total_cents' => $lineTotal], 200);
+        $requested = (int) $boundedVal;
+        $allocated = (int) ($requested + 1);
+        return new JsonResponse(['allocated' => $allocated], 200);
     }
 }

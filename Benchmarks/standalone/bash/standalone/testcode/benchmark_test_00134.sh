@@ -2,8 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00134() {
-  reset_code=$(openssl rand -hex 16)
-  echo "$reset_code"
+  user_input="$APP_INPUT"
+  data=""
+  while IFS= read -r line || [ -n "$line" ]; do data+="$line"$'\n'; done <<< "$user_input"
+  data="${data%$'\n'}"
+  echo -n "$data" | md5sum
 }
 
 benchmark_test_00134 "$@"

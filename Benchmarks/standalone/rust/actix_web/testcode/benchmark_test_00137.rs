@@ -3,11 +3,12 @@ use actix_web::{HttpRequest, HttpResponse};
 
 #[actix_web::post("/benchmark_test_00137")]
 pub async fn benchmark_test_00137(req: HttpRequest) -> HttpResponse {
-    let forwarded_ip = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let transform = |v: String| v.trim().to_string();
-    let data = transform(forwarded_ip.clone());
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
-    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => data })).unwrap_or_default();
-    return HttpResponse::Ok().content_type("text/html").body(_page);
+    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !_RE_ENUM.is_match(&header_value) { return HttpResponse::BadRequest().finish(); }
+    let processed = header_value.clone();
+    if let Ok(mut _app_context) = crate::shared::APP_CONTEXT.write() {
+        _app_context.insert("partner_tier".to_string(), processed.clone());
+    }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

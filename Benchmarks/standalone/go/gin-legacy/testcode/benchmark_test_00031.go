@@ -2,28 +2,25 @@
 package testcode
 
 import (
-	"fmt"
+	"context"
 	"net/http"
-	"strconv"
-	"strings"
+	"os/exec"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00031(c *gin.Context) {
-	userID := c.Query("id")
-	capture := func() string { return strings.TrimSpace(userID) }
-	data := capture()
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid id")
+	fieldValue := c.PostForm("field")
+	allowedBins := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
+	if !allowedBins[fieldValue] {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	parsedId := strconv.Itoa(_num)
-	var matched []User
-	if err := gormDB.Raw("SELECT id, name FROM users WHERE id = ?", parsedId).Scan(&matched).Error; err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	allowedBin := fieldValue
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, allowedBin)
+	output, _ := cmd.CombinedOutput()
+	c.Data(200, "text/plain", output)
 }

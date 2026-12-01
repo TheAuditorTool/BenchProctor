@@ -1,9 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import hashlib
-from starlette.responses import JSONResponse
-from app_runtime import db
+import io
+import xml.sax
+import defusedxml.sax
+from pydantic import BaseModel
+from fastapi.responses import JSONResponse
 
+
+class UserInput(BaseModel):
+    payload: str = ''
 
 app = FastAPI()
 
@@ -21,13 +26,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00052")
-async def BenchmarkTest00052(request: Request):
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    kind = 'json' if str(comment_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(comment_value).strip()
-        case _:
-            data = str(comment_value)
-    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+async def BenchmarkTest00052(request: Request, req: UserInput):
+    json_value = req.payload
+    data = str(json_value).replace('\x00', '')
+    parser = defusedxml.sax.make_parser()
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return {"updated": True}

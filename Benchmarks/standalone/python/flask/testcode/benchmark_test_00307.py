@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, Response
-from flask import request
-from flask import jsonify
+from lxml import etree
+from flask import Flask, request, jsonify
+import json
 
 
 app = Flask(__name__)
@@ -20,9 +20,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00307", methods=["POST"])
 def BenchmarkTest00307():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    parts = str(json_value).split(',')
-    data = ' '.join(parts)
-    resp = Response(mimetype='text/html')
-    resp.stream.write('<div>' + str(data) + '</div>')
-    return resp
+    forwarded_ip = request.headers.get('X-Forwarded-For', '')
+    try:
+        data = json.loads(forwarded_ip).get('value', forwarded_ip)
+    except (json.JSONDecodeError, AttributeError):
+        data = forwarded_ip
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    find_user(tree)
+    return jsonify({"result": "success"})

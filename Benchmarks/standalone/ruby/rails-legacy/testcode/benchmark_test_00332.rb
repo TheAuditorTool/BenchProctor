@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
 class BenchmarkTest00332Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,17 +11,15 @@ class BenchmarkTest00332Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00332
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      attr_reader :text
-      def characters(string)
-        (@text ||= +"") << string
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::Parser.new(handler)
-    parser.parse(data) { |ctx| ctx.replace_entities = true }
-    render json: { text: handler.text }
+    user_input = request.headers["X-Custom-Header"].to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    host = URI.parse(data).host rescue ""
+    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
+      render json: { error: "forbidden host" }, status: 403
+      return
+    end
+    target_url = data
+    response.set_header("Location", target_url)
+    head :found
   end
 end

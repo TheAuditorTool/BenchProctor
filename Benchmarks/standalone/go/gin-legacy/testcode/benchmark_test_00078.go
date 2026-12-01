@@ -2,25 +2,39 @@
 package testcode
 
 import (
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00078(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	segments := strings.Split(fieldValue, ",")
-	data := strings.Join(segments, " ")
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
-	}
-	if result == nil {
-		c.String(404, "not found")
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"name": *result})
+	xmlBody := string(rawBytes)
+	var data string
+	if len(xmlBody) > 0 {
+		data = xmlBody
+	} else {
+		data = "default"
+	}
+	var _num int
+	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
+		c.String(http.StatusBadRequest, "invalid integer")
+		return
+	}
+	if _num < 0 {
+		_num = 0
+	} else if _num > 2147483647 {
+		_num = 2147483647
+	}
+	boundedVal := strconv.Itoa(_num)
+	requested, _ := strconv.Atoi(boundedVal)
+	allocated := requested + 1
+	c.Header("X-Alloc-Size", strconv.Itoa(allocated))
 }

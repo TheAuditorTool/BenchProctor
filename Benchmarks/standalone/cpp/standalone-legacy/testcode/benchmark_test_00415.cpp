@@ -2,26 +2,15 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
+#include <unistd.h>
 
 void benchmark_test_00415(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
+    const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
     std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    char *_dst = new char[16];
-    size_t _n = data.size();
-    if (_n > 15) _n = 15;
-    std::memcpy(_dst, data.c_str(), _n);
-    _dst[_n] = '\0';
-    std::cout << _dst << std::endl;
-    delete[] _dst;
+    data.reserve(user_input.size());
+    for (char _c : user_input) data.push_back(_c);
+    std::string _cmd = std::string("getent passwd -- ") + data;
+    execl("/bin/sh", "sh", "-c", _cmd.c_str(), (char *)nullptr);
 }

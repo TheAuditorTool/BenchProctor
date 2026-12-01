@@ -13,6 +13,11 @@ import jakarta.ws.rs.ext.Provider;
 @Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00176 {
+    private static class GraphQLRequest {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public GraphQLRequest() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -30,14 +35,18 @@ public class BenchmarkTest00176 {
         }
     }
 
-    @GET
-    @Path("/BenchmarkTest00176")
+    @POST
+    @Path("/BenchmarkTest00176/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00176(@Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String envValue = java.util.Optional.ofNullable(System.getenv("APP_INPUT")).orElse("");
-        java.util.Map.Entry<String,String> tuple = java.util.Map.entry(envValue, "http");
-        String data = tuple.getKey();
-        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response BenchmarkTest00176(GraphQLRequest req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        java.util.function.Supplier<String> valueSupplier = () -> graphqlVar.strip();
+        String data = valueSupplier.get();
+        int quantity = Integer.parseInt(data);
+        int orderTotalCents = quantity * 1250;
+        if (orderTotalCents > 5_000_000) { return Response.status(422).entity("order exceeds credit limit").build(); }
+        response.setHeader("X-Order-Total", String.valueOf(orderTotalCents));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

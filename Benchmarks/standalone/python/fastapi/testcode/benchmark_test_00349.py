@@ -1,15 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
+import os
+from starlette.middleware.sessions import SessionMiddleware
 from fastapi import FastAPI, Request
-import io
-import xml.sax
-from pydantic import BaseModel
+import json
 from fastapi.responses import JSONResponse
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-
 app = FastAPI()
+app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
 
 
 @app.middleware("http")
@@ -25,11 +23,11 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00349")
-async def BenchmarkTest00349(request: Request, req: UserInput):
-    json_value = req.payload
-    data = (lambda v: v.strip())(json_value)
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
+async def BenchmarkTest00349(request: Request):
+    ua_value = request.headers.get('user-agent', '')
+    try:
+        data = json.loads(ua_value).get('value', ua_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = ua_value
+    request.session.update({'data': str(data)})
     return {"updated": True}

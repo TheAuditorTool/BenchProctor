@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import random
-from app_runtime import db
+from urllib.parse import unquote
 
 
 def BenchmarkTest00249(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    data = str(multipart_value).replace('\x00', '')
-    token = '%032x' % random.getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JsonResponse({'token': str(token)}, status=200)
+    field_value = request.POST.get('field', '')
+    data = unquote(field_value)
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    request.session['data'] = str(processed)
+    return JsonResponse({"saved": True})

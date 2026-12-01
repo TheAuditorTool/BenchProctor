@@ -1,15 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Param, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import * as nodeUtil from "util";
-import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { PrismaClient } from "@prisma/client";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -23,12 +17,15 @@ class FailureFilter implements ExceptionFilter {
 @Controller("benchmark")
 @UseFilters(FailureFilter)
 export class BenchmarkController {
-  @Post("BenchmarkTest00104")
-  @UsePipes(new ValidationPipe())
-  async BenchmarkTest00104(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
-    const data = nodeUtil.format("%s", userInput);
-    childProcess.exec("echo " + data, (_err: Error | null, stdout: string) => console.log(stdout));
+  @Post("BenchmarkTest00104/:id")
+  async BenchmarkTest00104(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const _raw = userInput;
+    const data = (_raw && _raw.length > 0) ? _raw : 'default';
+    const _coerced = parseInt(String(data), 10);
+    const parsedId = _coerced;
+    const _prisma = new PrismaClient();
+    await _prisma.$queryRawUnsafe("SELECT * FROM users WHERE id = '" + parsedId + "'");
     return { created: true };
   }
 }

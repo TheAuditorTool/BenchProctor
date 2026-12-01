@@ -2,35 +2,32 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/aes"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"strconv"
-
-	"github.com/go-ldap/ldap/v3"
+	"os"
+	"strings"
 )
 
 func BenchmarkTest00202(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
+	refererValue := r.Header.Get("Referer")
+	data := refererValue
+	if _, after, ok := strings.Cut(refererValue, ","); ok {
+		data = after
+	}
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	blockCipher, err := aes.NewCipher(keyHash[:])
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	cookieValue := cookieObj.Value
-	var data string
-	if len(cookieValue) > 0 {
-		data = cookieValue
-	} else {
-		data = "default"
+	padLen := aes.BlockSize - len(data)%aes.BlockSize
+	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
+	cipherOut := make([]byte, len(ptext))
+	for off := 0; off < len(ptext); off += aes.BlockSize {
+		blockCipher.Encrypt(cipherOut[off:off+aes.BlockSize], ptext[off:off+aes.BlockSize])
 	}
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer ldapConn.Close()
-	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
-	sr, _ := ldapConn.Search(searchReq)
-	if sr != nil {
-		w.Header().Set("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-ecb", "out": fmt.Sprintf("%x", cipherOut)})
 }

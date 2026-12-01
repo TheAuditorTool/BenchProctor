@@ -2,16 +2,26 @@
 package testcode
 
 import (
+	"io"
 	"net/http"
-	"os"
+	"strings"
 )
 
 func BenchmarkTest00134(w http.ResponseWriter, r *http.Request) {
 	authHeader := r.Header.Get("Authorization")
+	pending := strings.Split(authHeader, ",")
 	var data string
-	if authHeader != "" {
-		data = authHeader
+	for len(pending) > 0 {
+		data = pending[0]
+		pending = pending[1:]
 	}
-	os.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := fetchClient.Get(data)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
 }

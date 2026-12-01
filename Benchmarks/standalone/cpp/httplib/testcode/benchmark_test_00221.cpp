@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
+#include <cstdio>
 #include <unistd.h>
-#include <fstream>
 #include <regex>
 #include <unordered_map>
 
@@ -19,6 +18,7 @@ struct Response {
     void set_header(const std::string &key, const std::string &val);
     void set_redirect(const std::string &url, int status);
     int status;
+    std::string body;
 };
 struct Result {};
 struct Client {
@@ -26,17 +26,15 @@ struct Client {
     Result Post(const std::string &path, const std::string &body, const std::string &content_type);
 };
 }
-struct Payload { std::string value; };
+static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
 
-void benchmark_test_00221(const httplib::Request &, httplib::Response &res)
+void benchmark_test_00221(const httplib::Request &req, httplib::Response &res)
 {
-    const char *user_input_env = std::getenv("UPLOAD_NAME");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    std::string arg = std::regex_match(data, std::regex("^(config|data|index|schema)$")) ? data : std::string("config");
-    std::string _path = std::string("/var/app/data/") + arg;
-    std::ifstream _in(_path);
-    if (_in.is_open()) _in.close();
+    std::string user_input = req.path_params.at("id");
+    std::string data = cpp_own(user_input);
+    std::string arg = std::regex_match(data, std::regex("^(status|info|list|show)$")) ? data : std::string("status");
+    std::string _cmd = std::string("grep -- ") + arg + " /var/log/app.log";
+    FILE *_p = popen(_cmd.c_str(), "r");
+    if (_p) pclose(_p);
     res.set_content("ok", "text/plain");
 }

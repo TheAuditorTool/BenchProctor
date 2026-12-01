@@ -11,14 +11,10 @@ class BenchmarkTest00214Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $stream = function () use ($processed) {
-            echo '<div class="comment">' . $processed . '</div>';
-        };
-        return new \Symfony\Component\HttpFoundation\StreamedResponse($stream, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->headers->get('User-Agent', '');
+        $data = '';
+        foreach (explode(',', $userInput) as $token) { $data = $token; }
+        $ciphertext = openssl_encrypt((string)$data, 'des-ecb', getenv('DATA_ENC_KEY'));
+        return new JsonResponse(["committed" => true]);
     }
 }

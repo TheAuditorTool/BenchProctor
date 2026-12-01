@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <cstring>
+#include <cstdio>
+#include <unistd.h>
 #include <unordered_map>
 
 namespace httplib {
@@ -17,6 +17,7 @@ struct Response {
     void set_header(const std::string &key, const std::string &val);
     void set_redirect(const std::string &url, int status);
     int status;
+    std::string body;
 };
 struct Result {};
 struct Client {
@@ -27,19 +28,11 @@ struct Client {
 
 void benchmark_test_00525(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    std::string data;
-    for (std::string::size_type _i = 0; _i < user_input.size(); ++_i) {
-        if (user_input[_i] == '%' && _i + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(_i + 1, 2).c_str(), nullptr, 16));
-            _i += 2;
-        } else { data.push_back(user_input[_i]); }
-    }
-    size_t _n = data.size();
-    char *_p = new char[_n + 1];
-    std::memcpy(_p, data.c_str(), _n + 1);
-    std::cout << _p << std::endl;
-    std::memset(_p, 0, _n + 1);
-    delete[] _p;
+    std::string user_input = req.get_header_value("Origin");
+    static const char *_allowed[] = { "report.pdf", "invoice.csv", "summary.txt" };
+    std::string _picked = "report.pdf";
+    for (const char *_a : _allowed) if (user_input == _a) { _picked = _a; break; }
+    std::string arg = std::string("/var/app/data/") + _picked;
+    if (FILE *_f = std::fopen(arg.c_str(), "w")) std::fclose(_f);
     res.set_content("ok", "text/plain");
 }

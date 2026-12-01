@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
@@ -21,15 +19,14 @@ public class BenchmarkTest00139 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/BenchmarkTest00139/{pathId}")
-    public void BenchmarkTest00139(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        java.util.Properties property = new java.util.Properties();
-        property.setProperty("value", pathValue);
-        String data = property.getProperty("value", "");
-        if (!data.matches("^[a-zA-Z0-9 _.#~\\-]+$")) { response.sendError(400); return; }
-        Files.delete(Paths.get("/var/app/data/" + data));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping("/BenchmarkTest00139")
+    public void BenchmarkTest00139(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String hostValue = host != null ? host : "";
+        String data;
+        if (hostValue.length() > 256) { data = hostValue.substring(0, 256); }
+        else { data = hostValue; }
+        request.getSession().setAttribute("displayName", data);
+        String greetingName = String.valueOf(request.getSession().getAttribute("displayName"));
+        response.getWriter().print("{\"greetingLength\":" + greetingName.length() + "}");
     }
 }

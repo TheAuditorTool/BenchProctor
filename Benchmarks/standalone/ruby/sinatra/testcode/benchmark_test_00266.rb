@@ -18,7 +18,7 @@ class BenchmarkTest00266 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00266" do
-    user_input = params[:q].to_s
+    user_input = request.body.read
     data = "%s" % user_input
     resolved = File.realpath(File.join("/var/app/data", data)) rescue nil
     unless resolved && (resolved == "/var/app/data" || resolved.start_with?("/var/app/data/"))
@@ -26,8 +26,8 @@ class BenchmarkTest00266 < Sinatra::Base
       return
     end
     checked_path = resolved
-    content = File.read(checked_path)
+    File.delete(checked_path)
     content_type :json
-    JSON.generate({ content: content })
+    JSON.generate({ status: "ok" })
   end
 end

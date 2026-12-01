@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
 
 class BenchmarkTest00268 < Sinatra::Base
   before do
@@ -19,9 +18,12 @@ class BenchmarkTest00268 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00268" do
-    user_input = request.cookies["session_token"].to_s
-    data = Base64.decode64(user_input)
-    Object.new.instance_eval(data.to_s)
+    user_input = request.body.read
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    parsed_bool = _coerced
+    RubyVM::InstructionSequence.compile(parsed_bool.to_s).eval
     content_type :json
     JSON.generate({ status: "ok" })
   end

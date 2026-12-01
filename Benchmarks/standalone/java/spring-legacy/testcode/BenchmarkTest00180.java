@@ -19,17 +19,15 @@ public class BenchmarkTest00180 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/BenchmarkTest00180", consumes="application/xml")
-    public void BenchmarkTest00180(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        java.util.Deque<String> pending = new java.util.ArrayDeque<>(java.util.Arrays.asList(xmlValue.split(",")));
-        java.util.List<String> lowered = new java.util.ArrayList<>();
-        while (!pending.isEmpty()) { lowered.add(pending.poll().toLowerCase()); }
-        String data = String.join(",", lowered);
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource(new java.io.StringReader("<users><user name=\"alice\" role=\"viewer\"/><user name=\"bob\" role=\"admin\"/></users>")), Double.class);
-        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping("/BenchmarkTest00180")
+    public void BenchmarkTest00180(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String cookieValue = sessionToken != null ? sessionToken : "";
+        com.vladsch.flexmark.parser.Parser mdParser = com.vladsch.flexmark.parser.Parser.builder().build();
+        com.vladsch.flexmark.html.HtmlRenderer mdRenderer = com.vladsch.flexmark.html.HtmlRenderer.builder().build();
+        String mdRendered = mdRenderer.render(mdParser.parse(cookieValue));
+        org.owasp.html.PolicyFactory mdPolicy = org.owasp.html.Sanitizers.FORMATTING.and(org.owasp.html.Sanitizers.LINKS);
+        String processed = mdPolicy.sanitize(mdRendered);
+        response.setContentType("text/html;charset=UTF-8");
+        response.getOutputStream().write(("<div class=\"comment\">" + processed + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 }

@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
+import os
+from starlette.middleware.sessions import SessionMiddleware
 from fastapi import FastAPI, Request
-import re
 from starlette.responses import JSONResponse
 
 
 app = FastAPI()
+app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
 
 
 @app.middleware("http")
@@ -21,7 +23,13 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00117")
 async def BenchmarkTest00117(request: Request):
-    host_value = request.headers.get('host', '')
-    match = re.match(r'^[^@]+@([^@]+)$', str(host_value))
-    domain = match.group(1)
-    return JSONResponse({'domain': domain}, status_code=200)
+    referer_value = request.headers.get('referer', '')
+    parts = str(referer_value).split(',')
+    data = ' '.join(parts)
+    try:
+        _coerced = float(data)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    processed = _coerced
+    request.session['data'] = str(processed)
+    return {"updated": True}

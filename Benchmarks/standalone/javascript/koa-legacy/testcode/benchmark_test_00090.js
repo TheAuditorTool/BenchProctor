@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 const BenchmarkTest00090 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const data = `${userInput}`;
-  JSON.parse(data);
+  const userInput = ctx.request.headers["x-forwarded-for"] || "";
+  const payload = { get value() { return userInput; } };
+  const data = payload.value;
+  const _coerced = parseFloat(String(data));
+  const parsedNum = _coerced;
+  eval(parsedNum);
   ctx.body = { ack: true };
 }
 

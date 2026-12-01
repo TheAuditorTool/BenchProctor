@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
+import secrets
 from flask import Flask, request, jsonify
-from lxml import etree
+from app_runtime import db
 
 
 app = Flask(__name__)
@@ -19,7 +20,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00252", methods=["POST"])
 def BenchmarkTest00252():
-    raw_body = request.get_data(as_text=True)
-    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(raw_body).encode(), _parser)
-    return jsonify({"result": "success"})
+    referer_value = request.headers.get('Referer', '')
+    if referer_value:
+        data = referer_value
+    else:
+        data = ''
+    token = secrets.token_bytes(16).hex()
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return jsonify({'reset': 'sent'}), 200

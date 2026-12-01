@@ -3,16 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
 class BenchmarkTest00208Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $quantity = (int) $data;
-        $lineTotal = intval($quantity * 1999);
-        return response()->json(['line_total_cents' => $lineTotal], 200);
+        $userInput = $request->header('Authorization', '');
+        $_valid = Validator::make(['value' => (string)$userInput], ['value' => ['regex:' . '#^[a-zA-Z0-9 _.\\-]+$#']]);
+        if ($_valid->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $processed = (string)$userInput;
+        session(['data' => (string) $processed]);
+        return response()->json(['ok' => 1]);
     }
 }

@@ -18,12 +18,11 @@ class BenchmarkTest00041 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00041" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    domain = match[:domain].downcase
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    File.write("/var/uploads/" + data, "data")
     content_type :json
-    JSON.generate({ domain: domain })
+    JSON.generate({ status: "ok" })
   end
 end

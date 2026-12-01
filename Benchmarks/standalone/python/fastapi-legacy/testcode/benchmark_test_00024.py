@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import io
-import xml.sax
-from fastapi import Form
+from lxml import etree
 from fastapi.responses import JSONResponse
 
 
@@ -22,14 +20,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00024")
-async def BenchmarkTest00024(request: Request, field: str = Form('')):
-    field_value = field
-    parts = []
-    for token in str(field_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
+async def BenchmarkTest00024(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    data = '%s' % str(xml_value)
+    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
+    etree.fromstring(str(data).encode(), _parser)
     return {"updated": True}

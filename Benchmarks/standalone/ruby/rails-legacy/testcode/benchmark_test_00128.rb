@@ -11,8 +11,8 @@ class BenchmarkTest00128Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00128
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    data = user_input ? user_input : ''
+    user_input = request.body.read
+    data = user_input.split(/[ \t]+/).join(" ")
     cookies[:session] = { value: data, secure: true, httponly: true, same_site: :strict }
     render json: { status: "ok" }
   end

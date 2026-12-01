@@ -2,36 +2,19 @@
 package testcode
 
 import (
-	"io"
-	"net"
+	"context"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strings"
+	"os/exec"
+	"time"
 )
 
 func BenchmarkTest00208(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	xmlBody := string(rawBytes)
-	data := strings.ReplaceAll(xmlBody, "\x00", "")
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	targetUrl := data
-	dialURL, dialErr := url.Parse(targetUrl)
-	if dialErr != nil {
-		http.Error(w, "invalid url", http.StatusBadRequest)
-		return
-	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	headerValue := r.Header.Get("X-Custom-Header")
+	unpack := func(v string) (string, bool) { return v, v != "" }
+	data, _ := unpack(headerValue)
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
+	output, _ := cmd.CombinedOutput()
+	w.Write(output)
 }

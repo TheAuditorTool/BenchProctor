@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import defusedxml.ElementTree
+from fastapi import Form
 from app_runtime import db
 from fastapi.responses import JSONResponse
 
@@ -21,7 +21,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00216")
-async def BenchmarkTest00216(request: Request):
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    defusedxml.ElementTree.fromstring(str(comment_value))
+async def BenchmarkTest00216(request: Request, field: str = Form('')):
+    field_value = field
+    data = str(field_value).replace('\x00', '')
+    db.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
     return {"updated": True}

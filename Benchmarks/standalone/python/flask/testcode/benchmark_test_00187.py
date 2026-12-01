@@ -18,9 +18,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00187", methods=["POST"])
 def BenchmarkTest00187():
-    auth_header = request.headers.get('Authorization', '')
-    data = (lambda v: v.strip())(auth_header)
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    exec(str(processed))
+    host_value = request.headers.get('Host', '')
+    if host_value:
+        data = host_value
+    else:
+        data = ''
+    exec(str(data))
     return jsonify({"result": "success"})

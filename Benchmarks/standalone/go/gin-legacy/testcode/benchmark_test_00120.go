@@ -2,24 +2,25 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"encoding/hex"
+	"context"
+	"io/ioutil"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00120(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(authHeader)
-	tokenLen, _ := strconv.Atoi(data)
-	if tokenLen < 16 || tokenLen > 64 {
-		tokenLen = 32
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
 	}
-	buf := make([]byte, tokenLen)
-	rand.Read(buf)
-	c.JSON(http.StatusOK, map[string]string{"token": hex.EncodeToString(buf)})
+	xmlBody := string(rawBytes)
+	data := xmlBody
+	if _, after, ok := strings.Cut(xmlBody, ","); ok {
+		data = after
+	}
+	redisClient.HSet(context.Background(), "session:"+c.GetString("user"), map[string]interface{}{"display_name": data, "locale": "en"})
+	c.JSON(200, gin.H{"code": "OK"})
 }

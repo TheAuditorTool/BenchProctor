@@ -1,19 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const http = require("http");
+const crypto = require("crypto");
 
 async function BenchmarkTest00252(req, res) {
-  const userInput = req.body?.multipart_field || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  http.get(targetUrl);
+  const userInput = req.cookies.session_token || "";
+  const data = Buffer.from(userInput, "base64").toString();
+  crypto.createHash("md5").update(data).digest("hex");
   res.json({ done: true });
 }
 

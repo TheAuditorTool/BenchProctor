@@ -33,15 +33,17 @@ public class BenchmarkTest00236 {
     @GET
     @Path("/BenchmarkTest00236")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00236(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        String data = String.format("%s", originValue);
-        org.bouncycastle.crypto.Digest contentDigest = new org.bouncycastle.crypto.digests.SHA256Digest();
-        byte[] digestInput = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        contentDigest.update(digestInput, 0, digestInput.length);
-        byte[] digest = new byte[contentDigest.getDigestSize()];
-        contentDigest.doFinal(digest, 0);
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
+    public Response BenchmarkTest00236(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
+        String data;
+        if (forwardedIp.length() > 256) { data = forwardedIp.substring(0, 256); }
+        else { data = forwardedIp; }
+        try { Integer.parseInt(data); }
+        catch (NumberFormatException e) { return Response.status(400).build(); }
+        var boundedVal = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
+        long requested = boundedVal;
+        long allocSize = requested + 1;
+        response.setHeader("X-Alloc-Size", String.valueOf(allocSize));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

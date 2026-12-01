@@ -2,15 +2,26 @@
 package testcode
 
 import (
-	"context"
+	"fmt"
+	"net/http"
+	"os"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00205(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	data := strings.Join(strings.FieldsFunc(forwardedIP, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	redisClient.HSet(context.Background(), "session:"+c.GetString("user"), map[string]any{"display_name": data, "locale": "en"})
+	fieldValue := c.PostForm("field")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", fieldValue)
+	data := relayBuilder.String()
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	processed := data
+	os.Remove("/var/app/data/" + processed)
 	c.JSON(200, gin.H{"code": "OK"})
 }

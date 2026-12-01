@@ -2,36 +2,26 @@
 package testcode
 
 import (
-	"fmt"
+	"html"
 	"net/http"
-	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00059(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	data := func(v string) string { return strings.TrimSpace(v) }(headerValue)
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid integer")
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	if _num < 0 {
-		_num = 0
-	} else if _num > 2147483647 {
-		_num = 2147483647
+	jsonValue := reqBody.Payload
+	var data string
+	if jsonValue != "" {
+		data = jsonValue
 	}
-	boundedVal := strconv.Itoa(_num)
-	const exportRecordSize = 512
-	const maxExportRecords = 10000
-	recordCount, err := strconv.ParseInt(boundedVal, 10, 64)
-	if err != nil || recordCount < 1 || recordCount > maxExportRecords {
-		c.String(http.StatusBadRequest, "invalid record count")
-		return
-	}
-	exportBuf := make([]byte, 0, recordCount*exportRecordSize)
-	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
-	c.JSON(200, gin.H{"code": "OK"})
+	processed := html.EscapeString(data)
+	htmlOut := "<div>" + processed + "</div>"
+	c.Data(200, "text/html", []byte(htmlOut))
 }

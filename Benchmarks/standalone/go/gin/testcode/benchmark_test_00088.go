@@ -2,16 +2,28 @@
 package testcode
 
 import (
-	"context"
-	"strings"
+	"bytes"
+	"fmt"
+	"io"
+	"net/http"
 
 	"github.com/gin-gonic/gin"
+	mdparser "github.com/yuin/goldmark/v2/parser"
+	mdhtml "github.com/yuin/goldmark/v2/renderer/html"
 )
 
 func BenchmarkTest00088(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	segments := strings.Split(headerValue, ",")
-	data := strings.Join(segments, " ")
-	redisClient.HSet(context.Background(), "session:"+c.GetString("user"), map[string]any{"display_name": data, "locale": "en"})
-	c.JSON(200, gin.H{"code": "OK"})
+	rawBytes, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	rawBody := string(rawBytes)
+	data := fmt.Sprintf("%s", rawBody)
+	var mdBuf bytes.Buffer
+	mdSource := []byte(data)
+	_ = mdhtml.New().Render(&mdBuf, mdSource, mdparser.New().Parse(mdSource))
+	processed := mdBuf.String()
+	htmlOut := "<div>" + processed + "</div>"
+	c.Data(200, "text/html", []byte(htmlOut))
 }

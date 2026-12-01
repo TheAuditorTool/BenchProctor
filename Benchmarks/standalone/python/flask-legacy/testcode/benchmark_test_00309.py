@@ -1,7 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, current_app
-from flask import request, jsonify
+import subprocess
+from flask import Flask, request, jsonify
+import re
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = Flask(__name__)
 
@@ -19,7 +25,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00309", methods=["POST"])
 def BenchmarkTest00309():
-    xml_value = request.get_data(as_text=True)
-    data = f'{xml_value!s}'
-    current_app.config['ACTIVE_TENANT'] = str(data)
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    reader = make_reader(json_value)
+    data = reader()
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    subprocess.run('echo ' + str(processed), shell=True)
     return jsonify({"result": "success"})

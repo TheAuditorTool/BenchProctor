@@ -1,12 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
+import re
+from django.http import HttpResponse
 
 
 def BenchmarkTest00110(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    data = json.loads(json_value).get('value', '')
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    eval(str(processed))
-    return JsonResponse({"saved": True})
+    host_value = request.META.get('HTTP_HOST', '')
+    parts = []
+    for token in str(host_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    processed = data
+    with open('/var/app/data/' + str(processed), 'r') as fh:
+        content = fh.read()
+    return HttpResponse(content)

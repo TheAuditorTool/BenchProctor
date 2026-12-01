@@ -8,9 +8,12 @@ class BenchmarkTest00110Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $data = "{$userInput}";
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
+        $userInput = $request->header('Host', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
         return response()->json(['ok' => 1]);
     }
 }

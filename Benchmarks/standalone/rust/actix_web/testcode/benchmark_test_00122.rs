@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
 #[actix_web::post("/benchmark_test_00122")]
-pub async fn benchmark_test_00122(req: HttpRequest) -> HttpResponse {
-    let forwarded_ip = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    struct FormData { payload: String }
-    let data = FormData { payload: forwarded_ip.clone() }.payload;
+pub async fn benchmark_test_00122(body: web::Bytes) -> HttpResponse {
+    let xml_value = String::from_utf8_lossy(&body).to_string();
+    let data = match xml_value.chars().next() { Some(_) => xml_value.clone(), None => "default".to_string() };
     crate::shared::set_cookie(&format!("session={}; Secure; HttpOnly; SameSite=Strict", data));
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

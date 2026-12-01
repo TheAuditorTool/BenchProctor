@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "securerandom"
+require "sequel"
+
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00093 < Sinatra::Base
-  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,11 +22,12 @@ class BenchmarkTest00093 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00093" do
-    user_input = request.body.read
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    token = SecureRandom.alphanumeric(24)
+    DB[:reset_tokens].insert(account: data.to_s, token: token)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ reset: "sent" })
   end
 end

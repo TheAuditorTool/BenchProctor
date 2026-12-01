@@ -2,18 +2,18 @@
 // SPDX-License-Identifier: Apache-2.0
 namespace App\Http\Controllers;
 
-use Illuminate\Support\Facades\DB;
+use Illuminate\Http\Request;
 
 class BenchmarkTest00330Controller
 {
-    public function __invoke()
+    public function __invoke(Request $request)
     {
-        $userInput = DB::selectOne('SELECT name FROM users LIMIT 1')->name;
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = $doc->getElementsByTagName('name')->item(0)?->textContent;
+        $userInput = $request->cookie('session_token', '');
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $parsedBool = $_coerced;
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $parsedBool . "']");
         return response()->json(['ok' => 1]);
     }
 }

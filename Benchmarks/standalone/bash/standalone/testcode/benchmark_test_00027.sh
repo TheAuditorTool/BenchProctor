@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00027() {
-  user_input="$HTTP_USER_AGENT"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  eval echo "~$data"
+  user_input="$(cat /dev/stdin)"
+  normalize() { local _v="$1"; printf "%s" "$_v" | tr -d "\r\n"; }
+  data=$(normalize "$user_input")
+  ldapsearch -x -b "dc=example,dc=com" "uid=$data"
 }
 
 benchmark_test_00027 "$@"

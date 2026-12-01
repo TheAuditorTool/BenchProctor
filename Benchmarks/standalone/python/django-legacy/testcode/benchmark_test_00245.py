@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
 from app_runtime import db
 
 
 def BenchmarkTest00245(request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = bytes.fromhex(db_value).decode('utf-8', 'ignore')
-    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(data).encode(), _parser)
-    return JsonResponse({"saved": True})
+    cookie_value = request.COOKIES.get('session_token', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(cookie_value)
+    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    if result is None:
+        return JsonResponse({'error': 'not found'}, status=404)
+    value = result['name']
+    return JsonResponse({'name': str(value)}, status=200)

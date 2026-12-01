@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from cryptography.fernet import Fernet
-from starlette.responses import JSONResponse
-import json
-import os
+import markdown
+import bleach
+from starlette.responses import HTMLResponse
+from jinja2 import Environment
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -21,9 +22,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"error": "internal"})
 
 
-@app.post("/BenchmarkTest00090")
-async def BenchmarkTest00090(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    data = '%s' % (graphql_var,)
-    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+@app.post("/BenchmarkTest00090/{id}")
+async def BenchmarkTest00090(request: Request, id: str):
+    path_value = id
+    data, _sep, _rest = str(path_value).partition('\x00')
+    processed = bleach.clean(markdown.markdown(data))
+    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(processed))
+    return HTMLResponse(page)

@@ -11,11 +11,12 @@ class BenchmarkTest00315Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00315
-    user_input = request.user_agent.to_s
-    data = "%s" % user_input
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    limit = plan.fetch(:requests)
-    render json: { requests: limit }
+    user_input = cookies[:session_token].to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    render inline: "<p><%= raw comment %></p>", locals: { comment: data }
   end
 end

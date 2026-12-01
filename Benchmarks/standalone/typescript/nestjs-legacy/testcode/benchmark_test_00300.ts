@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Controller, Post, Req } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,10 +19,11 @@ class FailureFilter implements ExceptionFilter {
 export class BenchmarkController {
   @Post("BenchmarkTest00300")
   async BenchmarkTest00300(@Req() req: Request): Promise<unknown> {
-    const userInput = ((req as any).rawBody as string) || "";
-    const formData = Object.freeze({ payload: userInput });
-    const data = formData.payload;
-    const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
-    return { fingerprint: Buffer.from(digest).toString("hex") };
+    const userInput = (req.body as string) || "";
+    const _raw = userInput;
+    const data = (_raw && _raw.length > 0) ? _raw : 'default';
+    const outbound = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
+    await axios.request(outbound);
+    return { created: true };
   }
 }

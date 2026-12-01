@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
 
 const BenchmarkTest00228 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const data = nodeUtil.format("%s", userInput);
-  const lodash = require("lodash");
-  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+  const userInput = ctx.cookies.get("session_token") || "";
+  const pending = String(userInput).split(',');
+  const collected = [];
+  while (pending.length) { collected.push(pending.shift()); }
+  const data = collected.join(',');
+  const recordCount = parseInt(String(data), 10);
+  const table = new ArrayBuffer((recordCount * 64) >>> 0);
+  ctx.body = { allocated: table.byteLength }; return;
 }
 
 module.exports = { BenchmarkTest00228 };

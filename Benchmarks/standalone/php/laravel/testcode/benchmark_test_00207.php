@@ -8,8 +8,9 @@ class BenchmarkTest00207Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $data = str_replace("\0", '', $userInput);
-        return response()->json(['ok' => 1])->cookie('session', (string)$data, 0, '/', null, true, true, false, 'Strict');
+        $userInput = $request->json('payload', '');
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
+        return response()->json(['ok' => 1]);
     }
 }

@@ -11,14 +11,11 @@ class BenchmarkTest00055Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00055
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    _prefix = user_input[0,1].downcase
-    data = case _prefix
-           when 'h' then user_input.downcase
-           when 'f' then user_input.upcase
-           else user_input.strip
-           end
-    JSON.parse(data)
+    user_input = (params[:variables] || {})[:input].to_s
+    data = user_input ? user_input : ''
+    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    parsed_bool = _coerced
+    session[:data] = parsed_bool.to_s
     render json: { status: "ok" }
   end
 end

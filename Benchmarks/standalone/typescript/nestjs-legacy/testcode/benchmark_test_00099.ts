@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, BadRequestException } from "@nestjs/common";
+import { Controller, Post, Query, Req } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -19,13 +17,11 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00099")
-  async BenchmarkTest00099(@Req() req: Request): Promise<unknown> {
-    const userInput = (await db.query("SELECT text FROM comments WHERE post_id = $1", [1])).rows[0].text;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    req.app.locals.announcement = String(processed);
+  async BenchmarkTest00099(@Query("id") id: string, @Req() req: Request): Promise<unknown> {
+    const userInput = id || "";
+    const data = String(userInput).slice(0, 200);
+    const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    Object.assign(req.session, { data: String(processed), expiresAt: Date.now() + 900000 });
     return { created: true };
   }
 }

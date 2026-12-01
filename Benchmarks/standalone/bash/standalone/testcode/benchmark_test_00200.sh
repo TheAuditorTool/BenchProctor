@@ -2,11 +2,17 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00200() {
-  user_input="$USER_COMMENT"
-  normalize() { local _v="$1"; printf "%s" "$_v" | tr -d "\r\n"; }
-  data=$(normalize "$user_input")
-  _rest="${data#*://}"
-  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
+  user_input="$(cat /dev/stdin)"
+  mapfile -t _mapped < <(printf "%s\n" "${user_input}")
+  data="${_mapped[0]}"
+  _url_re='^https?://[^[:space:]\]+$'
+  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
+  _authority=$(printf '%s' "$data" | sed -E 's|^[a-zA-Z]+://||; s|[/?#].*||')
+  _host="${_authority%%:*}"
+  _host_re='^(api\.example\.com|cdn\.example\.com)$'
+  if [[ "$_authority" == *@* || ! "$_host" =~ $_host_re ]]; then echo "forbidden host" >&2; exit 1; fi
+  target_url="$data"
+  curl -s --max-time 10 -- "$target_url"
 }
 
 benchmark_test_00200 "$@"

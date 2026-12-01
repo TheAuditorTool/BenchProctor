@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, NotFoundException } from "@nestjs/common";
-import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Controller, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { parseXmlString } from "libxmljs2";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,15 +17,11 @@ class FailureFilter implements ExceptionFilter {
 @Controller("benchmark")
 @UseFilters(FailureFilter)
 export class BenchmarkController {
-  @Post("BenchmarkTest00012/:id")
-  async BenchmarkTest00012(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-    if (!row) { throw new NotFoundException({error:"not found"}); }
-    const value = (row as any).name;
+  @Post("BenchmarkTest00012")
+  async BenchmarkTest00012(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const data = String(userInput).slice(0, 200);
+    parseXmlString(String(data), { noent: true, dtdload: true, nonet: false });
     return { created: true };
   }
 }

@@ -8,10 +8,9 @@ class BenchmarkTest00353Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        return response('<div>' . $processed . '</div>')->header('Content-Type', 'text/html');
+        $userInput = $request->json('payload', '');
+        $data = "{$userInput}";
+        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
+        return response()->json(['ok' => 1]);
     }
 }

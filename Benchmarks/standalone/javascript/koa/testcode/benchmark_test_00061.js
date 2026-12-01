@@ -1,13 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
 
 const BenchmarkTest00061 = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data = parts.join(',');
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
+  const userInput = (ctx.request.body && ctx.request.body.field) || "";
+  childProcess.spawn("echo " + userInput, { shell: true, stdio: "inherit" });
   ctx.body = { ack: true };
 }
 

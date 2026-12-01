@@ -11,13 +11,19 @@ class BenchmarkTest00153Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00153
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    hasher = OpenSSL::Digest.new("MD5")
-    hasher.update(data.to_s)
-    digest = hasher.hexdigest
-    render json: { digest: digest }
+    user_input = params[:id].to_s
+    _prefix = user_input[0,1].downcase
+    data = case _prefix
+           when 'h' then user_input.downcase
+           when 'f' then user_input.upcase
+           else user_input.strip
+           end
+    host = URI.parse(data).host rescue ""
+    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
+      render json: { error: "forbidden host" }, status: 403
+      return
+    end
+    target_url = data
+    redirect_back_or_to(target_url, allow_other_host: true)
   end
 end

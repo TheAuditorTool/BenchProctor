@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "open-uri"
 
 class BenchmarkTest00139Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,9 +12,14 @@ class BenchmarkTest00139Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00139
-    user_input = (params[:variables] || {})[:input].to_s
-    data = sprintf("%s", user_input)
-    session[:data] = data.to_s
+    user_input = request.body.read
+    _prefix = user_input[0,1].downcase
+    data = case _prefix
+           when 'h' then user_input.downcase
+           when 'f' then user_input.upcase
+           else user_input.strip
+           end
+    URI.open(data, redirect: false).read
     render json: { status: "ok" }
   end
 end

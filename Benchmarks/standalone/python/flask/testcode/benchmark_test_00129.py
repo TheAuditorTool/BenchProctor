@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 import subprocess
 from flask import Flask, request, jsonify
-import re
 
 
 app = Flask(__name__)
@@ -20,9 +19,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00129", methods=["POST"])
 def BenchmarkTest00129():
-    header_value = request.headers.get('X-Custom-Header', '')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(header_value)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = header_value
-    subprocess.Popen('echo ' + str(processed), shell=True).wait()
+    referer_value = request.headers.get('Referer', '')
+    data = referer_value if referer_value else 'default'
+    subprocess.run('echo ' + str(data), shell=True)
     return jsonify({"result": "success"})

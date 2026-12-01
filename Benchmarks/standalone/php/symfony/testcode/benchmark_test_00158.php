@@ -11,10 +11,12 @@ class BenchmarkTest00158Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $userInput = $request->headers->get('Host', '');
         $data = str_replace("\0", '', $userInput);
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('session', (string)$data, 0, '/', null, true, true, false, 'Strict'));
-        return $resp;
+        $resolved = realpath('/var/app/data/' . $data);
+        if ($resolved === false || strpos($resolved, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
+        $checkedPath = $resolved;
+        $content = file_get_contents($checkedPath);
+        return new JsonResponse(["committed" => true]);
     }
 }

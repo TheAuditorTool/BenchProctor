@@ -6,20 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
-
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
+#include <sqlite3.h>
+#include <regex.h>
 
 void benchmark_test_00527(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    char _path[512];
-    snprintf(_path, sizeof(_path), "/var/app/data/%s", data);
-    int _fd = open(_path, O_RDONLY);
-    if (_fd >= 0) close(_fd);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char data[512];
+    size_t _li = 0;
+    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
+    data[_li] = '\0';
+    regex_t _re;
+    const char *arg = data;
+    if (regcomp(&_re, "^[a-zA-Z0-9#._-]+$", REG_EXTENDED) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) != 0) arg = "config";
+        regfree(&_re);
+    }
+    sqlite3 *_db = NULL;
+    sqlite3_open("/var/app/app.db", &_db);
+    char _sql[512];
+    snprintf(_sql, sizeof(_sql), "SELECT * FROM users WHERE name = '%s'", arg);
+    sqlite3_exec(_db, _sql, NULL, NULL, NULL);
 }

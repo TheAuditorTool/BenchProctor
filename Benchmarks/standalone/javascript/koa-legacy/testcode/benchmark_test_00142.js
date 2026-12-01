@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
 
 const BenchmarkTest00142 = async (ctx) => {
-  const userInput = ctx.request.headers.host || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  ctx.session.data = String(data);
-  ctx.body = { ack: true };
+  const userInput = ctx.query.id || "";
+  const data = Buffer.from(userInput, "hex").toString();
+  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
+  ctx.body = { fingerprint: Buffer.from(digest).toString("hex") }; return;
 }
 
 module.exports = { BenchmarkTest00142 };

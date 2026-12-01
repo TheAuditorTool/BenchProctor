@@ -1,10 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
+import json
+import os
 import hashlib
 
 
 def BenchmarkTest00077(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    data = '%s' % str(auth_header)
-    digest = hashlib.sha1(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    algorithm = algorithms.ARC4(key)
+    encryptor = Cipher(algorithm, mode=None).encryptor()
+    ciphertext = encryptor.update(str(graphql_var).encode()) + encryptor.finalize()
+    return JsonResponse({'length': len(ciphertext)}, status=200)

@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as http from "http";
+import * as shared from "./shared";
+const { db } = shared;
 
 export const BenchmarkTest00052 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body?.multipart_field as string) || "";
+  const userInput = (req.headers.host as string) || "";
   const _input = String(userInput);
   let data;
   switch (_input.startsWith('{') ? 'json' : 'text') {
     case 'json': data = _input.normalize('NFC'); break;
     default: data = _input; break;
   }
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  http.get(targetUrl);
+  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+  if (!row) { res.status(404).json({error:"not found"}); return; }
+  const value = (row as any).name;
   res.json({ accepted: true });
 }

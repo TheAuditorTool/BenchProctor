@@ -2,14 +2,8 @@
 package testcode
 
 import (
-	"fmt"
-	"io/ioutil"
 	"net/http"
-	"os"
 	"strings"
-
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 )
 
 func BenchmarkTest00274(w http.ResponseWriter, r *http.Request) {
@@ -17,33 +11,13 @@ func BenchmarkTest00274(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	uaValue := r.Header.Get("User-Agent")
+	segments := strings.Split(uaValue, ",")
+	data := strings.Join(segments, " ")
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
-	}
-	rawBody := string(rawBytes)
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", rawBody)
-	data := relayBuilder.String()
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	roleExpr, exprErr := xpath.Compile("//user[@name='" + data + "']/role")
-	if exprErr != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		w.Header().Set("X-User-Role", roleNode.InnerText())
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

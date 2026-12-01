@@ -2,11 +2,10 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"regexp"
-	"strings"
+	"strconv"
 )
 
 func BenchmarkTest00118(w http.ResponseWriter, r *http.Request) {
@@ -14,20 +13,31 @@ func BenchmarkTest00118(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	capture := func() string { return strings.TrimSpace(forwardedIP) }
-	data := capture()
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	xmlBody := string(rawBytes)
+	data := fmt.Sprintf("%s", xmlBody)
+	var _num int
+	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
+		http.Error(w, "invalid integer", http.StatusBadRequest)
 		return
 	}
-	w.Write(bioPage.Bytes())
+	if _num < 0 {
+		_num = 0
+	} else if _num > 2147483647 {
+		_num = 2147483647
+	}
+	boundedVal := strconv.Itoa(_num)
+	const unitPriceCents int32 = 129999
+	quantity, err := strconv.ParseInt(boundedVal, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		return
+	}
+	lineTotal := int64(quantity) * int64(unitPriceCents)
+	DB.Exec("INSERT INTO invoice_lines (sku, qty, total_cents) VALUES ($1, $2, $3)", "SKU-4410", quantity, lineTotal)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

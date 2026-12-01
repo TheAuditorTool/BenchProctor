@@ -11,9 +11,12 @@ class BenchmarkTest00174Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $data = urldecode($userInput);
-        shell_exec('bash -c "grep -r ' . $data . ' /var/app/logs"');
+        $userInput = $request->getContent();
+        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $form->payload;
+        $hashCtx = hash_init('md4');
+        hash_update($hashCtx, (string)$data);
+        $digest = hash_final($hashCtx);
         return new JsonResponse(["committed" => true]);
     }
 }

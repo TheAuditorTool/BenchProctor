@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from app_runtime import db
+from starlette.responses import HTMLResponse
+from jinja2 import Environment
 from fastapi.responses import JSONResponse
 
 
@@ -22,6 +23,6 @@ async def _handle_unexpected(request: Request, exc: Exception):
 @app.post("/BenchmarkTest00166")
 async def BenchmarkTest00166(request: Request):
     header_value = request.headers.get('x-custom-header', '')
-    data = (lambda v: v.strip())(header_value)
-    db.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
-    return {"updated": True}
+    data, _sep, _rest = str(header_value).partition('\x00')
+    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(data))
+    return HTMLResponse(page)

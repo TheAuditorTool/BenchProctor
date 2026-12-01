@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Body, Controller, Post, Req, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -19,12 +17,15 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00315")
-  async BenchmarkTest00315(): Promise<unknown> {
-    const userInput = (await db.query("SELECT text FROM comments WHERE post_id = $1", [1])).rows[0].text;
-    const data = `${userInput}`;
-    const emailMatch = String(data).match(/@([A-Za-z0-9.-]+)$/);
-    if (!emailMatch) { throw new BadRequestException({ error: "not an email address" }); }
-    const domain = emailMatch[1];
-    return { domain };
+  async BenchmarkTest00315(@Body("multipart_field") mf: string, @Req() req: Request): Promise<unknown> {
+    const userInput = mf || "";
+    const pending: string[] = String(userInput).split(',');
+    const collected: string[] = [];
+    while (pending.length) { collected.push(pending.shift() ?? ""); }
+    const data: string = collected.join(',');
+    if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const processed = data;
+    req.session.data = String(processed);
+    return { created: true };
   }
 }

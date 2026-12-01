@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, ForbiddenException } from "@nestjs/common";
+import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,15 +18,11 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00178")
-  async BenchmarkTest00178(): Promise<unknown> {
-    const userInput = (await shared.mq.receive("app-events"));
-    const data = String(userInput).replace(/\u0000/g, "");
-    let _host = "";
-    try { _host = new URL(String(data)).hostname; } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { throw new ForbiddenException({error:"host not allowed"}); }
-    const targetUrl = data;
-    const outbound = { method: "get", url: String(targetUrl), timeout: 5000 };
-    await axios.request(outbound);
+  async BenchmarkTest00178(@Body("multipart_field") mf: string): Promise<unknown> {
+    const userInput = mf || "";
+    function normalize(value: string): string { return value.normalize("NFC"); }
+    const data: string = normalize(userInput);
+    fs.unlinkSync("/var/app/data/" + data);
     return { created: true };
   }
 }

@@ -1,17 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import hashlib
-import os
+from lxml import etree
+import json
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 def BenchmarkTest00228(request):
-    env_value = os.environ.get('APP_INPUT', '')
-    reader = make_reader(env_value)
-    data = reader()
-    digest = hashlib.md5(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    try:
+        data = json.loads(json_value).get('value', json_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = json_value
+    try:
+        _coerced = float(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    processed = _coerced
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    tree.xpath('/users/user[@name="' + str(processed) + '"]')
+    return JsonResponse({"saved": True})

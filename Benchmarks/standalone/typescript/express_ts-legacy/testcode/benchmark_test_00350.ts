@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as ldapjs from "ldapjs";
 
 export const BenchmarkTest00350 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.origin as string) || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const plan = planQuotas.get(String(data));
-  if (!plan) { res.status(404).json({ error: "unknown plan" }); return; }
-  const { quota } = plan;
-  res.json({ quota }); return;
+  const userInput = ((req as any).files?.[0]?.originalname as string) || "";
+  const parts: string[] = [];
+  for (const token of String(userInput).split(',')) { parts.push(token); }
+  const data: string = parts.join(',');
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+  res.json({ accepted: true });
 }

@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 async function BenchmarkTest00083(req, res) {
-  const userInput = process.env.APP_INPUT || "";
-  const [data] = String(userInput).split(',');
-  res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
+  const userInput = req.headers.authorization || "";
+  const { serialize } = require("cookie");
+  res.append(
+    "Set-Cookie",
+    serialize("session", String(userInput), { path: "/", httpOnly: true, sameSite: "strict", secure: true }),
+  );
   res.json({ done: true });
 }
 

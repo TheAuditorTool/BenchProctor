@@ -33,15 +33,12 @@ public class BenchmarkTest00230 {
     @GET
     @Path("/BenchmarkTest00230")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00230(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        String data;
-        if (originValue.length() > 256) { data = originValue.substring(0, 256); }
-        else { data = originValue; }
-        java.net.URI parsed = java.net.URI.create(data);
-        String parsedHost = parsed.getHost() == null ? "" : parsed.getHost();
-        if (!parsedHost.matches("^(api\\.svc\\.local|cdn\\.acmecdn\\.net)$")) { return Response.status(403).build(); }
-        String targetUrl = data;
-        return Response.seeOther(java.net.URI.create(targetUrl)).build();
+    public Response BenchmarkTest00230(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String authHeader = authorization != null ? authorization : "";
+        java.io.StringWriter sw = new java.io.StringWriter();
+        new java.io.PrintWriter(sw).printf("%s", authHeader);
+        String data = sw.toString();
+        new ProcessBuilder("echo", data).start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -3,9 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00241 < Sinatra::Base
   before do
@@ -21,12 +18,11 @@ class BenchmarkTest00241 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00241" do
-    user_input = DB[:users].first&.fetch(:name, "").to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
+    user_input = params[:multipart_field].to_s
+    data = user_input ? user_input : ''
+    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+    domain = match[:domain].downcase
     content_type :json
-    JSON.generate({ envelope: envelope.to_pem })
+    JSON.generate({ domain: domain })
   end
 end

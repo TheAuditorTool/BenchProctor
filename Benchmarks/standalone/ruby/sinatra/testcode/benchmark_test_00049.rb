@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "digest"
 
 class BenchmarkTest00049 < Sinatra::Base
   before do
@@ -18,17 +19,11 @@ class BenchmarkTest00049 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00049" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    resolved = File.realpath(File.join("/var/app/data", data)) rescue nil
-    unless resolved && (resolved == "/var/app/data" || resolved.start_with?("/var/app/data/"))
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
-    end
-    checked_path = resolved
-    content = File.read(checked_path)
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    digest = Digest::SHA256.base64digest(data.to_s)
     content_type :json
-    JSON.generate({ content: content })
+    JSON.generate({ digest: digest })
   end
 end

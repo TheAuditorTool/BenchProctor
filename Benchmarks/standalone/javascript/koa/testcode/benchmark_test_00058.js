@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const nunjucks = require("nunjucks");
 
 const BenchmarkTest00058 = async (ctx) => {
-  const userInput = ctx.request.headers.origin || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  vm.runInNewContext(String(data), { Math });
-  ctx.body = { ack: true };
+  const userInput = ctx.request.headers.referer || "";
+  const capture = (v) => () => String(v).trim();
+  const readInput = capture(userInput);
+  const data = readInput();
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+  ctx.body = page;
 }
 
 module.exports = { BenchmarkTest00058 };

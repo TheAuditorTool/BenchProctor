@@ -1,10 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, Response
-import markdown
-import bleach
-import json
-from flask import request
-from flask import jsonify
+from flask import Flask, jsonify
+from app_runtime import db
 
 
 app = Flask(__name__)
@@ -21,11 +17,8 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00031", methods=["POST"])
-def BenchmarkTest00031():
-    raw_body = request.get_data(as_text=True)
-    data = json.loads(raw_body).get('value', '')
-    processed = bleach.clean(markdown.markdown(data))
-    resp = Response(mimetype='text/html')
-    resp.stream.write('<div>' + str(processed) + '</div>')
-    return resp
+@app.route("/BenchmarkTest00031/<path_param>", methods=["POST"])
+def BenchmarkTest00031(path_param):
+    path_value = path_param
+    db.execute('SELECT * FROM users WHERE id = :id', {'id': path_value})
+    return jsonify({"result": "success"})

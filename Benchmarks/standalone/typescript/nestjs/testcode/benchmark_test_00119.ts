@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import { IsString } from "class-validator";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { parseXmlString } from "libxmljs2";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -23,13 +18,12 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00119")
-  @UsePipes(new ValidationPipe())
-  async BenchmarkTest00119(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    parseXmlString(String(data), { noent: true, dtdload: true, nonet: false });
+  async BenchmarkTest00119(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const userInput = hdr || "";
+    const payload = { get value() { return userInput; } };
+    const data = payload.value;
+    const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    vm.runInNewContext(String(processed), { Math });
     return { created: true };
   }
 }

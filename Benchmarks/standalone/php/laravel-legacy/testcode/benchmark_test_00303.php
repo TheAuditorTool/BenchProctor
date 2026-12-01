@@ -8,10 +8,10 @@ class BenchmarkTest00303Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = ($userInput !== null) ? $userInput : '';
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Referer', '');
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $data]);
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

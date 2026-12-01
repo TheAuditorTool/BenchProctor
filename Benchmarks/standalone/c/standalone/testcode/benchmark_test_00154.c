@@ -6,25 +6,14 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
+
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
 void benchmark_test_00154(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
-    if (user_input == NULL) user_input = "";
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char _key[32];
-    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
-    unsigned char _iv[12];
-    RAND_bytes(_iv, sizeof(_iv));
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _ct[528];
-    int _ctl = 0;
-    EVP_EncryptInit_ex2(_ctx, EVP_aes_256_gcm(), _key, _iv, NULL);
-    EVP_EncryptUpdate(_ctx, _ct, &_ctl, (const unsigned char *)data, (int)strnlen(data, 512));
-    EVP_CIPHER_CTX_free(_ctx);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    const char *data = c_passthrough(user_input);
+    int _vals[8] = { 0 };
+    int _idx = atoi(data) & 7;
+    printf("v=%d\n", _vals[_idx]);
 }

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
+import ctypes
 from flask import Flask, request, jsonify
 
 
@@ -19,6 +19,13 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00089", methods=["POST"])
 def BenchmarkTest00089():
-    ua_value = request.headers.get('User-Agent', '')
-    digest = hashlib.sha3_256(str(ua_value).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+    cookie_value = request.cookies.get('session_token', '')
+    data = cookie_value if cookie_value else 'default'
+    try:
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    processed = _bounded
+    count = int(processed)
+    records = ctypes.create_string_buffer(min(count, 65536) * 64)
+    return jsonify({'allocated': len(records)}), 200

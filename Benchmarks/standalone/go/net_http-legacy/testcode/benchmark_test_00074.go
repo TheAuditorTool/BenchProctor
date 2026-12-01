@@ -2,11 +2,11 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"io/ioutil"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
-
-	"golang.org/x/crypto/md4"
 )
 
 func BenchmarkTest00074(w http.ResponseWriter, r *http.Request) {
@@ -14,22 +14,24 @@ func BenchmarkTest00074(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
-	relayPrefix := ""
-	if len(fieldValue) > 0 {
-		relayPrefix = strings.ToLower(fieldValue[:1])
-	}
+	refererValue := r.Header.Get("Referer")
 	var data string
-	switch relayPrefix {
-	case "h":
-		data = fieldValue
-	case "f":
-		data = fieldValue
-	default:
-		data = fieldValue
+	if refererValue != "" {
+		data = refererValue
 	}
-	legacyDigest := md4.New()
-	legacyDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	parsedURL, parseErr := url.Parse(data)
+	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	targetUrl := data
+	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := fetchClient.Get(targetUrl)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	w.Write(body)
 }

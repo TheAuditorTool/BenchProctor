@@ -2,8 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
-require "yaml"
 
 class BenchmarkTest00222Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -13,9 +11,10 @@ class BenchmarkTest00222Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00222
-    user_input = Net::HTTP.get(URI("https://api.intra.net/data"))
-    data = JSON.parse(user_input)["value"] rescue ""
-    YAML.safe_load(data)
+    user_input = request.headers["Authorization"].to_s
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    ActiveRecord::Base.connection.execute("SELECT * FROM users WHERE id = '" + data + "'")
     render json: { status: "ok" }
   end
 end

@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
+require "net/ldap"
 
 class BenchmarkTest00253 < Sinatra::Base
   before do
@@ -19,14 +19,21 @@ class BenchmarkTest00253 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00253" do
-    user_input = request.env["HTTP_HOST"].to_s
-    data = sprintf("%s", user_input)
-    uri = URI.parse(data.to_s)
-    outbound = Net::HTTP::Get.new(uri)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = uri.scheme == "https"
-    reply = http.request(outbound)
+    user_input = params[:q].to_s
+    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
+    password = params[:password].to_s
+    if password.empty?
+      halt 400, JSON.generate({ error: "password required" })
+      return
+    end
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + data.to_s + ")", password: password)
+    unless account
+      halt 401, JSON.generate({ error: "invalid credentials" })
+      return
+    end
     content_type :json
-    JSON.generate({ upstream_status: reply.code.to_i })
+    JSON.generate({ dn: account.first.dn })
   end
 end

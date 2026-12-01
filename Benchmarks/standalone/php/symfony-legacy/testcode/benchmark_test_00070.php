@@ -11,15 +11,11 @@ class BenchmarkTest00070Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
+        $userInput = $request->getContent();
+        $data = mb_convert_encoding($userInput, 'UTF-8');
         $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $parsedBool . "']");
+        $doc->loadXML((string)$data, LIBXML_NONET);
+        $name = $doc->getElementsByTagName('name')->item(0)?->textContent;
         return new JsonResponse(["committed" => true]);
     }
 }

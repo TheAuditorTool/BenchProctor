@@ -8,8 +8,9 @@ class BenchmarkTest00089Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
+        $userInput = $request->header('User-Agent', '');
         $data = ($userInput !== null) ? $userInput : '';
-        return response()->json(['ok' => 1])->cookie('session', (string)$data, 0, '/', null, true, true, false, 'Strict');
+        \Symfony\Component\Yaml\Yaml::parse((string)$data);
+        return response()->json(['ok' => 1]);
     }
 }

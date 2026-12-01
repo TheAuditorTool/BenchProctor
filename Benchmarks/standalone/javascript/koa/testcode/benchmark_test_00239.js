@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
 
 const BenchmarkTest00239 = async (ctx) => {
   const userInput = ctx.params.id || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  nodeSerialize.unserialize(data);
-  ctx.body = { ack: true };
+  const data = String(userInput).slice(0, 200);
+  const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)[1];
+  ctx.body = { domain }; return;
 }
 
 module.exports = { BenchmarkTest00239 };

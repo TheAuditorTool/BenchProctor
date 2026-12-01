@@ -1,10 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import ldap3
-from starlette.responses import JSONResponse
-import os
 import re
-from app_runtime import db
+from starlette.responses import JSONResponse
+import json
 
 
 app = FastAPI()
@@ -24,13 +22,13 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00211")
 async def BenchmarkTest00211(request: Request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    def normalize(value):
-        return value.strip()
-    data = normalize(db_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(processed) + ')', attributes=['cn'])
-    return {"updated": True}
+    auth_header = request.headers.get('authorization', '')
+    try:
+        data = json.loads(auth_header).get('value', auth_header)
+    except (json.JSONDecodeError, AttributeError):
+        data = auth_header
+    match = re.match(r'^[^@]+@([^@]+)$', str(data))
+    if match is None:
+        return JSONResponse({'error': 'not an email address'}, status_code=400)
+    domain = match.group(1)
+    return JSONResponse({'domain': domain}, status_code=200)

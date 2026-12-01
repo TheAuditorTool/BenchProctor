@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
+require "yaml"
 
 class BenchmarkTest00097 < Sinatra::Base
   before do
@@ -19,13 +19,10 @@ class BenchmarkTest00097 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00097" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    uri = URI.parse(user_input.to_s)
-    outbound = Net::HTTP::Get.new(uri)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = uri.scheme == "https"
-    reply = http.request(outbound)
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    data = user_input ? user_input : ''
+    YAML.safe_load(data)
     content_type :json
-    JSON.generate({ upstream_status: reply.code.to_i })
+    JSON.generate({ status: "ok" })
   end
 end

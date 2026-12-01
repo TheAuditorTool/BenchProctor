@@ -11,10 +11,10 @@ class BenchmarkTest00149Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00149
-    user_input = Rails.application.config.app_value.to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    ActiveRecord::Base.connection.exec_query("SELECT * FROM users WHERE id = '" + data + "'", "SQL", [], prepare: true)
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    response.set_cookie("session", { value: data, secure: true, httponly: true, same_site: :strict })
     render json: { status: "ok" }
   end
 end

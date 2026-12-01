@@ -1,10 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.contrib.auth.models import User
+import re
 
 
 def BenchmarkTest00107(request):
-    upload_name = request.FILES['upload'].name
-    data = '%s' % str(upload_name)
-    matches = len(User.objects.raw("SELECT * FROM users WHERE name = '" + str(data) + "'"))
-    return JsonResponse({'matches': matches}, status=200)
+    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    parts = []
+    for token in str(header_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    processed = data
+    request.session['data'] = str(processed)
+    return JsonResponse({"saved": True})

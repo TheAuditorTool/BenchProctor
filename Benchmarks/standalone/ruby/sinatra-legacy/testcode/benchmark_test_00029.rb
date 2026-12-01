@@ -3,9 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00029 < Sinatra::Base
   before do
@@ -21,10 +18,10 @@ class BenchmarkTest00029 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00029" do
-    user_input = DB[:profiles].first&.fetch(:bio, "").to_s
-    data = user_input.gsub("\u0000", "")
-    content = File.read("/var/app/data/" + data)
-    content_type :json
-    JSON.generate({ content: content })
+    user_input = request.env["HTTP_REFERER"].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    content_type :html
+    erb "<p><%= comment %></p>", locals: { comment: data }
   end
 end

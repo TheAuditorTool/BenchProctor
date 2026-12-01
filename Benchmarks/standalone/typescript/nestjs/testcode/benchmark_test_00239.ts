@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Header, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as nodeUtil from "util";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,11 +19,13 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00239")
-  async BenchmarkTest00239(@Body("field") field: string, @Req() req: Request): Promise<unknown> {
-    const userInput = field || "";
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
-    return { created: true };
+  @Header("Content-Type", "text/html")
+  async BenchmarkTest00239(@Headers("user-agent") ua: string): Promise<unknown> {
+    const userInput = ua || "";
+    const data = nodeUtil.format("%s", userInput);
+    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const processed = data;
+    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
+    return page;
   }
 }

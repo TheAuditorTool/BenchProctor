@@ -2,24 +2,36 @@
 package testcode
 
 import (
-	"encoding/base64"
+	"fmt"
+	"io"
 	"net/http"
-	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/go-ldap/ldap/v3"
 )
 
 func BenchmarkTest00170(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	decodedBytes, _ := base64.StdEncoding.DecodeString(authHeader)
-	data := string(decodedBytes)
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
-	}
-	upstream := upstreams[data]
-	if upstream == nil {
-		http.Error(w, "unknown service", http.StatusNotFound)
+	rawBytes, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	upstreamHost := upstream.Host
-	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
+	xmlBody := string(rawBytes)
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", xmlBody)
+	data := relayBuilder.String()
+	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if ldapErr != nil {
+		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer ldapConn.Close()
+	isAdmin, cmpErr := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if cmpErr != nil {
+		http.Error(w, cmpErr.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import ldap
-import json
-import os
+import markdown
+import bleach
+from starlette.responses import HTMLResponse
+from jinja2 import Environment
 from fastapi.responses import JSONResponse
 
 
@@ -23,12 +24,11 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00352")
 async def BenchmarkTest00352(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    pending = list(str(graphql_var).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return {"updated": True}
+    header_value = request.headers.get('x-custom-header', '')
+    if header_value:
+        data = header_value
+    else:
+        data = ''
+    processed = bleach.clean(markdown.markdown(data))
+    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(processed))
+    return HTMLResponse(page)

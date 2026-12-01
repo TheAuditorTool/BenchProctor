@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn benchmark_test_00126(headers: HeaderMap) -> impl IntoResponse {
-    let ua_value = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = ua_value.replace("\t", " ");
-    use sha2::Digest;
-    let _ = sha2::Sha256::new().chain_update(data.as_bytes()).finalize();
+pub async fn benchmark_test_00126(body: Bytes) -> impl IntoResponse {
+    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let mut pending: std::collections::VecDeque<String> = graphql_var.split(',').map(String::from).collect();
+    let mut data = String::new();
+    while let Some(item) = pending.pop_front() { data = item; }
+    crate::shared::ldap_search(&format!("uid={}", data));
     Json(serde_json::json!({"count": 0})).into_response()
 }

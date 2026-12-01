@@ -1,9 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from lxml import etree
-from app_runtime import db
-from fastapi.responses import JSONResponse
+import ldap
+from starlette.responses import JSONResponse
+import os
+import re
 
+
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 app = FastAPI()
 
@@ -22,13 +30,11 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00337")
 async def BenchmarkTest00337(request: Request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    pending = list(str(db_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    find_user(tree)
+    header_value = request.headers.get('x-custom-header', '')
+    data = RequestPayload(header_value).value
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
     return {"updated": True}

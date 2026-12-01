@@ -9,13 +9,12 @@
 
 void benchmark_test_00465(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
-    if (user_input == NULL) user_input = "";
-    char *_p = malloc(strlen(user_input) + 1);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    char *_p = malloc(strlen(data) + 1);
     if (_p == NULL) return;
-    strcpy(_p, user_input);
+    strcpy(_p, data);
+    if (strchr(_p, ';') != NULL) { free(_p); return; }
     printf("%s\n", _p);
-    if (strchr(_p, ';') != NULL) free(_p);
     free(_p);
 }

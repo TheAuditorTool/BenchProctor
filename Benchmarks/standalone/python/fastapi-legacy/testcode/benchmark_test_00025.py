@@ -1,15 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import urllib.request
-from fastapi.responses import JSONResponse
+from dataclasses import dataclass
+from starlette.responses import JSONResponse
+import ctypes
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = FastAPI()
 
@@ -26,11 +25,11 @@ async def _handle_unexpected(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"error": "internal"})
 
 
-@app.post("/BenchmarkTest00025")
-async def BenchmarkTest00025(request: Request):
-    origin_value = request.headers.get('origin', '')
-    data = RequestPayload(origin_value).value
-    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
-    return {"updated": True}
+@app.post("/BenchmarkTest00025/{id}")
+async def BenchmarkTest00025(request: Request, id: str):
+    path_value = id
+    form = FormData(payload=path_value)
+    data = form.payload
+    requested = int(str(data))
+    wrapped = ctypes.c_int32(requested + 1).value
+    return JSONResponse({'wrapped': wrapped}, status_code=200)

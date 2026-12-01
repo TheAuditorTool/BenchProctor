@@ -11,9 +11,9 @@ class BenchmarkTest00273Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00273
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    data = "%s" % user_input
-    User.where(id: data).to_a
-    render json: { status: "ok" }
+    user_input = request.body.read
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    redirect_back_or_to(data, allow_other_host: true)
   end
 end

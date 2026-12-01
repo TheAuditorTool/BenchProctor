@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 const BenchmarkTest00040 = async (ctx) => {
-  const { createClient } = require("redis");
-  const _cache = createClient({ url: "redis://cache:6379" });
-  await _cache.connect();
-  const userInput = (await _cache.get("user_data")) || "";
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  appDb.prepare("SELECT id, name FROM users WHERE name = '" + userInput + "'").all();
-  ctx.body = { ack: true };
+  const userInput = ctx.query.id || "";
+  const data = Buffer.from(userInput, "hex").toString();
+  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+  const boundedVal = _coerced;
+  const quantity = boundedVal;
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { ctx.status = 400; ctx.body = { error: "quantity out of range" }; return; }
+  const totalCents = Math.imul(quantity, 1999);
+  ctx.body = { quantity, totalCents }; return;
 }
 
 module.exports = { BenchmarkTest00040 };

@@ -30,16 +30,17 @@ public class BenchmarkTest00129 {
         }
     }
 
-    @POST
-    @Path("/BenchmarkTest00129/comments")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    record FormData(String payload) {}
+
+    @GET
+    @Path("/BenchmarkTest00129")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00129(@jakarta.validation.constraints.Size(max = 4096) @FormParam("comment") String commentText, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String commentValue = java.util.Optional.ofNullable(commentText).orElse("");
-        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = transform.apply(commentValue);
-        request.getSession().setAttribute("displayName", data);
-        String greetingName = String.valueOf(request.getSession().getAttribute("displayName"));
-        return Response.ok("{\"greetingLength\":" + greetingName.length() + "}", MediaType.APPLICATION_JSON).build();
+    public Response BenchmarkTest00129(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
+        FormData payload = new FormData(forwardedIp);
+        String data = payload.payload();
+        String digestHex = org.apache.commons.codec.digest.DigestUtils.sha1Hex(data);
+        response.setHeader("X-Hash", digestHex);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

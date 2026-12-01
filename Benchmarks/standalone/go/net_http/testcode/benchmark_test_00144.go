@@ -2,20 +2,19 @@
 package testcode
 
 import (
-	"encoding/hex"
-	"fmt"
+	"io"
 	"net/http"
 )
 
 func BenchmarkTest00144(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
+	headerValue := r.Header.Get("X-Custom-Header")
+	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := fetchClient.Get(headerValue)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	cookieValue := cookieObj.Value
-	hexBytes, _ := hex.DecodeString(cookieValue)
-	data := string(hexBytes)
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, "<p>Results for %s</p>", data)
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
 }

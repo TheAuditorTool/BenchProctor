@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00196/{id}")]
+#[actix_web::post("/benchmark_test_00196")]
 pub async fn benchmark_test_00196(req: HttpRequest) -> HttpResponse {
-    let path_value = req.match_info().get("id").unwrap_or("").to_string();
-    use std::fmt::Write;
+    let referer_value = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     let mut data = String::new();
-    write!(&mut data, "{}", path_value).ok();
-    let mut _rng = fastrand::Rng::new();
-    let _token = _rng.u64(..);
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+    for token in referer_value.split(',') { data = token.to_string(); }
+    tokio::fs::write(format!("/var/app/data/{}", data), "data").await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

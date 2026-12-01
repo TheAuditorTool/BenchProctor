@@ -2,28 +2,24 @@
 package testcode
 
 import (
-	"net"
+	"bytes"
+	"html/template"
 	"net/http"
-	"net/url"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00100(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	data := headerValue
-	if _, after, ok := strings.Cut(headerValue, ","); ok {
-		data = after
+	uaValue := c.GetHeader("User-Agent")
+	var data string
+	if uaValue != "" {
+		data = uaValue
 	}
-	dialURL, dialErr := url.Parse(data)
-	if dialErr != nil {
-		c.String(http.StatusBadRequest, "invalid url")
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "text/html", bioPage.Bytes())
 }

@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
 
 async function BenchmarkTest00084(req, res) {
-  const userInput = req.headers.host || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  const password = String(req.body.password ?? "");
-  if (!password) { res.status(400).json({ error: "password required" }); return; }
-  const authenticated = await new Promise((resolve) => {
-    ldapClient.bind("uid=" + data + ",ou=people,dc=example,dc=com", password, (err) => { ldapClient.unbind(); resolve(!err); });
-  });
-  res.json({ authenticated }); return;
+  const userInput = (req.body.variables && req.body.variables.input) || "";
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const emailMatch = String(data).match(/@([A-Za-z0-9.-]+)$/);
+  if (!emailMatch) { res.status(400).json({ error: "not an email address" }); return; }
+  const domain = emailMatch[1];
+  res.json({ domain }); return;
 }
 
 module.exports = { BenchmarkTest00084 };

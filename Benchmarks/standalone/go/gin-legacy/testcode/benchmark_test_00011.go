@@ -3,16 +3,22 @@ package testcode
 
 import (
 	"fmt"
-	"html"
+	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00011(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	data := func(v string) string { return strings.TrimSpace(v) }(headerValue)
-	processed := html.EscapeString(data)
-	c.Header("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", processed)
+	authHeader := c.GetHeader("Authorization")
+	data := fmt.Sprintf("%s", authHeader)
+	parsedURL, parseErr := url.Parse(data)
+	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	targetUrl := data
+	http.RedirectHandler(targetUrl, http.StatusFound).ServeHTTP(c.Writer, c.Request)
 }

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
@@ -19,15 +21,14 @@ public class BenchmarkTest00112 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/BenchmarkTest00112/{pathId}")
-    public void BenchmarkTest00112(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        String data;
-        try { data = String.valueOf(Integer.parseInt(pathValue)); }
-        catch (NumberFormatException e) { data = pathValue; }
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    @PostMapping(path="/BenchmarkTest00112", consumes="application/xml")
+    public void BenchmarkTest00112(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        byte[] raw = xmlValue.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+        String data = new String(raw, java.nio.charset.StandardCharsets.UTF_8);
+        String processed = data.matches("^(config|data|index|schema)$") ? data : "config";
+        String content = Files.readString(Paths.get("/var/app/data/" + processed), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-File-Bytes", String.valueOf(content.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

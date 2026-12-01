@@ -1,11 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
+from pathlib import Path
+from dataclasses import dataclass
+from fastapi import Form
 from starlette.responses import JSONResponse
-from pydantic import BaseModel
+from starlette.responses import PlainTextResponse
 
 
-class UserInput(BaseModel):
-    payload: str = ''
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = FastAPI()
 
@@ -23,9 +28,15 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00071")
-async def BenchmarkTest00071(request: Request, req: UserInput):
-    json_value = req.payload
-    data = json_value if json_value else 'default'
-    resp = JSONResponse({'status': 'ok'})
-    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
-    return resp
+async def BenchmarkTest00071(request: Request, field: str = Form('')):
+    field_value = field
+    form = FormData(payload=field_value)
+    data = form.payload
+    base = Path('/var/app/data').resolve()
+    candidate = (base / data).resolve()
+    if base not in candidate.parents and candidate != base:
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    checked_path = str(candidate)
+    with open(checked_path, 'r') as fh:
+        content = fh.read()
+    return PlainTextResponse(content)

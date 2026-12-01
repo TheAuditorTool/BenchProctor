@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "digest"
 
 class BenchmarkTest00173Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,15 +12,9 @@ class BenchmarkTest00173Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00173
-    user_input = request.headers["X-Custom-Header"].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: ENV.fetch("LDAP_BIND_DN"), password: ENV.fetch("LDAP_BIND_PASSWORD") })
-    ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
-    render json: { status: "ok" }
+    user_input = params[:id].to_s
+    data = "#{user_input}"
+    digest = Digest::SHA256.hexdigest(data.to_s)
+    render json: { digest: digest }
   end
 end

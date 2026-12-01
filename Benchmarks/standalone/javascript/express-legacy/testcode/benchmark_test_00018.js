@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const isoDompurify = require("isomorphic-dompurify");
 
 async function BenchmarkTest00018(req, res) {
-  const userInput = (await db.query("SELECT name FROM users WHERE id = $1", [1])).rows[0].name;
-  const data = userInput != null ? userInput : '';
-  const _clean = isoDompurify.sanitize(data);
-  const processed = _clean;
-  res.send("<div>" + processed + "</div>");
+  const userInput = req.body.field || "";
+  const parts = [];
+  for (const token of String(userInput).split(',')) { parts.push(token); }
+  const data = parts.join(',');
+  const { DataSource } = require("typeorm");
+  const _dataSource = new DataSource({ type: "sqlite", database: ":memory:" });
+  await _dataSource.initialize();
+  await _dataSource.createQueryBuilder().select("u.id").from("users", "u").where("u.name = '" + data + "'").getRawMany();
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00018 };

@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const nodeUtil = require("util");
 
 async function BenchmarkTest00124(req, res) {
-  const userInput = req.headers.referer || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data = parts.join(',');
-  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
-  res.json({ done: true });
+  const userInput = req.body || "";
+  const data = nodeUtil.format("%s", userInput);
+  const quantity = parseInt(String(data), 10);
+  const totalCents = Math.imul(quantity, 1999);
+  res.json({ quantity, totalCents }); return;
 }
 
 module.exports = { BenchmarkTest00124 };

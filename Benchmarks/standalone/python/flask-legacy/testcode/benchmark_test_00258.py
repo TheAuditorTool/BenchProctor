@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, render_template_string
-from app_runtime import db
-from flask import jsonify
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from flask import Flask, request, jsonify
+import os
+import hashlib
 
 
 app = Flask(__name__)
@@ -20,6 +21,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00258", methods=["POST"])
 def BenchmarkTest00258():
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    data = '%s' % str(comment_value)
-    return render_template_string('<div>{{ value|safe }}</div>', value=str(data))
+    ua_value = request.headers.get('User-Agent', '')
+    parts = []
+    for token in str(ua_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    nonce = os.urandom(12)
+    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
+    return jsonify({'length': len(ciphertext)}), 200

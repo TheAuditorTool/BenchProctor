@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import os
-import re
+from Crypto.Hash import MD4
 from starlette.responses import JSONResponse
 
 
@@ -20,12 +19,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"error": "internal"})
 
 
-@app.post("/BenchmarkTest00270/{id}")
-async def BenchmarkTest00270(request: Request, id: str):
-    path_value = id
-    data = '{}'.format(path_value)
-    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    os.system('echo ' + str(processed))
-    return {"updated": True}
+@app.post("/BenchmarkTest00270")
+async def BenchmarkTest00270(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    digest = MD4.new(str(xml_value).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

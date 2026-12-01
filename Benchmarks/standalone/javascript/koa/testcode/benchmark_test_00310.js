@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const libxmljs = require("libxmljs");
 
 const BenchmarkTest00310 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.multipart_field) || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
-  ctx.body = { fingerprint: Buffer.from(digest).toString("hex") }; return;
+  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
+  const capture = (v) => () => String(v).trim();
+  const readInput = capture(userInput);
+  const data = readInput();
+  libxmljs.parseXml(data, { noent: true, dtdload: true, nonet: false });
+  ctx.body = { ack: true };
 }
 
 module.exports = { BenchmarkTest00310 };

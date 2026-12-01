@@ -1,10 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from dataclasses import dataclass
 from flask import Flask, request, jsonify
 import os
-from sqlalchemy import create_engine
+import hashlib
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = Flask(__name__)
 
@@ -22,8 +27,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00002", methods=["POST"])
 def BenchmarkTest00002():
-    auth_header = request.headers.get('Authorization', '')
-    data, _sep, _rest = str(auth_header).partition('\x00')
-    with _engine.connect() as conn:
-        conn.exec_driver_sql('SELECT * FROM "' + str(data).replace('"', '""') + '"')
-    return jsonify({"result": "success"})
+    xml_value = request.get_data(as_text=True)
+    form = FormData(payload=xml_value)
+    data = form.payload
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    nonce = os.urandom(12)
+    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
+    return jsonify({'length': len(ciphertext)}), 200

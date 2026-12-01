@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "digest"
 
 class BenchmarkTest00238 < Sinatra::Base
   before do
@@ -18,16 +19,13 @@ class BenchmarkTest00238 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00238" do
-    user_input = params[:id].to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    def _normalize_local(v)
+      v.to_s.strip
     end
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    RubyVM::InstructionSequence.compile(parsed_bool.to_s).eval
+    data = _normalize_local(user_input)
+    digest = Digest::SHA1.base64digest(data.to_s)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ digest: digest })
   end
 end

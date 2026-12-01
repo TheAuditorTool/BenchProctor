@@ -11,11 +11,9 @@ class BenchmarkTest00208Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->set('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
-        return $resp;
+        $userInput = $request->headers->get('Authorization', '');
+        $data = str_replace("\0", '', $userInput);
+        system('gzip -f /var/app/reports/' . (string)$data);
+        return new JsonResponse(["committed" => true]);
     }
 }

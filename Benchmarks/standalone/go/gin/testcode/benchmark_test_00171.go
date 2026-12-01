@@ -2,26 +2,20 @@
 package testcode
 
 import (
-	"context"
-	"net"
 	"net/http"
-	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00171(c *gin.Context) {
-	redisValue, _ := redisClient.Get(context.Background(), "user_data").Result()
-	form := submissionForm{payload: redisValue}
-	data := form.payload
-	dialURL, dialErr := url.Parse(data)
-	if dialErr != nil {
-		c.String(http.StatusBadRequest, "invalid url")
+	header, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	uploadName := header.Filename
+	capture := func() string { return strings.TrimSpace(uploadName) }
+	data := capture()
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(c.Writer, c.Request)
 }

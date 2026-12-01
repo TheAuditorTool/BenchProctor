@@ -30,19 +30,17 @@ public class BenchmarkTest00092 {
         }
     }
 
-    @GET
+    @POST
     @Path("/BenchmarkTest00092")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00092(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        java.util.function.Supplier<String> valueSupplier = () -> refererValue.strip();
-        String data = valueSupplier.get();
-        try { Integer.parseInt(data); }
-        catch (NumberFormatException e) { return Response.status(400).build(); }
-        int boundedVal = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
-        long requested = boundedVal;
-        long allocSize = requested + 1;
-        response.setHeader("X-Alloc-Size", String.valueOf(allocSize));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response BenchmarkTest00092(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String fieldValue = field != null ? field : "";
+        java.util.List<String> tokens = new java.util.ArrayList<>();
+        for (String token : fieldValue.split(",")) { tokens.add(token.trim()); }
+        String data = String.join(",", tokens);
+        String streamedHtml = "<div class=\"comment\">" + data + "</div>";
+        javax.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
     }
 }

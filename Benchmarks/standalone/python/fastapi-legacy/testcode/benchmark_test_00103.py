@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
+import ctypes
 from starlette.responses import JSONResponse
 
 
@@ -20,9 +21,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00103")
 async def BenchmarkTest00103(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    parts = str(cookie_value).split(',')
-    data = ' '.join(parts)
-    resp = JSONResponse({'status': 'ok'})
-    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
-    return resp
+    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
+    data = '{}'.format(upload_name)
+    count = int(str(data))
+    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
+    return JSONResponse({'allocated': len(records)}, status_code=200)

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 async function BenchmarkTest00227(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  res.cookie("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
+  const userInput = req.headers["x-forwarded-for"] || "";
+  const data = userInput != null ? userInput : '';
+  const _coerced = parseFloat(String(data));
+  const parsedNum = _coerced;
+  new Function("return (" + String(parsedNum) + ");")();
   res.json({ done: true });
 }
 

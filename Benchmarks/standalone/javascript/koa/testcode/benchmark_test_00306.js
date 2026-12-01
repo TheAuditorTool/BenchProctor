@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const jsYaml = require("js-yaml");
 
 const BenchmarkTest00306 = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const targetUrl = data;
-  ctx.respond = false;
-  return ctx.res.writeHead(303, { Location: String(targetUrl) }).end();
+  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
 }
 
 module.exports = { BenchmarkTest00306 };

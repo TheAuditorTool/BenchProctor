@@ -1,14 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.utils.safestring import mark_safe
-from django.http import HttpResponse
-import re
+import io
+import defusedxml.ElementTree
 
 
 def BenchmarkTest00134(request):
-    user_id = request.GET.get('id', '')
-    data = bytes.fromhex(user_id).decode('utf-8', 'ignore')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    return HttpResponse(mark_safe('<div>' + str(processed) + '</div>'))
+    raw_body = request.body.decode('utf-8')
+    data = raw_body.decode('utf-8', 'ignore') if isinstance(raw_body, bytes) else raw_body
+    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
+        element.clear()
+    return JsonResponse({"saved": True})

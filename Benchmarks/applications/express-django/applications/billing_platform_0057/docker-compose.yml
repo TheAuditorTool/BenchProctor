@@ -15,12 +15,12 @@ services:
     depends_on:
       db:
         condition: service_healthy
-      payment-gateway:
+      dunning-service:
         condition: service_healthy
-  payment-gateway:
-    build: ./services/payment-gateway
+  dunning-service:
+    build: ./services/dunning-service
     environment:
-      - SERVICE_NAME=payment-gateway
+      - SERVICE_NAME=dunning-service
       - DATABASE_URL=postgres://app:app@db:5432/app
       - APP_SECRET_KEY=placeholder-not-a-real-secret-00
     ports:

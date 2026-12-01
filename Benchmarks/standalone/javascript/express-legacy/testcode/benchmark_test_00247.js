@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
+const crypto = require("crypto");
 
 async function BenchmarkTest00247(req, res) {
-  const userInput = req.body.multipart_field || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data = parts.join(',');
-  nodeSerialize.unserialize(data);
+  const userInput = req.cookies.session_token || "";
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  crypto.createHash("sha256").update(data).digest("hex");
   res.json({ done: true });
 }
 

@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "net/http"
 
 class BenchmarkTest00157 < Sinatra::Base
   before do
@@ -18,12 +19,15 @@ class BenchmarkTest00157 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00157" do
-    user_input = params[:id].to_s
-    data = "#{user_input}"
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    return halt 404, JSON.generate({ error: "not found" }) if match.nil?
-    domain = match[:domain].downcase
+    user_input = params[:field].to_s
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    uri = URI.parse(data.to_s)
+    outbound = Net::HTTP::Get.new(uri)
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = uri.scheme == "https"
+    reply = http.request(outbound)
     content_type :json
-    JSON.generate({ domain: domain })
+    JSON.generate({ upstream_status: reply.code.to_i })
   end
 end

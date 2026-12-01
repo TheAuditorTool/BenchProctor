@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
+import yaml
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -20,11 +21,7 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00301")
 async def BenchmarkTest00301(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    data = ' '.join(str(upload_name).split())
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    if label is None:
-        return JSONResponse({'error': 'unknown plan'}, status_code=404)
-    value = label.upper()
-    return JSONResponse({'plan': value}, status_code=200)
+    referer_value = request.headers.get('referer', '')
+    data = '%s' % str(referer_value)
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return {"updated": True}

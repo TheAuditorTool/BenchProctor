@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-from app_runtime import db
+import os
+from flask import Flask, request
+from flask import jsonify
 
 
 app = Flask(__name__)
@@ -19,7 +20,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00245", methods=["POST"])
 def BenchmarkTest00245():
-    header_value = request.headers.get('X-Custom-Header', '')
-    data = (lambda v: v.strip())(header_value)
-    db.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
-    return jsonify({"result": "success"})
+    xml_value = request.get_data(as_text=True)
+    checked_path = os.path.join('/var/app/data', os.path.basename(xml_value))
+    with open(checked_path, 'r') as fh:
+        content = fh.read()
+    return content

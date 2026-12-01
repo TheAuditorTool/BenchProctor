@@ -2,19 +2,19 @@
 package testcode
 
 import (
-	"encoding/json"
-	"strconv"
+	"fmt"
+	"math/rand"
+	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00230(c *gin.Context) {
-	var dbValue string
-	DB.QueryRow("SELECT name FROM users LIMIT 1").Scan(&dbValue)
-	var parsed map[string]interface{}
-	json.Unmarshal([]byte(dbValue), &parsed)
-	data, _ := parsed["value"].(string)
-	requested, _ := strconv.Atoi(data)
-	wrapped := int32(requested + 1)
-	c.Header("X-Wrapped", strconv.Itoa(int(wrapped)))
+	forwardedIP := c.GetHeader("X-Forwarded-For")
+	segments := strings.Split(forwardedIP, ",")
+	data := strings.Join(segments, " ")
+	resetToken := fmt.Sprintf("%d", rand.Intn(1000000))
+	DB.Exec("UPDATE users SET token_hash = $1 WHERE email = $2", resetToken, data)
+	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
 }

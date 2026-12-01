@@ -11,15 +11,15 @@ class BenchmarkTest00259Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00259
-    user_input = Comment.first&.text.to_s
-    data = "#{user_input}"
-    resolved = File.realpath(File.join("/var/app/data", data)) rescue nil
-    unless resolved && (resolved == "/var/app/data" || resolved.start_with?("/var/app/data/"))
-      render json: { error: "forbidden" }, status: 403
+    user_input = params[:id].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    unless data =~ /\A[a-zA-Z0-9_.#\-]+\z/
+      render json: { error: "invalid" }, status: 400
       return
     end
-    checked_path = resolved
-    File.delete(checked_path)
+    processed = data
+    ActiveRecord::Base.connection.exec_query("SELECT * FROM users WHERE id = '" + processed + "'", "SQL", [], prepare: true)
     render json: { status: "ok" }
   end
 end

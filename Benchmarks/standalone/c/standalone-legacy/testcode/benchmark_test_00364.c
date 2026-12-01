@@ -6,14 +6,15 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/sha.h>
 
 void benchmark_test_00364(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
-    char _cmd[512];
-    snprintf(_cmd, sizeof(_cmd), "grep %s /var/log/app.log", user_input);
-    FILE *_p = popen(_cmd, "r");
-    if (_p) pclose(_p);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512];
+    size_t _li = 0;
+    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
+    data[_li] = '\0';
+    unsigned char _digest[20];
+    SHA1((const unsigned char *)data, strlen(data), _digest);
 }

@@ -1,10 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import yaml
+import secrets
+import json
+from app_runtime import db
 
 
 def BenchmarkTest00015(request):
-    host_value = request.META.get('HTTP_HOST', '')
-    data = str(host_value).replace('\x00', '')
-    parsed = yaml.safe_load(data)
-    return JsonResponse({'parsed': str(parsed)}, status=200)
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    parts = str(json_value).split(',')
+    data = ' '.join(parts)
+    token = secrets.token_hex(32)
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return JsonResponse({'reset': 'sent'}, status=200)

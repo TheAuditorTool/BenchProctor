@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Post, Query } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -17,13 +17,10 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00032")
-  async BenchmarkTest00032(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const userInput = xff || "";
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    new Function("return (" + String(processed) + ");")();
-    return { created: true };
+  async BenchmarkTest00032(@Query("id") id: string): Promise<unknown> {
+    const userInput = id || "";
+    const minstd = { state: (Date.now() % 2147483646) + 1, next() { this.state = (this.state * 48271) % 2147483647; return this.state; } };
+    const token = minstd.next().toString(36) + minstd.next().toString(36) + "-" + String(userInput).slice(0, 8);
+    return { token };
   }
 }

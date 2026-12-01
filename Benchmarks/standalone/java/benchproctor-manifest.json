@@ -11,13 +11,13 @@
   "language": "java",
   "scorer": {
     "file": "score_sarif.py",
-    "sha256": "623a8246152def2407fbb3157628d4ce6e6917f7dc6e32f95c8f106ca06b5111"
+    "sha256": "1419ac1af7a9dd9551aba9a2cc2ae6fb093abc8727b6c13e8c1b79a52d90d937"
   },
   "suites": {
     "jakarta": {
       "categories": 18,
-      "csv_sha256": "a6ba2bb07e3931956b986f68061481729686235aa98ce4b687548eadfdd78670",
-      "expectedresults_csv": "expectedresults-2026.11.22.csv",
+      "csv_sha256": "be9d9d037f9a4ca7033e928ebd985d41e2616a88fab622ed32a67986ebbd5db7",
+      "expectedresults_csv": "expectedresults-2026.12.01.csv",
       "generation": "modern",
       "line": "Jakarta EE 11 (Servlet 6.1, Jersey 4), Java 25",
       "published_files": 217,
@@ -27,8 +27,8 @@
     },
     "jakarta-legacy": {
       "categories": 18,
-      "csv_sha256": "4e956b914ad86cb3ef9e79ec100c01a126cf6177cf8fdd0a02a9f0d9783d02c8",
-      "expectedresults_csv": "expectedresults-2026.11.22.csv",
+      "csv_sha256": "0dd1e46234c512995cb7364e0fa6011eee915f862daab17189a7bc827627e76c",
+      "expectedresults_csv": "expectedresults-2026.12.01.csv",
       "generation": "legacy",
       "line": "Java EE 8 (javax.ws.rs 2.1, Servlet 4, Jersey 2), Java 11",
       "published_files": 253,
@@ -38,8 +38,8 @@
     },
     "jakarta-lts": {
       "categories": 18,
-      "csv_sha256": "7dc153ea13bc3d925ddca0edbb5fc66d426faf8bc303c905ddf736f97ed15b3f",
-      "expectedresults_csv": "expectedresults-2026.11.22.csv",
+      "csv_sha256": "e6120e43bf5e75b953d7b16aa9b780d42c54a088f19f4e4d9ef187b9754e1995",
+      "expectedresults_csv": "expectedresults-2026.12.01.csv",
       "generation": "lts",
       "line": "Jakarta EE 10 (Servlet 6.0, Jersey 3.1), Java 21",
       "published_files": 253,
@@ -49,8 +49,8 @@
     },
     "spring": {
       "categories": 18,
-      "csv_sha256": "f09aa733c37042df4b428eb8405f0583ba3c5cef3240939865fa8c837816138e",
-      "expectedresults_csv": "expectedresults-2026.11.22.csv",
+      "csv_sha256": "d03d6c8a94288983bcdd778ec2af85d7db4198970330bb2cb989eaabd244cdec",
+      "expectedresults_csv": "expectedresults-2026.12.01.csv",
       "generation": "modern",
       "line": "Spring Boot 4.1, Java 25, Jakarta EE 11",
       "published_files": 217,
@@ -60,8 +60,8 @@
     },
     "spring-legacy": {
       "categories": 18,
-      "csv_sha256": "5c79094c4ff47850dd8851a768f0bca17d1008568b14f0da595c0fcbc36f7c75",
-      "expectedresults_csv": "expectedresults-2026.11.22.csv",
+      "csv_sha256": "5a8bac7d56c60622126dcb9074eb3b1f557698c76db70143b62a85d2ed2a4ef1",
+      "expectedresults_csv": "expectedresults-2026.12.01.csv",
       "generation": "legacy",
       "line": "Spring Boot 2.7, Java 11, javax.*",
       "published_files": 253,
@@ -71,8 +71,8 @@
     },
     "spring-lts": {
       "categories": 18,
-      "csv_sha256": "dd0461d9018494809f58efb046f85c77b66332c031f3fc42d8b3078f4ff9a570",
-      "expectedresults_csv": "expectedresults-2026.11.22.csv",
+      "csv_sha256": "7b14f7aaa8d797829f68ff7ded9009c9a6c768079a701ae79e7259ba47503e25",
+      "expectedresults_csv": "expectedresults-2026.12.01.csv",
       "generation": "lts",
       "line": "Spring Boot 3.5, Java 21, jakarta.*",
       "published_files": 253,
@@ -82,5 +82,5 @@
     }
   },
   "tier": "curated",
-  "version": "2026.11.22.1"
+  "version": "2026.12.01"
 }

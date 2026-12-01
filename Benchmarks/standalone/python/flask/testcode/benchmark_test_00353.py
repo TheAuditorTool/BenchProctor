@@ -19,7 +19,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00353", methods=["POST"])
 def BenchmarkTest00353():
-    origin_value = request.headers.get('Origin', '')
-    data = '%s' % (origin_value,)
-    os.unlink('/var/app/data/' + str(data))
+    ua_value = request.headers.get('User-Agent', '')
+    data = str(ua_value).replace('\x00', '')
+    os.system('echo ' + str(data))
     return jsonify({"result": "success"})

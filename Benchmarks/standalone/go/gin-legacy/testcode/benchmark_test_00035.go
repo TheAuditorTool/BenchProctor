@@ -2,35 +2,26 @@
 package testcode
 
 import (
+	"context"
+	"fmt"
 	"net/http"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
 )
 
 func BenchmarkTest00035(c *gin.Context) {
-	hostValue := c.Request.Host
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(hostValue)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	uaValue := c.GetHeader("User-Agent")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", uaValue)
+	data := relayBuilder.String()
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
 	if !validPattern.MatchString(data) {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
 	processed := data
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		c.String(http.StatusInternalServerError, ldapErr.Error())
-		return
-	}
-	defer ldapConn.Close()
-	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+processed+")", []string{"cn"}, nil)
-	sr, _ := ldapConn.Search(searchReq)
-	if sr != nil {
-		c.Header("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
-	}
+	redisClient.HSet(context.Background(), "session:"+c.GetString("user"), map[string]interface{}{"display_name": processed, "locale": "en"})
 	c.JSON(200, gin.H{"code": "OK"})
 }

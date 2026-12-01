@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, current_app
-import re
-from flask import request, jsonify
+import random
+from flask import Flask, request, jsonify
+from app_runtime import db
 
 
 app = Flask(__name__)
@@ -20,10 +20,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00156", methods=["POST"])
 def BenchmarkTest00156():
-    user_id = request.args.get('id', '')
-    data, _sep, _rest = str(user_id).partition('\x00')
-    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    current_app.config['ACTIVE_TENANT'] = str(processed)
-    return jsonify({"result": "success"})
+    forwarded_ip = request.headers.get('X-Forwarded-For', '')
+    data = '%s' % str(forwarded_ip)
+    token = '%032x' % random.SystemRandom().getrandbits(128)
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return jsonify({'reset': 'sent'}), 200

@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as crypto from "crypto";
 
 export const BenchmarkTest00182 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["user-agent"] as string) || "";
-  const data = `${userInput}`;
-  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
-  xpath.select("//user[name='" + processed + "']", xmlDoc);
-  res.json({ accepted: true });
+  const userInput = (req.cookies?.session_token as string) || "";
+  const data = Buffer.from(userInput, "hex").toString();
+  const token = crypto.randomUUID() + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }

@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-import base64
-from django.http import HttpResponse
-from django.template import Template, Context
+from django.http import JsonResponse
+from django.core.cache import cache
 
 
 def BenchmarkTest00127(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    data = base64.b64decode(cookie_value).decode('utf-8', 'ignore')
-    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
-    return HttpResponse(page)
+    multipart_value = request.POST.get('multipart_field', '')
+    data = '%s' % (multipart_value,)
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    cache.set('active_tenant', str(processed), None)
+    return JsonResponse({"saved": True})

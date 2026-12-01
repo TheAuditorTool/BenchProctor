@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import numpy as np
+import re
 from starlette.responses import JSONResponse
 
 
@@ -21,13 +21,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00143")
 async def BenchmarkTest00143(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    data = str(forwarded_ip).replace('\x00', '')
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    processed = _bounded
-    quantity = int(processed)
-    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
-    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)
+    multipart_value = (await request.form()).get('multipart_field', '')
+    data = multipart_value if multipart_value else 'default'
+    match = re.match(r'^[^@]+@([^@]+)$', str(data))
+    domain = match.group(1)
+    return JSONResponse({'domain': domain}, status_code=200)

@@ -1,16 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
+from django.core.cache import cache
+import jsonschema
 
 
 def BenchmarkTest00125(request):
-    raw_body = request.body.decode('utf-8')
-    parts = []
-    for token in str(raw_body).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    if match is None:
-        return JsonResponse({'error': 'not an email address'}, status=400)
-    domain = match.group(1)
-    return JsonResponse({'domain': domain}, status=200)
+    referer_value = request.META.get('HTTP_REFERER', '')
+    kind = 'json' if str(referer_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(referer_value).strip()
+        case _:
+            data = str(referer_value)
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.\\-]+$"})
+    except jsonschema.ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    processed = data
+    cache.set('active_tenant', str(processed), None)
+    return JsonResponse({"saved": True})

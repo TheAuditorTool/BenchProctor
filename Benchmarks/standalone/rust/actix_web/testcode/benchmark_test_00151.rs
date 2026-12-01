@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
+use actix_web::{HttpRequest, HttpResponse};
 
 #[actix_web::post("/benchmark_test_00151")]
-pub async fn benchmark_test_00151() -> HttpResponse {
-    let db_value = crate::shared::db_fetch_one("SELECT name FROM users LIMIT 1");
-    let data: String = db_value.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| db_value.clone());
-    return HttpResponse::Ok().insert_header((actix_web::http::header::SET_COOKIE, format!("session={}; Secure; HttpOnly; SameSite=Strict", urlencoding::encode(&data)))).json(serde_json::json!({"stored": true}));
+pub async fn benchmark_test_00151(req: HttpRequest) -> HttpResponse {
+    let host_value = req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = host_value.replace("\t", " ");
+    let rows: u32 = data.parse().unwrap_or(0);
+    let _records: Vec<u8> = Vec::with_capacity((rows * 512) as usize);
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

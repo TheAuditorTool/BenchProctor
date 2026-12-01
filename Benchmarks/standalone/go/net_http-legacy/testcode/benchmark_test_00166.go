@@ -2,11 +2,14 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"net/url"
-	"regexp"
+	"os"
 	"strings"
+
+	"golang.org/x/crypto/chacha20poly1305"
 )
 
 func BenchmarkTest00166(w http.ResponseWriter, r *http.Request) {
@@ -14,30 +17,21 @@ func BenchmarkTest00166(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
+	multipartValue := r.FormValue("multipart_field")
+	pending := strings.Split(multipartValue, ",")
+	var data string
+	for len(pending) > 0 {
+		data = pending[0]
+		pending = pending[1:]
+	}
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	aead, err := chacha20poly1305.NewX(keyHash[:])
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	cookieValue := cookieObj.Value
-	parsedURL, parseErr := url.Parse(cookieValue)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(cookieValue, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	targetUrl := cookieValue
-	upstreamReq, err := http.NewRequest(http.MethodGet, targetUrl, nil)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	upstreamReq.Header.Set("Accept", "application/json")
-	resp, err := http.DefaultClient.Do(upstreamReq)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
+	nonce := make([]byte, aead.NonceSize())
+	rand.Read(nonce)
+	cipherOut := aead.Seal(nonce, nonce, []byte(data), nil)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "xchacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
 }

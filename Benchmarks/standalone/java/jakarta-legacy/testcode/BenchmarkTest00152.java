@@ -30,15 +30,13 @@ public class BenchmarkTest00152 {
         }
     }
 
-    @POST
+    @GET
     @Path("/BenchmarkTest00152")
-    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00152(@javax.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        java.util.Properties store = new java.util.Properties();
-        store.setProperty("value", xmlValue);
-        String data = store.getProperty("value", "");
+    public Response BenchmarkTest00152(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String hostValue = host != null ? host : "";
+        java.util.Map.Entry<String,String> entry = java.util.Map.entry(hostValue, "http");
+        String data = entry.getKey();
         long randValue = java.security.SecureRandom.getInstance("DRBG").nextLong() ^ data.hashCode();
         response.setHeader("X-Rand", String.valueOf(randValue));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();

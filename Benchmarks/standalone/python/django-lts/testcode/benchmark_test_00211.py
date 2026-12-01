@@ -1,21 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from dataclasses import dataclass
+import re
+from pathlib import Path
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-def BenchmarkTest00211(request):
-    user_id = request.GET.get('id', '')
-    form = FormData(payload=user_id)
-    data = form.payload
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    processed = _coerced
-    request.session['data'] = str(processed)
+def BenchmarkTest00211(request, path_param):
+    path_value = path_param
+    data = '%s' % (path_value,)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    processed = data
+    Path('/var/app/data/' + str(processed)).write_text('data')
     return JsonResponse({"saved": True})

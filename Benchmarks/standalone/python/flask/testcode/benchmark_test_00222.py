@@ -1,13 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from dataclasses import dataclass
 from flask import Flask, request, jsonify
+import ctypes
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 app = Flask(__name__)
 
@@ -25,9 +19,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00222", methods=["POST"])
 def BenchmarkTest00222():
-    user_id = request.args.get('id', '')
-    form = FormData(payload=user_id)
-    data = form.payload
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return jsonify({"result": "success"})
+    raw_body = request.get_data(as_text=True)
+    data = str(raw_body).replace('\x00', '')
+    requested = int(str(data))
+    wrapped = ctypes.c_int32(requested + 1).value
+    return jsonify({'wrapped': wrapped}), 200

@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
+import os
 
 
 def BenchmarkTest00202(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    request.session.update({'data': str(json_value)})
+    field_value = request.POST.get('field', '')
+    parts = str(field_value).split(',')
+    data = ' '.join(parts)
+    os.system('echo ' + str(data))
     return JsonResponse({"saved": True})

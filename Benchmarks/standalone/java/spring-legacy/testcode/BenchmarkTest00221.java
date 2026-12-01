@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
@@ -21,10 +20,11 @@ public class BenchmarkTest00221 {
     }
 
     @GetMapping("/BenchmarkTest00221")
-    public void BenchmarkTest00221(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        String cookieValue = java.net.URLEncoder.encode(hostValue, java.nio.charset.StandardCharsets.UTF_8);
-        response.addHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+    public void BenchmarkTest00221(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String originValue = origin != null ? origin : "";
+        String data = originValue.replace("\u0000", "");
+        long randValue = java.util.concurrent.ThreadLocalRandom.current().nextLong() ^ data.hashCode();
+        response.setHeader("X-Rand", String.valueOf(randValue));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

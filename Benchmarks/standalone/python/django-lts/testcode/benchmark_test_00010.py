@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import os
+from app_runtime import db
 
 
-def BenchmarkTest00010(request):
-    raw_body = request.body.decode('utf-8')
-    data = (lambda v: v.strip())(raw_body)
-    os.system('echo ' + str(data))
-    return JsonResponse({"saved": True})
+def BenchmarkTest00010(request, path_param):
+    path_value = path_param
+    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(path_value),))
+    value = result['name']
+    return JsonResponse({'name': str(value)}, status=200)

@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-#[actix_web::post("/benchmark_test_00192/{id}")]
-pub async fn benchmark_test_00192(req: HttpRequest) -> HttpResponse {
-    let path_value = req.match_info().get("id").unwrap_or("").to_string();
-    let mut pending: std::collections::VecDeque<String> = path_value.split(',').map(String::from).collect();
-    let mut data = String::new();
-    while let Some(item) = pending.pop_front() { data = item; }
-    use md5::Digest;
-    let mut _hasher = md5::Md5::new();
-    _hasher.update(data.as_bytes());
-    let _ = _hasher.finalize();
+#[actix_web::post("/benchmark_test_00192")]
+pub async fn benchmark_test_00192(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let upload_name = {
+        let mut _fname = String::new();
+        while let Some(Ok(_field)) = payload.next().await {
+            if let Some(_cd) = _field.content_disposition() {
+                if let Some(_f) = _cd.get_filename() { _fname = _f.to_string(); break; }
+            }
+        }
+        _fname
+    };
+    let data = upload_name.replace("\t", " ");
+    let requested: u32 = data.parse().unwrap_or(0);
+    let count = (requested * 4096) as usize;
+    let _buf: Vec<u8> = vec![0u8; count];
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

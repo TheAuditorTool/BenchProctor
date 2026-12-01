@@ -2,11 +2,10 @@
 package testcode
 
 import (
-	"io/ioutil"
-	"net"
+	"encoding/hex"
 	"net/http"
-	"net/url"
-	"strings"
+
+	"golang.org/x/crypto/md4"
 )
 
 func BenchmarkTest00061(w http.ResponseWriter, r *http.Request) {
@@ -14,25 +13,15 @@ func BenchmarkTest00061(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_apiResp, _apiErr := http.Get("https://api.svc.cluster/data")
-	if _apiErr != nil {
-		return
-	}
-	defer _apiResp.Body.Close()
-	_apiBytes, _ := ioutil.ReadAll(_apiResp.Body)
-	apiValue := string(_apiBytes)
+	authHeader := r.Header.Get("Authorization")
 	var data string
-	for _, token := range strings.Split(apiValue, ",") {
-		data = token
+	if len(authHeader) > 0 {
+		data = authHeader
+	} else {
+		data = "default"
 	}
-	dialURL, dialErr := url.Parse(data)
-	if dialErr != nil {
-		http.Error(w, "invalid url", http.StatusBadRequest)
-		return
-	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	legacyDigest := md4.New()
+	legacyDigest.Write([]byte(data))
+	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

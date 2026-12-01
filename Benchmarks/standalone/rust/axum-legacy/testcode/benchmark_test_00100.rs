@@ -1,23 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn benchmark_test_00100(headers: HeaderMap) -> impl IntoResponse {
-    let host_value = headers.get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let captured = host_value.clone();
-    let reader = move || captured.trim().to_string();
-    let data = reader();
-    use aes::cipher::{BlockEncrypt, KeyInit};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    if let Ok(_aes) = aes::Aes256::new_from_slice(&data_key) {
-        let mut _ciphertext = data.as_bytes().to_vec();
-        let _pad = 16 - _ciphertext.len() % 16;
-        _ciphertext.resize(_ciphertext.len() + _pad, _pad as u8);
-        for _block in _ciphertext.chunks_exact_mut(16) {
-            _aes.encrypt_block(aes::cipher::generic_array::GenericArray::from_mut_slice(_block));
-        }
-        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
-    }
+pub async fn benchmark_test_00100(body: Bytes) -> impl IntoResponse {
+    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let (payload, _origin) = (json_value.clone(), "http");
+    let data = payload;
+    let _ = tokio::fs::read_to_string(format!("/var/app/data/{}", data)).await;
     Json(serde_json::json!({"count": 0})).into_response()
 }

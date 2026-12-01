@@ -1,12 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from pydantic import BaseModel
-from pathlib import Path
+from starlette.responses import PlainTextResponse
 from fastapi.responses import JSONResponse
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 app = FastAPI()
 
@@ -24,8 +20,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00155")
-async def BenchmarkTest00155(request: Request, req: UserInput):
-    json_value = req.payload
-    data = json_value if json_value else 'default'
-    Path('/var/app/data/' + str(data)).write_text('data')
-    return {"updated": True}
+async def BenchmarkTest00155(request: Request):
+    multipart_value = (await request.form()).get('multipart_field', '')
+    data = f'{multipart_value!s}'
+    with open('/var/app/data/' + str(data), 'r') as fh:
+        content = fh.read()
+    return PlainTextResponse(content)

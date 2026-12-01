@@ -5,6 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import java.security.*;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
@@ -33,14 +34,17 @@ public class BenchmarkTest00206 {
     @GET
     @Path("/BenchmarkTest00206")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00206(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        String data = String.format("%s", authHeader);
-        java.util.Map<String, String> regionEndpoints = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
-        String regionEndpoint = regionEndpoints.get(data);
-        if (regionEndpoint == null) { return Response.status(404).entity("unknown region").build(); }
-        boolean secureEndpoint = regionEndpoint.startsWith("https://");
-        response.setHeader("X-Region-Secure", String.valueOf(secureEndpoint));
+    public Response BenchmarkTest00206(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String headerValue = xCustomHeader != null ? xCustomHeader : "";
+        String prefix = headerValue.length() > 0 ? headerValue.substring(0, 1).toLowerCase() : "";
+        String data;
+        switch (prefix) {
+            case "h": data = headerValue.toLowerCase(); break;
+            case "f": data = headerValue.toUpperCase(); break;
+            default: data = headerValue.strip(); break;
+        }
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,22 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
+import numpy as np
 from flask import Flask, request, jsonify
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
 
 app = Flask(__name__)
 
@@ -34,8 +19,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00203", methods=["POST"])
 def BenchmarkTest00203():
-    referer_value = request.headers.get('Referer', '')
-    data = referer_value if referer_value else 'default'
-    with Session(_engine) as _session:
-        _session.scalars(select(User).where(User.id == data)).first()
-    return jsonify({"result": "success"})
+    multipart_value = request.form.get('multipart_field', '')
+    data = str(multipart_value).replace('\x00', '')
+    quantity = int(str(data))
+    total_cents = np.int32(quantity) * np.int32(1999)
+    return jsonify({'total_cents': int(total_cents)}), 200

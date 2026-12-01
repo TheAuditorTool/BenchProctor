@@ -2,11 +2,11 @@
 package testcode
 
 import (
+	"crypto/md5"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"regexp"
-	"strconv"
-
-	"github.com/go-ldap/ldap/v3"
+	"strings"
 )
 
 func BenchmarkTest00147(w http.ResponseWriter, r *http.Request) {
@@ -14,25 +14,14 @@ func BenchmarkTest00147(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var dbValue string
-	DB.QueryRow("SELECT name FROM users LIMIT 1").Scan(&dbValue)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(dbValue) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	processed := dbValue
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer ldapConn.Close()
-	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + processed + "))"
-	pagedResult, searchErr := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
-	if searchErr != nil {
-		http.Error(w, searchErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	xmlBody := string(rawBytes)
+	data := strings.Join(strings.FieldsFunc(xmlBody, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	hash := md5.Sum([]byte(data))
+	hashStr := fmt.Sprintf("%x", hash)
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
+use actix_web::{HttpRequest, HttpResponse};
+use url::Url;
 
 #[actix_web::post("/benchmark_test_00297")]
-pub async fn benchmark_test_00297() -> HttpResponse {
-    let comment_value = crate::shared::db_fetch_one("SELECT text FROM comments LIMIT 1");
-    let data: String = comment_value.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| comment_value.clone());
-    use cbc::cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
-    let legacy_key = hex::decode(std::env::var("LEGACY_BLOWFISH_KEY").unwrap_or_default()).unwrap_or_default();
-    let iv: [u8; 8] = rand::random();
-    if let Ok(_blowfish) = cbc::Encryptor::<blowfish::Blowfish>::new_from_slices(&legacy_key, &iv) {
-        let _sealed = _blowfish.encrypt_padded_vec::<Pkcs7>(data.as_bytes());
-        let mut _ciphertext = iv.to_vec();
-        _ciphertext.extend_from_slice(&_sealed);
-        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+pub async fn benchmark_test_00297(req: HttpRequest) -> HttpResponse {
+    let origin_value = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = origin_value.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    let parsed = Url::parse(&data).unwrap_or_else(|_| Url::parse("http://invalid").unwrap());
+    static _RE_HOST: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(api\\.priv\\.local|cdn\\.edgecdn\\.io)$").unwrap());
+    if !_RE_HOST.is_match(parsed.host_str().unwrap_or("")) { return HttpResponse::Forbidden().finish(); }
+    let target_url = data.clone();
+    if let Ok(_target) = reqwest::Url::parse(&target_url) {
+        let _request = reqwest::Request::new(reqwest::Method::GET, _target);
+        if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
+            _client.execute(_request).await.ok();
+        }
     }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

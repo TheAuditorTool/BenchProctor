@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+require "net/http"
 
 class BenchmarkTest00231 < Sinatra::Base
-  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,12 +19,13 @@ class BenchmarkTest00231 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00231" do
-    user_input = DB[:comments].first&.fetch(:text, "").to_s
-    data = format("%<value>s", value: user_input)
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    session.update(display_name: parsed_num.to_s, updated_at: Time.now.to_i)
+    user_input = params[:multipart_field].to_s
+    uri = URI.parse(user_input.to_s)
+    outbound = Net::HTTP::Get.new(uri)
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = uri.scheme == "https"
+    reply = http.request(outbound)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ upstream_status: reply.code.to_i })
   end
 end

@@ -2,25 +2,34 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
 	"net/url"
+	"os"
+	"strconv"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00224(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	data := fmt.Sprintf("%s", uaValue)
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
-	}
-	upstream := upstreams[data]
-	if upstream == nil {
-		c.String(http.StatusNotFound, "unknown service")
+	fieldValue := c.PostForm("field")
+	data, _ := url.QueryUnescape(fieldValue)
+	directoryFile, openErr := os.Open("/var/app/data/users.xml")
+	if openErr != nil {
+		c.String(http.StatusInternalServerError, openErr.Error())
 		return
 	}
-	upstreamHost := upstream.Host
-	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
+	defer directoryFile.Close()
+	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
+	if xmlErr != nil {
+		c.String(http.StatusInternalServerError, xmlErr.Error())
+		return
+	}
+	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
+	if queryErr != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
+		return
+	}
+	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -11,10 +11,13 @@ class BenchmarkTest00153Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
+        $userInput = $request->headers->get('X-Custom-Header', '');
         $data = str_replace("\0", '', $userInput);
-        $requested = (int) $data;
-        $wrapped = unpack('l', pack('l', $requested + 1))[1];
-        return new JsonResponse(['wrapped' => $wrapped], 200);
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $processed = $data;
+        $stream = function () use ($processed) {
+            echo '<div class="comment">' . $processed . '</div>';
+        };
+        return new \Symfony\Component\HttpFoundation\StreamedResponse($stream, 200, ['Content-Type' => 'text/html']);
     }
 }

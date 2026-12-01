@@ -19,14 +19,15 @@ public class BenchmarkTest00188 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/BenchmarkTest00188/{pathId}")
-    public void BenchmarkTest00188(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        java.util.Properties box = new java.util.Properties();
-        box.setProperty("value", pathValue);
-        String data = box.getProperty("value", "");
-        long randValue = java.security.SecureRandom.getInstance("DRBG").nextLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
+    @PostMapping(path="/BenchmarkTest00188", consumes="text/plain")
+    public void BenchmarkTest00188(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String rawData = rawBody != null ? rawBody : "";
+        java.util.function.Supplier<String> valueSupplier = () -> rawData.strip();
+        String data = valueSupplier.get();
+        if (!data.matches("^[a-zA-Z0-9_.%]+$")) { response.sendError(400); return; }
+        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
+        interpreterJob.command("/bin/bash", "-c", "ping -c 1 -- " + data);
+        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

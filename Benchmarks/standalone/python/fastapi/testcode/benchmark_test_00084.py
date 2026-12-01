@@ -2,6 +2,7 @@
 from fastapi import FastAPI, Request
 import json
 from pydantic import BaseModel
+import defusedxml.ElementTree
 from fastapi.responses import JSONResponse
 
 
@@ -27,7 +28,5 @@ async def _handle_unexpected(request: Request, exc: Exception):
 async def BenchmarkTest00084(request: Request, req: UserInput):
     json_value = req.payload
     data = json.loads(json_value).get('value', '')
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    eval(str(processed))
+    defusedxml.ElementTree.fromstring(str(data))
     return {"updated": True}

@@ -2,32 +2,20 @@
 package testcode
 
 import (
+	"fmt"
+	"math/rand/v2"
 	"net/http"
-	"regexp"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00158(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	var data string
-	if len(authHeader) > 0 {
-		data = authHeader
-	} else {
-		data = "default"
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	processed := data
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
-	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+processed+"']")
-	c.JSON(200, gin.H{"code": "OK"})
+	fieldValue := c.PostForm("field")
+	segments := strings.Split(fieldValue, ",")
+	data := strings.Join(segments, " ")
+	tokenRNG := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+	apiToken := fmt.Sprintf("%016x", tokenRNG.Uint64())
+	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
+	c.JSON(http.StatusOK, map[string]string{"token": apiToken})
 }

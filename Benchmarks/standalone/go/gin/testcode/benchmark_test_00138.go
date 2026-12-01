@@ -2,24 +2,15 @@
 package testcode
 
 import (
-	"crypto/sha512"
-	"encoding/hex"
-	"io"
-	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00138(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
-	}
-	data := func(v string) string { return strings.TrimSpace(v) }(cookieValue)
-	digest := sha512.New()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	uaValue := c.GetHeader("User-Agent")
+	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
+	data := applyPolicy(uaValue)
+	htmlOut := "<div>" + data + "</div>"
+	c.Data(200, "text/html", []byte(htmlOut))
 }

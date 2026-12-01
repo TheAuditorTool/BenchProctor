@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const ldapjs = require("ldapjs");
 
 const BenchmarkTest00135 = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.parse("//user[name='" + userInput + "']").select({ node: usersDoc });
+  const userInput = (ctx.request.body && ctx.request.body.multipart_field) || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = data;
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.compare("uid=" + processed + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
   ctx.body = { ack: true };
 }
 

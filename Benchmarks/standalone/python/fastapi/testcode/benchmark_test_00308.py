@@ -1,17 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import ldap
-from dataclasses import dataclass
+import random
 from starlette.responses import JSONResponse
-import os
-from pydantic import Field, ValidationError, create_model
 from app_runtime import db
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 app = FastAPI()
 
@@ -30,14 +22,7 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00308")
 async def BenchmarkTest00308(request: Request):
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    form = FormData(payload=comment_value)
-    data = form.payload
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.#%\\-]+$")))(value=str(data))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(processed) + ')')
-    return {"updated": True}
+    multipart_value = (await request.form()).get('multipart_field', '')
+    token = '%032x' % random.Random().getrandbits(128)
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(multipart_value), token))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

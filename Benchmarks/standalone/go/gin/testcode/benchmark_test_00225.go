@@ -3,25 +3,39 @@ package testcode
 
 import (
 	"net/http"
-	"os"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00225(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	data := strings.ReplaceAll(uaValue, "\x00", "")
-	allowed := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !allowed[data] {
-		c.String(http.StatusForbidden, "forbidden")
-		return
-	}
-	checkedPath := "/var/app/data/" + data
-	content, err := os.ReadFile(checkedPath)
+	header, err := c.FormFile("upload")
 	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	c.Data(200, "text/plain", content)
+	uploadName := header.Filename
+	relayPrefix := ""
+	if len(uploadName) > 0 {
+		relayPrefix = strings.ToLower(uploadName[:1])
+	}
+	var data string
+	switch relayPrefix {
+	case "h":
+		data = uploadName
+	case "f":
+		data = uploadName
+	default:
+		data = uploadName
+	}
+	const exportRecordSize = 512
+	recordCount, err := strconv.ParseInt(data, 10, 32)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid record count")
+		return
+	}
+	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
+	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	c.JSON(200, gin.H{"code": "OK"})
 }

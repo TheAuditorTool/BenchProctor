@@ -1,11 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
-from flask import Flask, jsonify
+from flask import Flask, request, jsonify
 import os
-import redis
+from sqlalchemy import create_engine
 
 
-redis_client = redis.Redis.from_url(os.environ.get("REDIS_URL", "redis://cache:6379"))
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 app = Flask(__name__)
 
@@ -23,7 +22,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00096", methods=["POST"])
 def BenchmarkTest00096():
-    redis_value = redis_client.get('user_data')
-    data = '{}'.format(redis_value)
-    parsed = yaml.safe_load(data)
-    return jsonify({'parsed': str(parsed)}), 200
+    field_value = request.form.get('field', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(field_value)
+    with _engine.connect() as conn:
+        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(data) + "'")
+    return jsonify({"result": "success"})

@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from Crypto.Hash import SHA256
-from flask import Flask, jsonify
-from app_runtime import db
+from flask import Flask, request, jsonify
+import json
 
 
 app = Flask(__name__)
@@ -20,9 +19,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00177", methods=["POST"])
 def BenchmarkTest00177():
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    def normalize(value):
-        return value.strip()
-    data = normalize(db_value)
-    digest = SHA256.new(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+    raw_body = request.get_data(as_text=True)
+    strip_value = lambda v: v.strip()
+    data = strip_value(raw_body)
+    parsed = json.loads(data)
+    return jsonify({'parsed': str(parsed)}), 200

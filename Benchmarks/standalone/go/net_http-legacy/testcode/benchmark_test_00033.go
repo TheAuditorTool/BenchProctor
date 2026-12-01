@@ -2,10 +2,7 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
-	"os"
-	"regexp"
 	"strings"
 )
 
@@ -14,18 +11,13 @@ func BenchmarkTest00033(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	data := func(v string) string { return strings.TrimSpace(v) }(graphqlVar)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	cookieObj, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	os.Remove("/var/app/data/" + processed)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	cookieValue := cookieObj.Value
+	data := strings.Join(strings.FieldsFunc(cookieValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	w.Header().Set("Location", data)
+	w.WriteHeader(http.StatusSeeOther)
 }

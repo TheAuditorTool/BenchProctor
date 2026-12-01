@@ -2,12 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00071() {
-  user_input="$HTTP_HOST"
-  data="${user_input//$'\x00'/}"
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  quantity=$data
-  local -i total_cents=quantity*1299
-  printf 'order total: %d cents\n' "$total_cents"
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  data="${user_input:-default}"
+  mysql -e "SELECT * FROM users WHERE id = '$data'"
 }
 
 benchmark_test_00071 "$@"

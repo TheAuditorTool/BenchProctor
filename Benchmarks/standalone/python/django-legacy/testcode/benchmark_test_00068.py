@@ -1,13 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ldap3
-import os
-from app_runtime import db
+import subprocess
+import jsonschema
 
 
 def BenchmarkTest00068(request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data, _sep, _rest = str(db_value).partition('\x00')
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    referer_value = request.META.get('HTTP_REFERER', '')
+    data = '{}'.format(referer_value)
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9_.%]+$"})
+    except jsonschema.ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    processed = data
+    subprocess.Popen('echo ' + str(processed), shell=True).wait()
     return JsonResponse({"saved": True})

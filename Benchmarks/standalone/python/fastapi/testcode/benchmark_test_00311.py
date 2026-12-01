@@ -1,9 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import requests
-import base64
-import pickle
-from fastapi.responses import JSONResponse
+import yaml
+from starlette.responses import JSONResponse
 
 
 app = FastAPI()
@@ -23,7 +21,7 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00311")
 async def BenchmarkTest00311(request: Request):
-    api_value = requests.get('https://api.partner.example.com/v1/profile').text
-    data = '{}'.format(api_value)
-    pickle.loads(base64.b64decode(data))
-    return {"updated": True}
+    referer_value = request.headers.get('referer', '')
+    data = str(referer_value).replace('\x00', '')
+    parsed = yaml.safe_load(data)
+    return JSONResponse({'parsed': str(parsed)}, status_code=200)

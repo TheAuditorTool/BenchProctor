@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap3
 from flask import Flask, request, jsonify
-import os
-from marshmallow import Schema, fields, validate, ValidationError
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = Flask(__name__)
 
@@ -21,13 +23,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00132", methods=["POST"])
 def BenchmarkTest00132():
-    user_id = request.args.get('id', '')
-    data = bytes.fromhex(user_id).decode('utf-8', 'ignore')
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%\\-]+$"))})().load({'value': str(data)})
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    processed = data
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(processed) + ')', attributes=['cn'])
-    return jsonify({"result": "success"})
+    ua_value = request.headers.get('User-Agent', '')
+    reader = make_reader(ua_value)
+    data = reader()
+    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    label = plan_labels.get(str(data))
+    if label is None:
+        return jsonify({'error': 'unknown plan'}), 404
+    value = label.upper()
+    return jsonify({'plan': value}), 200

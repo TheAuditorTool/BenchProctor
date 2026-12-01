@@ -4,34 +4,22 @@ package testcode
 import (
 	"net/http"
 	"os"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00009(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	form := submissionForm{payload: authHeader}
-	data := form.payload
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
+	header, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
+	uploadName := header.Filename
+	data := uploadName
+	if _, after, ok := strings.Cut(uploadName, ","); ok {
+		data = after
 	}
-	roleExpr, exprErr := xpath.Compile("//user[@name='" + data + "']/role")
-	if exprErr != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		c.Header("X-User-Role", roleNode.InnerText())
-	}
+	os.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
 	c.JSON(200, gin.H{"code": "OK"})
 }

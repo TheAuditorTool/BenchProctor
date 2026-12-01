@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
+#include <cstdio>
 
-void benchmark_test_00282(int, char **)
+void benchmark_test_00282(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("HTTP_HOST");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
     std::string data;
     data.reserve(user_input.size());
     for (char _c : user_input) data.push_back(_c);
-    const long _unit_cents = 1999;
-    long _qty = std::strtol(data.c_str(), nullptr, 10);
-    if (_qty < 0 || _qty > 100000) return;
-    long _total = _qty * _unit_cents;
-    std::cout << "total=" << _total << std::endl;
+    char _dst[32];
+    std::snprintf(_dst, sizeof(_dst), "user=%s", data.c_str());
+    std::cout << _dst << std::endl;
 }

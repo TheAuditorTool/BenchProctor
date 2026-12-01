@@ -3,7 +3,7 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
 #[Route('/BenchmarkTest00011', methods: ['POST'])]
@@ -11,9 +11,11 @@ class BenchmarkTest00011Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = json_decode($userInput, true)['value'] ?? '';
-        $processed = \Parsedown::instance()->setSafeMode(true)->text($data);
-        return new Response('<div>' . $processed . '</div>', 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->request->get('multipart_field', '');
+        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $form->payload;
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $data . "']");
+        return new JsonResponse(["committed" => true]);
     }
 }

@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-import ctypes
-from flask import Flask, request, jsonify
+from flask import Flask, jsonify
+import os
+from sqlalchemy import create_engine
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 app = Flask(__name__)
 
@@ -17,17 +20,17 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00116", methods=["POST"])
-def BenchmarkTest00116():
-    referer_value = request.headers.get('Referer', '')
+@app.route("/BenchmarkTest00116/<path_param>", methods=["POST"])
+def BenchmarkTest00116(path_param):
+    path_value = path_param
     def normalize(value):
         return value.strip()
-    data = normalize(referer_value)
+    data = normalize(path_value)
     try:
-        _bounded = max(0, min(int(data), 2147483647))
+        _coerced = int(data)
     except (TypeError, ValueError):
         return jsonify({'error': 'invalid integer'}), 400
-    processed = _bounded
-    count = int(processed)
-    records = ctypes.create_string_buffer(min(count, 65536) * 64)
-    return jsonify({'allocated': len(records)}), 200
+    processed = _coerced
+    with _engine.connect() as conn:
+        conn.exec_driver_sql('SELECT * FROM users WHERE id = ' + str(processed))
+    return jsonify({"result": "success"})

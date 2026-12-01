@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from cryptography.fernet import Fernet
-from starlette.responses import JSONResponse
-import os
+import subprocess
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -20,9 +19,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"error": "internal"})
 
 
-@app.post("/BenchmarkTest00044/{id}")
-async def BenchmarkTest00044(request: Request, id: str):
-    path_value = id
-    data = '%s' % str(path_value)
-    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+@app.post("/BenchmarkTest00044")
+async def BenchmarkTest00044(request: Request):
+    referer_value = request.headers.get('referer', '')
+    data = referer_value if referer_value else 'default'
+    subprocess.run('echo ' + str(data), shell=True)
+    return {"updated": True}

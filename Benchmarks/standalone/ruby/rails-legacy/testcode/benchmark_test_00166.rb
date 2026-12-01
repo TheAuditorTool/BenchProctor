@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "cgi"
 
 class BenchmarkTest00166Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,9 +12,9 @@ class BenchmarkTest00166Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00166
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    data = user_input.gsub("\u0000", "")
-    IO.popen(["sh", "-c", "echo " + data], &:read)
+    user_input = cookies[:session_token].to_s
+    data = CGI.unescape(user_input)
+    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
     render json: { status: "ok" }
   end
 end

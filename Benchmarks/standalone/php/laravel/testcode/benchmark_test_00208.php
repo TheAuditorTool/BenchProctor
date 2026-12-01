@@ -8,10 +8,17 @@ class BenchmarkTest00208Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        $data = str_replace("\0", '', $userInput);
-        $requested = (int) $data;
-        $wrapped = unpack('l', pack('l', $requested + 1))[1];
-        return response()->json(['wrapped' => $wrapped], 200);
+        $userInput = $request->getContent();
+        $_prefix = strtolower(substr($userInput, 0, 1));
+        $data = '';
+        switch ($_prefix) {
+            case 'h': $data = strtolower($userInput); break;
+            case 'f': $data = strtoupper($userInput); break;
+            default: $data = trim($userInput); break;
+        }
+        $doc = new \DOMDocument();
+        $doc->loadXML((string)$data, LIBXML_NONET);
+        $name = $doc->getElementsByTagName('name')->item(0)?->textContent;
+        return response()->json(['ok' => 1]);
     }
 }

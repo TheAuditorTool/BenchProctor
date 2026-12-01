@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import re
 from starlette.responses import JSONResponse
+import ctypes
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 app = FastAPI()
 
@@ -26,9 +28,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00099")
 async def BenchmarkTest00099(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    reader = make_reader(multipart_value)
-    data = reader()
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    domain = match.group(1)
-    return JSONResponse({'domain': domain}, status_code=200)
+    raw_body = (await request.body()).decode('utf-8')
+    data = RequestPayload(raw_body).value
+    requested = int(str(data))
+    wrapped = ctypes.c_int32(requested + 1).value
+    return JSONResponse({'wrapped': wrapped}, status_code=200)

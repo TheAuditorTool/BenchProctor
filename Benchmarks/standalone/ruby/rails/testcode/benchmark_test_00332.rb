@@ -12,19 +12,15 @@ class BenchmarkTest00332Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00332
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    def _normalize_local(v)
-      v.to_s.strip
+    user_input = request.user_agent.to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    data = _normalize_local(user_input)
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      attr_reader :text
-      def characters(string)
-        (@text ||= +"") << string
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::Parser.new(handler)
-    parser.parse(data) { |ctx| ctx.replace_entities = false }
-    render json: { text: handler.text }
+    processed = data
+    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + processed + "']")
+    render json: { status: "ok" }
   end
 end

@@ -1,20 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as childProcess from "child_process";
 
 export const BenchmarkTest00047 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (await db.query("SELECT name FROM users WHERE id = $1", [1])).rows[0].name;
-  const pending: string[] = String(userInput).split(',');
-  const collected: string[] = [];
-  while (pending.length) { collected.push(pending.shift() ?? ""); }
-  const data: string = collected.join(',');
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.evaluate("//user[name='" + parsedNum + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
+  const userInput = (req.headers["x-custom-header"] as string) || "";
+  const [data] = String(userInput).split(',');
+  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
   res.json({ accepted: true });
 }

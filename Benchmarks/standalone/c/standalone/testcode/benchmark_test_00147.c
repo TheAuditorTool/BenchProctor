@@ -6,7 +6,8 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
 void benchmark_test_00147(int argc, char **argv)
 {
@@ -19,14 +20,11 @@ void benchmark_test_00147(int argc, char **argv)
         fclose(_src_fp);
     }
     const char *user_input = user_input_buf;
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    regex_t _re;
-    const char *arg = data;
-    if (regcomp(&_re, "^(asc|desc|name|created)$", REG_EXTENDED) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) != 0) arg = "asc";
-        regfree(&_re);
-    }
-    char _cmd[512];
-    snprintf(_cmd, sizeof(_cmd), "%s", arg);
-    execl("/bin/sh", "sh", "-c", _cmd, (char *)NULL);
+    const char *data = c_passthrough(user_input);
+    const size_t _rec_size = 64;
+    long _count = strtol(data, NULL, 10);
+    if (_count <= 0 || _count > 65536) return;
+    size_t _bytes = (size_t)_count * _rec_size;
+    char *_recs = malloc(_bytes);
+    if (_recs) free(_recs);
 }

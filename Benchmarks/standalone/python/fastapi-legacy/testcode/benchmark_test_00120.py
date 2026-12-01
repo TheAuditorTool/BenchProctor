@@ -1,17 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import re
-from dataclasses import dataclass
-from pydantic import BaseModel
-from starlette.responses import JSONResponse
+from starlette.responses import RedirectResponse
+from fastapi import Form
+from fastapi.responses import JSONResponse
 
-
-class UserInput(BaseModel):
-    payload: str = ''
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 app = FastAPI()
 
@@ -29,10 +21,12 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00120")
-async def BenchmarkTest00120(request: Request, req: UserInput):
-    json_value = req.payload
-    form = FormData(payload=json_value)
-    data = form.payload
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    domain = match.group(1)
-    return JSONResponse({'domain': domain}, status_code=200)
+async def BenchmarkTest00120(request: Request, field: str = Form('')):
+    field_value = field
+    kind = 'json' if str(field_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(field_value).strip()
+        case _:
+            data = str(field_value)
+    return RedirectResponse(url=str(data))

@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as fs from "fs";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
 
 export const BenchmarkTest00166 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body.multipart_field as string) || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const blockKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
-  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
-  res.json({ accepted: true });
+  const userInput = (req.cookies?.session_token as string) || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const allowedFiles = new Set(["config.json", "index.html", "readme.md"]);
+  if (!allowedFiles.has(data)) { res.status(403).json({error:"forbidden"}); return; }
+  const checkedPath = "/var/app/data/" + data;
+  const fileContent = fs.readFileSync(checkedPath, "utf8");
+  res.send(fileContent);
 }

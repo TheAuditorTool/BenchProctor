@@ -2,19 +2,25 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"regexp"
-	"strings"
+	"os"
+
+	"golang.org/x/crypto/chacha20poly1305"
 )
 
 func BenchmarkTest00020(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	data := strings.ReplaceAll(authHeader, "\x00", "")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	forwardedIP := r.Header.Get("X-Forwarded-For")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	aead, err := chacha20poly1305.NewX(keyHash[:])
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	processed := data
-	htmlOut := "<div>" + processed + "</div>"
-	w.Write([]byte(htmlOut))
+	nonce := make([]byte, aead.NonceSize())
+	rand.Read(nonce)
+	cipherOut := aead.Seal(nonce, nonce, []byte(forwardedIP), nil)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "xchacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
 }

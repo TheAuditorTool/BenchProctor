@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const vm = require("node:vm");
 
 const BenchmarkTest00102 = async (ctx) => {
-  const userInput = (await db.query("SELECT text FROM comments WHERE post_id = $1", [1])).rows[0].text;
-  const data = `${userInput}`;
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  vm.runInNewContext(String(parsedNum), { Math });
-  ctx.body = { ack: true };
+  const userInput = (ctx.request.files && ctx.request.files.file && ctx.request.files.file.name) || "";
+  const formData = Object.freeze({ payload: userInput });
+  const data = formData.payload;
+  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const plan = planQuotas.get(String(data));
+  if (!plan) { ctx.status = 404; ctx.body = { error: "unknown plan" }; return; }
+  const { quota } = plan;
+  ctx.body = { quota }; return;
 }
 
 module.exports = { BenchmarkTest00102 };

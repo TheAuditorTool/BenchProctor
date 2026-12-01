@@ -1,9 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from cryptography.fernet import Fernet
-from starlette.responses import JSONResponse
-import json
-import os
+from starlette.responses import Response
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -23,10 +21,7 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00232")
 async def BenchmarkTest00232(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    try:
-        data = json.loads(multipart_value).get('value', multipart_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = multipart_value
-    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+    auth_header = request.headers.get('authorization', '')
+    strip_value = lambda v: v.strip()
+    data = strip_value(auth_header)
+    return Response(status_code=302, headers={'Location': str(data)})

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,11 +18,12 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00272")
-  async BenchmarkTest00272(@Headers("referer") referer: string): Promise<unknown> {
-    const userInput = referer || "";
-    const data = `${userInput}`;
-    const outbound = { method: "get", url: String(data), timeout: 5000 };
-    await axios.request(outbound);
+  async BenchmarkTest00272(@Headers("authorization") auth: string): Promise<unknown> {
+    const userInput = auth || "";
+    const data = Buffer.from(userInput, "base64").toString();
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const processed = data;
+    childProcess.exec("echo " + processed, (_err: Error | null, stdout: string) => console.log(stdout));
     return { created: true };
   }
 }

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, jsonify
-from app_runtime import db
+from flask import Flask, request, jsonify
+from lxml import etree
 
 
 app = Flask(__name__)
@@ -19,9 +19,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00158", methods=["POST"])
 def BenchmarkTest00158():
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = '%s' % str(db_value)
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    exec(str(processed))
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    pending = list(str(json_value).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
+    etree.fromstring(str(data).encode(), _parser)
     return jsonify({"result": "success"})

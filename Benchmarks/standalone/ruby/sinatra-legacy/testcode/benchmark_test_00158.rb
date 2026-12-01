@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
 class BenchmarkTest00158 < Sinatra::Base
   before do
@@ -19,9 +20,17 @@ class BenchmarkTest00158 < Sinatra::Base
   end
   post "/benchmark_test_00158" do
     user_input = params[:multipart_field].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    response.set_cookie(:session, { value: data, secure: true, httponly: true, same_site: :strict })
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      attr_reader :text
+      def characters(string)
+        (@text ||= +"") << string
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse(data) { |ctx| ctx.replace_entities = true }
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ text: handler.text })
   end
 end

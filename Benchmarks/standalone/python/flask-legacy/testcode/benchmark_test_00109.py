@@ -1,10 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from urllib.parse import urlparse
+from sqlalchemy import text
 from flask import Flask, request, jsonify
-import socket
-import urllib.parse
-import re
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
 
 app = Flask(__name__)
 
@@ -22,16 +34,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00109", methods=["POST"])
 def BenchmarkTest00109():
-    cookie_value = request.cookies.get('session_token', '')
-    pending = list(str(cookie_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return jsonify({'error': 'forbidden host'}), 403
-    target_url = data
-    s = socket.create_connection((urllib.parse.urlparse(str(target_url)).hostname, 80))
-    s.close()
+    ua_value = request.headers.get('User-Agent', '')
+    if ua_value:
+        data = ua_value
+    else:
+        data = ''
+    with Session(_engine) as _session:
+        _session.query(User).from_statement(text('SELECT * FROM users WHERE id = :id').bindparams(id=data)).all()
     return jsonify({"result": "success"})

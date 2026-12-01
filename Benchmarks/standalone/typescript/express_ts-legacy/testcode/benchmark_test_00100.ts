@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nunjucks from "nunjucks";
+import * as shared from "./shared";
+const { db } = shared;
 
 export const BenchmarkTest00100 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const capture = (v: string) => (): string => v.trim();
-  const readInput = capture(userInput);
-  const data: string = readInput();
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-  res.send(page);
+  const userInput = (req.headers["x-forwarded-for"] as string) || "";
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+  const value = (row as any).name;
+  res.json({ accepted: true });
 }

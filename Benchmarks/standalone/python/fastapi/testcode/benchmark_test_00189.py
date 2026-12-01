@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from jinja2 import Environment
-from starlette.responses import HTMLResponse
-from fastapi.responses import JSONResponse
+from starlette.responses import JSONResponse
+import re
 
 
 app = FastAPI()
@@ -22,10 +21,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00189")
 async def BenchmarkTest00189(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    if cookie_value:
-        data = cookie_value
-    else:
-        data = ''
-    page = Environment(autoescape=True).from_string('<div>{{ value }}</div>').render(value=str(data))
-    return HTMLResponse(page)
+    forwarded_ip = request.headers.get('x-forwarded-for', '')
+    data = f'{forwarded_ip!s}'
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    request.app.state.active_tenant = str(processed)
+    return {"updated": True}

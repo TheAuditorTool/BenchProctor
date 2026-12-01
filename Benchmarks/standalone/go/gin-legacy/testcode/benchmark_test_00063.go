@@ -2,38 +2,38 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
-	"strconv"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00063(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	var data string
-	for _, token := range strings.Split(fieldValue, ",") {
-		data = token
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid integer")
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	if _num < 0 {
-		_num = 0
-	} else if _num > 2147483647 {
-		_num = 2147483647
-	}
-	boundedVal := strconv.Itoa(_num)
-	const unitPriceCents int32 = 129999
-	quantity, err := strconv.ParseInt(boundedVal, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
-		return
-	}
-	lineTotal := int64(quantity) * int64(unitPriceCents)
-	DB.Exec("INSERT INTO invoice_lines (sku, qty, total_cents) VALUES ($1, $2, $3)", "SKU-4410", quantity, lineTotal)
-	c.JSON(200, gin.H{"code": "OK"})
+	jsonValue := reqBody.Payload
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", jsonValue)
+	data := relayBuilder.String()
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	cipherBlock, _ := des.NewTripleDESCipher(keyHash[:24])
+	iv := make([]byte, des.BlockSize)
+	rand.Read(iv)
+	padLen := des.BlockSize - len(data)%des.BlockSize
+	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
+	cipherOut := make([]byte, len(ptext))
+	cipher.NewCBCEncrypter(cipherBlock, iv).CryptBlocks(cipherOut, ptext)
+	c.JSON(http.StatusOK, map[string]string{"alg": "3des-cbc", "out": fmt.Sprintf("%x%x", iv, cipherOut)})
 }

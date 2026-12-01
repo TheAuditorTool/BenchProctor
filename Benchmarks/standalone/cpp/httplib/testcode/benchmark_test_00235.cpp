@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
+#include <unistd.h>
+#include <fstream>
 #include <unordered_map>
 
 namespace httplib {
@@ -16,6 +17,7 @@ struct Response {
     void set_header(const std::string &key, const std::string &val);
     void set_redirect(const std::string &url, int status);
     int status;
+    std::string body;
 };
 struct Result {};
 struct Client {
@@ -24,15 +26,11 @@ struct Client {
 };
 }
 
-void benchmark_test_00235(const httplib::Request &, httplib::Response &res)
+void benchmark_test_00235(const httplib::Request &req, httplib::Response &res)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    for (char &_c : data) if (_c == '\n') _c = ' ';
-    std::string _loc = data;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.status = 302;
-    res.set_header("Location", _loc);
+    std::string user_input = req.get_param_value("filename");
+    std::string _path = std::string("/var/app/data/") + user_input;
+    std::ifstream _in(_path);
+    if (_in.is_open()) _in.close();
     res.set_content("ok", "text/plain");
 }

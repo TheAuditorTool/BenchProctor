@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "rexml/document"
 
 class BenchmarkTest00051 < Sinatra::Base
   before do
@@ -18,16 +19,11 @@ class BenchmarkTest00051 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00051" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    hasher = OpenSSL::Digest.new("SHA256")
-    hasher.update(data.to_s)
-    digest = hasher.hexdigest
+    user_input = request.cookies["session_token"].to_s
+    data = "#{user_input}"
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ found: !account.nil? })
   end
 end

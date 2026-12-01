@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
+from http.cookies import SimpleCookie
 from starlette.responses import JSONResponse
-import json
 
 
 app = FastAPI()
@@ -21,12 +21,11 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00003")
 async def BenchmarkTest00003(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    kind = 'json' if str(graphql_var).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(graphql_var).strip()
-        case _:
-            data = str(graphql_var)
-    parsed = json.loads(data)
-    return JSONResponse({'parsed': str(parsed)}, status_code=200)
+    multipart_value = (await request.form()).get('multipart_field', '')
+    data, _sep, _rest = str(multipart_value).partition('\x00')
+    cookie = SimpleCookie()
+    cookie['session'] = str(data)
+    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers.append('set-cookie', cookie['session'].OutputString())
+    return resp

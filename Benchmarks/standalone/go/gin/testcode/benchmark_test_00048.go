@@ -2,28 +2,28 @@
 package testcode
 
 import (
-	"net/url"
+	"net/http"
+	"os/exec"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00048(c *gin.Context) {
-	var commentText string
-	DB.QueryRow("SELECT text FROM comments LIMIT 1").Scan(&commentText)
-	relayPrefix := ""
-	if len(commentText) > 0 {
-		relayPrefix = strings.ToLower(commentText[:1])
+	headerValue := c.GetHeader("X-Custom-Header")
+	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
+	data := applyPolicy(headerValue)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
 	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = commentText
-	case "f":
-		data = commentText
-	default:
-		data = commentText
+	processed := data
+	cmd := exec.Command("sh", "-c", "echo "+processed)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "text/plain", output)
 }

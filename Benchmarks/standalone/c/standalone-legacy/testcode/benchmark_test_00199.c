@@ -22,15 +22,10 @@ void benchmark_test_00199(int argc, char **argv)
     }
     const char *user_input = user_input_buf;
     char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
-    }
-    char _path[512];
-    snprintf(_path, sizeof(_path), "/var/app/data/%s", data);
-    remove(_path);
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\n') *_r = ' ';
+    char _cmd[512];
+    snprintf(_cmd, sizeof(_cmd), "grep -- %s /var/log/app.log", data);
+    FILE *_p = popen(_cmd, "r");
+    if (_p) pclose(_p);
 }

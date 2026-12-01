@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 async function BenchmarkTest00141(req, res) {
-  const userInput = req.headers.host || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const quantity = parseInt(String(data), 10);
-  const totalCents = Math.imul(quantity, 1999);
-  res.json({ quantity, totalCents }); return;
+  const userInput = req.headers.referer || "";
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const processed = data;
+  new Function("return (" + String(processed) + ");")();
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00141 };

@@ -2,15 +2,31 @@
 package testcode
 
 import (
+	"io/ioutil"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00074(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	form := submissionForm{payload: authHeader}
-	data := form.payload
-	http.SetCookie(c.Writer, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	xmlBody := string(rawBytes)
+	data := xmlBody
+	if _, after, ok := strings.Cut(xmlBody, ","); ok {
+		data = after
+	}
+	_lower := strings.ToLower(data)
+	if !strings.HasPrefix(_lower, "t") && !strings.HasPrefix(_lower, "f") && _lower != "1" && _lower != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
+		return
+	}
+	parsedBool := strconv.FormatBool(strings.HasPrefix(_lower, "t") || _lower == "1")
+	trustedSettings.Store("partner_callback_host", parsedBool)
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const fs = require("fs");
 
 async function BenchmarkTest00165(req, res) {
   const userInput = req.body || "";
-  const formData = Object.freeze({ payload: userInput });
-  const data = formData.payload;
-  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
-  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
+  const data = `${userInput}`;
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const processed = data;
+  fs.writeFileSync("/var/uploads/" + processed, "data");
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00165 };

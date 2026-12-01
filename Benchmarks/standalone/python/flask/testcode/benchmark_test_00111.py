@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.fernet import Fernet
-from flask import Flask, jsonify
-import os
+from flask import Flask, abort
+from flask import redirect
+from urllib.parse import urlparse
+from flask import request, jsonify
+import re
 
 
 app = Flask(__name__)
@@ -18,9 +20,12 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00111/<path_param>", methods=["POST"])
-def BenchmarkTest00111(path_param):
-    path_value = path_param
-    data = '%s' % str(path_value)
-    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
-    return jsonify({'length': len(ciphertext)}), 200
+@app.route("/BenchmarkTest00111", methods=["POST"])
+def BenchmarkTest00111():
+    cookie_value = request.cookies.get('session_token', '')
+    data = '%s' % (cookie_value,)
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return jsonify({'error': 'forbidden host'}), 403
+    target_url = data
+    abort(redirect(str(target_url)))

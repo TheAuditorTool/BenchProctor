@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
-import * as path from "path";
+import * as nodeUtil from "util";
+import * as nunjucks from "nunjucks";
 
 export const BenchmarkTest00004 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (await db.query("SELECT name FROM users WHERE id = $1", [1])).rows[0].name;
-  const transform = (v: string): string => v.trim();
-  const data: string = transform(userInput);
-  const checkedPath = "/var/app/data/" + path.basename(data);
-  fs.unlinkSync(checkedPath);
-  res.json({ accepted: true });
+  const userInput = (req.headers["user-agent"] as string) || "";
+  const data = nodeUtil.format("%s", userInput);
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const processed = data;
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
+  res.send(page);
 }

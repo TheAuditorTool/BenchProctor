@@ -30,17 +30,21 @@ public class BenchmarkTest00154 {
         }
     }
 
+    private static String normalize(String v) { return v.strip(); }
+
     @GET
     @Path("/BenchmarkTest00154")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00154(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        String data;
-        try { data = String.valueOf(Integer.parseInt(hostValue)); }
-        catch (NumberFormatException e) { data = hostValue; }
-        int requested = Integer.parseInt(data);
-        int allocSize = requested + 1;
-        response.setHeader("X-Alloc-Size", String.valueOf(allocSize));
+    public Response BenchmarkTest00154(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String cookieValue = sessionToken != null ? sessionToken : "";
+        String data = normalize(cookieValue);
+        String ticketRef;
+        try (java.util.Scanner ticketScan = new java.util.Scanner(data)) {
+            ticketRef = ticketScan.findInLine("TCK-[0-9]{6}");
+        }
+        if (ticketRef == null) { return Response.status(400).entity("no ticket reference").build(); }
+        String ticketNumber = ticketRef.substring(4);
+        response.setHeader("X-Ticket-Number", ticketNumber);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

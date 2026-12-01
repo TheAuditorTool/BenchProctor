@@ -7,6 +7,8 @@
 #include <stdint.h>
 #include <time.h>
 
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
 void benchmark_test_00010(int argc, char **argv)
 {
     (void)argc; (void)argv;
@@ -18,12 +20,10 @@ void benchmark_test_00010(int argc, char **argv)
         fclose(_src_fp);
     }
     const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    printf("%s\n", _p);
-    if (strchr(_p, ';') != NULL) { free(_p); return; }
-    free(_p);
+    const char *data = c_passthrough(user_input);
+    char *_dst = malloc(32);
+    if (_dst == NULL) return;
+    sprintf(_dst, "user=%s", data);
+    puts(_dst);
+    free(_dst);
 }

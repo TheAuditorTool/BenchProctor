@@ -11,13 +11,10 @@ class BenchmarkTest00046Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        $sharedStore = new \Redis();
-        $sharedStore->connect('redis', 6379);
-        $sharedStore->set('tenant:display_name', (string) $processed);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $form->payload;
+        $request->getSession()->set('data', (string) $data);
         return new JsonResponse(["committed" => true]);
     }
 }

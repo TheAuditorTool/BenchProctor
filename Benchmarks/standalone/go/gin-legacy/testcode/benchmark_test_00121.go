@@ -3,27 +3,13 @@ package testcode
 
 import (
 	"net/http"
-	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
 )
 
 func BenchmarkTest00121(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	form := submissionForm{payload: uaValue}
-	data := form.payload
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		c.String(http.StatusInternalServerError, ldapErr.Error())
-		return
-	}
-	defer ldapConn.Close()
-	isAdmin, cmpErr := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if cmpErr != nil {
-		c.String(http.StatusInternalServerError, cmpErr.Error())
-		return
-	}
-	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
-	c.JSON(200, gin.H{"code": "OK"})
+	authHeader := c.GetHeader("Authorization")
+	data := strings.Join(strings.FieldsFunc(authHeader, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(c.Writer, c.Request)
 }

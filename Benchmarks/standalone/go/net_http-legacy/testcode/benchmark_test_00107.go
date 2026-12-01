@@ -2,9 +2,14 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"path/filepath"
+	"os"
+	"strings"
 )
 
 func BenchmarkTest00107(w http.ResponseWriter, r *http.Request) {
@@ -12,19 +17,26 @@ func BenchmarkTest00107(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_, header, err := r.FormFile("upload")
+	forwardedIP := r.Header.Get("X-Forwarded-For")
+	pending := strings.Split(forwardedIP, ",")
+	var data string
+	for len(pending) > 0 {
+		data = pending[0]
+		pending = pending[1:]
+	}
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	blockCipher, err := aes.NewCipher(keyHash[:])
 	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	uploadedName := header.Filename
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(uploadedName)
-	checkedPath := filepath.Join("/var/app/data", filepath.Base(data))
-	content, err := ioutil.ReadFile(checkedPath)
+	gcm, err := cipher.NewGCM(blockCipher)
 	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(content)
+	nonce := make([]byte, gcm.NonceSize())
+	rand.Read(nonce)
+	cipherOut := gcm.Seal(nonce, nonce, []byte(data), nil)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
 }

@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Body, Controller, Post, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -18,10 +22,16 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00152")
-  async BenchmarkTest00152(@Headers("referer") referer: string): Promise<unknown> {
-    const userInput = referer || "";
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    childProcess.exec("echo " + data, (_err: Error | null, stdout: string) => console.log(stdout));
-    return { created: true };
+  @UsePipes(new ValidationPipe())
+  async BenchmarkTest00152(@Body() dto: UserInputDto): Promise<unknown> {
+    const userInput = dto.payload;
+    const formData = Object.freeze({ payload: userInput });
+    const data = formData.payload;
+    const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+    const boundedVal = _coerced;
+    const recordCount = boundedVal;
+    if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { throw new BadRequestException({ error: "too many records" }); }
+    const table = new ArrayBuffer(recordCount * 64);
+    return { allocated: table.byteLength };
   }
 }

@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask import Flask, request, jsonify
-import re
 
 
 def make_reader(raw):
@@ -24,11 +23,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00065", methods=["POST"])
 def BenchmarkTest00065():
-    field_value = request.form.get('field', '')
-    reader = make_reader(field_value)
+    xml_value = request.get_data(as_text=True)
+    reader = make_reader(xml_value)
     data = reader()
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    exec(str(processed))
-    return jsonify({"result": "success"})
+    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    label = plan_labels.get(str(data))
+    value = label.upper()
+    return jsonify({'plan': value}), 200

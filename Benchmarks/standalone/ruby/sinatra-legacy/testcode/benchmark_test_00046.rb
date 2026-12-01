@@ -3,10 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00046 < Sinatra::Base
   before do
@@ -22,16 +18,11 @@ class BenchmarkTest00046 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00046" do
-    user_input = DB[:users].first&.fetch(:name, "").to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.\-]+\z/) }
-    unless schema.call(value: data.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    settings.set(:announcement, processed.to_s)
+    user_input = params[:field].to_s
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    cookie_value = Rack::Utils.escape(data.to_s)
+    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict"
     content_type :json
     JSON.generate({ status: "ok" })
   end

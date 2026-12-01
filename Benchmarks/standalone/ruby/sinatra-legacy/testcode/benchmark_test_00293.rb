@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
 class BenchmarkTest00293 < Sinatra::Base
   before do
@@ -18,8 +19,11 @@ class BenchmarkTest00293 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00293" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    content_type :html
-    erb "<p><%= comment %></p>", locals: { comment: user_input }
+    user_input = request.body.read
+    data = sprintf("%s", user_input)
+    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
+    values = reader.map { |node| node.value if node.value? }.compact
+    content_type :json
+    JSON.generate({ values: values })
   end
 end

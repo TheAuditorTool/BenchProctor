@@ -5,18 +5,16 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
 #[Route('/BenchmarkTest00009', methods: ['POST'])]
 class BenchmarkTest00009Controller
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $token = (string) (int) (lcg_value() * 1000000000000);
-        $conn->executeStatement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->getContent();
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
+        return new JsonResponse(["committed" => true]);
     }
 }

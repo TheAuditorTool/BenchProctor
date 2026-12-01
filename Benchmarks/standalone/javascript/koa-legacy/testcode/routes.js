@@ -1,6 +1,150 @@
 const Koa = require('koa');
 const Router = require('@koa/router');
 const bodyParser = require('koa-bodyparser');
+const benchmark_test_00001 = require('./benchmark_test_00001');
+const benchmark_test_00004 = require('./benchmark_test_00004');
+const benchmark_test_00006 = require('./benchmark_test_00006');
+const benchmark_test_00007 = require('./benchmark_test_00007');
+const benchmark_test_00008 = require('./benchmark_test_00008');
+const { BenchmarkTest00009 } = require('./benchmark_test_00009');
+const benchmark_test_00011 = require('./benchmark_test_00011');
+const { BenchmarkTest00016 } = require('./benchmark_test_00016');
+const { BenchmarkTest00018 } = require('./benchmark_test_00018');
+const benchmark_test_00023 = require('./benchmark_test_00023');
+const { BenchmarkTest00024 } = require('./benchmark_test_00024');
+const benchmark_test_00028 = require('./benchmark_test_00028');
+const benchmark_test_00030 = require('./benchmark_test_00030');
+const { BenchmarkTest00033 } = require('./benchmark_test_00033');
+const benchmark_test_00034 = require('./benchmark_test_00034');
+const benchmark_test_00039 = require('./benchmark_test_00039');
+const benchmark_test_00040 = require('./benchmark_test_00040');
+const { BenchmarkTest00043 } = require('./benchmark_test_00043');
+const benchmark_test_00046 = require('./benchmark_test_00046');
+const benchmark_test_00047 = require('./benchmark_test_00047');
+const benchmark_test_00049 = require('./benchmark_test_00049');
+const { BenchmarkTest00050 } = require('./benchmark_test_00050');
+const benchmark_test_00055 = require('./benchmark_test_00055');
+const { BenchmarkTest00056 } = require('./benchmark_test_00056');
+const benchmark_test_00057 = require('./benchmark_test_00057');
+const { BenchmarkTest00058 } = require('./benchmark_test_00058');
+const benchmark_test_00060 = require('./benchmark_test_00060');
+const { BenchmarkTest00062 } = require('./benchmark_test_00062');
+const benchmark_test_00065 = require('./benchmark_test_00065');
+const benchmark_test_00066 = require('./benchmark_test_00066');
+const benchmark_test_00069 = require('./benchmark_test_00069');
+const { BenchmarkTest00070 } = require('./benchmark_test_00070');
+const benchmark_test_00071 = require('./benchmark_test_00071');
+const benchmark_test_00073 = require('./benchmark_test_00073');
+const benchmark_test_00074 = require('./benchmark_test_00074');
+const { BenchmarkTest00076 } = require('./benchmark_test_00076');
+const benchmark_test_00077 = require('./benchmark_test_00077');
+const { BenchmarkTest00078 } = require('./benchmark_test_00078');
+const { BenchmarkTest00081 } = require('./benchmark_test_00081');
+const benchmark_test_00082 = require('./benchmark_test_00082');
+const { BenchmarkTest00083 } = require('./benchmark_test_00083');
+const { BenchmarkTest00084 } = require('./benchmark_test_00084');
+const { BenchmarkTest00088 } = require('./benchmark_test_00088');
+const { BenchmarkTest00089 } = require('./benchmark_test_00089');
+const { BenchmarkTest00090 } = require('./benchmark_test_00090');
+const benchmark_test_00093 = require('./benchmark_test_00093');
+const { BenchmarkTest00094 } = require('./benchmark_test_00094');
+const { BenchmarkTest00102 } = require('./benchmark_test_00102');
+const { BenchmarkTest00103 } = require('./benchmark_test_00103');
+const { BenchmarkTest00104 } = require('./benchmark_test_00104');
+const benchmark_test_00111 = require('./benchmark_test_00111');
+const { BenchmarkTest00112 } = require('./benchmark_test_00112');
+const { BenchmarkTest00113 } = require('./benchmark_test_00113');
+const benchmark_test_00117 = require('./benchmark_test_00117');
+const { BenchmarkTest00118 } = require('./benchmark_test_00118');
+const benchmark_test_00119 = require('./benchmark_test_00119');
+const { BenchmarkTest00120 } = require('./benchmark_test_00120');
+const { BenchmarkTest00123 } = require('./benchmark_test_00123');
+const benchmark_test_00131 = require('./benchmark_test_00131');
+const { BenchmarkTest00134 } = require('./benchmark_test_00134');
+const { BenchmarkTest00138 } = require('./benchmark_test_00138');
+const benchmark_test_00139 = require('./benchmark_test_00139');
+const benchmark_test_00140 = require('./benchmark_test_00140');
+const benchmark_test_00141 = require('./benchmark_test_00141');
+const benchmark_test_00142 = require('./benchmark_test_00142');
+const { BenchmarkTest00144 } = require('./benchmark_test_00144');
+const benchmark_test_00153 = require('./benchmark_test_00153');
+const { BenchmarkTest00156 } = require('./benchmark_test_00156');
+const benchmark_test_00157 = require('./benchmark_test_00157');
+const { BenchmarkTest00159 } = require('./benchmark_test_00159');
+const benchmark_test_00162 = require('./benchmark_test_00162');
+const { BenchmarkTest00163 } = require('./benchmark_test_00163');
+const benchmark_test_00173 = require('./benchmark_test_00173');
+const { BenchmarkTest00178 } = require('./benchmark_test_00178');
+const { BenchmarkTest00180 } = require('./benchmark_test_00180');
+const benchmark_test_00181 = require('./benchmark_test_00181');
+const benchmark_test_00185 = require('./benchmark_test_00185');
+const { BenchmarkTest00186 } = require('./benchmark_test_00186');
+const benchmark_test_00188 = require('./benchmark_test_00188');
+const benchmark_test_00190 = require('./benchmark_test_00190');
+const { BenchmarkTest00191 } = require('./benchmark_test_00191');
+const { BenchmarkTest00192 } = require('./benchmark_test_00192');
+const benchmark_test_00196 = require('./benchmark_test_00196');
+const benchmark_test_00197 = require('./benchmark_test_00197');
+const { BenchmarkTest00204 } = require('./benchmark_test_00204');
+const benchmark_test_00209 = require('./benchmark_test_00209');
+const { BenchmarkTest00213 } = require('./benchmark_test_00213');
+const { BenchmarkTest00218 } = require('./benchmark_test_00218');
+const benchmark_test_00220 = require('./benchmark_test_00220');
+const benchmark_test_00221 = require('./benchmark_test_00221');
+const { BenchmarkTest00222 } = require('./benchmark_test_00222');
+const benchmark_test_00225 = require('./benchmark_test_00225');
+const { BenchmarkTest00227 } = require('./benchmark_test_00227');
+const { BenchmarkTest00229 } = require('./benchmark_test_00229');
+const { BenchmarkTest00233 } = require('./benchmark_test_00233');
+const benchmark_test_00235 = require('./benchmark_test_00235');
+const benchmark_test_00236 = require('./benchmark_test_00236');
+const benchmark_test_00238 = require('./benchmark_test_00238');
+const benchmark_test_00240 = require('./benchmark_test_00240');
+const benchmark_test_00241 = require('./benchmark_test_00241');
+const { BenchmarkTest00243 } = require('./benchmark_test_00243');
+const { BenchmarkTest00244 } = require('./benchmark_test_00244');
+const { BenchmarkTest00245 } = require('./benchmark_test_00245');
+const { BenchmarkTest00248 } = require('./benchmark_test_00248');
+const benchmark_test_00250 = require('./benchmark_test_00250');
+const benchmark_test_00252 = require('./benchmark_test_00252');
+const { BenchmarkTest00253 } = require('./benchmark_test_00253');
+const { BenchmarkTest00255 } = require('./benchmark_test_00255');
+const { BenchmarkTest00256 } = require('./benchmark_test_00256');
+const benchmark_test_00261 = require('./benchmark_test_00261');
+const { BenchmarkTest00264 } = require('./benchmark_test_00264');
+const benchmark_test_00267 = require('./benchmark_test_00267');
+const { BenchmarkTest00268 } = require('./benchmark_test_00268');
+const benchmark_test_00269 = require('./benchmark_test_00269');
+const benchmark_test_00271 = require('./benchmark_test_00271');
+const benchmark_test_00274 = require('./benchmark_test_00274');
+const { BenchmarkTest00277 } = require('./benchmark_test_00277');
+const benchmark_test_00278 = require('./benchmark_test_00278');
+const { BenchmarkTest00282 } = require('./benchmark_test_00282');
+const { BenchmarkTest00283 } = require('./benchmark_test_00283');
+const benchmark_test_00284 = require('./benchmark_test_00284');
+const { BenchmarkTest00287 } = require('./benchmark_test_00287');
+const benchmark_test_00290 = require('./benchmark_test_00290');
+const { BenchmarkTest00297 } = require('./benchmark_test_00297');
+const { BenchmarkTest00298 } = require('./benchmark_test_00298');
+const benchmark_test_00299 = require('./benchmark_test_00299');
+const benchmark_test_00302 = require('./benchmark_test_00302');
+const benchmark_test_00307 = require('./benchmark_test_00307');
+const { BenchmarkTest00311 } = require('./benchmark_test_00311');
+const { BenchmarkTest00317 } = require('./benchmark_test_00317');
+const benchmark_test_00319 = require('./benchmark_test_00319');
+const { BenchmarkTest00320 } = require('./benchmark_test_00320');
+const { BenchmarkTest00325 } = require('./benchmark_test_00325');
+const { BenchmarkTest00326 } = require('./benchmark_test_00326');
+const { BenchmarkTest00328 } = require('./benchmark_test_00328');
+const { BenchmarkTest00332 } = require('./benchmark_test_00332');
+const benchmark_test_00341 = require('./benchmark_test_00341');
+const benchmark_test_00346 = require('./benchmark_test_00346');
+const benchmark_test_00349 = require('./benchmark_test_00349');
+const { BenchmarkTest00350 } = require('./benchmark_test_00350');
+const { BenchmarkTest00353 } = require('./benchmark_test_00353');
+const benchmark_test_00355 = require('./benchmark_test_00355');
+const { BenchmarkTest00356 } = require('./benchmark_test_00356');
+const { BenchmarkTest00360 } = require('./benchmark_test_00360');
 const app = new Koa();
 app.use(bodyParser({ enableTypes: ['json', 'form', 'text'], extendTypes: { text: ['application/xml', 'text/xml'] } }));
 const router = new Router();
@@ -8,366 +152,302 @@ app.use(async (ctx, next) => {
   await next();
   ctx.set('X-Content-Type-Options', 'nosniff');
 });
-router.post('/BenchmarkTest00001', require('./benchmark_test_00001').BenchmarkTest00001);
+router.post('/BenchmarkTest00001', benchmark_test_00001.BenchmarkTest00001);
 router.post('/BenchmarkTest00002', require('./benchmark_test_00002').BenchmarkTest00002);
 router.post('/BenchmarkTest00003', require('./benchmark_test_00003').BenchmarkTest00003);
-router.post('/BenchmarkTest00004', require('./benchmark_test_00004').BenchmarkTest00004);
+router.post('/BenchmarkTest00004/:id', benchmark_test_00004.BenchmarkTest00004);
 router.post('/BenchmarkTest00005', require('./benchmark_test_00005').BenchmarkTest00005);
-router.post('/BenchmarkTest00006', require('./benchmark_test_00006').BenchmarkTest00006);
-router.post('/BenchmarkTest00007', require('./benchmark_test_00007').BenchmarkTest00007);
-router.post('/BenchmarkTest00008', require('./benchmark_test_00008').BenchmarkTest00008);
-router.post('/BenchmarkTest00009', require('./benchmark_test_00009').BenchmarkTest00009);
-router.post('/BenchmarkTest00010/:id', require('./benchmark_test_00010').BenchmarkTest00010);
-router.post('/BenchmarkTest00011', require('./benchmark_test_00011').BenchmarkTest00011);
-router.post('/BenchmarkTest00012', require('./benchmark_test_00012').BenchmarkTest00012);
-router.post('/BenchmarkTest00013', require('./benchmark_test_00013').BenchmarkTest00013);
-router.post('/BenchmarkTest00014', require('./benchmark_test_00014').BenchmarkTest00014);
-router.post('/BenchmarkTest00015', require('./benchmark_test_00015').BenchmarkTest00015);
-router.post('/BenchmarkTest00016', require('./benchmark_test_00016').BenchmarkTest00016);
+router.post('/BenchmarkTest00006', benchmark_test_00006.BenchmarkTest00006);
+router.post('/BenchmarkTest00007', benchmark_test_00007.BenchmarkTest00007);
+router.post('/BenchmarkTest00008', benchmark_test_00008.BenchmarkTest00008);
+router.post('/BenchmarkTest00009', BenchmarkTest00009);
+router.post('/BenchmarkTest00010', require('./benchmark_test_00010').BenchmarkTest00010);
+router.post('/BenchmarkTest00011', benchmark_test_00011.BenchmarkTest00011);
+router.post('/BenchmarkTest00016', BenchmarkTest00016);
 router.post('/BenchmarkTest00017', require('./benchmark_test_00017').BenchmarkTest00017);
-router.post('/BenchmarkTest00018', require('./benchmark_test_00018').BenchmarkTest00018);
-router.post('/BenchmarkTest00019', require('./benchmark_test_00019').BenchmarkTest00019);
-router.post('/BenchmarkTest00020', require('./benchmark_test_00020').BenchmarkTest00020);
+router.post('/BenchmarkTest00018', BenchmarkTest00018);
 router.post('/BenchmarkTest00021', require('./benchmark_test_00021').BenchmarkTest00021);
-router.post('/BenchmarkTest00022', require('./benchmark_test_00022').BenchmarkTest00022);
-router.post('/BenchmarkTest00023', require('./benchmark_test_00023').BenchmarkTest00023);
-router.post('/BenchmarkTest00024', require('./benchmark_test_00024').BenchmarkTest00024);
-router.post('/BenchmarkTest00025', require('./benchmark_test_00025').BenchmarkTest00025);
+router.post('/BenchmarkTest00023', benchmark_test_00023.BenchmarkTest00023);
+router.post('/BenchmarkTest00024/:id', BenchmarkTest00024);
 router.post('/BenchmarkTest00026', require('./benchmark_test_00026').BenchmarkTest00026);
 router.post('/BenchmarkTest00027', require('./benchmark_test_00027').BenchmarkTest00027);
-router.post('/BenchmarkTest00028', require('./benchmark_test_00028').BenchmarkTest00028);
-router.post('/BenchmarkTest00029', require('./benchmark_test_00029').BenchmarkTest00029);
-router.post('/BenchmarkTest00030', require('./benchmark_test_00030').BenchmarkTest00030);
-router.post('/BenchmarkTest00031', require('./benchmark_test_00031').BenchmarkTest00031);
+router.post('/BenchmarkTest00028', benchmark_test_00028.BenchmarkTest00028);
+router.post('/BenchmarkTest00030', benchmark_test_00030.BenchmarkTest00030);
 router.post('/BenchmarkTest00032', require('./benchmark_test_00032').BenchmarkTest00032);
-router.post('/BenchmarkTest00033', require('./benchmark_test_00033').BenchmarkTest00033);
-router.post('/BenchmarkTest00034', require('./benchmark_test_00034').BenchmarkTest00034);
+router.post('/BenchmarkTest00033', BenchmarkTest00033);
+router.post('/BenchmarkTest00034', benchmark_test_00034.BenchmarkTest00034);
 router.post('/BenchmarkTest00035', require('./benchmark_test_00035').BenchmarkTest00035);
 router.post('/BenchmarkTest00036', require('./benchmark_test_00036').BenchmarkTest00036);
 router.post('/BenchmarkTest00037', require('./benchmark_test_00037').BenchmarkTest00037);
-router.post('/BenchmarkTest00038', require('./benchmark_test_00038').BenchmarkTest00038);
-router.post('/BenchmarkTest00039', require('./benchmark_test_00039').BenchmarkTest00039);
-router.post('/BenchmarkTest00040', require('./benchmark_test_00040').BenchmarkTest00040);
-router.post('/BenchmarkTest00041', require('./benchmark_test_00041').BenchmarkTest00041);
-router.post('/BenchmarkTest00042', require('./benchmark_test_00042').BenchmarkTest00042);
-router.post('/BenchmarkTest00043', require('./benchmark_test_00043').BenchmarkTest00043);
+router.post('/BenchmarkTest00039', benchmark_test_00039.BenchmarkTest00039);
+router.post('/BenchmarkTest00040', benchmark_test_00040.BenchmarkTest00040);
+router.post('/BenchmarkTest00043', BenchmarkTest00043);
 router.post('/BenchmarkTest00044', require('./benchmark_test_00044').BenchmarkTest00044);
-router.post('/BenchmarkTest00045', require('./benchmark_test_00045').BenchmarkTest00045);
-router.post('/BenchmarkTest00046', require('./benchmark_test_00046').BenchmarkTest00046);
-router.post('/BenchmarkTest00047', require('./benchmark_test_00047').BenchmarkTest00047);
-router.post('/BenchmarkTest00048', require('./benchmark_test_00048').BenchmarkTest00048);
-router.post('/BenchmarkTest00049', require('./benchmark_test_00049').BenchmarkTest00049);
-router.post('/BenchmarkTest00050', require('./benchmark_test_00050').BenchmarkTest00050);
+router.post('/BenchmarkTest00046', benchmark_test_00046.BenchmarkTest00046);
+router.post('/BenchmarkTest00047', benchmark_test_00047.BenchmarkTest00047);
+router.post('/BenchmarkTest00049/:id', benchmark_test_00049.BenchmarkTest00049);
+router.post('/BenchmarkTest00050', BenchmarkTest00050);
 router.post('/BenchmarkTest00051', require('./benchmark_test_00051').BenchmarkTest00051);
 router.post('/BenchmarkTest00052', require('./benchmark_test_00052').BenchmarkTest00052);
 router.post('/BenchmarkTest00053', require('./benchmark_test_00053').BenchmarkTest00053);
-router.post('/BenchmarkTest00054/:id', require('./benchmark_test_00054').BenchmarkTest00054);
-router.post('/BenchmarkTest00055', require('./benchmark_test_00055').BenchmarkTest00055);
-router.post('/BenchmarkTest00056/:id', require('./benchmark_test_00056').BenchmarkTest00056);
-router.post('/BenchmarkTest00057', require('./benchmark_test_00057').BenchmarkTest00057);
-router.post('/BenchmarkTest00058/:id', require('./benchmark_test_00058').BenchmarkTest00058);
-router.post('/BenchmarkTest00059', require('./benchmark_test_00059').BenchmarkTest00059);
-router.post('/BenchmarkTest00060', require('./benchmark_test_00060').BenchmarkTest00060);
-router.post('/BenchmarkTest00061', require('./benchmark_test_00061').BenchmarkTest00061);
-router.post('/BenchmarkTest00062', require('./benchmark_test_00062').BenchmarkTest00062);
-router.post('/BenchmarkTest00063/:id', require('./benchmark_test_00063').BenchmarkTest00063);
+router.post('/BenchmarkTest00054', require('./benchmark_test_00054').BenchmarkTest00054);
+router.post('/BenchmarkTest00055', benchmark_test_00055.BenchmarkTest00055);
+router.post('/BenchmarkTest00056', BenchmarkTest00056);
+router.post('/BenchmarkTest00057', benchmark_test_00057.BenchmarkTest00057);
+router.post('/BenchmarkTest00058', BenchmarkTest00058);
+router.post('/BenchmarkTest00060', benchmark_test_00060.BenchmarkTest00060);
+router.post('/BenchmarkTest00062', BenchmarkTest00062);
+router.post('/BenchmarkTest00063', require('./benchmark_test_00063').BenchmarkTest00063);
 router.post('/BenchmarkTest00064', require('./benchmark_test_00064').BenchmarkTest00064);
-router.post('/BenchmarkTest00065', require('./benchmark_test_00065').BenchmarkTest00065);
-router.post('/BenchmarkTest00066', require('./benchmark_test_00066').BenchmarkTest00066);
-router.post('/BenchmarkTest00067', require('./benchmark_test_00067').BenchmarkTest00067);
-router.post('/BenchmarkTest00068', require('./benchmark_test_00068').BenchmarkTest00068);
-router.post('/BenchmarkTest00069', require('./benchmark_test_00069').BenchmarkTest00069);
-router.post('/BenchmarkTest00070', require('./benchmark_test_00070').BenchmarkTest00070);
-router.post('/BenchmarkTest00071', require('./benchmark_test_00071').BenchmarkTest00071);
-router.post('/BenchmarkTest00072', require('./benchmark_test_00072').BenchmarkTest00072);
-router.post('/BenchmarkTest00073', require('./benchmark_test_00073').BenchmarkTest00073);
-router.post('/BenchmarkTest00074', require('./benchmark_test_00074').BenchmarkTest00074);
-router.post('/BenchmarkTest00075', require('./benchmark_test_00075').BenchmarkTest00075);
-router.post('/BenchmarkTest00076', require('./benchmark_test_00076').BenchmarkTest00076);
-router.post('/BenchmarkTest00077/:id', require('./benchmark_test_00077').BenchmarkTest00077);
-router.post('/BenchmarkTest00078', require('./benchmark_test_00078').BenchmarkTest00078);
+router.post('/BenchmarkTest00065/:id', benchmark_test_00065.BenchmarkTest00065);
+router.post('/BenchmarkTest00066', benchmark_test_00066.BenchmarkTest00066);
+router.post('/BenchmarkTest00069', benchmark_test_00069.BenchmarkTest00069);
+router.post('/BenchmarkTest00070', BenchmarkTest00070);
+router.post('/BenchmarkTest00071/:id', benchmark_test_00071.BenchmarkTest00071);
+router.post('/BenchmarkTest00073', benchmark_test_00073.BenchmarkTest00073);
+router.post('/BenchmarkTest00074', benchmark_test_00074.BenchmarkTest00074);
+router.post('/BenchmarkTest00076', BenchmarkTest00076);
+router.post('/BenchmarkTest00077', benchmark_test_00077.BenchmarkTest00077);
+router.post('/BenchmarkTest00078', BenchmarkTest00078);
 router.post('/BenchmarkTest00079', require('./benchmark_test_00079').BenchmarkTest00079);
-router.post('/BenchmarkTest00080', require('./benchmark_test_00080').BenchmarkTest00080);
-router.post('/BenchmarkTest00081', require('./benchmark_test_00081').BenchmarkTest00081);
-router.post('/BenchmarkTest00082', require('./benchmark_test_00082').BenchmarkTest00082);
-router.post('/BenchmarkTest00083', require('./benchmark_test_00083').BenchmarkTest00083);
-router.post('/BenchmarkTest00084', require('./benchmark_test_00084').BenchmarkTest00084);
-router.post('/BenchmarkTest00085', require('./benchmark_test_00085').BenchmarkTest00085);
-router.post('/BenchmarkTest00086', require('./benchmark_test_00086').BenchmarkTest00086);
-router.post('/BenchmarkTest00087', require('./benchmark_test_00087').BenchmarkTest00087);
-router.post('/BenchmarkTest00088', require('./benchmark_test_00088').BenchmarkTest00088);
-router.post('/BenchmarkTest00089', require('./benchmark_test_00089').BenchmarkTest00089);
-router.post('/BenchmarkTest00090', require('./benchmark_test_00090').BenchmarkTest00090);
-router.post('/BenchmarkTest00091', require('./benchmark_test_00091').BenchmarkTest00091);
+router.post('/BenchmarkTest00081/:id', BenchmarkTest00081);
+router.post('/BenchmarkTest00082', benchmark_test_00082.BenchmarkTest00082);
+router.post('/BenchmarkTest00083', BenchmarkTest00083);
+router.post('/BenchmarkTest00084', BenchmarkTest00084);
+router.post('/BenchmarkTest00088/:id', BenchmarkTest00088);
+router.post('/BenchmarkTest00089/:id', BenchmarkTest00089);
+router.post('/BenchmarkTest00090', BenchmarkTest00090);
 router.post('/BenchmarkTest00092', require('./benchmark_test_00092').BenchmarkTest00092);
-router.post('/BenchmarkTest00093', require('./benchmark_test_00093').BenchmarkTest00093);
-router.post('/BenchmarkTest00094', require('./benchmark_test_00094').BenchmarkTest00094);
-router.post('/BenchmarkTest00095', require('./benchmark_test_00095').BenchmarkTest00095);
-router.post('/BenchmarkTest00096', require('./benchmark_test_00096').BenchmarkTest00096);
-router.post('/BenchmarkTest00097', require('./benchmark_test_00097').BenchmarkTest00097);
-router.post('/BenchmarkTest00098', require('./benchmark_test_00098').BenchmarkTest00098);
+router.post('/BenchmarkTest00093', benchmark_test_00093.BenchmarkTest00093);
+router.post('/BenchmarkTest00094', BenchmarkTest00094);
 router.post('/BenchmarkTest00099', require('./benchmark_test_00099').BenchmarkTest00099);
-router.post('/BenchmarkTest00100', require('./benchmark_test_00100').BenchmarkTest00100);
-router.post('/BenchmarkTest00101', require('./benchmark_test_00101').BenchmarkTest00101);
-router.post('/BenchmarkTest00102', require('./benchmark_test_00102').BenchmarkTest00102);
-router.post('/BenchmarkTest00103', require('./benchmark_test_00103').BenchmarkTest00103);
-router.post('/BenchmarkTest00104', require('./benchmark_test_00104').BenchmarkTest00104);
-router.post('/BenchmarkTest00105', require('./benchmark_test_00105').BenchmarkTest00105);
-router.post('/BenchmarkTest00106', require('./benchmark_test_00106').BenchmarkTest00106);
-router.post('/BenchmarkTest00107', require('./benchmark_test_00107').BenchmarkTest00107);
-router.post('/BenchmarkTest00108', require('./benchmark_test_00108').BenchmarkTest00108);
+router.post('/BenchmarkTest00102', BenchmarkTest00102);
+router.post('/BenchmarkTest00103', BenchmarkTest00103);
+router.post('/BenchmarkTest00104', BenchmarkTest00104);
 router.post('/BenchmarkTest00109', require('./benchmark_test_00109').BenchmarkTest00109);
-router.post('/BenchmarkTest00110', require('./benchmark_test_00110').BenchmarkTest00110);
-router.post('/BenchmarkTest00111', require('./benchmark_test_00111').BenchmarkTest00111);
-router.post('/BenchmarkTest00112', require('./benchmark_test_00112').BenchmarkTest00112);
-router.post('/BenchmarkTest00113', require('./benchmark_test_00113').BenchmarkTest00113);
-router.post('/BenchmarkTest00114', require('./benchmark_test_00114').BenchmarkTest00114);
+router.post('/BenchmarkTest00111', benchmark_test_00111.BenchmarkTest00111);
+router.post('/BenchmarkTest00112/:id', BenchmarkTest00112);
+router.post('/BenchmarkTest00113', BenchmarkTest00113);
 router.post('/BenchmarkTest00115', require('./benchmark_test_00115').BenchmarkTest00115);
 router.post('/BenchmarkTest00116', require('./benchmark_test_00116').BenchmarkTest00116);
-router.post('/BenchmarkTest00117', require('./benchmark_test_00117').BenchmarkTest00117);
-router.post('/BenchmarkTest00118', require('./benchmark_test_00118').BenchmarkTest00118);
-router.post('/BenchmarkTest00119', require('./benchmark_test_00119').BenchmarkTest00119);
-router.post('/BenchmarkTest00120', require('./benchmark_test_00120').BenchmarkTest00120);
-router.post('/BenchmarkTest00121/:id', require('./benchmark_test_00121').BenchmarkTest00121);
-router.post('/BenchmarkTest00122', require('./benchmark_test_00122').BenchmarkTest00122);
-router.post('/BenchmarkTest00123', require('./benchmark_test_00123').BenchmarkTest00123);
-router.post('/BenchmarkTest00124', require('./benchmark_test_00124').BenchmarkTest00124);
-router.post('/BenchmarkTest00125', require('./benchmark_test_00125').BenchmarkTest00125);
+router.post('/BenchmarkTest00117', benchmark_test_00117.BenchmarkTest00117);
+router.post('/BenchmarkTest00118', BenchmarkTest00118);
+router.post('/BenchmarkTest00119', benchmark_test_00119.BenchmarkTest00119);
+router.post('/BenchmarkTest00120', BenchmarkTest00120);
+router.post('/BenchmarkTest00121', require('./benchmark_test_00121').BenchmarkTest00121);
+router.post('/BenchmarkTest00123', BenchmarkTest00123);
 router.post('/BenchmarkTest00126', require('./benchmark_test_00126').BenchmarkTest00126);
-router.post('/BenchmarkTest00127', require('./benchmark_test_00127').BenchmarkTest00127);
-router.post('/BenchmarkTest00128', require('./benchmark_test_00128').BenchmarkTest00128);
-router.post('/BenchmarkTest00129', require('./benchmark_test_00129').BenchmarkTest00129);
 router.post('/BenchmarkTest00130', require('./benchmark_test_00130').BenchmarkTest00130);
-router.post('/BenchmarkTest00131', require('./benchmark_test_00131').BenchmarkTest00131);
+router.post('/BenchmarkTest00131', benchmark_test_00131.BenchmarkTest00131);
 router.post('/BenchmarkTest00132', require('./benchmark_test_00132').BenchmarkTest00132);
-router.post('/BenchmarkTest00133', require('./benchmark_test_00133').BenchmarkTest00133);
-router.post('/BenchmarkTest00134', require('./benchmark_test_00134').BenchmarkTest00134);
+router.post('/BenchmarkTest00134', BenchmarkTest00134);
 router.post('/BenchmarkTest00135', require('./benchmark_test_00135').BenchmarkTest00135);
 router.post('/BenchmarkTest00136', require('./benchmark_test_00136').BenchmarkTest00136);
-router.post('/BenchmarkTest00137', require('./benchmark_test_00137').BenchmarkTest00137);
-router.post('/BenchmarkTest00138', require('./benchmark_test_00138').BenchmarkTest00138);
-router.post('/BenchmarkTest00139', require('./benchmark_test_00139').BenchmarkTest00139);
-router.post('/BenchmarkTest00140/:id', require('./benchmark_test_00140').BenchmarkTest00140);
-router.post('/BenchmarkTest00141', require('./benchmark_test_00141').BenchmarkTest00141);
-router.post('/BenchmarkTest00142', require('./benchmark_test_00142').BenchmarkTest00142);
-router.post('/BenchmarkTest00143', require('./benchmark_test_00143').BenchmarkTest00143);
-router.post('/BenchmarkTest00144', require('./benchmark_test_00144').BenchmarkTest00144);
-router.post('/BenchmarkTest00145', require('./benchmark_test_00145').BenchmarkTest00145);
-router.post('/BenchmarkTest00146', require('./benchmark_test_00146').BenchmarkTest00146);
-router.post('/BenchmarkTest00147/:id', require('./benchmark_test_00147').BenchmarkTest00147);
-router.post('/BenchmarkTest00148', require('./benchmark_test_00148').BenchmarkTest00148);
-router.post('/BenchmarkTest00149', require('./benchmark_test_00149').BenchmarkTest00149);
-router.post('/BenchmarkTest00150', require('./benchmark_test_00150').BenchmarkTest00150);
-router.post('/BenchmarkTest00151', require('./benchmark_test_00151').BenchmarkTest00151);
-router.post('/BenchmarkTest00152', require('./benchmark_test_00152').BenchmarkTest00152);
-router.post('/BenchmarkTest00153', require('./benchmark_test_00153').BenchmarkTest00153);
-router.post('/BenchmarkTest00154', require('./benchmark_test_00154').BenchmarkTest00154);
-router.post('/BenchmarkTest00155', require('./benchmark_test_00155').BenchmarkTest00155);
-router.post('/BenchmarkTest00156', require('./benchmark_test_00156').BenchmarkTest00156);
-router.post('/BenchmarkTest00157', require('./benchmark_test_00157').BenchmarkTest00157);
+router.post('/BenchmarkTest00138', BenchmarkTest00138);
+router.post('/BenchmarkTest00139', benchmark_test_00139.BenchmarkTest00139);
+router.post('/BenchmarkTest00140', benchmark_test_00140.BenchmarkTest00140);
+router.post('/BenchmarkTest00141', benchmark_test_00141.BenchmarkTest00141);
+router.post('/BenchmarkTest00142', benchmark_test_00142.BenchmarkTest00142);
+router.post('/BenchmarkTest00144', BenchmarkTest00144);
+router.post('/BenchmarkTest00153', benchmark_test_00153.BenchmarkTest00153);
+router.post('/BenchmarkTest00156', BenchmarkTest00156);
+router.post('/BenchmarkTest00157', benchmark_test_00157.BenchmarkTest00157);
 router.post('/BenchmarkTest00158', require('./benchmark_test_00158').BenchmarkTest00158);
-router.post('/BenchmarkTest00159', require('./benchmark_test_00159').BenchmarkTest00159);
+router.post('/BenchmarkTest00159', BenchmarkTest00159);
 router.post('/BenchmarkTest00160', require('./benchmark_test_00160').BenchmarkTest00160);
-router.post('/BenchmarkTest00161', require('./benchmark_test_00161').BenchmarkTest00161);
-router.post('/BenchmarkTest00162', require('./benchmark_test_00162').BenchmarkTest00162);
-router.post('/BenchmarkTest00163', require('./benchmark_test_00163').BenchmarkTest00163);
-router.post('/BenchmarkTest00164', require('./benchmark_test_00164').BenchmarkTest00164);
-router.post('/BenchmarkTest00165', require('./benchmark_test_00165').BenchmarkTest00165);
-router.post('/BenchmarkTest00166', require('./benchmark_test_00166').BenchmarkTest00166);
+router.post('/BenchmarkTest00162', benchmark_test_00162.BenchmarkTest00162);
+router.post('/BenchmarkTest00163/:id', BenchmarkTest00163);
 router.post('/BenchmarkTest00167', require('./benchmark_test_00167').BenchmarkTest00167);
 router.post('/BenchmarkTest00168', require('./benchmark_test_00168').BenchmarkTest00168);
-router.post('/BenchmarkTest00169', require('./benchmark_test_00169').BenchmarkTest00169);
 router.post('/BenchmarkTest00170', require('./benchmark_test_00170').BenchmarkTest00170);
-router.post('/BenchmarkTest00171', require('./benchmark_test_00171').BenchmarkTest00171);
-router.post('/BenchmarkTest00172', require('./benchmark_test_00172').BenchmarkTest00172);
-router.post('/BenchmarkTest00173', require('./benchmark_test_00173').BenchmarkTest00173);
+router.post('/BenchmarkTest00173', benchmark_test_00173.BenchmarkTest00173);
 router.post('/BenchmarkTest00174', require('./benchmark_test_00174').BenchmarkTest00174);
-router.post('/BenchmarkTest00175', require('./benchmark_test_00175').BenchmarkTest00175);
-router.post('/BenchmarkTest00176', require('./benchmark_test_00176').BenchmarkTest00176);
-router.post('/BenchmarkTest00177', require('./benchmark_test_00177').BenchmarkTest00177);
-router.post('/BenchmarkTest00178', require('./benchmark_test_00178').BenchmarkTest00178);
-router.post('/BenchmarkTest00179', require('./benchmark_test_00179').BenchmarkTest00179);
-router.post('/BenchmarkTest00180', require('./benchmark_test_00180').BenchmarkTest00180);
-router.post('/BenchmarkTest00181', require('./benchmark_test_00181').BenchmarkTest00181);
-router.post('/BenchmarkTest00182', require('./benchmark_test_00182').BenchmarkTest00182);
-router.post('/BenchmarkTest00183', require('./benchmark_test_00183').BenchmarkTest00183);
-router.post('/BenchmarkTest00184', require('./benchmark_test_00184').BenchmarkTest00184);
-router.post('/BenchmarkTest00185', require('./benchmark_test_00185').BenchmarkTest00185);
-router.post('/BenchmarkTest00186', require('./benchmark_test_00186').BenchmarkTest00186);
-router.post('/BenchmarkTest00187', require('./benchmark_test_00187').BenchmarkTest00187);
-router.post('/BenchmarkTest00188', require('./benchmark_test_00188').BenchmarkTest00188);
-router.post('/BenchmarkTest00189', require('./benchmark_test_00189').BenchmarkTest00189);
-router.post('/BenchmarkTest00190', require('./benchmark_test_00190').BenchmarkTest00190);
-router.post('/BenchmarkTest00191', require('./benchmark_test_00191').BenchmarkTest00191);
-router.post('/BenchmarkTest00192/:id', require('./benchmark_test_00192').BenchmarkTest00192);
+router.post('/BenchmarkTest00178', BenchmarkTest00178);
+router.post('/BenchmarkTest00180', BenchmarkTest00180);
+router.post('/BenchmarkTest00181', benchmark_test_00181.BenchmarkTest00181);
+router.post('/BenchmarkTest00185', benchmark_test_00185.BenchmarkTest00185);
+router.post('/BenchmarkTest00186', BenchmarkTest00186);
+router.post('/BenchmarkTest00188', benchmark_test_00188.BenchmarkTest00188);
+router.post('/BenchmarkTest00190', benchmark_test_00190.BenchmarkTest00190);
+router.post('/BenchmarkTest00191', BenchmarkTest00191);
+router.post('/BenchmarkTest00192/:id', BenchmarkTest00192);
 router.post('/BenchmarkTest00193', require('./benchmark_test_00193').BenchmarkTest00193);
 router.post('/BenchmarkTest00194', require('./benchmark_test_00194').BenchmarkTest00194);
-router.post('/BenchmarkTest00195', require('./benchmark_test_00195').BenchmarkTest00195);
-router.post('/BenchmarkTest00196', require('./benchmark_test_00196').BenchmarkTest00196);
-router.post('/BenchmarkTest00197', require('./benchmark_test_00197').BenchmarkTest00197);
-router.post('/BenchmarkTest00198/:id', require('./benchmark_test_00198').BenchmarkTest00198);
-router.post('/BenchmarkTest00199', require('./benchmark_test_00199').BenchmarkTest00199);
-router.post('/BenchmarkTest00200', require('./benchmark_test_00200').BenchmarkTest00200);
-router.post('/BenchmarkTest00201', require('./benchmark_test_00201').BenchmarkTest00201);
-router.post('/BenchmarkTest00202', require('./benchmark_test_00202').BenchmarkTest00202);
-router.post('/BenchmarkTest00203/:id', require('./benchmark_test_00203').BenchmarkTest00203);
-router.post('/BenchmarkTest00204/:id', require('./benchmark_test_00204').BenchmarkTest00204);
-router.post('/BenchmarkTest00205', require('./benchmark_test_00205').BenchmarkTest00205);
-router.post('/BenchmarkTest00206', require('./benchmark_test_00206').BenchmarkTest00206);
-router.post('/BenchmarkTest00207/:id', require('./benchmark_test_00207').BenchmarkTest00207);
+router.post('/BenchmarkTest00196', benchmark_test_00196.BenchmarkTest00196);
+router.post('/BenchmarkTest00197', benchmark_test_00197.BenchmarkTest00197);
+router.post('/BenchmarkTest00198', require('./benchmark_test_00198').BenchmarkTest00198);
+router.post('/BenchmarkTest00199/:id', require('./benchmark_test_00199').BenchmarkTest00199);
+router.post('/BenchmarkTest00204', BenchmarkTest00204);
 router.post('/BenchmarkTest00208', require('./benchmark_test_00208').BenchmarkTest00208);
-router.post('/BenchmarkTest00209', require('./benchmark_test_00209').BenchmarkTest00209);
+router.post('/BenchmarkTest00209', benchmark_test_00209.BenchmarkTest00209);
 router.post('/BenchmarkTest00210', require('./benchmark_test_00210').BenchmarkTest00210);
-router.post('/BenchmarkTest00211', require('./benchmark_test_00211').BenchmarkTest00211);
 router.post('/BenchmarkTest00212', require('./benchmark_test_00212').BenchmarkTest00212);
-router.post('/BenchmarkTest00213', require('./benchmark_test_00213').BenchmarkTest00213);
-router.post('/BenchmarkTest00214', require('./benchmark_test_00214').BenchmarkTest00214);
+router.post('/BenchmarkTest00213', BenchmarkTest00213);
 router.post('/BenchmarkTest00215', require('./benchmark_test_00215').BenchmarkTest00215);
 router.post('/BenchmarkTest00216', require('./benchmark_test_00216').BenchmarkTest00216);
-router.post('/BenchmarkTest00217', require('./benchmark_test_00217').BenchmarkTest00217);
-router.post('/BenchmarkTest00218', require('./benchmark_test_00218').BenchmarkTest00218);
-router.post('/BenchmarkTest00219', require('./benchmark_test_00219').BenchmarkTest00219);
-router.post('/BenchmarkTest00220', require('./benchmark_test_00220').BenchmarkTest00220);
-router.post('/BenchmarkTest00221', require('./benchmark_test_00221').BenchmarkTest00221);
-router.post('/BenchmarkTest00222', require('./benchmark_test_00222').BenchmarkTest00222);
+router.post('/BenchmarkTest00218', BenchmarkTest00218);
+router.post('/BenchmarkTest00220', benchmark_test_00220.BenchmarkTest00220);
+router.post('/BenchmarkTest00221', benchmark_test_00221.BenchmarkTest00221);
+router.post('/BenchmarkTest00222', BenchmarkTest00222);
 router.post('/BenchmarkTest00223', require('./benchmark_test_00223').BenchmarkTest00223);
 router.post('/BenchmarkTest00224', require('./benchmark_test_00224').BenchmarkTest00224);
-router.post('/BenchmarkTest00225', require('./benchmark_test_00225').BenchmarkTest00225);
-router.post('/BenchmarkTest00226', require('./benchmark_test_00226').BenchmarkTest00226);
-router.post('/BenchmarkTest00227', require('./benchmark_test_00227').BenchmarkTest00227);
-router.post('/BenchmarkTest00228', require('./benchmark_test_00228').BenchmarkTest00228);
-router.post('/BenchmarkTest00229', require('./benchmark_test_00229').BenchmarkTest00229);
-router.post('/BenchmarkTest00230', require('./benchmark_test_00230').BenchmarkTest00230);
-router.post('/BenchmarkTest00231', require('./benchmark_test_00231').BenchmarkTest00231);
-router.post('/BenchmarkTest00232', require('./benchmark_test_00232').BenchmarkTest00232);
-router.post('/BenchmarkTest00233', require('./benchmark_test_00233').BenchmarkTest00233);
+router.post('/BenchmarkTest00225/:id', benchmark_test_00225.BenchmarkTest00225);
+router.post('/BenchmarkTest00227', BenchmarkTest00227);
+router.post('/BenchmarkTest00229', BenchmarkTest00229);
+router.post('/BenchmarkTest00233', BenchmarkTest00233);
 router.post('/BenchmarkTest00234', require('./benchmark_test_00234').BenchmarkTest00234);
-router.post('/BenchmarkTest00235', require('./benchmark_test_00235').BenchmarkTest00235);
-router.post('/BenchmarkTest00236', require('./benchmark_test_00236').BenchmarkTest00236);
+router.post('/BenchmarkTest00235', benchmark_test_00235.BenchmarkTest00235);
+router.post('/BenchmarkTest00236', benchmark_test_00236.BenchmarkTest00236);
 router.post('/BenchmarkTest00237', require('./benchmark_test_00237').BenchmarkTest00237);
-router.post('/BenchmarkTest00238/:id', require('./benchmark_test_00238').BenchmarkTest00238);
+router.post('/BenchmarkTest00238', benchmark_test_00238.BenchmarkTest00238);
 router.post('/BenchmarkTest00239', require('./benchmark_test_00239').BenchmarkTest00239);
-router.post('/BenchmarkTest00240', require('./benchmark_test_00240').BenchmarkTest00240);
-router.post('/BenchmarkTest00241', require('./benchmark_test_00241').BenchmarkTest00241);
-router.post('/BenchmarkTest00242', require('./benchmark_test_00242').BenchmarkTest00242);
-router.post('/BenchmarkTest00243', require('./benchmark_test_00243').BenchmarkTest00243);
-router.post('/BenchmarkTest00244', require('./benchmark_test_00244').BenchmarkTest00244);
-router.post('/BenchmarkTest00245', require('./benchmark_test_00245').BenchmarkTest00245);
-router.post('/BenchmarkTest00246', require('./benchmark_test_00246').BenchmarkTest00246);
-router.post('/BenchmarkTest00247', require('./benchmark_test_00247').BenchmarkTest00247);
-router.post('/BenchmarkTest00248/:id', require('./benchmark_test_00248').BenchmarkTest00248);
-router.post('/BenchmarkTest00249', require('./benchmark_test_00249').BenchmarkTest00249);
-router.post('/BenchmarkTest00250', require('./benchmark_test_00250').BenchmarkTest00250);
+router.post('/BenchmarkTest00240', benchmark_test_00240.BenchmarkTest00240);
+router.post('/BenchmarkTest00241', benchmark_test_00241.BenchmarkTest00241);
+router.post('/BenchmarkTest00243', BenchmarkTest00243);
+router.post('/BenchmarkTest00244', BenchmarkTest00244);
+router.post('/BenchmarkTest00245', BenchmarkTest00245);
+router.post('/BenchmarkTest00248', BenchmarkTest00248);
+router.post('/BenchmarkTest00250', benchmark_test_00250.BenchmarkTest00250);
 router.post('/BenchmarkTest00251', require('./benchmark_test_00251').BenchmarkTest00251);
-router.post('/BenchmarkTest00252', require('./benchmark_test_00252').BenchmarkTest00252);
-router.post('/BenchmarkTest00253', require('./benchmark_test_00253').BenchmarkTest00253);
-router.post('/BenchmarkTest00254/:id', require('./benchmark_test_00254').BenchmarkTest00254);
-router.post('/BenchmarkTest00255', require('./benchmark_test_00255').BenchmarkTest00255);
-router.post('/BenchmarkTest00256', require('./benchmark_test_00256').BenchmarkTest00256);
+router.post('/BenchmarkTest00252', benchmark_test_00252.BenchmarkTest00252);
+router.post('/BenchmarkTest00253', BenchmarkTest00253);
+router.post('/BenchmarkTest00254', require('./benchmark_test_00254').BenchmarkTest00254);
+router.post('/BenchmarkTest00255', BenchmarkTest00255);
+router.post('/BenchmarkTest00256/:id', BenchmarkTest00256);
 router.post('/BenchmarkTest00257', require('./benchmark_test_00257').BenchmarkTest00257);
-router.post('/BenchmarkTest00258', require('./benchmark_test_00258').BenchmarkTest00258);
-router.post('/BenchmarkTest00259', require('./benchmark_test_00259').BenchmarkTest00259);
 router.post('/BenchmarkTest00260', require('./benchmark_test_00260').BenchmarkTest00260);
-router.post('/BenchmarkTest00261', require('./benchmark_test_00261').BenchmarkTest00261);
-router.post('/BenchmarkTest00262', require('./benchmark_test_00262').BenchmarkTest00262);
+router.post('/BenchmarkTest00261', benchmark_test_00261.BenchmarkTest00261);
 router.post('/BenchmarkTest00263', require('./benchmark_test_00263').BenchmarkTest00263);
-router.post('/BenchmarkTest00264', require('./benchmark_test_00264').BenchmarkTest00264);
-router.post('/BenchmarkTest00265', require('./benchmark_test_00265').BenchmarkTest00265);
-router.post('/BenchmarkTest00266', require('./benchmark_test_00266').BenchmarkTest00266);
-router.post('/BenchmarkTest00267', require('./benchmark_test_00267').BenchmarkTest00267);
-router.post('/BenchmarkTest00268', require('./benchmark_test_00268').BenchmarkTest00268);
-router.post('/BenchmarkTest00269', require('./benchmark_test_00269').BenchmarkTest00269);
-router.post('/BenchmarkTest00270', require('./benchmark_test_00270').BenchmarkTest00270);
-router.post('/BenchmarkTest00271', require('./benchmark_test_00271').BenchmarkTest00271);
-router.post('/BenchmarkTest00272', require('./benchmark_test_00272').BenchmarkTest00272);
-router.post('/BenchmarkTest00273/:id', require('./benchmark_test_00273').BenchmarkTest00273);
-router.post('/BenchmarkTest00274/:id', require('./benchmark_test_00274').BenchmarkTest00274);
-router.post('/BenchmarkTest00275', require('./benchmark_test_00275').BenchmarkTest00275);
-router.post('/BenchmarkTest00276', require('./benchmark_test_00276').BenchmarkTest00276);
-router.post('/BenchmarkTest00277', require('./benchmark_test_00277').BenchmarkTest00277);
-router.post('/BenchmarkTest00278', require('./benchmark_test_00278').BenchmarkTest00278);
-router.post('/BenchmarkTest00279', require('./benchmark_test_00279').BenchmarkTest00279);
-router.post('/BenchmarkTest00280', require('./benchmark_test_00280').BenchmarkTest00280);
+router.post('/BenchmarkTest00264', BenchmarkTest00264);
+router.post('/BenchmarkTest00267', benchmark_test_00267.BenchmarkTest00267);
+router.post('/BenchmarkTest00268', BenchmarkTest00268);
+router.post('/BenchmarkTest00269/:id', benchmark_test_00269.BenchmarkTest00269);
+router.post('/BenchmarkTest00271', benchmark_test_00271.BenchmarkTest00271);
+router.post('/BenchmarkTest00274', benchmark_test_00274.BenchmarkTest00274);
+router.post('/BenchmarkTest00277', BenchmarkTest00277);
+router.post('/BenchmarkTest00278', benchmark_test_00278.BenchmarkTest00278);
 router.post('/BenchmarkTest00281', require('./benchmark_test_00281').BenchmarkTest00281);
-router.post('/BenchmarkTest00282', require('./benchmark_test_00282').BenchmarkTest00282);
-router.post('/BenchmarkTest00283', require('./benchmark_test_00283').BenchmarkTest00283);
-router.post('/BenchmarkTest00284', require('./benchmark_test_00284').BenchmarkTest00284);
+router.post('/BenchmarkTest00282/:id', BenchmarkTest00282);
+router.post('/BenchmarkTest00283', BenchmarkTest00283);
+router.post('/BenchmarkTest00284', benchmark_test_00284.BenchmarkTest00284);
 router.post('/BenchmarkTest00285', require('./benchmark_test_00285').BenchmarkTest00285);
-router.post('/BenchmarkTest00286', require('./benchmark_test_00286').BenchmarkTest00286);
-router.post('/BenchmarkTest00287', require('./benchmark_test_00287').BenchmarkTest00287);
-router.post('/BenchmarkTest00288', require('./benchmark_test_00288').BenchmarkTest00288);
-router.post('/BenchmarkTest00289', require('./benchmark_test_00289').BenchmarkTest00289);
-router.post('/BenchmarkTest00290', require('./benchmark_test_00290').BenchmarkTest00290);
+router.post('/BenchmarkTest00287', BenchmarkTest00287);
+router.post('/BenchmarkTest00290', benchmark_test_00290.BenchmarkTest00290);
 router.post('/BenchmarkTest00291', require('./benchmark_test_00291').BenchmarkTest00291);
-router.post('/BenchmarkTest00292', require('./benchmark_test_00292').BenchmarkTest00292);
-router.post('/BenchmarkTest00293', require('./benchmark_test_00293').BenchmarkTest00293);
-router.post('/BenchmarkTest00294', require('./benchmark_test_00294').BenchmarkTest00294);
-router.post('/BenchmarkTest00295', require('./benchmark_test_00295').BenchmarkTest00295);
 router.post('/BenchmarkTest00296', require('./benchmark_test_00296').BenchmarkTest00296);
-router.post('/BenchmarkTest00297/:id', require('./benchmark_test_00297').BenchmarkTest00297);
-router.post('/BenchmarkTest00298', require('./benchmark_test_00298').BenchmarkTest00298);
-router.post('/BenchmarkTest00299', require('./benchmark_test_00299').BenchmarkTest00299);
-router.post('/BenchmarkTest00300', require('./benchmark_test_00300').BenchmarkTest00300);
-router.post('/BenchmarkTest00301/:id', require('./benchmark_test_00301').BenchmarkTest00301);
-router.post('/BenchmarkTest00302', require('./benchmark_test_00302').BenchmarkTest00302);
-router.post('/BenchmarkTest00303', require('./benchmark_test_00303').BenchmarkTest00303);
-router.post('/BenchmarkTest00304', require('./benchmark_test_00304').BenchmarkTest00304);
+router.post('/BenchmarkTest00297', BenchmarkTest00297);
+router.post('/BenchmarkTest00298', BenchmarkTest00298);
+router.post('/BenchmarkTest00299', benchmark_test_00299.BenchmarkTest00299);
+router.post('/BenchmarkTest00302', benchmark_test_00302.BenchmarkTest00302);
 router.post('/BenchmarkTest00305', require('./benchmark_test_00305').BenchmarkTest00305);
-router.post('/BenchmarkTest00306', require('./benchmark_test_00306').BenchmarkTest00306);
-router.post('/BenchmarkTest00307', require('./benchmark_test_00307').BenchmarkTest00307);
-router.post('/BenchmarkTest00308', require('./benchmark_test_00308').BenchmarkTest00308);
+router.post('/BenchmarkTest00307', benchmark_test_00307.BenchmarkTest00307);
 router.post('/BenchmarkTest00309', require('./benchmark_test_00309').BenchmarkTest00309);
-router.post('/BenchmarkTest00310', require('./benchmark_test_00310').BenchmarkTest00310);
-router.post('/BenchmarkTest00311', require('./benchmark_test_00311').BenchmarkTest00311);
-router.post('/BenchmarkTest00312', require('./benchmark_test_00312').BenchmarkTest00312);
+router.post('/BenchmarkTest00311', BenchmarkTest00311);
 router.post('/BenchmarkTest00313', require('./benchmark_test_00313').BenchmarkTest00313);
-router.post('/BenchmarkTest00314', require('./benchmark_test_00314').BenchmarkTest00314);
-router.post('/BenchmarkTest00315', require('./benchmark_test_00315').BenchmarkTest00315);
-router.post('/BenchmarkTest00316', require('./benchmark_test_00316').BenchmarkTest00316);
-router.post('/BenchmarkTest00317', require('./benchmark_test_00317').BenchmarkTest00317);
-router.post('/BenchmarkTest00318', require('./benchmark_test_00318').BenchmarkTest00318);
-router.post('/BenchmarkTest00319', require('./benchmark_test_00319').BenchmarkTest00319);
-router.post('/BenchmarkTest00320', require('./benchmark_test_00320').BenchmarkTest00320);
-router.post('/BenchmarkTest00321', require('./benchmark_test_00321').BenchmarkTest00321);
-router.post('/BenchmarkTest00322/:id', require('./benchmark_test_00322').BenchmarkTest00322);
-router.post('/BenchmarkTest00323/:id', require('./benchmark_test_00323').BenchmarkTest00323);
-router.post('/BenchmarkTest00324', require('./benchmark_test_00324').BenchmarkTest00324);
-router.post('/BenchmarkTest00325', require('./benchmark_test_00325').BenchmarkTest00325);
-router.post('/BenchmarkTest00326', require('./benchmark_test_00326').BenchmarkTest00326);
-router.post('/BenchmarkTest00327', require('./benchmark_test_00327').BenchmarkTest00327);
-router.post('/BenchmarkTest00328', require('./benchmark_test_00328').BenchmarkTest00328);
+router.post('/BenchmarkTest00317', BenchmarkTest00317);
+router.post('/BenchmarkTest00319', benchmark_test_00319.BenchmarkTest00319);
+router.post('/BenchmarkTest00320', BenchmarkTest00320);
+router.post('/BenchmarkTest00323', require('./benchmark_test_00323').BenchmarkTest00323);
+router.post('/BenchmarkTest00325', BenchmarkTest00325);
+router.post('/BenchmarkTest00326', BenchmarkTest00326);
+router.post('/BenchmarkTest00328', BenchmarkTest00328);
 router.post('/BenchmarkTest00329', require('./benchmark_test_00329').BenchmarkTest00329);
-router.post('/BenchmarkTest00330', require('./benchmark_test_00330').BenchmarkTest00330);
 router.post('/BenchmarkTest00331', require('./benchmark_test_00331').BenchmarkTest00331);
-router.post('/BenchmarkTest00332', require('./benchmark_test_00332').BenchmarkTest00332);
-router.post('/BenchmarkTest00333', require('./benchmark_test_00333').BenchmarkTest00333);
-router.post('/BenchmarkTest00334', require('./benchmark_test_00334').BenchmarkTest00334);
-router.post('/BenchmarkTest00335', require('./benchmark_test_00335').BenchmarkTest00335);
-router.post('/BenchmarkTest00336', require('./benchmark_test_00336').BenchmarkTest00336);
-router.post('/BenchmarkTest00337', require('./benchmark_test_00337').BenchmarkTest00337);
+router.post('/BenchmarkTest00332', BenchmarkTest00332);
 router.post('/BenchmarkTest00338', require('./benchmark_test_00338').BenchmarkTest00338);
-router.post('/BenchmarkTest00339', require('./benchmark_test_00339').BenchmarkTest00339);
-router.post('/BenchmarkTest00340/:id', require('./benchmark_test_00340').BenchmarkTest00340);
-router.post('/BenchmarkTest00341', require('./benchmark_test_00341').BenchmarkTest00341);
-router.post('/BenchmarkTest00342', require('./benchmark_test_00342').BenchmarkTest00342);
-router.post('/BenchmarkTest00343', require('./benchmark_test_00343').BenchmarkTest00343);
+router.post('/BenchmarkTest00340', require('./benchmark_test_00340').BenchmarkTest00340);
+router.post('/BenchmarkTest00341', benchmark_test_00341.BenchmarkTest00341);
+router.post('/BenchmarkTest00342/:id', require('./benchmark_test_00342').BenchmarkTest00342);
 router.post('/BenchmarkTest00344', require('./benchmark_test_00344').BenchmarkTest00344);
-router.post('/BenchmarkTest00345', require('./benchmark_test_00345').BenchmarkTest00345);
-router.post('/BenchmarkTest00346', require('./benchmark_test_00346').BenchmarkTest00346);
-router.post('/BenchmarkTest00347', require('./benchmark_test_00347').BenchmarkTest00347);
-router.post('/BenchmarkTest00348', require('./benchmark_test_00348').BenchmarkTest00348);
-router.post('/BenchmarkTest00349', require('./benchmark_test_00349').BenchmarkTest00349);
-router.post('/BenchmarkTest00350', require('./benchmark_test_00350').BenchmarkTest00350);
-router.post('/BenchmarkTest00351', require('./benchmark_test_00351').BenchmarkTest00351);
+router.post('/BenchmarkTest00346', benchmark_test_00346.BenchmarkTest00346);
+router.post('/BenchmarkTest00349', benchmark_test_00349.BenchmarkTest00349);
+router.post('/BenchmarkTest00350', BenchmarkTest00350);
 router.post('/BenchmarkTest00352', require('./benchmark_test_00352').BenchmarkTest00352);
-router.post('/BenchmarkTest00353', require('./benchmark_test_00353').BenchmarkTest00353);
-router.post('/BenchmarkTest00354', require('./benchmark_test_00354').BenchmarkTest00354);
-router.post('/BenchmarkTest00355', require('./benchmark_test_00355').BenchmarkTest00355);
-router.post('/BenchmarkTest00356', require('./benchmark_test_00356').BenchmarkTest00356);
+router.post('/BenchmarkTest00353', BenchmarkTest00353);
+router.post('/BenchmarkTest00355', benchmark_test_00355.BenchmarkTest00355);
+router.post('/BenchmarkTest00356', BenchmarkTest00356);
 router.post('/BenchmarkTest00357', require('./benchmark_test_00357').BenchmarkTest00357);
-router.post('/BenchmarkTest00358', require('./benchmark_test_00358').BenchmarkTest00358);
-router.post('/BenchmarkTest00359', require('./benchmark_test_00359').BenchmarkTest00359);
-router.post('/BenchmarkTest00360', require('./benchmark_test_00360').BenchmarkTest00360);
+router.post('/BenchmarkTest00360', BenchmarkTest00360);
+const routeTable = [
+  { path: '/BenchmarkTest00012', handler: require('./benchmark_test_00012').BenchmarkTest00012 },
+  { path: '/BenchmarkTest00015', handler: require('./benchmark_test_00015').BenchmarkTest00015 },
+  { path: '/BenchmarkTest00025', handler: require('./benchmark_test_00025').BenchmarkTest00025 },
+  { path: '/BenchmarkTest00031', handler: require('./benchmark_test_00031').BenchmarkTest00031 },
+  { path: '/BenchmarkTest00038', handler: require('./benchmark_test_00038').BenchmarkTest00038 },
+  { path: '/BenchmarkTest00041', handler: require('./benchmark_test_00041').BenchmarkTest00041 },
+  { path: '/BenchmarkTest00045', handler: require('./benchmark_test_00045').BenchmarkTest00045 },
+  { path: '/BenchmarkTest00048', handler: require('./benchmark_test_00048').BenchmarkTest00048 },
+  { path: '/BenchmarkTest00068/:id', handler: require('./benchmark_test_00068').BenchmarkTest00068 },
+  { path: '/BenchmarkTest00096', handler: require('./benchmark_test_00096').BenchmarkTest00096 },
+  { path: '/BenchmarkTest00097', handler: require('./benchmark_test_00097').BenchmarkTest00097 },
+  { path: '/BenchmarkTest00098', handler: require('./benchmark_test_00098').BenchmarkTest00098 },
+  { path: '/BenchmarkTest00100', handler: require('./benchmark_test_00100').BenchmarkTest00100 },
+  { path: '/BenchmarkTest00101', handler: require('./benchmark_test_00101').BenchmarkTest00101 },
+  { path: '/BenchmarkTest00105', handler: require('./benchmark_test_00105').BenchmarkTest00105 },
+  { path: '/BenchmarkTest00107', handler: require('./benchmark_test_00107').BenchmarkTest00107 },
+  { path: '/BenchmarkTest00110', handler: require('./benchmark_test_00110').BenchmarkTest00110 },
+  { path: '/BenchmarkTest00124', handler: require('./benchmark_test_00124').BenchmarkTest00124 },
+  { path: '/BenchmarkTest00125', handler: require('./benchmark_test_00125').BenchmarkTest00125 },
+  { path: '/BenchmarkTest00128', handler: require('./benchmark_test_00128').BenchmarkTest00128 },
+  { path: '/BenchmarkTest00143', handler: require('./benchmark_test_00143').BenchmarkTest00143 },
+  { path: '/BenchmarkTest00147', handler: require('./benchmark_test_00147').BenchmarkTest00147 },
+  { path: '/BenchmarkTest00150', handler: require('./benchmark_test_00150').BenchmarkTest00150 },
+  { path: '/BenchmarkTest00151', handler: require('./benchmark_test_00151').BenchmarkTest00151 },
+  { path: '/BenchmarkTest00152', handler: require('./benchmark_test_00152').BenchmarkTest00152 },
+  { path: '/BenchmarkTest00155', handler: require('./benchmark_test_00155').BenchmarkTest00155 },
+  { path: '/BenchmarkTest00161', handler: require('./benchmark_test_00161').BenchmarkTest00161 },
+  { path: '/BenchmarkTest00164', handler: require('./benchmark_test_00164').BenchmarkTest00164 },
+  { path: '/BenchmarkTest00165', handler: require('./benchmark_test_00165').BenchmarkTest00165 },
+  { path: '/BenchmarkTest00172', handler: require('./benchmark_test_00172').BenchmarkTest00172 },
+  { path: '/BenchmarkTest00175', handler: require('./benchmark_test_00175').BenchmarkTest00175 },
+  { path: '/BenchmarkTest00176', handler: require('./benchmark_test_00176').BenchmarkTest00176 },
+  { path: '/BenchmarkTest00179', handler: require('./benchmark_test_00179').BenchmarkTest00179 },
+  { path: '/BenchmarkTest00182', handler: require('./benchmark_test_00182').BenchmarkTest00182 },
+  { path: '/BenchmarkTest00200', handler: require('./benchmark_test_00200').BenchmarkTest00200 },
+  { path: '/BenchmarkTest00203', handler: require('./benchmark_test_00203').BenchmarkTest00203 },
+  { path: '/BenchmarkTest00206', handler: require('./benchmark_test_00206').BenchmarkTest00206 },
+  { path: '/BenchmarkTest00207', handler: require('./benchmark_test_00207').BenchmarkTest00207 },
+  { path: '/BenchmarkTest00211', handler: require('./benchmark_test_00211').BenchmarkTest00211 },
+  { path: '/BenchmarkTest00217', handler: require('./benchmark_test_00217').BenchmarkTest00217 },
+  { path: '/BenchmarkTest00219/:id', handler: require('./benchmark_test_00219').BenchmarkTest00219 },
+  { path: '/BenchmarkTest00226', handler: require('./benchmark_test_00226').BenchmarkTest00226 },
+  { path: '/BenchmarkTest00246', handler: require('./benchmark_test_00246').BenchmarkTest00246 },
+  { path: '/BenchmarkTest00247', handler: require('./benchmark_test_00247').BenchmarkTest00247 },
+  { path: '/BenchmarkTest00262', handler: require('./benchmark_test_00262').BenchmarkTest00262 },
+  { path: '/BenchmarkTest00265', handler: require('./benchmark_test_00265').BenchmarkTest00265 },
+  { path: '/BenchmarkTest00266', handler: require('./benchmark_test_00266').BenchmarkTest00266 },
+  { path: '/BenchmarkTest00270', handler: require('./benchmark_test_00270').BenchmarkTest00270 },
+  { path: '/BenchmarkTest00273', handler: require('./benchmark_test_00273').BenchmarkTest00273 },
+  { path: '/BenchmarkTest00286', handler: require('./benchmark_test_00286').BenchmarkTest00286 },
+  { path: '/BenchmarkTest00292', handler: require('./benchmark_test_00292').BenchmarkTest00292 },
+  { path: '/BenchmarkTest00293', handler: require('./benchmark_test_00293').BenchmarkTest00293 },
+  { path: '/BenchmarkTest00295', handler: require('./benchmark_test_00295').BenchmarkTest00295 },
+  { path: '/BenchmarkTest00300', handler: require('./benchmark_test_00300').BenchmarkTest00300 },
+  { path: '/BenchmarkTest00304', handler: require('./benchmark_test_00304').BenchmarkTest00304 },
+  { path: '/BenchmarkTest00306', handler: require('./benchmark_test_00306').BenchmarkTest00306 },
+  { path: '/BenchmarkTest00314', handler: require('./benchmark_test_00314').BenchmarkTest00314 },
+  { path: '/BenchmarkTest00316', handler: require('./benchmark_test_00316').BenchmarkTest00316 },
+  { path: '/BenchmarkTest00322', handler: require('./benchmark_test_00322').BenchmarkTest00322 },
+  { path: '/BenchmarkTest00324', handler: require('./benchmark_test_00324').BenchmarkTest00324 },
+  { path: '/BenchmarkTest00327', handler: require('./benchmark_test_00327').BenchmarkTest00327 },
+  { path: '/BenchmarkTest00330', handler: require('./benchmark_test_00330').BenchmarkTest00330 },
+  { path: '/BenchmarkTest00333', handler: require('./benchmark_test_00333').BenchmarkTest00333 },
+  { path: '/BenchmarkTest00336/:id', handler: require('./benchmark_test_00336').BenchmarkTest00336 },
+  { path: '/BenchmarkTest00337', handler: require('./benchmark_test_00337').BenchmarkTest00337 },
+  { path: '/BenchmarkTest00339', handler: require('./benchmark_test_00339').BenchmarkTest00339 },
+  { path: '/BenchmarkTest00343', handler: require('./benchmark_test_00343').BenchmarkTest00343 },
+  { path: '/BenchmarkTest00347', handler: require('./benchmark_test_00347').BenchmarkTest00347 },
+  { path: '/BenchmarkTest00348', handler: require('./benchmark_test_00348').BenchmarkTest00348 },
+  { path: '/BenchmarkTest00351', handler: require('./benchmark_test_00351').BenchmarkTest00351 },
+  { path: '/BenchmarkTest00354', handler: require('./benchmark_test_00354').BenchmarkTest00354 },
+  { path: '/BenchmarkTest00358', handler: require('./benchmark_test_00358').BenchmarkTest00358 },
+];
+for (const route of routeTable) {
+  router.post(route.path, route.handler);
+}
+router.use(require('./router_1').routes());
+router.use(require('./router_2').routes());
+router.use(require('./router_3').routes());
 app.use(router.routes()).use(router.allowedMethods());
 app.on('error', (err, ctx) => {
   ctx.res.statusCode = 500;

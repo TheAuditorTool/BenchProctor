@@ -1,7 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
+from sqlalchemy import text
 from flask import Flask, request, jsonify
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
 
 app = Flask(__name__)
 
@@ -19,7 +34,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00342", methods=["POST"])
 def BenchmarkTest00342():
-    referer_value = request.headers.get('Referer', '')
-    data = '%s' % str(referer_value)
-    digest = hashlib.sha256(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+    upload_name = request.files['upload'].filename
+    def normalize(value):
+        return value.strip()
+    data = normalize(upload_name)
+    with Session(_engine) as _session:
+        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
+    return jsonify({"result": "success"})

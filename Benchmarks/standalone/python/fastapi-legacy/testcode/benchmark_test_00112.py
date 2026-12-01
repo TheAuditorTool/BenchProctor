@@ -1,17 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from urllib.parse import urlparse
-from starlette.responses import JSONResponse
-import socket
-import urllib.parse
-import re
 import os
-import redis
+from starlette.middleware.sessions import SessionMiddleware
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
 
-redis_client = redis.Redis.from_url(os.environ.get("REDIS_URL", "redis://cache:6379"))
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 app = FastAPI()
+app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
 
 
 @app.middleware("http")
@@ -28,15 +30,7 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00112")
 async def BenchmarkTest00112(request: Request):
-    redis_value = redis_client.get('user_data')
-    parts = []
-    for token in str(redis_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = data
-    s = socket.create_connection((urllib.parse.urlparse(str(target_url)).hostname, 80))
-    s.close()
+    multipart_value = (await request.form()).get('multipart_field', '')
+    data = RequestPayload(multipart_value).value
+    request.session.update({'data': str(data)})
     return {"updated": True}

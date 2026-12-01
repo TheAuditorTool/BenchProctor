@@ -8,9 +8,9 @@ class BenchmarkTest00357Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        ini_set('yaml.decode_php', '0');
-        $document = yaml_parse((string)$userInput);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Custom-Header', '');
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        return response('', 302)->header('Location', (string)$data);
     }
 }

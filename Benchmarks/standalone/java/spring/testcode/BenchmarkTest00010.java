@@ -19,13 +19,15 @@ public class BenchmarkTest00010 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/BenchmarkTest00010")
-    public void BenchmarkTest00010(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : fieldValue.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        response.setContentType("text/html;charset=UTF-8");
-        response.getOutputStream().write(("<div class=\"comment\">" + data + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    @GetMapping("/BenchmarkTest00010")
+    public void BenchmarkTest00010(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
+        String data = String.format("%s", forwardedIp);
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
+        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource(new java.io.StringReader("<users><user name=\"alice\" role=\"viewer\"/><user name=\"bob\" role=\"admin\"/></users>")));
+        response.setHeader("X-User-Role", userRole);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

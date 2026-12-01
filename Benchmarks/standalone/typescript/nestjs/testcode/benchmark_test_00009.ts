@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Header, Post, Req } from "@nestjs/common";
+import { Body, Controller, Post, Req, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as nunjucks from "nunjucks";
+import * as ldapjs from "ldapjs";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -18,11 +23,16 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00009")
-  @Header("Content-Type", "text/html")
-  async BenchmarkTest00009(@Req() req: Request): Promise<unknown> {
-    const userInput = ((req as any).rawBody as string) || "";
-    const [data] = String(userInput).split(',');
-    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-    return page;
+  @UsePipes(new ValidationPipe())
+  async BenchmarkTest00009(@Body() dto: UserInputDto, @Req() req: Request): Promise<unknown> {
+    const userInput = dto.payload;
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    const password = String(req.body?.password ?? "");
+    if (!password) { throw new BadRequestException({ error: "password required" }); }
+    const authenticated = await new Promise<boolean>((resolve) => {
+      ldapClient.bind("uid=" + userInput + ",ou=people,dc=example,dc=com", password, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
+    });
+    return { authenticated };
   }
 }

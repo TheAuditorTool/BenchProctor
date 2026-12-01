@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const crypto = require("crypto");
 
 const BenchmarkTest00004 = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const data = decodeURIComponent(userInput);
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  const value = row.name;
-  ctx.body = { ack: true };
+  const userInput = ctx.params.id || "";
+  const _input = String(userInput);
+  let data;
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
+  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
+  ctx.body = { fingerprint: Buffer.from(digest).toString("hex") }; return;
 }
 
 module.exports = { BenchmarkTest00004 };

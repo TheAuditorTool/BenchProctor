@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const nodeUtil = require("util");
 
 async function BenchmarkTest00304(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  childProcess.execFile("echo", [String(data)], (_err, stdout) => console.log(stdout));
+  const userInput = req.body?.multipart_field || "";
+  const data = nodeUtil.format("%s", userInput);
+  Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
   res.json({ done: true });
 }
 

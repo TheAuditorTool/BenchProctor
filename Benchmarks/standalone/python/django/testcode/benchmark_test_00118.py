@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import json
-from lxml import etree
+import markdown
+import bleach
+from django.http import HttpResponse
 
 
 def BenchmarkTest00118(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    data = (lambda v: v.strip())(json_value)
-    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(data).encode(), _parser)
-    return JsonResponse({"saved": True})
+    ua_value = request.META.get('HTTP_USER_AGENT', '')
+    processed = bleach.clean(markdown.markdown(ua_value))
+    resp = HttpResponse(content_type='text/html')
+    resp.write('<div>' + str(processed) + '</div>')
+    return resp

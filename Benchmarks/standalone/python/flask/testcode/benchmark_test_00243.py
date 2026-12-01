@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
+import os
 from flask import Flask, request, jsonify
 
 
@@ -19,9 +19,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00243", methods=["POST"])
 def BenchmarkTest00243():
-    user_id = request.args.get('id', '')
-    match = re.match(r'^[^@]+@([^@]+)$', str(user_id))
-    if match is None:
-        return jsonify({'error': 'not an email address'}), 400
-    domain = match.group(1)
-    return jsonify({'domain': domain}), 200
+    cookie_value = request.cookies.get('session_token', '')
+    parts = str(cookie_value).split(',')
+    data = ' '.join(parts)
+    os.system('echo ' + str(data))
+    return jsonify({"result": "success"})

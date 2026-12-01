@@ -2,15 +2,19 @@
 // SPDX-License-Identifier: Apache-2.0
 namespace App\Controller;
 
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
 
 #[Route('/BenchmarkTest00096', methods: ['POST'])]
 class BenchmarkTest00096Controller
 {
-    public function __invoke()
+    public function __invoke(Request $request)
     {
-        $token = bin2hex(random_bytes(32));
-        return new JsonResponse(['token' => (string)$token], 200);
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        $data = sprintf('%s', $userInput);
+        $stream = function () use ($data) {
+            echo '<div class="comment">' . htmlspecialchars((string)$data, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</div>';
+        };
+        return new \Symfony\Component\HttpFoundation\StreamedResponse($stream, 200, ['Content-Type' => 'text/html']);
     }
 }

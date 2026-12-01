@@ -1,15 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from urllib.parse import urlparse
-from starlette.responses import JSONResponse
-import socket
-import urllib.parse
-import re
-import os
-import redis
+from dataclasses import dataclass
+from fastapi.responses import JSONResponse
 
 
-redis_client = redis.Redis.from_url(os.environ.get("REDIS_URL", "redis://cache:6379"))
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = FastAPI()
 
@@ -28,12 +26,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00116")
 async def BenchmarkTest00116(request: Request):
-    redis_value = redis_client.get('user_data')
-    data = str(redis_value).replace('\x00', '')
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = data
-    s = socket.create_connection((urllib.parse.urlparse(str(target_url)).hostname, 80))
-    s.close()
+    forwarded_ip = request.headers.get('x-forwarded-for', '')
+    form = FormData(payload=forwarded_ip)
+    data = form.payload
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    exec(str(processed))
     return {"updated": True}

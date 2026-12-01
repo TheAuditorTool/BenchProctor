@@ -2,24 +2,30 @@
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
 	"os"
 	"regexp"
 	"strconv"
-	"strings"
 
 	"github.com/antchfx/xmlquery"
 )
 
 func BenchmarkTest00168(w http.ResponseWriter, r *http.Request) {
-	pathValue := strings.TrimPrefix(r.URL.Path, "/api/")
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(pathValue)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	processed := data
+	jsonValue := reqBody.Payload
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
+	if !validPattern.MatchString(jsonValue) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	processed := jsonValue
 	directoryFile, openErr := os.Open("/var/app/data/users.xml")
 	if openErr != nil {
 		http.Error(w, openErr.Error(), http.StatusInternalServerError)

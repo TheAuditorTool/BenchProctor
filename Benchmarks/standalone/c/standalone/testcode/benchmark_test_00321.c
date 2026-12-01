@@ -18,10 +18,9 @@ void benchmark_test_00321(int argc, char **argv)
         fclose(_src_fp);
     }
     const char *user_input = user_input_buf;
-    char _buf[16] = "fixedcontent12";
-    char _out[256];
-    size_t _span = (size_t)strtoul(user_input, NULL, 10);
-    if (_span > sizeof(_out)) _span = sizeof(_out);
-    memcpy(_out, _buf, _span);
-    printf("%.*s\n", (int)_span, _out);
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    const char *_sep = strstr(data, "://");
+    putchar(_sep[3]);
+    putchar('\n');
 }

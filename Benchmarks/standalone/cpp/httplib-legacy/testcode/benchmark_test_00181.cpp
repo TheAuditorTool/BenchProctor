@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstring>
 #include <unordered_map>
 
 namespace httplib {
@@ -15,7 +16,7 @@ struct Response {
     void set_header(const std::string &key, const std::string &val);
     void set_redirect(const std::string &url, int status);
     int status;
-    std::unordered_multimap<std::string, std::string> headers;
+    std::string body;
 };
 struct Result {};
 struct Client {
@@ -26,11 +27,19 @@ struct Client {
 
 void benchmark_test_00181(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Referer");
+    std::string user_input = req.get_header_value("User-Agent");
     std::string data;
-    try { data = user_input; } catch (...) { data.clear(); }
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.headers.insert(std::make_pair(std::string("Set-Cookie"), std::string("session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/"));
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    char *_dst = new char[16];
+    std::strncpy(_dst, data.c_str(), 15);
+    _dst[15] = '\0';
+    delete[] _dst;
     res.set_content("ok", "text/plain");
 }

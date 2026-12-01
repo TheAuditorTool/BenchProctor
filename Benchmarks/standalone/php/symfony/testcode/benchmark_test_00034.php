@@ -11,10 +11,9 @@ class BenchmarkTest00034Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        $hashCtx = hash_init('md4');
-        hash_update($hashCtx, (string)$userInput);
-        $digest = hash_final($hashCtx);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $data = "{$userInput}";
+        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
         return new JsonResponse(["committed" => true]);
     }
 }

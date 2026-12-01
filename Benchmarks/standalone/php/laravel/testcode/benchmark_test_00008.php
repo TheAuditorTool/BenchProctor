@@ -2,19 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 namespace App\Http\Controllers;
 
-use Illuminate\Support\Facades\DB;
+use Illuminate\Http\Request;
 
 class BenchmarkTest00008Controller
 {
-    public function __invoke()
+    public function __invoke(Request $request)
     {
-        $userInput = DB::selectOne('SELECT name FROM users LIMIT 1')->name;
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $aes = new \phpseclib4\Crypt\AES('gcm');
-        $aes->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
-        $aes->setNonce($nonce = random_bytes(12));
-        $ciphertext = $nonce . $aes->encrypt((string)$data) . $aes->getTag();
+        $userInput = $request->getContent();
+        $thunk = function () use ($userInput) { return trim($userInput); };
+        $data = $thunk();
+        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
         return response()->json(['ok' => 1]);
     }
 }

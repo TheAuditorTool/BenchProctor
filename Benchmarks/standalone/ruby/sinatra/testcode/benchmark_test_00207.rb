@@ -18,10 +18,14 @@ class BenchmarkTest00207 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00207" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    File.write("/var/uploads/" + data, "data")
+    user_input = params[:id].to_s
+    data = user_input.gsub("\u0000", "")
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    processed = data
+    RubyVM::InstructionSequence.compile(processed.to_s).eval
     content_type :json
     JSON.generate({ status: "ok" })
   end

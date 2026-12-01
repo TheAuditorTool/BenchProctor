@@ -8,10 +8,13 @@ class BenchmarkTest00357Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        ini_set('yaml.decode_php', '0');
-        $document = yaml_parse((string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Forwarded-For', '');
+        $data = '';
+        foreach (explode(',', $userInput) as $token) { $data = $token; }
+        $_coerced = max(0, min((int)$data, 1048576));
+        $boundedVal = $_coerced;
+        $quantity = (int) $boundedVal;
+        $lineTotal = intval($quantity * 1999);
+        return response()->json(['line_total_cents' => $lineTotal], 200);
     }
 }

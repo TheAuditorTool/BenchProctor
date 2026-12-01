@@ -3,27 +3,20 @@ package testcode
 
 import (
 	"net/http"
-	"os"
 	"strconv"
+	"strings"
 )
 
 func BenchmarkTest00145(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	var data string
-	if len(authHeader) > 0 {
-		data = authHeader
-	} else {
-		data = "default"
-	}
-	proc, err := os.StartProcess("/bin/echo", []string{"echo", data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	hostValue := r.Host
+	data := strings.ReplaceAll(hostValue, "\x00", "")
+	const exportRecordSize = 512
+	recordCount, err := strconv.ParseInt(data, 10, 32)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "invalid record count", http.StatusBadRequest)
 		return
 	}
-	procState, err := proc.Wait()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
+	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

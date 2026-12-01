@@ -2,15 +2,11 @@
 
 const BenchmarkTest00151 = async (ctx) => {
   const userInput = (ctx.request.files && ctx.request.files.file && ctx.request.files.file.name) || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const { quota } = planQuotas.get(String(data));
-  ctx.body = { quota }; return;
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  const lodash = require("lodash");
+  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
 module.exports = { BenchmarkTest00151 };

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, jsonify
-from app_runtime import db
+from urllib.parse import unquote
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
@@ -19,12 +19,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00340", methods=["POST"])
 def BenchmarkTest00340():
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    parts = []
-    for token in str(comment_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
+    user_id = request.args.get('id', '')
+    data = unquote(user_id)
     plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
     label = plan_labels.get(str(data))
+    if label is None:
+        return jsonify({'error': 'unknown plan'}), 404
     value = label.upper()
     return jsonify({'plan': value}), 200

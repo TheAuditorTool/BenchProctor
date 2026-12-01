@@ -1,16 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
 #[actix_web::post("/benchmark_test_00259")]
-pub async fn benchmark_test_00259(req: HttpRequest) -> HttpResponse {
-    let cookie_value = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
+pub async fn benchmark_test_00259(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let multipart_value = {
+        let mut _mv = String::new();
+        if let Some(Ok(mut _field)) = payload.next().await {
+            let mut _buf: Vec<u8> = Vec::new();
+            while let Some(Ok(_chunk)) = _field.next().await {
+                _buf.extend_from_slice(&_chunk);
+            }
+            _mv = String::from_utf8_lossy(&_buf).to_string();
+        }
+        _mv
+    };
     use std::fmt::Write;
     let mut data = String::new();
-    write!(&mut data, "{}", cookie_value).ok();
-    let base = std::path::Path::new("/var/app/data");
-    let candidate = tokio::fs::canonicalize(base.join(&data)).await.unwrap_or_default();
-    if !candidate.starts_with(base) { return HttpResponse::Forbidden().finish(); }
-    let checked_path = candidate.to_string_lossy().to_string();
-    let _ = tokio::fs::read_to_string(&checked_path).await;
+    write!(&mut data, "{}", multipart_value).ok();
+    let _profile = std::collections::BTreeMap::from([("display_name".to_string(), data.clone()), ("profile_complete".to_string(), "true".to_string())]);
+    if let Ok(mut _session) = crate::shared::SESSION_STORE.lock() {
+        _session.extend(_profile);
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

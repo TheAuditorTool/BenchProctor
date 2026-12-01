@@ -1,18 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ldap
-import jsonschema
-import os
+import requests
+from urllib.parse import urlparse
+import re
 
 
 def BenchmarkTest00223(request):
-    raw_body = request.body.decode('utf-8')
-    data = '{}'.format(raw_body)
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+$"})
-    except jsonschema.ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(processed) + ')')
+    user_id = request.GET.get('id', '')
+    data = '%s' % (user_id,)
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    target_url = data
+    requests.get(str(target_url), allow_redirects=False)
     return JsonResponse({"saved": True})

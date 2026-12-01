@@ -13,7 +13,11 @@ class BenchmarkTest00016Controller
     {
         $userInput = $request->getContent();
         $data = vsprintf('%1$s', [$userInput]);
-        shell_exec('bash -c "grep -r ' . $data . ' /var/app/logs"');
+        $catalog = new \DOMDocument();
+        $catalog->load('/var/app/data/catalog.xml');
+        $item = $catalog->getElementById((string)$data);
+        if ($item === null) { return new JsonResponse(["error" => "not found"], 404); }
+        $price = $item->getAttribute('price');
         return new JsonResponse(["committed" => true]);
     }
 }

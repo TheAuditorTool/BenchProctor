@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, ForbiddenException } from "@nestjs/common";
+import { Body, Controller, Post, Res, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -18,13 +22,16 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00147")
-  async BenchmarkTest00147(@Body("field") field: string): Promise<unknown> {
-    const userInput = field || "";
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    if (!["ls", "cat", "date", "whoami"].includes(data)) { throw new ForbiddenException({error:'forbidden'}); }
-    const allowedBin = data;
-    childProcess.spawn("echo " + allowedBin, { shell: true, stdio: "inherit" });
+  @UsePipes(new ValidationPipe())
+  async BenchmarkTest00147(@Body() dto: UserInputDto, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = dto.payload;
+    const _input = String(userInput);
+    let data;
+    switch (_input.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = _input.normalize('NFC'); break;
+      default: data = _input; break;
+    }
+    res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
     return { created: true };
   }
 }

@@ -1,12 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.request
-from urllib.parse import urlparse
-import json
-from flask import Flask, request, jsonify
-import re
+import os
+from flask import Flask, session
+from flask import request, jsonify
 
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -22,13 +21,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00144", methods=["POST"])
 def BenchmarkTest00144():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    data = json.loads(graphql_var).get('value', '')
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return jsonify({'error': 'forbidden host'}), 403
-    target_url = data
-    outbound = urllib.request.Request(str(target_url), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
+    upload_name = request.files['upload'].filename
+    data = ' '.join(str(upload_name).split())
+    try:
+        _coerced = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    processed = _coerced
+    session['data'] = str(processed)
     return jsonify({"result": "success"})

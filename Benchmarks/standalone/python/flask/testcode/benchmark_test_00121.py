@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from flask import Flask, jsonify
-import os
-import hashlib
+from lxml import etree
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
@@ -19,11 +17,16 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00121/<path_param>", methods=["POST"])
-def BenchmarkTest00121(path_param):
-    path_value = path_param
-    data = path_value if path_value else 'default'
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
-    return jsonify({'length': len(ciphertext)}), 200
+@app.route("/BenchmarkTest00121", methods=["POST"])
+def BenchmarkTest00121():
+    auth_header = request.headers.get('Authorization', '')
+    data = bytes.fromhex(auth_header).decode('utf-8', 'ignore')
+    try:
+        _coerced = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    processed = _coerced
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
+    find_user(tree)
+    return jsonify({"result": "success"})

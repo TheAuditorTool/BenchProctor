@@ -1,10 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import RedirectResponse
-from urllib.parse import urlparse
+from lxml import etree
 from starlette.responses import JSONResponse
 import re
-from app_runtime import db
 
 
 app = FastAPI()
@@ -24,11 +22,11 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00065")
 async def BenchmarkTest00065(request: Request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    parts = str(db_value).split(',')
-    data = ' '.join(parts)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = data
-    return RedirectResponse(url=str(target_url))
+    xml_value = (await request.body()).decode('utf-8')
+    data = '{}'.format(xml_value)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
+    return {"updated": True}

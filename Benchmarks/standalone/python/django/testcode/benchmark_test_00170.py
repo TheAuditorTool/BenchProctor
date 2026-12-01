@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-from lxml import etree
+from django.http import HttpResponse
+from django.template import Template, Context
 
 
-def BenchmarkTest00170(request, path_param):
-    path_value = path_param
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(path_value) + '"]')
-    return JsonResponse({"saved": True})
+def BenchmarkTest00170(request):
+    user_id = request.GET.get('id', '')
+    data = '%s' % str(user_id)
+    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
+    return HttpResponse(page)

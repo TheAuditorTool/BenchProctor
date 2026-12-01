@@ -1,14 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import ctypes
+from lxml import etree
 from flask import Flask, request, jsonify
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
 
@@ -26,8 +19,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00079", methods=["POST"])
 def BenchmarkTest00079():
-    origin_value = request.headers.get('Origin', '')
-    data = RequestPayload(origin_value).value
-    count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return jsonify({'allocated': len(records)}), 200
+    referer_value = request.headers.get('Referer', '')
+    data = '{}'.format(referer_value)
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return jsonify({"result": "success"})

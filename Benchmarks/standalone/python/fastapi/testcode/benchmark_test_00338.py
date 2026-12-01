@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import html
-from starlette.responses import HTMLResponse
-from jinja2 import Environment
-from fastapi.responses import JSONResponse
+from starlette.responses import JSONResponse
 
 
 app = FastAPI()
@@ -23,8 +20,7 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00338")
 async def BenchmarkTest00338(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    data = '{}'.format(header_value)
-    processed = html.escape(data)
-    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(processed))
-    return HTMLResponse(page)
+    ua_value = request.headers.get('user-agent', '')
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('session', str(ua_value), secure=True, httponly=True, samesite='Strict')
+    return resp

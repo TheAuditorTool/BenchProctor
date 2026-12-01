@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const nodeUtil = require("util");
 
 const BenchmarkTest00219 = async (ctx) => {
-  const userInput = (await db.query("SELECT text FROM comments WHERE post_id = $1", [1])).rows[0].text;
-  const capture = (v) => () => String(v).trim();
-  const readInput = capture(userInput);
-  const data = readInput();
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const targetUrl = data;
-  ctx.respond = false;
-  return ctx.res.writeHead(303, { Location: String(targetUrl) }).end();
+  const userInput = ctx.params.id || "";
+  const data = nodeUtil.format("%s", userInput);
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = data;
+  eval(processed);
+  ctx.body = { ack: true };
 }
 
 module.exports = { BenchmarkTest00219 };

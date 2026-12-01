@@ -1,7 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
+from dataclasses import dataclass
 from flask import Flask, request, jsonify
-import json
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = Flask(__name__)
 
@@ -19,10 +24,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00202", methods=["POST"])
 def BenchmarkTest00202():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    try:
-        data = json.loads(forwarded_ip).get('value', forwarded_ip)
-    except (json.JSONDecodeError, AttributeError):
-        data = forwarded_ip
-    eval(str(data))
+    host_value = request.headers.get('Host', '')
+    form = FormData(payload=host_value)
+    data = form.payload
+    exec(str(data))
     return jsonify({"result": "success"})

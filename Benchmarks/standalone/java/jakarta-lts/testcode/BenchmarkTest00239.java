@@ -5,7 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.sql.*;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
@@ -14,6 +13,11 @@ import jakarta.ws.rs.ext.Provider;
 @Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00239 {
+    private static class GraphQLRequest {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public GraphQLRequest() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -42,15 +46,22 @@ public class BenchmarkTest00239 {
         } catch (java.sql.SQLException ignored) {}
     }
 
-    @GET
-    @Path("/BenchmarkTest00239")
+    @POST
+    @Path("/BenchmarkTest00239/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00239(@Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String configValue = java.util.Optional.ofNullable(new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/etc/app/config.json")))).orElse("");
-        String data = configValue.isEmpty() ? "default" : configValue;
-        try (PreparedStatement ps = connection.prepareStatement("SELECT * FROM users WHERE id = ?")) {
-            ps.setString(1, data);
-            try (ResultSet rs = ps.executeQuery()) { rs.next(); }
+    public Response BenchmarkTest00239(GraphQLRequest req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        java.util.List<String> tokens = new java.util.ArrayList<>();
+        for (String token : graphqlVar.split(",")) { tokens.add(token.trim()); }
+        String data = String.join(",", tokens);
+        byte[] tokenBytes = new byte[32];
+        new java.security.SecureRandom().nextBytes(tokenBytes);
+        String randToken = java.util.HexFormat.of().formatHex(tokenBytes);
+        try (java.sql.PreparedStatement storeToken = connection.prepareStatement("UPDATE users SET token_hash = ? WHERE email = ?")) {
+            storeToken.setString(1, randToken);
+            storeToken.setString(2, data);
+            storeToken.executeUpdate();
         }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }

@@ -1,11 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, make_response
-from flask import request, jsonify
+import ctypes
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -21,8 +19,13 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00204", methods=["POST"])
 def BenchmarkTest00204():
-    multipart_value = request.form.get('multipart_field', '')
-    data = ' '.join(str(multipart_value).split())
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('session', str(data), secure=True, httponly=True, samesite='Strict')
-    return resp
+    forwarded_ip = request.headers.get('X-Forwarded-For', '')
+    kind = 'json' if str(forwarded_ip).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(forwarded_ip).strip()
+        case _:
+            data = str(forwarded_ip)
+    count = int(str(data))
+    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
+    return jsonify({'allocated': len(records)}), 200

@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import base64
-from starlette.responses import HTMLResponse
-from jinja2 import Environment
-from fastapi.responses import JSONResponse
+from cryptography.fernet import Fernet
+from starlette.responses import JSONResponse
+import os
 
 
 app = FastAPI()
@@ -23,7 +22,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00298")
 async def BenchmarkTest00298(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    data = base64.b64decode(cookie_value).decode('utf-8', 'ignore')
-    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(data))
-    return HTMLResponse(page)
+    forwarded_ip = request.headers.get('x-forwarded-for', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(forwarded_ip)
+    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

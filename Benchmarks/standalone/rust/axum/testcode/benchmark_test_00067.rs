@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Path;
+use axum::body::Bytes;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn benchmark_test_00067(Path(path_id): Path<String>) -> impl IntoResponse {
-    let path_value = path_id.clone();
-    let data = path_value.to_string();
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        let _ = _ldap.search("ou=people,dc=example,dc=com", ldap3::Scope::Subtree, &format!("(mail={})", data), vec!["uid", "cn"]).await;
-        let _ = _ldap.unbind().await;
-    }
+pub async fn benchmark_test_00067(body: Bytes) -> impl IntoResponse {
+    let xml_value = String::from_utf8_lossy(&body).to_string();
+    let captured = xml_value.clone();
+    let reader = move || captured.trim().to_string();
+    let data = reader();
+    let _bounded = data.parse::<i64>().unwrap_or(0).clamp(0, 2147483647);
+    let processed = _bounded.to_string();
+    let rows: u32 = processed.parse().unwrap_or(0);
+    let Some(_capacity) = rows.checked_mul(512).filter(|bytes| *bytes <= 1 << 21) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let _records: Vec<u8> = Vec::with_capacity(_capacity as usize);
     Json(serde_json::json!({"count": 0})).into_response()
 }

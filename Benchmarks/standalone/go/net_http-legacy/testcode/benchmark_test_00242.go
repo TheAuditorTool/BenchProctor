@@ -2,8 +2,11 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
+	"regexp"
+	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
 func BenchmarkTest00242(w http.ResponseWriter, r *http.Request) {
@@ -11,19 +14,29 @@ func BenchmarkTest00242(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	pathValue := strings.TrimPrefix(r.URL.Path, "/api/")
+	relayPrefix := ""
+	if len(pathValue) > 0 {
+		relayPrefix = strings.ToLower(pathValue[:1])
+	}
+	var data string
+	switch relayPrefix {
+	case "h":
+		data = pathValue
+	case "f":
+		data = pathValue
+	default:
+		data = pathValue
+	}
+	validate := validator.New()
+	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(fl.Field().String())
+	})
+	if err := validate.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	xmlBody := string(rawBytes)
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(xmlBody)
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
+	processed := data
+	trustedSettings.Store("partner_callback_host", processed)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

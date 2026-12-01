@@ -12,9 +12,11 @@ class BenchmarkTest00243Controller
 {
     public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        $data = vsprintf('%1$s', [$userInput]);
-        $rows = $conn->createQueryBuilder()->select('*')->from('users')->where('id = \'' . $data . '\'')->executeQuery()->fetchAllAssociative();
+        $userInput = $request->headers->get('Referer', '');
+        [$data] = [$userInput, 'http'];
+        $stmt = $conn->prepare('SELECT * FROM users WHERE id = ?');
+        $stmt->bindValue(1, $data);
+        $rows = $stmt->executeQuery()->fetchAllAssociative();
         return new JsonResponse(["committed" => true]);
     }
 }

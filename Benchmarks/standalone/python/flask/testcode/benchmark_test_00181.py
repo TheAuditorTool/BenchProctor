@@ -1,9 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
+from cryptography.fernet import Fernet
 from flask import Flask, request, jsonify
 import os
-import re
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = Flask(__name__)
 
@@ -21,11 +25,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00181", methods=["POST"])
 def BenchmarkTest00181():
-    host_value = request.headers.get('Host', '')
-    data = ' '.join(str(host_value).split())
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return jsonify({"result": "success"})
+    user_id = request.args.get('id', '')
+    reader = make_reader(user_id)
+    data = reader()
+    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
+    return jsonify({'length': len(ciphertext)}), 200

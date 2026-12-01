@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
 
 class BenchmarkTest00242 < Sinatra::Base
   before do
@@ -19,17 +18,15 @@ class BenchmarkTest00242 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00242" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    data = sprintf("%s", user_input)
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    def _normalize_local(v)
+      v.to_s.strip
     end
-    processed = data
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: ENV.fetch("LDAP_BIND_DN"), password: ENV.fetch("LDAP_BIND_PASSWORD") })
-    ldap.replace_attribute("uid=" + processed.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
+    data = _normalize_local(user_input)
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans[data.to_s]
+    limit = plan.fetch(:requests)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ requests: limit })
   end
 end

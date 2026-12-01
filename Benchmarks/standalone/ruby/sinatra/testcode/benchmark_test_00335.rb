@@ -18,12 +18,11 @@ class BenchmarkTest00335 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00335" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    data = JSON.parse(user_input)["value"] rescue ""
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    eval(parsed_bool)
-    content_type :json
-    JSON.generate({ status: "ok" })
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    data = "%s" % user_input
+    content_type :html
+    stream do |out|
+      out << "<div>" + Rack::Utils.escape_html(data) + "</div>"
+    end
   end
 end

@@ -2,8 +2,9 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 )
 
@@ -12,17 +13,23 @@ func BenchmarkTest00251(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	pathValue := strings.TrimPrefix(r.URL.Path, "/api/")
-	var data string
-	if pathValue != "" {
-		data = pathValue
+	multipartValue := r.FormValue("multipart_field")
+	data := multipartValue
+	if _, after, ok := strings.Cut(multipartValue, ","); ok {
+		data = after
 	}
-	resp, err := http.Get(data)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	var _num int
+	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
+		http.Error(w, "invalid integer", http.StatusBadRequest)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
+	if _num < 0 {
+		_num = 0
+	} else if _num > 2147483647 {
+		_num = 2147483647
+	}
+	boundedVal := strconv.Itoa(_num)
+	requested, _ := strconv.Atoi(boundedVal)
+	allocated := requested + 1
+	w.Header().Set("X-Alloc-Size", strconv.Itoa(allocated))
 }

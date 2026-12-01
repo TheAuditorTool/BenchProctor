@@ -2,17 +2,23 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/hex"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/md4"
 )
 
 func BenchmarkTest00092(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", multipartValue)
-	data := relayBuilder.String()
-	http.RedirectHandler(data, http.StatusFound).ServeHTTP(c.Writer, c.Request)
+	cookieValue, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
+		return
+	}
+	form := submissionForm{payload: cookieValue}
+	data := form.payload
+	legacyDigest := md4.New()
+	legacyDigest.Write([]byte(data))
+	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

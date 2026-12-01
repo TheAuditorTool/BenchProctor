@@ -1,17 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-from urllib.parse import urlparse
-from dataclasses import dataclass
-import requests
-from flask import Flask, jsonify
-import socket
-import urllib.parse
+import ldap
 import re
+from flask import Flask, request, jsonify
+import os
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 app = Flask(__name__)
 
@@ -29,13 +21,14 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00039", methods=["POST"])
 def BenchmarkTest00039():
-    api_value = requests.get('https://api.partner.example.com/v1/profile').text
-    form = FormData(payload=api_value)
-    data = form.payload
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return jsonify({'error': 'forbidden host'}), 403
-    target_url = data
-    s = socket.create_connection((urllib.parse.urlparse(str(target_url)).hostname, 80))
-    s.close()
+    auth_header = request.headers.get('Authorization', '')
+    parts = []
+    for token in str(auth_header).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
     return jsonify({"result": "success"})

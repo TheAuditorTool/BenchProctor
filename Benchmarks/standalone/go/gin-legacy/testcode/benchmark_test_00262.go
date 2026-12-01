@@ -2,28 +2,26 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
+	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00262(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	uaValue := c.GetHeader("User-Agent")
+	capture := func() string { return strings.TrimSpace(uaValue) }
+	data := capture()
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
+	}
+	upstream := upstreams[data]
+	if upstream == nil {
+		c.String(http.StatusNotFound, "unknown service")
 		return
 	}
-	xmlBody := string(rawBytes)
-	var data string
-	if xmlBody != "" {
-		data = xmlBody
-	}
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
-	}
-	c.JSON(http.StatusOK, map[string]string{"name": *result})
+	upstreamHost := upstream.Host
+	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
 }

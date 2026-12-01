@@ -2,10 +2,9 @@
 package testcode
 
 import (
-	"crypto/rand"
 	"fmt"
-	"math/big"
 	"net/http"
+	"strconv"
 	"strings"
 )
 
@@ -14,14 +13,27 @@ func BenchmarkTest00184(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	pathValue := strings.TrimPrefix(r.URL.Path, "/api/")
-	data := fmt.Sprintf("%s", pathValue)
-	otpValue, err := rand.Int(rand.Reader, big.NewInt(1000000))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	authHeader := r.Header.Get("Authorization")
+	data := strings.ReplaceAll(authHeader, "\x00", "")
+	var _num int
+	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
+		http.Error(w, "invalid integer", http.StatusBadRequest)
 		return
 	}
-	otpCode := fmt.Sprintf("%06d", otpValue.Int64())
-	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", data, otpCode)
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
+	if _num < 0 {
+		_num = 0
+	} else if _num > 2147483647 {
+		_num = 2147483647
+	}
+	boundedVal := strconv.Itoa(_num)
+	const exportRecordSize = 512
+	const maxExportRecords = 10000
+	recordCount, err := strconv.ParseInt(boundedVal, 10, 64)
+	if err != nil || recordCount < 1 || recordCount > maxExportRecords {
+		http.Error(w, "invalid record count", http.StatusBadRequest)
+		return
+	}
+	exportBuf := make([]byte, 0, recordCount*exportRecordSize)
+	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

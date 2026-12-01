@@ -12,13 +12,11 @@ class BenchmarkTest00123Controller < ApplicationController
   end
   def benchmark_test_00123
     user_input = request.host.to_s
-    data = user_input.gsub("\u0000", "")
-    unless data =~ /\A[a-zA-Z0-9 _.\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    session.update(display_name: processed.to_s, updated_at: Time.now.to_i)
+    pending = user_input.split(',')
+    data = ''
+    data = pending.shift until pending.empty?
+    checked_path = "/var/app/data/" + File.basename(data)
+    File.write(checked_path, "data")
     render json: { status: "ok" }
   end
 end

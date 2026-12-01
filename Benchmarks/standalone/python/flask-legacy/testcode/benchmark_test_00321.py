@@ -1,7 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
+import urllib.request
 from flask import Flask, request, jsonify
-from pathlib import Path
 
+
+class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
 
 app = Flask(__name__)
 
@@ -19,7 +26,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00321", methods=["POST"])
 def BenchmarkTest00321():
-    raw_body = request.get_data(as_text=True)
-    data = raw_body.decode('utf-8', 'ignore') if isinstance(raw_body, bytes) else raw_body
-    Path('/var/app/data/' + str(data)).write_text('data')
+    upload_name = request.files['upload'].filename
+    parts = []
+    for token in str(upload_name).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(outbound, timeout=10) as upstream:
+        upstream.read()
     return jsonify({"result": "success"})

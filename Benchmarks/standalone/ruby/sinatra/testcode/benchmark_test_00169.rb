@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
 class BenchmarkTest00169 < Sinatra::Base
   before do
@@ -18,17 +19,10 @@ class BenchmarkTest00169 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00169" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    content_type :html
-    stream do |out|
-      out << "<div>" + processed + "</div>"
-    end
+    user_input = request.body.read
+    reader = Nokogiri::XML::Reader(user_input) { |config| config.dtdload.noent }
+    values = reader.map { |node| node.value if node.value? }.compact
+    content_type :json
+    JSON.generate({ values: values })
   end
 end

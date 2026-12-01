@@ -2,9 +2,10 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
 	"os"
-	"strconv"
+	"strings"
 )
 
 func BenchmarkTest00106(w http.ResponseWriter, r *http.Request) {
@@ -12,24 +13,10 @@ func BenchmarkTest00106(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	refererValue := r.Header.Get("Referer")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(refererValue)
-	allowedBins := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
-	if !allowedBins[data] {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	allowedBin := data
-	proc, err := os.StartProcess("/bin/echo", []string{"echo", allowedBin}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	procState, err := proc.Wait()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	uaValue := r.Header.Get("User-Agent")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", uaValue)
+	data := relayBuilder.String()
+	os.Remove("/var/app/data/" + data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
 
 async function BenchmarkTest00204(req, res) {
-  const userInput = req.params.id || "";
-  const data = userInput != null ? userInput : '';
-  const axios = require("axios");
-  const outbound = { method: "get", url: String(data), timeout: 5000 };
-  await axios.request(outbound);
+  const userInput = req.headers["x-custom-header"] || "";
+  const [data] = String(userInput).split(',');
+  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
   res.json({ done: true });
 }
 

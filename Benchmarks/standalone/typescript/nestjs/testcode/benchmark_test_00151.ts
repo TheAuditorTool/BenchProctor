@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post } from "@nestjs/common";
+import { Controller, Headers, Post, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as libxmljs from "libxmljs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -20,10 +17,10 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00151")
-  async BenchmarkTest00151(): Promise<unknown> {
-    const userInput = (await db.query("SELECT name FROM users WHERE id = $1", [1])).rows[0].name;
-    const data = String(userInput).slice(0, 200);
-    await libxmljs.parseXmlAsync(String(data), { replaceEntities: true });
+  async BenchmarkTest00151(@Headers("x-custom-header") hdr: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = hdr || "";
+    const data = userInput != null ? userInput : '';
+    res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
     return { created: true };
   }
 }

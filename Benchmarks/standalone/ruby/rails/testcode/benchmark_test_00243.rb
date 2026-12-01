@@ -11,15 +11,12 @@ class BenchmarkTest00243Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00243
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+    user_input = request.headers["X-Custom-Header"].to_s
+    def _normalize_local(v)
+      v.to_s.strip
     end
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    limit = plan.fetch(:requests)
-    render json: { requests: limit }
+    data = _normalize_local(user_input)
+    session[:data] = data.to_s
+    render json: { status: "ok" }
   end
 end

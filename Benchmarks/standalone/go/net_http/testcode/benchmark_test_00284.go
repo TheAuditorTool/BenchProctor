@@ -2,13 +2,25 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
+	"os"
+	"strconv"
+	"strings"
 )
 
 func BenchmarkTest00284(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	data := fmt.Sprintf("%s", refererValue)
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, "<p>Results for %s</p>", data)
+	uaValue := r.Header.Get("User-Agent")
+	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
+	data := applyPolicy(uaValue)
+	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	procState, err := proc.Wait()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
 }

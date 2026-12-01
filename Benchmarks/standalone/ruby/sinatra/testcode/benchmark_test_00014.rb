@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "net/ldap"
+require "sequel"
+
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00014 < Sinatra::Base
   before do
@@ -20,17 +21,9 @@ class BenchmarkTest00014 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00014" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    data = format("%<value>s", value: user_input)
-    schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%\-]+\z/) }
-    unless schema.call(value: data.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + processed.to_s + ")")
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    data = sprintf("%s", user_input)
+    DB["SELECT * FROM users WHERE id = '" + data + "'"].prepare(:select, :user_lookup).call
     content_type :json
     JSON.generate({ status: "ok" })
   end

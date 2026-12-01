@@ -1,12 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
-import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -22,11 +17,12 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00342")
-  async BenchmarkTest00342(): Promise<unknown> {
-    const userInput = JSON.parse(fs.readFileSync("/etc/app/config.json", "utf8")).value;
-    const data = nodeUtil.format("%s", userInput);
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(data);
-    return { created: true };
+  async BenchmarkTest00342(@Headers("user-agent") ua: string): Promise<unknown> {
+    const userInput = ua || "";
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (e) { data = userInput; }
+    const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)![1];
+    return { domain };
   }
 }

@@ -2,15 +2,14 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
 
 void benchmark_test_00486(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    try { data = user_input; } catch (...) { data.clear(); }
-    char *_dst = new char[16];
-    std::strcpy(_dst, data.c_str());
-    delete[] _dst;
+    std::string user_input;
+    std::getline(std::cin, user_input);
+    std::string data = user_input;
+    for (char &_c : data) if (_c == '\n') _c = ' ';
+    struct { int id; int flags; } _rec;
+    _rec.id = std::atoi(data.c_str());
+    std::cout << _rec.id << " " << _rec.flags << std::endl;
 }

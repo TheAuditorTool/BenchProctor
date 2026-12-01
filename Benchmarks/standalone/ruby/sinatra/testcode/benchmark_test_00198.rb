@@ -18,9 +18,13 @@ class BenchmarkTest00198 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00198" do
-    user_input = request.cookies["session_token"].to_s
-    data = "%s" % user_input
-    headers["Location"] = data
-    halt 302
+    user_input = params[:id].to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans[data.to_s]
+    return halt 404, JSON.generate({ error: "not found" }) if plan.nil?
+    limit = plan.fetch(:requests)
+    content_type :json
+    JSON.generate({ requests: limit })
   end
 end

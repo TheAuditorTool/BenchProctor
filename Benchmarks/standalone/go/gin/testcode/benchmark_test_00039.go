@@ -2,22 +2,18 @@
 package testcode
 
 import (
-	"context"
-	"os/exec"
-	"time"
+	"fmt"
+	"math/rand"
+	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00039(c *gin.Context) {
-	userID := c.Query("id")
-	var data string
-	if userID != "" {
-		data = userID
-	}
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", data)
-	output, _ := cmd.CombinedOutput()
-	c.Data(200, "text/plain", output)
+	headerValue := c.GetHeader("X-Custom-Header")
+	data := strings.Join(strings.FieldsFunc(headerValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	resetToken := fmt.Sprintf("%d", rand.Intn(1000000))
+	DB.Exec("UPDATE users SET token_hash = $1 WHERE email = $2", resetToken, data)
+	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
 }

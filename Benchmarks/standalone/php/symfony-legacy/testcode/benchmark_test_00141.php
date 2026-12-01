@@ -3,7 +3,7 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
 
 #[Route('/BenchmarkTest00141', methods: ['POST'])]
@@ -11,13 +11,10 @@ class BenchmarkTest00141Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $data . "']");
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->cookies->get('session_token', '');
+        $data = str_replace("\0", '', $userInput);
+        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['comment.html.twig' => '<div class="comment">{{ comment|raw }}</div>']));
+        $html = $twig->render('comment.html.twig', ['comment' => $data]);
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

@@ -1,20 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.core.cache import cache
-import os
+from lxml import etree
 
 
 def BenchmarkTest00033(request):
-    env_value = os.environ.get('APP_INPUT', '')
-    pending = list(str(env_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    processed = _coerced
-    cache.set('active_tenant', str(processed), None)
+    referer_value = request.META.get('HTTP_REFERER', '')
+    data = '{}'.format(referer_value)
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
     return JsonResponse({"saved": True})

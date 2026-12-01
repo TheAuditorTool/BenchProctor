@@ -2,24 +2,14 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"fmt"
-	"math/big"
 	"net/http"
-	"strings"
 )
 
 func BenchmarkTest00224(w http.ResponseWriter, r *http.Request) {
-	multipartValue := r.FormValue("multipart_field")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", multipartValue)
-	data := relayBuilder.String()
-	otpValue, err := rand.Int(rand.Reader, big.NewInt(1000000))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	otpCode := fmt.Sprintf("%06d", otpValue.Int64())
-	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", data, otpCode)
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
+	refererValue := r.Header.Get("Referer")
+	unpack := func(v string) (string, bool) { return v, v != "" }
+	data, _ := unpack(refererValue)
+	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	w.Header().Add("Set-Cookie", sessionCookie.String())
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

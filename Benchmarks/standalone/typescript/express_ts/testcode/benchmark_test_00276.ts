@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeUtil from "util";
-import lodash from "lodash";
 
 export const BenchmarkTest00276 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = process.env.APP_INPUT || "";
-  const data = nodeUtil.format("%s", userInput);
-  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+  const userInput = (req.headers.authorization as string) || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  res.set("Content-Type", "text/html; charset=utf-8");
+  res.end("<section>" + data + "</section>"); return;
 }

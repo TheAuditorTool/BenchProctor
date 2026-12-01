@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as net from "net";
-import { createClient } from "redis";
 
 export const BenchmarkTest00330 = async (req: Request, res: Response): Promise<void> => {
-  const _cache = createClient({ url: "redis://cache:6379" });
-  await _cache.connect();
-  const userInput = (await _cache.get("user_data")) || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  net.connect(80, new URL(String(data)).hostname);
+  const userInput = (req.body as string) || "";
+  let data;
+  try { data = JSON.parse(userInput).value || ""; }
+  catch (e) { data = String(userInput); }
+  res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
   res.json({ accepted: true });
 }

@@ -11,10 +11,12 @@ class BenchmarkTest00297Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00297
-    user_input = User.first&.name.to_s
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    ActiveRecord::Base.connection.execute("SELECT * FROM users WHERE id = '" + data + "'")
+    user_input = request.headers["X-Forwarded-For"].to_s
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    parsed_bool = _coerced
+    Object.new.instance_eval(parsed_bool.to_s)
     render json: { status: "ok" }
   end
 end

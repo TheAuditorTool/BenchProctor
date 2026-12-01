@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import * as fs from "fs";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -18,11 +19,11 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00125")
-  async BenchmarkTest00125(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const userInput = hdr || "";
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+  async BenchmarkTest00125(@Headers("host") host: string): Promise<unknown> {
+    const userInput = host || "";
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const checkedPath = "/var/app/data/" + path.basename(data);
+    fs.writeFileSync(checkedPath, "data");
     return { created: true };
   }
 }

@@ -3,9 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+require "nokogiri"
 
 class BenchmarkTest00320 < Sinatra::Base
   before do
@@ -21,11 +19,14 @@ class BenchmarkTest00320 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00320" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    DB[:users].where(id: :$id).prepare(:select, :user_lookup).call(id: data)
+    user_input = request.cookies["session_token"].to_s
+    data = "%s" % user_input
+    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    parsed_bool = _coerced
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + parsed_bool.to_s + "']/role")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ roles: roles.map(&:text) })
   end
 end

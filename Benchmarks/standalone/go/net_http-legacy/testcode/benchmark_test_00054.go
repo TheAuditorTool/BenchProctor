@@ -2,9 +2,9 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/json"
 	"net/http"
-	"net/url"
+	"regexp"
 	"strings"
 )
 
@@ -13,15 +13,21 @@ func BenchmarkTest00054(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_, header, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	uploadName := header.Filename
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", uploadName)
-	data := relayBuilder.String()
-	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	jsonValue := reqBody.Payload
+	data := strings.Join(strings.FieldsFunc(jsonValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	processed := data
+	htmlOut := "<div>" + processed + "</div>"
+	w.Write([]byte(htmlOut))
 }

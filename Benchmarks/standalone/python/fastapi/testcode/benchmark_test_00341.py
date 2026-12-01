@@ -1,9 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from fastapi import HTTPException
-from urllib.parse import urlparse
+import secrets
 from starlette.responses import JSONResponse
-import re
 from app_runtime import db
 
 
@@ -24,10 +22,11 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00341")
 async def BenchmarkTest00341(request: Request):
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    data = '%s' % str(comment_value)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = data
-    raise HTTPException(status_code=303, headers={'Location': str(target_url)})
+    referer_value = request.headers.get('referer', '')
+    if referer_value:
+        data = referer_value
+    else:
+        data = ''
+    token = secrets.token_bytes(16).hex()
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

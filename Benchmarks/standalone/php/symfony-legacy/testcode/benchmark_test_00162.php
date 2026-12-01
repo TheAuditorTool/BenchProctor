@@ -11,10 +11,12 @@ class BenchmarkTest00162Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = ($userInput !== null) ? $userInput : '';
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$data);
+        $userInput = $request->headers->get('Referer', '');
+        $data = sprintf('%s', $userInput);
+        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $parsedBool = $_coerced;
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $parsedBool . "']");
         return new JsonResponse(["committed" => true]);
     }
 }

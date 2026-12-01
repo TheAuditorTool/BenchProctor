@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <unistd.h>
 
 void benchmark_test_00449(int, char **)
@@ -16,9 +16,7 @@ void benchmark_test_00449(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    char *_p = new char[user_input.size() + 1];
-    std::strcpy(_p, user_input.c_str());
-    if (std::strchr(_p, ';') != nullptr) { delete[] _p; return; }
-    std::cout << _p << std::endl;
-    delete[] _p;
+    std::string _cmd = std::string("grep -- ") + user_input + " /var/log/app.log";
+    FILE *_p = popen(_cmd.c_str(), "r");
+    if (_p) pclose(_p);
 }

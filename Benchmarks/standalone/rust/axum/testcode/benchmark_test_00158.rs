@@ -1,10 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn benchmark_test_00158(body: Bytes) -> impl IntoResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let mut data = String::new();
-    for token in json_value.split(',') { data = token.to_string(); }
-    axum::response::Redirect::temporary(data.as_str()).into_response()
+pub async fn benchmark_test_00158(headers: HeaderMap) -> impl IntoResponse {
+    let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let _prefix: String = auth_header.chars().next().map(|c| c.to_lowercase().to_string()).unwrap_or_default();
+    let data = match _prefix.as_str() {
+        "h" => auth_header.to_lowercase(),
+        "f" => auth_header.to_uppercase(),
+        _ => auth_header.trim().to_string(),
+    };
+    let result: Option<String> = std::env::var(data.as_str()).ok();
+    let value = result.unwrap();
+    let _ = value;
+    Json(serde_json::json!({"count": 0})).into_response()
 }

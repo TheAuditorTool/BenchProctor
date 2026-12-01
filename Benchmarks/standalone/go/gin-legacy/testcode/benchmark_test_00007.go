@@ -2,21 +2,27 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"encoding/hex"
+	"io/ioutil"
 	"net/http"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00007(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	data := func(v string) string { return strings.TrimSpace(v) }(authHeader)
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']")
-	c.JSON(200, gin.H{"code": "OK"})
+	xmlBody := string(rawBytes)
+	segments := strings.Split(xmlBody, ",")
+	data := strings.Join(segments, " ")
+	buf := make([]byte, 32)
+	rand.Read(buf)
+	resetToken := hex.EncodeToString(buf)
+	DB.Exec("UPDATE users SET token_hash = $1 WHERE email = $2", resetToken, data)
+	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
 }

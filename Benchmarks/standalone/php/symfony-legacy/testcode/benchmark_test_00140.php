@@ -2,19 +2,21 @@
 // SPDX-License-Identifier: Apache-2.0
 namespace App\Controller;
 
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
 
 #[Route('/BenchmarkTest00140', methods: ['POST'])]
 class BenchmarkTest00140Controller
 {
-    public function __invoke(Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT name FROM users LIMIT 1');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        $conn->executeQuery('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        $userInput = $request->request->get('multipart_field', '');
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
+        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
+        ldap_bind($ldap, getenv('LDAP_BIND_DN'), getenv('LDAP_BIND_PASS'));
+        $entry = ldap_read($ldap, 'uid=' . $data . ',ou=people,dc=example,dc=com', '(objectClass=inetOrgPerson)', ['cn', 'mail']);
         return new JsonResponse(["committed" => true]);
     }
 }

@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from urllib.parse import unquote
 from starlette.responses import JSONResponse
+import os
+import hashlib
 
 
 app = FastAPI()
@@ -20,12 +24,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00204")
 async def BenchmarkTest00204(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    if upload_name:
-        data = upload_name
-    else:
-        data = ''
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    value = label.upper()
-    return JSONResponse({'plan': value}, status_code=200)
+    cookie_value = request.cookies.get('session_token', '')
+    data = unquote(cookie_value)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    nonce = os.urandom(12)
+    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

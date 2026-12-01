@@ -2,6 +2,8 @@
 package testcode
 
 import (
+	"bytes"
+	"html/template"
 	"net/http"
 	"strings"
 
@@ -9,16 +11,14 @@ import (
 )
 
 func BenchmarkTest00078(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	var data string
-	for _, token := range strings.Split(authHeader, ",") {
-		data = token
+	fieldValue := c.PostForm("field")
+	segments := strings.Split(fieldValue, ",")
+	data := strings.Join(segments, " ")
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
-	}
-	c.JSON(http.StatusOK, map[string]string{"name": *result})
+	c.Data(200, "text/html", bioPage.Bytes())
 }

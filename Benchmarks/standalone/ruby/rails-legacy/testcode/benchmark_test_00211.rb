@@ -11,10 +11,13 @@ class BenchmarkTest00211Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00211
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    session[:data] = data.to_s
-    render json: { status: "ok" }
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    data = JSON.parse(user_input)["value"] rescue ""
+    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    render inline: "<p><%= raw comment %></p>", locals: { comment: processed }
   end
 end

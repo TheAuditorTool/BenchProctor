@@ -19,20 +19,13 @@ public class BenchmarkTest00094 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    static final class FormData {
-        private final String payload;
-        FormData(String payload) { this.payload = payload; }
-        String getPayload() { return payload; }
-    }
-
-    @GetMapping("/BenchmarkTest00094")
-    public void BenchmarkTest00094(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        FormData payload = new FormData(headerValue);
-        String data = payload.getPayload();
-        long randValue = java.util.concurrent.ThreadLocalRandom.current().nextLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping(path="/BenchmarkTest00094", consumes="text/plain")
+    public void BenchmarkTest00094(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String rawData = rawBody != null ? rawBody : "";
+        byte[] raw = rawData.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+        String data = new String(raw, java.nio.charset.StandardCharsets.UTF_8);
+        String processed = data.matches("^(plain|markdown|html|text)$") ? data : "plain";
+        response.setContentType("text/html;charset=UTF-8");
+        response.getOutputStream().write(("<div class=\"comment\">" + processed + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 }

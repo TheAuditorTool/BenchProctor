@@ -3,25 +3,29 @@ package testcode
 
 import (
 	"fmt"
-	"io/ioutil"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00026(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	cookieValue, err := c.Cookie("session_token")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	rawBody := string(rawBytes)
-	var data string
-	if len(rawBody) > 0 {
-		data = rawBody
-	} else {
-		data = "default"
+	data := fmt.Sprintf("%s", cookieValue)
+	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + data + "'")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	c.Header("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", data)
+	defer lookupStmt.Close()
+	rows, err := lookupStmt.Query()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer rows.Close()
+	c.JSON(200, gin.H{"code": "OK"})
 }

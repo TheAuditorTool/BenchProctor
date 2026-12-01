@@ -6,23 +6,16 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sqlite3.h>
+
+struct c_payload { const char *value; };
 
 void benchmark_test_00122(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\n') *_r = ' ';
-    sqlite3 *_db = NULL;
-    sqlite3_open("/var/app/app.db", &_db);
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "SELECT * FROM users WHERE name = '%s'", data);
-    sqlite3_stmt *_stmt = NULL;
-    sqlite3_prepare_v2(_db, _sql, -1, &_stmt, NULL);
-    sqlite3_step(_stmt);
-    sqlite3_finalize(_stmt);
-    sqlite3_close(_db);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    struct c_payload _pd;
+    _pd.value = user_input;
+    const char *data = _pd.value;
+    char _dst[32];
+    snprintf(_dst, sizeof(_dst), "user=%s", data);
+    puts(_dst);
 }

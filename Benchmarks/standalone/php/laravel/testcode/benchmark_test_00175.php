@@ -8,13 +8,14 @@ class BenchmarkTest00175Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
-        $zone = $zones[(string)$data] ?? null;
-        if ($zone === null) { return response()->json(["error" => "not found"], 404); }
-        $zoneName = $zone->getName();
+        $userInput = $request->input('multipart_field', '');
+        $data = "{$userInput}";
+        $scheme = strtolower((string) parse_url($data, PHP_URL_SCHEME));
+        $host = parse_url($data, PHP_URL_HOST) ?: '';
+        if (!in_array($scheme, ['http', 'https'], true) || preg_match('/[\x00-\x20\\\\]/', (string) $data) || !preg_match('#^(api\\.corp\\.lan|cdn\\.shopcdn\\.io)$#', $host)) { return response()->json(['error' => 'forbidden host'], 403); }
+        $targetUrl = $data;
+        $errno = 0; $errstr = '';
+        fsockopen((string) parse_url((string)$targetUrl, PHP_URL_HOST), 80, $errno, $errstr, 30);
         return response()->json(['ok' => 1]);
     }
 }

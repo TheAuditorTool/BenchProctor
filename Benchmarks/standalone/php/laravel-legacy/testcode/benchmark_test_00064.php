@@ -8,12 +8,12 @@ class BenchmarkTest00064Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
+        $userInput = $request->header('X-Forwarded-For', '');
+        $pending = explode(',', $userInput);
         $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$data, LIBXML_NONET);
-        $name = $doc->getElementsByTagName('name')->item(0)?->textContent;
-        return response()->json(['ok' => 1]);
+        while (count($pending)) { $data = array_shift($pending); }
+        $quantity = (int) $data;
+        $lineTotal = intval($quantity * 1999);
+        return response()->json(['line_total_cents' => $lineTotal], 200);
     }
 }

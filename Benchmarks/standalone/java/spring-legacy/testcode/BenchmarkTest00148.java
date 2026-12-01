@@ -30,21 +30,20 @@ public class BenchmarkTest00148 {
         } catch (java.sql.SQLException ignored) {}
     }
 
-    @PostMapping(path="/BenchmarkTest00148", consumes="text/plain")
-    public void BenchmarkTest00148(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        java.util.Properties box = new java.util.Properties();
-        box.setProperty("value", rawData);
-        String data = box.getProperty("value", "");
-        String fetched;
-        try (java.sql.PreparedStatement ps = connection.prepareStatement("SELECT name FROM users WHERE id = ?")) {
-            ps.setString(1, data);
-            try (java.sql.ResultSet rs = ps.executeQuery()) {
-                fetched = rs.next() ? rs.getString("name") : null;
-            }
+    @GetMapping("/BenchmarkTest00148")
+    public void BenchmarkTest00148(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String cookieValue = sessionToken != null ? sessionToken : "";
+        java.util.List<String> tokens = new java.util.ArrayList<>();
+        for (String token : cookieValue.split(",")) { tokens.add(token.trim()); }
+        String data = String.join(",", tokens);
+        byte[] tokenBytes = new byte[32];
+        new java.security.SecureRandom().nextBytes(tokenBytes);
+        String randToken = org.apache.commons.codec.binary.Hex.encodeHexString(tokenBytes);
+        try (java.sql.PreparedStatement storeToken = connection.prepareStatement("UPDATE users SET token_hash = ? WHERE email = ?")) {
+            storeToken.setString(1, randToken);
+            storeToken.setString(2, data);
+            storeToken.executeUpdate();
         }
-        if (fetched == null) { response.sendError(404); return; }
-        response.setHeader("X-Name-Length", String.valueOf(fetched.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
 class BenchmarkTest00115 < Sinatra::Base
   before do
@@ -19,16 +18,10 @@ class BenchmarkTest00115 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00115" do
-    user_input = request.body.read
-    payload, _origin = user_input, 'http'
-    data = payload
-    schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%\-]+\z/) }
-    unless schema.call(value: data.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    system("echo " + processed)
+    user_input = params[:multipart_field].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    Rack::Utils.set_cookie_header!(response.headers, "session", { value: data, secure: true, httponly: true, same_site: :strict })
     content_type :json
     JSON.generate({ status: "ok" })
   end

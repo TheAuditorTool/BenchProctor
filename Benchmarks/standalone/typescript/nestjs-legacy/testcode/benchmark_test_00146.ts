@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,12 +18,11 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00146")
-  async BenchmarkTest00146(@Headers("x-custom-header") hdr: string, @Req() req: Request): Promise<unknown> {
-    const userInput = hdr || "";
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    req.app.locals.announcement = String(data);
+  async BenchmarkTest00146(@Body("field") field: string): Promise<unknown> {
+    const userInput = field || "";
+    function normalize(value: string): string { return value.normalize("NFC"); }
+    const data: string = normalize(userInput);
+    childProcess.execFileSync("echo", [data]);
     return { created: true };
   }
 }

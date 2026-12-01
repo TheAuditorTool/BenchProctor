@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from lxml import etree
+import hashlib
 from flask import Flask, request, jsonify
 
 
@@ -20,8 +19,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00305", methods=["POST"])
 def BenchmarkTest00305():
-    raw_body = request.get_data(as_text=True)
-    data = raw_body.decode('utf-8', 'ignore') if isinstance(raw_body, bytes) else raw_body
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
-    return jsonify({"result": "success"})
+    upload_name = request.files['upload'].filename
+    pending = list(str(upload_name).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    digest = hashlib.md5(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

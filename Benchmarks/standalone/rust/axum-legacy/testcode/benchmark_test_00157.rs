@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Query;
 use axum::response::IntoResponse;
-use axum::response::Json;
-use rand::rngs::OsRng;
+use std::collections::HashMap;
 
-pub async fn benchmark_test_00157(headers: HeaderMap) -> impl IntoResponse {
-    let referer_value = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = match referer_value.chars().next() { Some(_) => referer_value.clone(), None => "default".to_string() };
-    use rand::RngCore;
-    let mut _rng = rand::rngs::OsRng;
-    let _token = _rng.next_u64();
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn benchmark_test_00157(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    let user_id = params.get("id").cloned().unwrap_or_default();
+    let (payload, _origin) = (user_id.clone(), "http");
+    let data = payload;
+    axum::response::Redirect::to(data.as_str()).into_response()
 }

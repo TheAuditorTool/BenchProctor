@@ -2,28 +2,32 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"strconv"
+	"net/url"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00131(c *gin.Context) {
-	header, err := c.FormFile("upload")
+	cookieValue, err := c.Cookie("session_token")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	uploadName := header.Filename
-	data := fmt.Sprintf("%s", uploadName)
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseInt(data, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid record count")
+	var data string
+	if len(cookieValue) > 0 {
+		data = cookieValue
+	} else {
+		data = "default"
+	}
+	parsedURL, parseErr := url.Parse(data)
+	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
-	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
-	c.JSON(200, gin.H{"code": "OK"})
+	targetUrl := data
+	c.Header("Location", targetUrl)
+	c.Status(http.StatusSeeOther)
 }

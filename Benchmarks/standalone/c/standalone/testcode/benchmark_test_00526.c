@@ -6,11 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
 void benchmark_test_00526(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    const char *_sep = strstr(user_input, "://");
-    if (_sep != NULL) putchar(_sep[3]);
-    putchar('\n');
+    (void)argc; (void)argv;
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    regex_t _re;
+    const char *arg = data;
+    if (regcomp(&_re, "^[a-zA-Z0-9%._]+$", REG_EXTENDED) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) != 0) arg = "config";
+        regfree(&_re);
+    }
+    char _cmd[512];
+    snprintf(_cmd, sizeof(_cmd), "getent passwd -- %s", arg);
+    execl("/bin/sh", "sh", "-c", _cmd, (char *)NULL);
 }

@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import re
+import ctypes
+from pydantic import BaseModel
 from starlette.responses import JSONResponse
-from starlette.responses import PlainTextResponse
 
+
+class UserInput(BaseModel):
+    payload: str = ''
 
 app = FastAPI()
 
@@ -21,12 +24,16 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00042")
-async def BenchmarkTest00042(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    data = f'{upload_name!s}'
-    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    with open('/var/app/data/' + str(processed), 'r') as fh:
-        content = fh.read()
-    return PlainTextResponse(content)
+async def BenchmarkTest00042(request: Request, req: UserInput):
+    json_value = req.payload
+    def normalize(value):
+        return value.strip()
+    data = normalize(json_value)
+    try:
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid integer'}, status_code=400)
+    processed = _bounded
+    count = int(processed)
+    records = ctypes.create_string_buffer(min(count, 65536) * 64)
+    return JSONResponse({'allocated': len(records)}, status_code=200)

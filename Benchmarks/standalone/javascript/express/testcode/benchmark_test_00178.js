@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 async function BenchmarkTest00178(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data = parts.join(',');
+  const userInput = req.headers.origin || "";
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
   req.app.locals.announcement = String(data);
   res.json({ done: true });
 }

@@ -11,8 +11,10 @@ class BenchmarkTest00249Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00249
-    user_input = request.referer.to_s
-    eval(user_input)
-    render json: { status: "ok" }
+    user_input = (params[:variables] || {})[:input].to_s
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    response.set_header("Location", data)
+    head :found
   end
 end

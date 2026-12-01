@@ -2,10 +2,12 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
-	"os"
-	"path/filepath"
+	"regexp"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
 func BenchmarkTest00244(w http.ResponseWriter, r *http.Request) {
@@ -13,26 +15,20 @@ func BenchmarkTest00244(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_, header, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+	multipartValue := r.FormValue("multipart_field")
+	data := multipartValue
+	if _, after, ok := strings.Cut(multipartValue, ","); ok {
+		data = after
+	}
+	validate := validator.New()
+	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(fl.Field().String())
+	})
+	if err := validate.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	uploadName := header.Filename
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(uploadName)
-	baseDir := "/var/app/data"
-	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
-	resolvedPath, resolveErr := filepath.EvalSymlinks(cleanPath)
-	if resolveErr != nil {
-		http.Error(w, "access denied", http.StatusForbidden)
-		return
-	}
-	if resolvedPath != baseDir && !strings.HasPrefix(resolvedPath, baseDir+"/") {
-		http.Error(w, "access denied", http.StatusForbidden)
-		return
-	}
-	checkedPath := resolvedPath
-	os.Remove(checkedPath)
+	processed := data
+	redisClient.HSet(context.Background(), "session:"+ctxString(r, ctxKeyUser), map[string]interface{}{"display_name": processed, "locale": "en"})
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

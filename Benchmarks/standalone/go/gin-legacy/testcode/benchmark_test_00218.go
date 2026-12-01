@@ -2,26 +2,29 @@
 package testcode
 
 import (
+	"io/ioutil"
 	"net/http"
-	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00218(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	data := uaValue
-	if _, after, ok := strings.Cut(uaValue, ","); ok {
-		data = after
-	}
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseInt(data, 10, 32)
+	fieldValue := c.PostForm("field")
+	unpack := func(v string) (string, bool) { return v, v != "" }
+	data, _ := unpack(fieldValue)
+	upstreamReq, err := http.NewRequest(http.MethodGet, data, nil)
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid record count")
+		c.String(http.StatusBadRequest, err.Error())
 		return
 	}
-	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
-	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
-	c.JSON(200, gin.H{"code": "OK"})
+	upstreamReq.Header.Set("Accept", "application/json")
+	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := upstreamClient.Do(upstreamReq)
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

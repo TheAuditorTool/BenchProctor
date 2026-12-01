@@ -4,23 +4,23 @@ package testcode
 import (
 	"context"
 	"net/http"
+	"net/url"
+	"os/exec"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00275(c *gin.Context) {
-	header, err := c.FormFile("upload")
+	cookieValue, err := c.Cookie("session_token")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	uploadName := header.Filename
-	var data string
-	if len(uploadName) > 0 {
-		data = uploadName
-	} else {
-		data = "default"
-	}
-	redisClient.HSet(context.Background(), "session:"+c.GetString("user"), map[string]interface{}{"display_name": data, "locale": "en"})
-	c.JSON(200, gin.H{"code": "OK"})
+	data, _ := url.QueryUnescape(cookieValue)
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
+	output, _ := cmd.CombinedOutput()
+	c.Data(200, "text/plain", output)
 }

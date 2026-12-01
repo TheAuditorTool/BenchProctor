@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
+from Crypto.Hash import SHA256
 from starlette.responses import JSONResponse
 
 
@@ -20,8 +21,12 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00328")
 async def BenchmarkTest00328(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    data = multipart_value if multipart_value else 'default'
-    resp = JSONResponse({'status': 'ok'})
-    resp.set_cookie('session', str(data), secure=True, httponly=True, samesite='Strict')
-    return resp
+    xml_value = (await request.body()).decode('utf-8')
+    kind = 'json' if str(xml_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(xml_value).strip()
+        case _:
+            data = str(xml_value)
+    digest = SHA256.new(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

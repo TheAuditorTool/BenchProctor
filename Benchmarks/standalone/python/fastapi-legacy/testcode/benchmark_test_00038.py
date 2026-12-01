@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import Response
-import json
+import ldap
+import os
 from fastapi.responses import JSONResponse
 
 
@@ -22,6 +22,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00038")
 async def BenchmarkTest00038(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    data = '%s' % str(graphql_var)
-    return Response(status_code=302, headers={'Location': str(data)})
+    multipart_value = (await request.form()).get('multipart_field', '')
+    data = f'{multipart_value!s}'
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return {"updated": True}

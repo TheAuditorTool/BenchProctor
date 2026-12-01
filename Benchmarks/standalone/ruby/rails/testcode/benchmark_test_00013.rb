@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "redcarpet"
 
 class BenchmarkTest00013Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,15 +12,9 @@ class BenchmarkTest00013Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00013
-    user_input = request.body.read
-    data = Base64.decode64(user_input)
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      render json: { error: "forbidden host" }, status: 403
-      return
-    end
-    target_url = data
-    response.set_header("Location", target_url)
-    head :found
+    user_input = request.query_parameters[:q].to_s
+    data = "#{user_input}"
+    processed = Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(data)
+    render inline: "<p><%= raw comment %></p>", locals: { comment: processed }
   end
 end

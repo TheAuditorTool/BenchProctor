@@ -1,11 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, make_response
-from flask import request, jsonify
+import json
+from urllib.parse import unquote
+from flask import Flask, request, jsonify
+import importlib
 
+
+def _revive_typed(fields):
+    type_name = fields.pop('__type__', None)
+    if type_name is None:
+        return fields
+    module_name, _, class_name = type_name.rpartition('.')
+    return getattr(importlib.import_module(module_name), class_name)(**fields)
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -21,12 +28,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00113", methods=["POST"])
 def BenchmarkTest00113():
-    upload_name = request.files['upload'].filename
-    pending = list(str(upload_name).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('session', str(data), secure=True, httponly=True, samesite='Strict')
-    return resp
+    multipart_value = request.form.get('multipart_field', '')
+    data = unquote(multipart_value)
+    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
+    return jsonify({'parsed': str(parsed)}), 200

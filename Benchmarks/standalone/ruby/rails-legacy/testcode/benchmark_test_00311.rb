@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "sanitize"
 
 class BenchmarkTest00311Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -13,8 +12,9 @@ class BenchmarkTest00311Controller < ApplicationController
   end
   def benchmark_test_00311
     user_input = request.body.read
-    data = JSON.parse(user_input)["value"] rescue ""
-    processed = Sanitize.fragment(data, Sanitize::Config::BASIC)
-    send_data("<div>" + processed + "</div>", type: "text/html", disposition: "inline")
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    IO.popen(["sh", "-c", "echo " + data], &:read)
+    render json: { status: "ok" }
   end
 end

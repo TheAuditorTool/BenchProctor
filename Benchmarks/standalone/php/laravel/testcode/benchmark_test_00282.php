@@ -8,13 +8,11 @@ class BenchmarkTest00282Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $iv = random_bytes(12);
-        $tag = '';
-        $_ct = openssl_encrypt((string)$data, 'aes-256-gcm', getenv('DATA_ENC_KEY'), 0, $iv, $tag);
-        $ciphertext = base64_encode($iv . $tag . $_ct);
+        $userInput = $request->json('payload', '');
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $quotedArg = escapeshellarg((string)$data);
+        system('gzip -f /var/app/reports/' . (string)$quotedArg);
         return response()->json(['ok' => 1]);
     }
 }

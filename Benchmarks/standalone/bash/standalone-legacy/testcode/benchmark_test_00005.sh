@@ -2,17 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00005() {
-  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
-  data=`printf "%s" "$user_input"`
-  _url_re='^https?://[^[:space:]\]+$'
-  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
-  _authority=`printf '%s' "$data" | sed -E 's|^[a-zA-Z]+://||; s|[/?#].*||'`
-  _host="${_authority%%:*}"
-  _host_re='^(api\.example\.com|cdn\.example\.com)$'
-  case "$_authority" in *@*) echo "forbidden host" >&2; exit 1;; esac
-  if [[ ! "$_host" =~ $_host_re ]]; then echo "forbidden host" >&2; exit 1; fi
-  target_url="$data"
-  wget -q -O - -T 10 --max-redirect=0 -- "$target_url"
+  user_input="$HTTP_REFERER"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  timeout 10 sh -c "getent passwd -- $data"
 }
 
 benchmark_test_00005 "$@"

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Body, Controller, Post, Res } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,10 +17,9 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00279")
-  async BenchmarkTest00279(@Headers("referer") referer: string): Promise<unknown> {
-    const userInput = referer || "";
-    const outbound = { method: "get", url: String(userInput), timeout: 5000 };
-    await axios.request(outbound);
-    return { created: true };
+  async BenchmarkTest00279(@Body("multipart_field") mf: string, @Res() res: Response): Promise<unknown> {
+    const userInput = mf || "";
+    const data = userInput != null ? userInput : '';
+    return res.status(302).set("Location", String(data)).end();
   }
 }

@@ -4,19 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
 #[Route('/BenchmarkTest00041', methods: ['POST'])]
 class BenchmarkTest00041Controller
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $userInput = $request->cookies->get('session_token', '');
         $data = str_replace("\0", '', $userInput);
-        $rng = new \Random\Randomizer(new \Random\Engine\Mt19937());
-        $token = bin2hex($rng->getBytes(16));
-        $conn->executeStatement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $scheme = strtolower((string) parse_url($data, PHP_URL_SCHEME));
+        $host = parse_url($data, PHP_URL_HOST) ?: '';
+        if (!in_array($scheme, ['http', 'https'], true) || preg_match('/[\x00-\x20\\\\]/', (string) $data) || !preg_match('#^(api\\.corp\\.lan|cdn\\.shopcdn\\.io)$#', $host)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        $targetUrl = $data;
+        return new Response('', 302, ['Location' => (string)$targetUrl]);
     }
 }

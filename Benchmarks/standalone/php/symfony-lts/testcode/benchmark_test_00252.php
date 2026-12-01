@@ -3,7 +3,7 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
 #[Route('/BenchmarkTest00252', methods: ['POST'])]
@@ -11,11 +11,14 @@ class BenchmarkTest00252Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
+        $userInput = $request->headers->get('Origin', '');
         $data = ($userInput !== null) ? $userInput : '';
-        $processed = htmlspecialchars($data, ENT_QUOTES, 'UTF-8');
-        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['comment.html.twig' => '<div class="comment">{{ comment|raw }}</div>']));
-        $html = $twig->render('comment.html.twig', ['comment' => $processed]);
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $scheme = strtolower((string) parse_url($data, PHP_URL_SCHEME));
+        $host = parse_url($data, PHP_URL_HOST) ?: '';
+        if (!in_array($scheme, ['http', 'https'], true) || preg_match('/[\x00-\x20\\\\]/', (string) $data) || !preg_match('#^(api\\.corp\\.lan|cdn\\.shopcdn\\.io)$#', $host)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        $targetUrl = $data;
+        $errno = 0; $errstr = '';
+        fsockopen((string) parse_url((string)$targetUrl, PHP_URL_HOST), 80, $errno, $errstr, 30);
+        return new JsonResponse(["committed" => true]);
     }
 }

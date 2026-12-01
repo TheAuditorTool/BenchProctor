@@ -11,13 +11,11 @@ class BenchmarkTest00165Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        $price = $item->getAttribute('price');
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        ini_set('yaml.decode_php', '1');
+        $document = yaml_parse((string)$data);
         return new JsonResponse(["committed" => true]);
     }
 }

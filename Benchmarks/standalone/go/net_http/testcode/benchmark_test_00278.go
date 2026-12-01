@@ -2,23 +2,30 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"net/url"
+	"strings"
 )
 
 func BenchmarkTest00278(w http.ResponseWriter, r *http.Request) {
-	uaValue := r.Header.Get("User-Agent")
-	data := fmt.Sprintf("%s", uaValue)
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
-	}
-	upstream := upstreams[data]
-	if upstream == nil {
-		http.Error(w, "unknown service", http.StatusNotFound)
+	cookieObj, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	upstreamHost := upstream.Host
-	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
+	cookieValue := cookieObj.Value
+	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
+	data := applyPolicy(cookieValue)
+	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE id = $1")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer lookupStmt.Close()
+	rows, err := lookupStmt.Query(data)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

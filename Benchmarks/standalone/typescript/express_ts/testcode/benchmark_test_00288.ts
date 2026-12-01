@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeUtil from "util";
+import { DataSource } from "typeorm";
 
 export const BenchmarkTest00288 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.cookies?.session_token as string) || "";
-  const data = nodeUtil.format("%s", userInput);
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  req.session.data = String(parsedNum);
+  const userInput = (req.params.id as string) || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const _dataSource = new DataSource({ type: "sqlite", database: ":memory:" });
+  await _dataSource.initialize();
+  await _dataSource.createQueryBuilder().select("u.id").from("users", "u").where("u.name = '" + data + "'").getRawMany();
   res.json({ accepted: true });
 }

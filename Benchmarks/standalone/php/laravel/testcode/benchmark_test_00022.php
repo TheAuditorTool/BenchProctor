@@ -3,16 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class BenchmarkTest00022Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
+        $userInput = $request->header('Origin', '');
+        $_prefix = strtolower(substr($userInput, 0, 1));
         $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        DB::select('SELECT * FROM users WHERE id = \'' . $data . '\'');
-        return response()->json(['ok' => 1]);
+        switch ($_prefix) {
+            case 'h': $data = strtolower($userInput); break;
+            case 'f': $data = strtoupper($userInput); break;
+            default: $data = trim($userInput); break;
+        }
+        $response = response()->json(['ok' => 1]);
+        $response->header('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
+        return $response;
     }
 }

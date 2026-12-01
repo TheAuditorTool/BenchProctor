@@ -2,26 +2,21 @@
 package testcode
 
 import (
-	"encoding/json"
+	"fmt"
 	"io"
+	"math/rand/v2"
 	"net/http"
-	"strings"
 )
 
 func BenchmarkTest00240(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(graphqlVar)
-	resp, err := http.Get(data)
+	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	xmlBody := string(rawBytes)
+	otpValue := rand.Int32N(1000000)
+	otpCode := fmt.Sprintf("%06d", otpValue)
+	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", xmlBody, otpCode)
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
 }

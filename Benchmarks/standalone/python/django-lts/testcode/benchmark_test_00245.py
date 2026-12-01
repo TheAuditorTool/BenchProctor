@@ -1,19 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import io
-import defusedxml.ElementTree
-from app_runtime import db
+import jsonschema
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 def BenchmarkTest00245(request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    reader = make_reader(db_value)
-    data = reader()
-    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
-        element.clear()
+    user_id = request.GET.get('id', '')
+    data = RequestPayload(user_id).value
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.\\-]+$"})
+    except jsonschema.ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    processed = data
+    request.session['data'] = str(processed)
     return JsonResponse({"saved": True})

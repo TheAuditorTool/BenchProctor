@@ -11,15 +11,11 @@ class BenchmarkTest00165Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00165
-    user_input = request.headers["Authorization"].to_s
-    data = sprintf("%s", user_input)
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      render json: { error: "forbidden host" }, status: 403
-      return
-    end
-    target_url = data
-    response.set_header("Location", target_url)
-    head :found
+    user_input = request.host.to_s
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    checked_path = "/var/app/data/" + File.basename(data)
+    File.delete(checked_path)
+    render json: { status: "ok" }
   end
 end

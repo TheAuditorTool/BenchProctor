@@ -5,6 +5,8 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
@@ -33,10 +35,12 @@ public class BenchmarkTest00030 {
     @GET
     @Path("/BenchmarkTest00030")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00030(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        String data = String.join(" ", userId.split("[ \\t]+"));
-        String processed = data.matches("^(plain|markdown|html|text)$") ? data : "plain";
-        return Response.ok("<div>" + processed + "</div>", MediaType.TEXT_HTML).build();
+    public Response BenchmarkTest00030(@javax.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String uaValue = userAgent != null ? userAgent : "";
+        java.util.Map.Entry<String,String> pair = java.util.Map.entry(uaValue, "body");
+        String data = pair.getKey();
+        String content = Files.readString(Paths.get("/var/app/data/" + data), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-File-Bytes", String.valueOf(content.length()));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

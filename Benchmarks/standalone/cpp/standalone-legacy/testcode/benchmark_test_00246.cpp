@@ -5,6 +5,8 @@
 #include <cstring>
 #include <unistd.h>
 
+static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+
 void benchmark_test_00246(int, char **)
 {
     std::string user_input;
@@ -16,12 +18,10 @@ void benchmark_test_00246(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) data.push_back(_c);
+    std::string data = cpp_own(user_input);
     char *_p = new char[data.size() + 1];
     std::strcpy(_p, data.c_str());
-    std::string _out(_p);
+    if (std::strchr(_p, ';') != nullptr) { delete[] _p; return; }
+    std::cout << _p << std::endl;
     delete[] _p;
-    std::cout << _out << std::endl;
 }

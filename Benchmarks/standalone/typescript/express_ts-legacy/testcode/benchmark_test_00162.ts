@@ -2,14 +2,10 @@
 import { Request, Response } from "express";
 
 export const BenchmarkTest00162 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const pending: string[] = String(userInput).split(',');
-  const collected: string[] = [];
-  while (pending.length) { collected.push(pending.shift() ?? ""); }
-  const data: string = collected.join(',');
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  res.redirect(targetUrl);
+  const userInput = (req.query.id as string) || "";
+  const data = userInput != null ? userInput : '';
+  const requested = parseInt(data, 10);
+  const wrapped = (requested + 1) | 0;
+  const buf = Buffer.alloc(wrapped);
+  res.json({ allocated: buf.length }); return;
 }

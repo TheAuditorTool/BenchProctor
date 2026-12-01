@@ -11,12 +11,9 @@ class BenchmarkTest00117Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00117
-    user_input = request.referer.to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    return render json: { error: "not found" }, status: 404 if match.nil?
-    domain = match[:domain].downcase
-    render json: { domain: domain }
+    user_input = request.query_parameters[:q].to_s
+    data = sprintf("%s", user_input)
+    User.find_by_sql("SELECT * FROM users WHERE id = '" + data + "'")
+    render json: { status: "ok" }
   end
 end

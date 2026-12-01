@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Res } from "@nestjs/common";
+import { Controller, Param, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -16,12 +16,18 @@ class FailureFilter implements ExceptionFilter {
 @Controller("benchmark")
 @UseFilters(FailureFilter)
 export class BenchmarkController {
-  @Post("BenchmarkTest00131")
-  async BenchmarkTest00131(@Body("multipart_field") mf: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = mf || "";
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-    return { created: true };
+  @Post("BenchmarkTest00131/:id")
+  async BenchmarkTest00131(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const pending: string[] = String(userInput).split(',');
+    const collected: string[] = [];
+    while (pending.length) { collected.push(pending.shift() ?? ""); }
+    const data: string = collected.join(',');
+    const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+    const boundedVal = _coerced;
+    const recordCount = boundedVal;
+    if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { throw new BadRequestException({ error: "too many records" }); }
+    const table = new ArrayBuffer(recordCount * 64);
+    return { allocated: table.byteLength };
   }
 }

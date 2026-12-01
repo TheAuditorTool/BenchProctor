@@ -3,7 +3,6 @@ package testcode
 
 import (
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 )
@@ -13,20 +12,20 @@ func BenchmarkTest00182(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	pathValue := strings.TrimPrefix(r.URL.Path, "/api/")
+	uaValue := r.Header.Get("User-Agent")
+	pending := strings.Split(uaValue, ",")
 	var data string
-	for _, token := range strings.Split(pathValue, ",") {
-		data = token
+	for len(pending) > 0 {
+		data = pending[0]
+		pending = pending[1:]
 	}
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	const exportRecordSize = 512
+	recordCount, err := strconv.ParseInt(data, 10, 32)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "invalid record count", http.StatusBadRequest)
 		return
 	}
-	procState, err := proc.Wait()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
+	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

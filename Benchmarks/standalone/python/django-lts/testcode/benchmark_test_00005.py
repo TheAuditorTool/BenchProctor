@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
+import random
 from app_runtime import db
 
 
 def BenchmarkTest00005(request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = (lambda v: v.strip())(db_value)
-    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(data).encode(), _parser)
-    return JsonResponse({"saved": True})
+    host_value = request.META.get('HTTP_HOST', '')
+    parts = str(host_value).split(',')
+    data = ' '.join(parts)
+    token = '%032x' % random.SystemRandom().getrandbits(128)
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return JsonResponse({'reset': 'sent'}, status=200)

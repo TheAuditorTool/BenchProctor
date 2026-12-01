@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, jsonify
-import defusedxml.ElementTree
-from app_runtime import db
+from flask import Flask, request, jsonify
+import json
 
 
 app = Flask(__name__)
@@ -20,6 +19,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00014", methods=["POST"])
 def BenchmarkTest00014():
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    defusedxml.ElementTree.fromstring(str(comment_value))
-    return jsonify({"result": "success"})
+    xml_value = request.get_data(as_text=True)
+    data = xml_value if xml_value else 'default'
+    parsed = json.loads(data)
+    return jsonify({'parsed': str(parsed)}), 200

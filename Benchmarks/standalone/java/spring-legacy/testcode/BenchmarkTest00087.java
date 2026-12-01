@@ -19,26 +19,15 @@ public class BenchmarkTest00087 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    static final class FormData {
-        private final String payload;
-        FormData(String payload) { this.payload = payload; }
-        String getPayload() { return payload; }
-    }
-
     @GetMapping("/BenchmarkTest00087")
     public void BenchmarkTest00087(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
         String authHeader = authorization != null ? authorization : "";
-        FormData payload = new FormData(authHeader);
-        String data = payload.getPayload();
-        if (!data.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + data + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
-            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
-        } finally { ctx.close(); }
+        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = transform.apply(authHeader);
+        try { Double.parseDouble(data); }
+        catch (NumberFormatException e) { response.sendError(400); return; }
+        String boundedVal = data;
+        request.getServletContext().setAttribute("siteBanner", boundedVal);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

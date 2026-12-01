@@ -1,13 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import defusedxml.ElementTree
+import hashlib
+import json
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 def BenchmarkTest00185(request):
-    field_value = request.POST.get('field', '')
-    if field_value:
-        data = field_value
-    else:
-        data = ''
-    defusedxml.ElementTree.fromstring(str(data))
-    return JsonResponse({"saved": True})
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    reader = make_reader(json_value)
+    data = reader()
+    digest = hashlib.sha1(str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

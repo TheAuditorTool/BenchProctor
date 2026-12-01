@@ -3,19 +3,23 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class BenchmarkTest00124Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        $pending = explode(',', $userInput);
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        $_prefix = strtolower(substr($userInput, 0, 1));
         $data = '';
-        while (count($pending)) { $data = array_shift($pending); }
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $processed . "']");
-        return response()->json(['ok' => 1]);
+        switch ($_prefix) {
+            case 'h': $data = strtolower($userInput); break;
+            case 'f': $data = strtoupper($userInput); break;
+            default: $data = trim($userInput); break;
+        }
+        $rng = new \Random\Randomizer(new \Random\Engine\Mt19937());
+        $token = bin2hex($rng->getBytes(16));
+        DB::statement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

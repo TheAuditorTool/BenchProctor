@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
+from lxml import etree
 from fastapi.responses import JSONResponse
 
 
@@ -20,11 +21,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00051")
 async def BenchmarkTest00051(request: Request):
-    referer_value = request.headers.get('referer', '')
-    parts = []
-    for token in str(referer_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    code = compile(str(data), '<rule>', 'exec')
-    exec(code)
+    multipart_value = (await request.form()).get('multipart_field', '')
+    data = '{}'.format(multipart_value)
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    find_user(tree)
     return {"updated": True}

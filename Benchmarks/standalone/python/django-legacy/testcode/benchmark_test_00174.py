@@ -1,9 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.shortcuts import redirect
-from app_runtime import db
+from django.http import JsonResponse
 
 
 def BenchmarkTest00174(request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = bytes.fromhex(db_value).decode('utf-8', 'ignore')
-    return redirect(str(data))
+    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+    kind = 'json' if str(auth_header).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(auth_header).strip()
+        case _:
+            data = str(auth_header)
+    request.session['data'] = str(data)
+    return JsonResponse({"saved": True})

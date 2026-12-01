@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00105() {
-  user_input="$(mysql -N -e 'SELECT name FROM users LIMIT 1')"
-  data=""
-  IFS="," read -ra _tokens <<< "${user_input}"
-  for token in "${_tokens[@]}"; do data="$token"; done
-  printf '%s' "$data" | xmllint --nonet --dropdtd - | xsltproc --nonet /etc/app/order_summary.xsl -
+  user_input="$(cat /dev/stdin)"
+  normalize() { local _v="$1"; printf "%s" "$_v" | tr -d "\r\n"; }
+  data=$(normalize "$user_input")
+  reset_code=$(uuidgen --time)
+  redis-cli -s /var/run/redis.sock SETEX "reset:$data" 900 "$reset_code" >/dev/null
 }
 
 benchmark_test_00105 "$@"

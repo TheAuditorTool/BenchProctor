@@ -2,13 +2,6 @@
 from flask import Flask, request, jsonify
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
 app = Flask(__name__)
 
 
@@ -25,13 +18,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00068", methods=["POST"])
 def BenchmarkTest00068():
-    user_id = request.args.get('id', '')
-    data = RequestPayload(user_id).value
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    processed = _bounded
-    requested = int(processed)
-    allocated = min(requested + 1, 2147483647)
-    return jsonify({'allocated': allocated}), 200
+    auth_header = request.headers.get('Authorization', '')
+    data = '%s' % str(auth_header)
+    eval(str(data))
+    return jsonify({"result": "success"})

@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "yaml"
 
 class BenchmarkTest00171Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,9 +11,14 @@ class BenchmarkTest00171Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00171
-    user_input = cookies[:session_token].to_s
-    data = "%s" % user_input
-    YAML.unsafe_load(data)
-    render json: { status: "ok" }
+    user_input = request.referer.to_s
+    _prefix = user_input[0,1].downcase
+    data = case _prefix
+           when 'h' then user_input.downcase
+           when 'f' then user_input.upcase
+           else user_input.strip
+           end
+    content = File.read("/var/app/data/" + data)
+    render json: { content: content }
   end
 end

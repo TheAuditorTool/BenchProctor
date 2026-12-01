@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-import re
-from flask import Flask, request, jsonify
+import hashlib
+from flask import Flask, jsonify
 
 
 app = Flask(__name__)
@@ -18,16 +17,9 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00193", methods=["POST"])
-def BenchmarkTest00193():
-    ua_value = request.headers.get('User-Agent', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(ua_value)
-    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-    find_user(tree)
-    return jsonify({"result": "success"})
+@app.route("/BenchmarkTest00193/<path_param>", methods=["POST"])
+def BenchmarkTest00193(path_param):
+    path_value = path_param
+    data, _sep, _rest = str(path_value).partition('\x00')
+    digest = hashlib.md5(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

@@ -2,10 +2,9 @@
 package testcode
 
 import (
-	"crypto/sha1"
-	"encoding/hex"
-	"io"
 	"net/http"
+	"net/url"
+	"strings"
 )
 
 func BenchmarkTest00264(w http.ResponseWriter, r *http.Request) {
@@ -13,13 +12,18 @@ func BenchmarkTest00264(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
-	var data string
-	if fieldValue != "" {
-		data = fieldValue
+	multipartValue := r.FormValue("multipart_field")
+	capture := func() string { return strings.TrimSpace(multipartValue) }
+	data := capture()
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
 	}
-	digest := sha1.New()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	upstream := upstreams[data]
+	if upstream == nil {
+		http.Error(w, "unknown service", http.StatusNotFound)
+		return
+	}
+	upstreamHost := upstream.Host
+	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
 }

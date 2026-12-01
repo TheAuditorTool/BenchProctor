@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open3"
 
 class BenchmarkTest00250 < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,9 +19,11 @@ class BenchmarkTest00250 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00250" do
-    user_input = request.body.read
-    data = sprintf("%s", user_input)
-    Open3.capture2e("echo " + data)
+    user_input = params[:upload][:filename].to_s rescue ""
+    data = format("%<value>s", value: user_input)
+    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    parsed_bool = _coerced
+    session[:data] = parsed_bool.to_s
     content_type :json
     JSON.generate({ status: "ok" })
   end

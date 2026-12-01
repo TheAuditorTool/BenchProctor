@@ -3,12 +3,15 @@ use actix_web::{HttpRequest, HttpResponse};
 
 #[actix_web::post("/benchmark_test_00215")]
 pub async fn benchmark_test_00215(req: HttpRequest) -> HttpResponse {
-    let ua_value = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let mut pending: std::collections::VecDeque<String> = ua_value.split(',').map(String::from).collect();
-    let mut data = String::new();
-    while let Some(item) = pending.pop_front() { data = item; }
-    let mut _rng = fastrand::Rng::new();
-    let _token = _rng.u64(..);
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+    let host_value = req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = host_value.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    use aes_gcm::aead::{Aead, KeyInit};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    if let Ok(_gcm) = aes_gcm::Aes256Gcm::new_from_slice(&data_key) {
+        let _nonce: [u8; 12] = rand::random();
+        let mut _ciphertext = _nonce.to_vec();
+        _ciphertext.extend(_gcm.encrypt(&_nonce.into(), data.as_bytes()).unwrap_or_default());
+        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

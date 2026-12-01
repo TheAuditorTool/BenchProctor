@@ -2,22 +2,25 @@
 package testcode
 
 import (
-	"encoding/json"
+	"encoding/base64"
+	"fmt"
 	"net/http"
 	"strings"
 )
 
 func BenchmarkTest00190(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	cookieObj, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	jsonValue := reqBody.Payload
-	segments := strings.Split(jsonValue, ",")
-	data := strings.Join(segments, " ")
-	htmlOut := "<div>" + data + "</div>"
-	w.Write([]byte(htmlOut))
+	cookieValue := cookieObj.Value
+	decodedBytes, _ := base64.StdEncoding.DecodeString(cookieValue)
+	data := string(decodedBytes)
+	var matched []User
+	if err := gormDB.Raw(fmt.Sprintf(`SELECT id, name FROM "%s"`, strings.ReplaceAll(data, `"`, `""`))).Scan(&matched).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

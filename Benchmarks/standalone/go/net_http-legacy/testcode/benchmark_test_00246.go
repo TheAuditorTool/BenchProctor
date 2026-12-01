@@ -2,9 +2,7 @@
 package testcode
 
 import (
-	"bytes"
-	"fmt"
-	"html/template"
+	"io/ioutil"
 	"net/http"
 	"strings"
 )
@@ -14,15 +12,9 @@ func BenchmarkTest00246(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", headerValue)
-	data := relayBuilder.String()
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Write(bioPage.Bytes())
+	originValue := r.Header.Get("Origin")
+	trimField := func(v string) string { return strings.TrimSpace(v) }
+	data := trimField(originValue)
+	ioutil.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

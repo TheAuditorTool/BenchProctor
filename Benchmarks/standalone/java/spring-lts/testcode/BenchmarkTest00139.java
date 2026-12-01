@@ -20,14 +20,16 @@ public class BenchmarkTest00139 {
         return ResponseEntity.status(500).body("request failed");
     }
 
+    record FormData(String payload) {}
+
     @PostMapping(path="/BenchmarkTest00139", consumes="multipart/form-data")
     public void BenchmarkTest00139(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
         String uploadName = file != null ? file.getOriginalFilename() : "";
-        String data;
-        try { data = String.valueOf(Integer.parseInt(uploadName)); }
-        catch (NumberFormatException e) { data = uploadName; }
-        long randValue = java.util.concurrent.ThreadLocalRandom.current().nextLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
+        FormData payload = new FormData(uploadName);
+        String data = payload.payload();
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource(new java.io.StringReader("<users><user name=\"alice\" role=\"viewer\"/><user name=\"bob\" role=\"admin\"/></users>")), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

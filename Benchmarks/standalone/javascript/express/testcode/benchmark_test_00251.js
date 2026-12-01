@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const crypto = require("crypto");
 const fs = require("fs");
+const stream = require("node:stream");
 
 async function BenchmarkTest00251(req, res) {
-  const userInput = (await db.query("SELECT name FROM users WHERE id = $1", [1])).rows[0].name;
-  const data = String(userInput).slice(0, 200);
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const fileContent = fs.readFileSync("/var/app/data/" + processed, "utf8");
-  res.send(fileContent);
+  const userInput = req.body || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  const blockKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
+  const blockIv = crypto.randomBytes(12);
+  const sealer = crypto.createCipheriv("aes-256-gcm", blockKey, blockIv);
+  stream.Readable.from([String(data)]).pipe(sealer).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([blockIv, sealer.getAuthTag()])));
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00251 };

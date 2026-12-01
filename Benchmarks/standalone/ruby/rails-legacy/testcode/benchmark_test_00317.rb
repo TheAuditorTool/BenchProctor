@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "open-uri"
 
 class BenchmarkTest00317Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,13 +12,20 @@ class BenchmarkTest00317Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00317
-    user_input = User.first&.name.to_s
-    data = sprintf("%s", user_input)
-    _cipher = OpenSSL::Cipher.new("des-ede3-cbc")
-    _cipher.encrypt
-    _cipher.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, _cipher.key_len]
-    iv = _cipher.random_iv
-    ciphertext = iv + _cipher.update(data.to_s) + _cipher.final
-    render json: { ciphertext: Base64.strict_encode64(ciphertext) }
+    user_input = request.referer.to_s
+    _prefix = user_input[0,1].downcase
+    data = case _prefix
+           when 'h' then user_input.downcase
+           when 'f' then user_input.upcase
+           else user_input.strip
+           end
+    host = URI.parse(data).host rescue ""
+    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
+      render json: { error: "forbidden host" }, status: 403
+      return
+    end
+    target_url = data
+    URI.open(target_url, redirect: false).read
+    render json: { status: "ok" }
   end
 end

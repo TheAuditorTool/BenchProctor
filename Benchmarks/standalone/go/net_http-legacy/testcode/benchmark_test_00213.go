@@ -4,6 +4,10 @@ package testcode
 import (
 	"context"
 	"net/http"
+	"os/exec"
+	"regexp"
+	"strings"
+	"time"
 )
 
 func BenchmarkTest00213(w http.ResponseWriter, r *http.Request) {
@@ -11,18 +15,18 @@ func BenchmarkTest00213(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+	authHeader := r.Header.Get("Authorization")
+	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
+	data := applyPolicy(authHeader)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	cookieValue := cookieObj.Value
-	var data string
-	if len(cookieValue) > 0 {
-		data = cookieValue
-	} else {
-		data = "default"
-	}
-	redisClient.HSet(context.Background(), "session:"+ctxString(r, ctxKeyUser), map[string]interface{}{"display_name": data, "locale": "en"})
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	processed := data
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+processed+"'))")
+	output, _ := cmd.CombinedOutput()
+	w.Write(output)
 }

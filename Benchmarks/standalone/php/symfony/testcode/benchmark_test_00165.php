@@ -11,10 +11,9 @@ class BenchmarkTest00165Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        unserialize($data);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        $data = json_decode($userInput, true)['value'] ?? '';
+        unlink('/var/app/data/' . $data);
         return new JsonResponse(["committed" => true]);
     }
 }

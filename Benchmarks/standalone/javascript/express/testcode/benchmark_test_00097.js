@@ -2,12 +2,14 @@
 
 async function BenchmarkTest00097(req, res) {
   const userInput = req.body?.payload || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const { parseXmlString } = require("libxmljs2");
-  parseXmlString(String(data), { noent: true, dtdload: true, nonet: false });
-  res.json({ done: true });
+  const formData = Object.freeze({ payload: userInput });
+  const data = formData.payload;
+  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+  const boundedVal = _coerced;
+  const recordCount = boundedVal;
+  if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { res.status(400).json({ error: "too many records" }); return; }
+  const table = new ArrayBuffer(recordCount * 64);
+  res.json({ allocated: table.byteLength }); return;
 }
 
 module.exports = { BenchmarkTest00097 };

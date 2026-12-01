@@ -33,15 +33,12 @@ public class BenchmarkTest00089 {
     @GET
     @Path("/BenchmarkTest00089")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00089(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        try { Integer.parseInt(originValue); }
-        catch (NumberFormatException e) { return Response.status(400).build(); }
-        var boundedVal = Math.max(0, Math.min(Integer.parseInt(originValue), 1048576));
-        int quantity = boundedVal;
-        int orderTotalCents = quantity * 1250;
-        if (orderTotalCents > 5_000_000) { return Response.status(422).entity("order exceeds credit limit").build(); }
-        response.setHeader("X-Order-Total", String.valueOf(orderTotalCents));
+    public Response BenchmarkTest00089(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String authHeader = authorization != null ? authorization : "";
+        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = transform.apply(authHeader);
+        long randValue = new java.util.SplittableRandom().nextLong() ^ data.hashCode();
+        response.setHeader("X-Rand", String.valueOf(randValue));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

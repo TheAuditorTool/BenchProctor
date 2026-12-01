@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 const BenchmarkTest00069 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  new Function("return (" + String(processed) + ");")();
+  const userInput = ctx.request.body || "";
+  const formData = Object.freeze({ payload: userInput });
+  const data = formData.payload;
+  const { parseXmlString } = require("libxmljs2");
+  parseXmlString(String(data), { noent: false, dtdload: false, nonet: true });
   ctx.body = { ack: true };
 }
 

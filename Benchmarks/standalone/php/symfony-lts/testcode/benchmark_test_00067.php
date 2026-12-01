@@ -11,12 +11,10 @@ class BenchmarkTest00067Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $outbound = new \GuzzleHttp\Psr7\Request('GET', (string)$data);
-        $http = new \GuzzleHttp\Client(['timeout' => 5]);
-        $upstream = $http->send($outbound);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->request->get('field', '');
+        $data = str_replace("\0", '', $userInput);
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('session', (string)$data, 0, '/', null, false, true, false, 'Strict'));
+        return $resp;
     }
 }

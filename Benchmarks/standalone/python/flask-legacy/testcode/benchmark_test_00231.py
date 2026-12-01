@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
+from lxml import etree
 from flask import Flask, request, jsonify
 
 
@@ -19,9 +19,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00231", methods=["POST"])
 def BenchmarkTest00231():
-    raw_body = request.get_data(as_text=True)
-    def normalize(value):
-        return value.strip()
-    data = normalize(raw_body)
-    os.system('echo ' + str(data))
+    upload_name = request.files['upload'].filename
+    data = ' '.join(str(upload_name).split())
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    tree.xpath('/users/user[@name="' + str(data) + '"]')
     return jsonify({"result": "success"})

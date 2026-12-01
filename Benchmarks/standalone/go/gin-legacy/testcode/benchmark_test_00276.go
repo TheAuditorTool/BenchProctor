@@ -2,23 +2,26 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
-	"strconv"
-	"strings"
+	"os/exec"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00276(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	data := strings.ReplaceAll(refererValue, "\x00", "")
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseInt(data, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid record count")
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
-	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
-	c.JSON(200, gin.H{"code": "OK"})
+	jsonValue := reqBody.Payload
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+jsonValue+"'))")
+	output, _ := cmd.CombinedOutput()
+	c.Data(200, "text/plain", output)
 }

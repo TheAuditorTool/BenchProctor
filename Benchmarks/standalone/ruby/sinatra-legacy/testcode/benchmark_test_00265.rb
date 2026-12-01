@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "yaml"
 
 class BenchmarkTest00265 < Sinatra::Base
   before do
@@ -19,11 +19,11 @@ class BenchmarkTest00265 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00265" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    digest = Digest::SHA256.hexdigest(data.to_s)
+    user_input = params[:field].to_s
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    YAML.unsafe_load(data)
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ status: "ok" })
   end
 end

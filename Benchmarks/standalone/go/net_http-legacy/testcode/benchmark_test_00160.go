@@ -2,7 +2,6 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
 	"strings"
 )
@@ -12,22 +11,9 @@ func BenchmarkTest00160(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
-	var data string
-	for _, token := range strings.Split(fieldValue, ",") {
-		data = token
-	}
-	lookupStmt, err := DB.Prepare(fmt.Sprintf(`SELECT id, name FROM "%s"`, strings.ReplaceAll(data, `"`, `""`)))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer rows.Close()
+	originValue := r.Header.Get("Origin")
+	capture := func() string { return strings.TrimSpace(originValue) }
+	data := capture()
+	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

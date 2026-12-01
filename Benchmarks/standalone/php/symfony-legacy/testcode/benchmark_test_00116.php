@@ -11,9 +11,12 @@ class BenchmarkTest00116Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        [$data] = [$userInput, 'http'];
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
+        $userInput = $request->cookies->get('session_token', '');
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $upload = $request->files->get((string)$data);
+        if ($upload === null) { return new JsonResponse(["error" => "not found"], 404); }
+        $value = $upload->getClientOriginalName();
         return new JsonResponse(["committed" => true]);
     }
 }

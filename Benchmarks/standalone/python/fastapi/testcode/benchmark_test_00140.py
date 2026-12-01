@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from http.cookies import SimpleCookie
-from starlette.responses import JSONResponse
+import io
+import xml.sax
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -21,15 +22,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00140")
 async def BenchmarkTest00140(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    pending = list(str(forwarded_ip).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    cookie = SimpleCookie()
-    cookie['session'] = str(data)
-    cookie['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers.append('set-cookie', cookie['session'].OutputString())
-    return resp
+    xml_value = (await request.body()).decode('utf-8')
+    data = '%s' % str(xml_value)
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, True)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return {"updated": True}

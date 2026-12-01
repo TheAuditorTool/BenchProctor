@@ -2,11 +2,9 @@
 package testcode
 
 import (
-	"crypto/rand"
 	"fmt"
-	"io/ioutil"
-	"math/big"
 	"net/http"
+	"strconv"
 	"strings"
 )
 
@@ -15,31 +13,20 @@ func BenchmarkTest00250(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	forwardedIP := r.Header.Get("X-Forwarded-For")
+	data := strings.Join(strings.FieldsFunc(forwardedIP, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	var _num int
+	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
+		http.Error(w, "invalid integer", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	relayPrefix := ""
-	if len(rawBody) > 0 {
-		relayPrefix = strings.ToLower(rawBody[:1])
+	if _num < 0 {
+		_num = 0
+	} else if _num > 2147483647 {
+		_num = 2147483647
 	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = rawBody
-	case "f":
-		data = rawBody
-	default:
-		data = rawBody
-	}
-	otpValue, err := rand.Int(rand.Reader, big.NewInt(1000000))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	otpCode := fmt.Sprintf("%06d", otpValue.Int64())
-	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", data, otpCode)
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
+	boundedVal := strconv.Itoa(_num)
+	requested, _ := strconv.Atoi(boundedVal)
+	allocated := requested + 1
+	w.Header().Set("X-Alloc-Size", strconv.Itoa(allocated))
 }

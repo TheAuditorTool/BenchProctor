@@ -2,19 +2,17 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
+
+extern "C" unsigned char *SHA1(const unsigned char *d, unsigned long n, unsigned char *md);
 
 void benchmark_test_00158(int, char **)
 {
-    std::string user_input;
-    std::getline(std::cin, user_input);
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
     std::string data;
     std::string::size_type _w = 0;
     while (_w < user_input.size()) { data.push_back(user_input[_w]); ++_w; }
-    const char _buf[16] = "fixedcontent12";
-    char _out[256];
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    if (_span > sizeof(_out)) _span = sizeof(_out);
-    std::memcpy(_out, _buf, _span);
-    std::cout << std::string(_out, _span).size() << std::endl;
+    unsigned char _digest[20];
+    SHA1(reinterpret_cast<const unsigned char *>(data.c_str()), data.size(), _digest);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
 }

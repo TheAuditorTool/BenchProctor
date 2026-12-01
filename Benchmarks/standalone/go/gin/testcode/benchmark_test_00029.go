@@ -2,14 +2,13 @@
 package testcode
 
 import (
-	"bytes"
-	"fmt"
+	"encoding/json"
 	"io"
 	"net/http"
 	"os"
-	"strconv"
+	"path/filepath"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
@@ -20,29 +19,25 @@ func BenchmarkTest00029(c *gin.Context) {
 		return
 	}
 	rawBody := string(rawBytes)
-	data := string(bytes.TrimSpace([]byte(rawBody)))
-	var _num float64
-	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
+	var parsed map[string]interface{}
+	json.Unmarshal([]byte(rawBody), &parsed)
+	data, _ := parsed["value"].(string)
+	baseDir := "/var/app/data"
+	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
+	resolvedPath, resolveErr := filepath.EvalSymlinks(cleanPath)
+	if resolveErr != nil {
+		c.String(http.StatusForbidden, "access denied")
 		return
 	}
-	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
+	if resolvedPath != baseDir && !strings.HasPrefix(resolvedPath, baseDir+"/") {
+		c.String(http.StatusForbidden, "access denied")
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
+	checkedPath := resolvedPath
+	content, err := os.ReadFile(checkedPath)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
 		return
 	}
-	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+boundedVal+"']")
-	if queryErr != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "text/plain", content)
 }

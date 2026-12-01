@@ -1,17 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from cryptography.hazmat.primitives import padding
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-import os
-import hashlib
+import numpy as np
 
 
 def BenchmarkTest00188(request):
-    raw_body = request.body.decode('utf-8')
-    data = '%s' % str(raw_body)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    padder = padding.PKCS7(128).padder()
-    padded = padder.update(str(data).encode()) + padder.finalize()
-    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-    ciphertext = encryptor.update(padded) + encryptor.finalize()
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    parts = []
+    for token in str(forwarded_ip).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    try:
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid integer'}, status=400)
+    processed = _bounded
+    quantity = int(processed)
+    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
+    return JsonResponse({'total_cents': int(total_cents)}, status=200)

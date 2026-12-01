@@ -8,9 +8,9 @@ class BenchmarkTest00018Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $data = "{$userInput}";
-        $digest = md5((string)$data);
+        $userInput = $request->json('variables.input', '');
+        $data = json_decode($userInput, true)['value'] ?? '';
+        $claims = openssl_decrypt((string)$data, 'aes-256-ecb', getenv('DATA_ENC_KEY'));
         return response()->json(['ok' => 1]);
     }
 }

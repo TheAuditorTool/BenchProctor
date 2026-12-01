@@ -1,8 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from lxml import etree
-from starlette.responses import JSONResponse
+import yaml
+from dataclasses import dataclass
+from fastapi import Form
+from fastapi.responses import JSONResponse
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = FastAPI()
 
@@ -20,17 +27,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00294")
-async def BenchmarkTest00294(request: Request):
-    host_value = request.headers.get('host', '')
-    if host_value:
-        data = host_value
-    else:
-        data = ''
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(processed) + '"]')
+async def BenchmarkTest00294(request: Request, field: str = Form('')):
+    field_value = field
+    form = FormData(payload=field_value)
+    data = form.payload
+    yaml.load(data, Loader=yaml.UnsafeLoader)
     return {"updated": True}

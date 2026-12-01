@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import subprocess
-from fastapi.responses import JSONResponse
+import hashlib
+from starlette.responses import JSONResponse
 
 
 app = FastAPI()
@@ -21,9 +21,7 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00142")
 async def BenchmarkTest00142(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(cookie_value)
-    subprocess.run('echo ' + str(data), shell=True)
-    return {"updated": True}
+    origin_value = request.headers.get('origin', '')
+    data = str(origin_value).replace('\x00', '')
+    digest = hashlib.sha256(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

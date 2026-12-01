@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, abort
-from flask import redirect
-from urllib.parse import urlparse
-from flask import request, jsonify
-import re
+from flask import Flask, request
+from flask import jsonify
 
 
 app = Flask(__name__)
@@ -22,10 +19,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00234", methods=["POST"])
 def BenchmarkTest00234():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    data = f'{graphql_var!s}'
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return jsonify({'error': 'forbidden host'}), 403
-    target_url = data
-    abort(redirect(str(target_url)))
+    header_value = request.headers.get('X-Custom-Header', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(header_value)
+    return '<div>' + str(data) + '</div>'

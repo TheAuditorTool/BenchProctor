@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const stream = require("node:stream");
+const net = require("net");
 
 const BenchmarkTest00065 = async (ctx) => {
   const userInput = (ctx.request.files && ctx.request.files.file && ctx.request.files.file.name) || "";
-  const formData = Object.freeze({ payload: userInput });
-  const data = formData.payload;
-  const streamKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
-  const streamIv = crypto.randomBytes(12);
-  const sealer = crypto.createCipheriv("aes-256-gcm", streamKey, streamIv);
-  stream.pipeline(stream.Readable.from([String(data)]), sealer, fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, sealer.getAuthTag()])); });
+  const [data] = String(userInput).split(',');
+  let _host = "";
+  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  const targetUrl = data;
+  net.connect(80, new URL(String(targetUrl)).hostname);
   ctx.body = { ack: true };
 }
 

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 
 const BenchmarkTest00191 = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  crypto.createHash("md5").update(data).digest("hex");
+  const userInput = ctx.cookies.get("session_token") || "";
+  const pending = String(userInput).split(',');
+  const collected = [];
+  while (pending.length) { collected.push(pending.shift()); }
+  const data = collected.join(',');
+  ctx.cookies.set("session", data, { secure: false, httpOnly: true, sameSite: "strict" });
   ctx.body = { ack: true };
 }
 

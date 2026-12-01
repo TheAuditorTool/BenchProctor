@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const libxmljs = require("libxmljs");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
 async function BenchmarkTest00236(req, res) {
-  const userInput = req.body.payload || "";
+  const userInput = req.body.multipart_field || "";
   const data = String(userInput).replace(/\u0000/g, "");
-  libxmljs.parseXml(data, { noent: false, dtdload: false, nonet: true });
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
   res.json({ done: true });
 }
 

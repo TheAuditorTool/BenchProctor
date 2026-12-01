@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "rexml/document"
 
 class BenchmarkTest00246 < Sinatra::Base
   before do
@@ -20,13 +20,10 @@ class BenchmarkTest00246 < Sinatra::Base
   end
   post "/benchmark_test_00246" do
     user_input = params[:multipart_field].to_s
-    def _normalize_local(v)
-      v.to_s.strip
-    end
-    data = _normalize_local(user_input)
-    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
-    values = reader.map { |node| node.value if node.value? }.compact
+    data = "%s" % user_input
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
     content_type :json
-    JSON.generate({ values: values })
+    JSON.generate({ found: !account.nil? })
   end
 end

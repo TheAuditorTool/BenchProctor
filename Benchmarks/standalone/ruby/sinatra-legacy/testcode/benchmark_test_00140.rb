@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
 
 class BenchmarkTest00140 < Sinatra::Base
   before do
@@ -19,16 +18,10 @@ class BenchmarkTest00140 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00140" do
-    user_input = request.cookies["session_token"].to_s
-    data = format("%<value>s", value: user_input)
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + processed.to_s + ")")
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    data = "#{user_input}"
+    cookie_value = Rack::Utils.escape(data.to_s)
+    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict"
     content_type :json
     JSON.generate({ status: "ok" })
   end

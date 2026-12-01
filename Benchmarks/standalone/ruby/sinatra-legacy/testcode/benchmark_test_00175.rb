@@ -3,8 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "net/ldap"
 
 class BenchmarkTest00175 < Sinatra::Base
   before do
@@ -20,17 +18,10 @@ class BenchmarkTest00175 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00175" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    data = format("%<value>s", value: user_input)
-    schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%\-]+\z/) }
-    unless schema.call(value: data.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + processed.to_s + ")")
+    user_input = params[:upload][:filename].to_s rescue ""
+    data = "#{user_input}"
+    cookie_value = Rack::Utils.escape(data.to_s)
+    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict"
     content_type :json
     JSON.generate({ status: "ok" })
   end

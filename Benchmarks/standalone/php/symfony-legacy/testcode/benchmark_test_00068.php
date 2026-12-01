@@ -11,12 +11,10 @@ class BenchmarkTest00068Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        $data = sprintf('%s', $userInput);
-        $aes = new \phpseclib3\Crypt\AES('gcm');
-        $aes->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
-        $aes->setNonce($nonce = random_bytes(12));
-        $ciphertext = $nonce . $aes->encrypt((string)$data) . $aes->getTag();
+        $userInput = $request->getContent();
+        $thunk = function () use ($userInput) { return trim($userInput); };
+        $data = $thunk();
+        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
         return new JsonResponse(["committed" => true]);
     }
 }

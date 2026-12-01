@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, jsonify
+import json
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
@@ -19,9 +19,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00227", methods=["POST"])
 def BenchmarkTest00227():
-    env_value = os.environ.get('APP_INPUT', '')
-    data = '{}'.format(env_value)
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    value = label.upper()
-    return jsonify({'plan': value}), 200
+    user_id = request.args.get('id', '')
+    data = str(user_id).replace('\x00', '')
+    parsed = json.JSONDecoder().decode(str(data))
+    return jsonify({'parsed': str(parsed)}), 200

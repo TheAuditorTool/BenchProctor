@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
+import subprocess
 from fastapi.responses import JSONResponse
 
 
@@ -20,8 +21,7 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00344")
 async def BenchmarkTest00344(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    parts = str(cookie_value).split(',')
-    data = ' '.join(parts)
-    eval(str(data))
+    referer_value = request.headers.get('referer', '')
+    data = '%s' % (referer_value,)
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
     return {"updated": True}

@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
 
 class BenchmarkTest00163 < Sinatra::Base
   before do
@@ -19,9 +18,12 @@ class BenchmarkTest00163 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00163" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    data = user_input ? user_input : ''
-    URI.open(data).read
+    user_input = request.body.read
+    def _normalize_local(v)
+      v.to_s.strip
+    end
+    data = _normalize_local(user_input)
+    response.add_header("set-cookie", Rack::Utils.set_cookie_header("session", { value: data, httponly: true, same_site: :strict }))
     content_type :json
     JSON.generate({ status: "ok" })
   end

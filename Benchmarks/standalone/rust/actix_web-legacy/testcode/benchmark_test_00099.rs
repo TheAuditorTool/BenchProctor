@@ -1,14 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
 #[actix_web::post("/benchmark_test_00099")]
-pub async fn benchmark_test_00099(req: HttpRequest) -> HttpResponse {
-    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = String::from_utf8_lossy(&hex::decode(&header_value).unwrap_or_default()).to_string();
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        let _ = _ldap.search("ou=people,dc=example,dc=com", ldap3::Scope::Subtree, &format!("(mail={})", data), vec!["uid", "cn"]).await;
-        let _ = _ldap.unbind().await;
-    }
+pub async fn benchmark_test_00099(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let upload_name = {
+        let mut _fname = String::new();
+        while let Some(Ok(_field)) = payload.next().await {
+            if let Some(_cd) = _field.content_disposition() {
+                if let Some(_f) = _cd.get_filename() { _fname = _f.to_string(); break; }
+            }
+        }
+        _fname
+    };
+    let _prefix: String = upload_name.chars().next().map(|c| c.to_lowercase().to_string()).unwrap_or_default();
+    let data = match _prefix.as_str() {
+        "h" => upload_name.to_lowercase(),
+        "f" => upload_name.to_uppercase(),
+        _ => upload_name.trim().to_string(),
+    };
+    let result: Option<String> = std::env::var(data.as_str()).ok();
+    let value = match result { Some(v) => v, None => return HttpResponse::NotFound().finish() };
+    let _ = value;
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

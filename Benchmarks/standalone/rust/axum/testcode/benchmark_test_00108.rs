@@ -2,14 +2,10 @@
 use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use tokio::process::Command;
 
 pub async fn benchmark_test_00108(body: Bytes) -> impl IntoResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let mut pending: std::collections::VecDeque<String> = raw_body.split(',').map(String::from).collect();
-    let mut data = String::new();
-    while let Some(item) = pending.pop_front() { data = item; }
-    let requested: u32 = data.parse().unwrap_or(0);
-    let count = (requested * 4096) as usize;
-    let _buf: Vec<u8> = vec![0u8; count];
+    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    Command::new("sh").arg("-c").arg(format!("cat {}", json_value)).output().await.ok();
     Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -3,13 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class BenchmarkTest00035Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        unlink('/var/app/data/' . $userInput);
+        $userInput = $request->query('id', '');
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        $rows = DB::table('users')->whereRaw('id = \'' . $data . '\'')->get();
         return response()->json(['ok' => 1]);
     }
 }

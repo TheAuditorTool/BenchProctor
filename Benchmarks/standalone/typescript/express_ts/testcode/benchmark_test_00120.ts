@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nunjucks from "nunjucks";
 
 export const BenchmarkTest00120 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body?.field as string) || "";
-  const data = userInput != null ? userInput : '';
-  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
-  res.send(page);
+  const userInput = (req.query.id as string) || "";
+  const minstd = { state: (Date.now() % 2147483646) + 1, next() { this.state = (this.state * 48271) % 2147483647; return this.state; } };
+  const token = minstd.next().toString(36) + minstd.next().toString(36) + "-" + String(userInput).slice(0, 8);
+  res.json({ token }); return;
 }

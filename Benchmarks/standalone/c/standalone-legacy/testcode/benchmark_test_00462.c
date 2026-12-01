@@ -7,18 +7,20 @@
 #include <stdint.h>
 #include <time.h>
 
+struct c_payload { const char *value; };
+
 void benchmark_test_00462(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t _n = strlen(data);
-    char *_p = malloc(_n + 1);
+    struct c_payload _pd;
+    _pd.value = user_input;
+    const char *data = _pd.value;
+    char *_p = malloc(strlen(data) + 1);
     if (_p == NULL) return;
-    memcpy(_p, data, _n + 1);
+    strcpy(_p, data);
     printf("%s\n", _p);
+    if (strchr(_p, ';') != NULL) { free(_p); return; }
     free(_p);
-    memset(_p, 0, _n + 1);
 }

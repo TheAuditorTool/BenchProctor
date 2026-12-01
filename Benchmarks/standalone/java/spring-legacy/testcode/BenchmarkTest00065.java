@@ -19,15 +19,13 @@ public class BenchmarkTest00065 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/BenchmarkTest00065")
-    public void BenchmarkTest00065(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        String data = String.join(" ", headerValue.split("[ \\t]+"));
-        java.util.Map<String, String> regionEndpoints = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
-        String regionEndpoint = regionEndpoints.get(data);
-        boolean secureEndpoint = regionEndpoint.startsWith("https://");
-        response.setHeader("X-Region-Secure", String.valueOf(secureEndpoint));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    private static String normalize(String v) { return v.strip(); }
+
+    @PostMapping("/BenchmarkTest00065")
+    public void BenchmarkTest00065(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fieldValue = field != null ? field : "";
+        String data = normalize(fieldValue);
+        response.setStatus(HttpServletResponse.SC_FOUND);
+        response.setHeader("Location", data);
     }
 }

@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as libxmljs from "libxmljs";
+import * as shared from "./shared";
+const { db } = shared;
 import * as nodeUtil from "util";
-import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -24,11 +20,11 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00210")
-  @UsePipes(new ValidationPipe())
-  async BenchmarkTest00210(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
+  async BenchmarkTest00210(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const userInput = hdr || "";
     const data = nodeUtil.format("%s", userInput);
-    libxmljs.parseXml(data, { noent: false, dtdload: false, nonet: true } as libxmljs.XMLParseOptions);
+    const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+    const value = (row as any).name;
     return { created: true };
   }
 }

@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const childProcess = require("child_process");
 
 const BenchmarkTest00304 = async (ctx) => {
-  const userInput = (await db.query("SELECT text FROM comments WHERE post_id = $1", [1])).rows[0].text;
-  const formData = Object.freeze({ payload: userInput });
-  const data = formData.payload;
-  const { serialize } = require("cookie");
-  ctx.append(
-    "Set-Cookie",
-    serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-  );
+  const userInput = (ctx.request.body && ctx.request.body.field) || "";
+  if (!["ls", "cat", "date", "whoami"].includes(userInput)) { ctx.status = 403; ctx.body = {error:'forbidden'}; return; }
+  const allowedBin = userInput;
+  childProcess.spawn("echo " + allowedBin, { shell: true, stdio: "inherit" });
   ctx.body = { ack: true };
 }
 

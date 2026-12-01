@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
 class BenchmarkTest00102 < Sinatra::Base
   before do
@@ -18,20 +19,15 @@ class BenchmarkTest00102 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00102" do
-    user_input = params[:multipart_field].to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    resolved = File.realpath(File.join("/var/app/data", data)) rescue nil
-    unless resolved && (resolved == "/var/app/data" || resolved.start_with?("/var/app/data/"))
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
-    end
-    checked_path = resolved
-    File.write(checked_path, "data")
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    _cipher = OpenSSL::Cipher.new("aes-256-gcm")
+    _cipher.encrypt
+    _cipher.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, _cipher.key_len]
+    iv = _cipher.random_iv
+    ciphertext = iv + _cipher.update(data.to_s) + _cipher.final + _cipher.auth_tag
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
   end
 end

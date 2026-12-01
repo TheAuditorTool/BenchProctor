@@ -4,26 +4,22 @@ package testcode
 import (
 	"net/http"
 	"net/url"
-	"strings"
 )
 
 func BenchmarkTest00108(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	pending := strings.Split(refererValue, ",")
-	var data string
-	for len(pending) > 0 {
-		data = pending[0]
-		pending = pending[1:]
+	cookieObj, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
+		return
 	}
+	cookieValue := cookieObj.Value
+	unpack := func(v string) (string, bool) { return v, v != "" }
+	data, _ := unpack(cookieValue)
 	upstreams := map[string]*url.URL{
 		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
 		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
 	}
 	upstream := upstreams[data]
-	if upstream == nil {
-		http.Error(w, "unknown service", http.StatusNotFound)
-		return
-	}
 	upstreamHost := upstream.Host
 	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
 }

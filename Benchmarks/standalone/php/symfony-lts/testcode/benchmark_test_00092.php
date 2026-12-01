@@ -11,11 +11,13 @@ class BenchmarkTest00092Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$data);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
+        $zone = $zones[(string)$data] ?? null;
+        if ($zone === null) { return new JsonResponse(["error" => "not found"], 404); }
+        $zoneName = $zone->getName();
         return new JsonResponse(["committed" => true]);
     }
 }

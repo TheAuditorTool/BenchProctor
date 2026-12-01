@@ -2,10 +2,11 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/sha1"
+	"encoding/hex"
 	"io"
 	"net/http"
-	"os"
-	"strconv"
 )
 
 func BenchmarkTest00281(w http.ResponseWriter, r *http.Request) {
@@ -14,20 +15,10 @@ func BenchmarkTest00281(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	var data string
-	if rawBody != "" {
-		data = rawBody
-	}
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	procState, err := proc.Wait()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	xmlBody := string(rawBytes)
+	data := string(bytes.TrimSpace([]byte(xmlBody)))
+	digest := sha1.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

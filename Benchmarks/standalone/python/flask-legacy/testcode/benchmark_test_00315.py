@@ -1,16 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-from flask import Flask, jsonify
-import os
-import re
+from flask import Flask, current_app
+import jsonschema
+from flask import request, jsonify
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
 
@@ -26,13 +18,19 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00315/<path_param>", methods=["POST"])
-def BenchmarkTest00315(path_param):
-    path_value = path_param
-    data = RequestPayload(path_value).value
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
+@app.route("/BenchmarkTest00315", methods=["POST"])
+def BenchmarkTest00315():
+    referer_value = request.headers.get('Referer', '')
+    kind = 'json' if str(referer_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(referer_value).strip()
+        case _:
+            data = str(referer_value)
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.\\-]+$"})
+    except jsonschema.ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
     processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    current_app.config['ACTIVE_TENANT'] = str(processed)
     return jsonify({"result": "success"})

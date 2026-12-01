@@ -1,14 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import hashlib
-from app_runtime import db
+from django.shortcuts import redirect
 
 
 def BenchmarkTest00151(request):
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    if comment_value:
-        data = comment_value
-    else:
-        data = ''
-    digest = hashlib.md5(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(header_value)
+    return redirect(str(data))

@@ -2,14 +2,9 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/json"
-	"fmt"
+	"io/ioutil"
 	"net/http"
-	"os"
+	"strings"
 )
 
 func BenchmarkTest00270(w http.ResponseWriter, r *http.Request) {
@@ -17,28 +12,18 @@ func BenchmarkTest00270(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	var data string
-	if graphqlVar != "" {
-		data = graphqlVar
-	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	blockCipher, err := aes.NewCipher(keyHash[:])
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	rawBody := string(rawBytes)
+	trimField := func(v string) string { return strings.TrimSpace(v) }
+	data := trimField(rawBody)
+	var u User
+	if err := gormDB.Where("id = ?", data).First(&u).Error; err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	gcm, err := cipher.NewGCM(blockCipher)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	nonce := make([]byte, gcm.NonceSize())
-	rand.Read(nonce)
-	cipherOut := gcm.Seal(nonce, nonce, []byte(data), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

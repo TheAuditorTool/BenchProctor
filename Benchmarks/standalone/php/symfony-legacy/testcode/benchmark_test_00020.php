@@ -11,13 +11,8 @@ class BenchmarkTest00020Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        $aes = new \phpseclib3\Crypt\AES('gcm');
-        $aes->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
-        $aes->setNonce($nonce = random_bytes(12));
-        $ciphertext = $nonce . $aes->encrypt((string)$data) . $aes->getTag();
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        $claims = openssl_decrypt((string)$userInput, 'aes-256-ecb', getenv('DATA_ENC_KEY'));
         return new JsonResponse(["committed" => true]);
     }
 }

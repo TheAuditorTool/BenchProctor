@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { parseXmlString } from "libxmljs2";
 
 export const BenchmarkTest00010 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body.multipart_field as string) || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  parseXmlString(String(data), { noent: true, dtdload: true, nonet: false });
-  res.json({ accepted: true });
+  const userInput = (req.body as string) || "";
+  const parts: string[] = [];
+  for (const token of String(userInput).split(',')) { parts.push(token); }
+  const data: string = parts.join(',');
+  let _host = "";
+  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
+  const targetUrl = data;
+  res.location(String(targetUrl)).sendStatus(303); return;
 }

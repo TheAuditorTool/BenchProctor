@@ -31,16 +31,19 @@ public class BenchmarkTest00229 {
     }
 
     @GET
-    @Path("/BenchmarkTest00229")
+    @Path("/BenchmarkTest00229/{pathId}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00229(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = transform.apply(cookieValue);
-        java.util.Set<String> allowed = java.util.Set.of("ls", "cat", "date", "echo");
-        if (!allowed.contains(data)) { return Response.status(403).build(); }
-        String allowedBin = data;
-        Runtime.getRuntime().exec(new String[]{allowedBin}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response BenchmarkTest00229(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String pathValue = pathId;
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        byte[] streamNonce = new byte[12]; new java.security.SecureRandom().nextBytes(streamNonce);
+        org.bouncycastle.crypto.modes.ChaCha20Poly1305 aead = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
+        aead.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), streamNonce));
+        byte[] plain = pathValue.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[aead.getOutputSize(plain.length)];
+        int sealedLen = aead.processBytes(plain, 0, plain.length, sealed, 0);
+        aead.doFinal(sealed, sealedLen);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

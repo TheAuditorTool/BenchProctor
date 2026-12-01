@@ -11,11 +11,9 @@ class BenchmarkTest00170Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$userInput);
-        $price = $item->getAttribute('price');
+        $userInput = $request->headers->get('Referer', '');
+        $data = str_replace("\0", '', $userInput);
+        \Symfony\Component\Yaml\Yaml::parse((string)$data);
         return new JsonResponse(["committed" => true]);
     }
 }

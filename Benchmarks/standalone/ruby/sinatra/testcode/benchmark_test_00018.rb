@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
 class BenchmarkTest00018 < Sinatra::Base
   before do
@@ -18,14 +19,12 @@ class BenchmarkTest00018 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00018" do
-    user_input = request.body.read
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    JSON::Parser.new(data, create_additions: false).parse
+    user_input = params[:multipart_field].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
+    values = reader.map { |node| node.value if node.value? }.compact
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ values: values })
   end
 end

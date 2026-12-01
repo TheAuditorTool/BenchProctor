@@ -11,9 +11,8 @@ class BenchmarkTest00072Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00072
-    user_input = request.body.read
-    data = "#{user_input}"
-    response.set_header("Location", data)
-    head :found
+    user_input = request.headers["X-Forwarded-For"].to_s
+    File.write("/var/uploads/" + user_input, "data")
+    render json: { status: "ok" }
   end
 end

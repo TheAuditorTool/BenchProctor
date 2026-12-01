@@ -1,12 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-import html
-from django.http import HttpResponse
-from django.template import Template, Context
+from django.http import JsonResponse
+from Crypto.Hash import SHA256
 
 
 def BenchmarkTest00201(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    data = cookie_value if cookie_value else 'default'
-    processed = html.escape(data)
-    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(processed)}))
-    return HttpResponse(page)
+    xml_value = request.body.decode('utf-8')
+    parts = str(xml_value).split(',')
+    data = ' '.join(parts)
+    digest = SHA256.new(str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

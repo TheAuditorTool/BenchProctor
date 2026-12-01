@@ -2,36 +2,19 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/rc4"
-	"crypto/sha256"
-	"fmt"
+	"io/ioutil"
 	"net/http"
-	"os"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00045(c *gin.Context) {
-	var commentText string
-	DB.QueryRow("SELECT text FROM comments LIMIT 1").Scan(&commentText)
-	var data string
-	if commentText != "" {
-		data = commentText
-	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	messageKey := hmac.New(sha256.New, keyHash[:])
-	messageKey.Write(salt)
-	streamCipher, err := rc4.NewCipher(messageKey.Sum(nil)[:16])
+	header, err := c.FormFile("upload")
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	cipherOut := make([]byte, len(data))
-	streamCipher.XORKeyStream(cipherOut, []byte(data))
-	cipherOut = append(salt, cipherOut...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
+	uploadName := header.Filename
+	ioutil.WriteFile("/var/app/data/"+uploadName, []byte("data"), 0644)
+	c.JSON(200, gin.H{"code": "OK"})
 }

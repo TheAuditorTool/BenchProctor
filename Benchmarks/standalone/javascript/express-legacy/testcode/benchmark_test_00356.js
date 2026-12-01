@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
 
 async function BenchmarkTest00356(req, res) {
-  const userInput = (await require("./shared").mq.receive("app-events"));
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const { Sequelize, DataTypes } = require("sequelize");
-  const _sequelize = new Sequelize("sqlite::memory:", { logging: false });
-  const User = _sequelize.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
-  await User.findAll({ where: _sequelize.literal("name = :name"), replacements: { name: data } });
-  res.json({ done: true });
+  const userInput = req.headers.authorization || "";
+  const pending = String(userInput).split(',');
+  const collected = [];
+  while (pending.length) { collected.push(pending.shift()); }
+  const data = collected.join(',');
+  const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
+  res.send(fileContent);
 }
 
 module.exports = { BenchmarkTest00356 };

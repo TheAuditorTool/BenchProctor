@@ -2,20 +2,14 @@
 package testcode
 
 import (
+	"strings"
+
 	"github.com/gin-gonic/gin"
-	"github.com/microcosm-cc/bluemonday"
 )
 
 func BenchmarkTest00292(c *gin.Context) {
-	var dbValue string
-	DB.QueryRow("SELECT name FROM users LIMIT 1").Scan(&dbValue)
-	var data string
-	if len(dbValue) > 0 {
-		data = dbValue
-	} else {
-		data = "default"
-	}
-	processed := bluemonday.UGCPolicy().Sanitize(data)
-	htmlOut := "<div>" + processed + "</div>"
-	c.Data(200, "text/html", []byte(htmlOut))
+	pathValue := c.Param("id")
+	data := strings.ReplaceAll(pathValue, "\x00", "")
+	trustedSettings.Store("partner_callback_host", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

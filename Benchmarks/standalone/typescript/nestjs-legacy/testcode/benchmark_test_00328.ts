@@ -17,11 +17,10 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00328")
-  async BenchmarkTest00328(@Headers("referer") referer: string): Promise<unknown> {
-    const userInput = referer || "";
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)![1];
-    return { domain };
+  async BenchmarkTest00328(@Headers("authorization") auth: string): Promise<unknown> {
+    const userInput = auth || "";
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    new Function("return (" + String(data) + ");")();
+    return { created: true };
   }
 }

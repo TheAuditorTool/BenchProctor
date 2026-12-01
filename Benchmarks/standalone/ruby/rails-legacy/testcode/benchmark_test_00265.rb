@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
 class BenchmarkTest00265Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,18 +12,19 @@ class BenchmarkTest00265Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00265
-    user_input = request.body.read
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      render json: { error: "forbidden host" }, status: 403
+    user_input = request.headers["Authorization"].to_s
+    validator = Class.new do
+      include ActiveModel::Validations
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.\-]+\z/ }
+    end.new
+    validator.value = user_input.to_s
+    unless validator.valid?
+      render json: { error: "invalid" }, status: 400
       return
     end
-    target_url = data
-    redirect_to target_url, allow_other_host: true
+    processed = user_input
+    session[:data] = processed.to_s
+    render json: { status: "ok" }
   end
 end

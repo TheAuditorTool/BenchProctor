@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "open3"
 
 class BenchmarkTest00298 < Sinatra::Base
   before do
@@ -18,12 +19,9 @@ class BenchmarkTest00298 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00298" do
-    user_input = params[:q].to_s
-    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    return halt 404, JSON.generate({ error: "not found" }) if match.nil?
-    domain = match[:domain].downcase
+    user_input = request.body.read
+    Open3.capture2e("echo " + user_input)
     content_type :json
-    JSON.generate({ domain: domain })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
 
 export const BenchmarkTest00308 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (await db.query("SELECT text FROM comments WHERE post_id = $1", [1])).rows[0].text;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const digest = await crypto.subtle.digest("SHA-256", Buffer.from(String(data)));
-  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
+  const userInput = (req.body as string) || "";
+  const capture = (v: string) => (): string => v.trim();
+  const readInput = capture(userInput);
+  const data: string = readInput();
+  const recordCount = parseInt(String(data), 10);
+  const table = new ArrayBuffer((recordCount * 64) >>> 0);
+  res.json({ allocated: table.byteLength }); return;
 }

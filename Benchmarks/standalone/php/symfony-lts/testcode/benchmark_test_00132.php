@@ -11,10 +11,11 @@ class BenchmarkTest00132Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
+        $userInput = $request->headers->get('Referer', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        $outbound = new \GuzzleHttp\Psr7\Request('GET', (string)$data);
+        $http = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
+        $upstream = $http->send($outbound);
         return new JsonResponse(["committed" => true]);
     }
 }

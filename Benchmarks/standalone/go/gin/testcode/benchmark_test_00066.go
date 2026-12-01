@@ -2,17 +2,30 @@
 package testcode
 
 import (
-	"fmt"
-	"math/rand/v2"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-ldap/ldap/v3"
 )
 
 func BenchmarkTest00066(c *gin.Context) {
-	userID := c.Query("id")
-	tokenRNG := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-	apiToken := fmt.Sprintf("%016x", tokenRNG.Uint64())
-	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", userID, apiToken)
-	c.JSON(http.StatusOK, map[string]string{"token": apiToken})
+	headerValue := c.GetHeader("X-Custom-Header")
+	var data string
+	for _, token := range strings.Split(headerValue, ",") {
+		data = token
+	}
+	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if ldapErr != nil {
+		c.String(http.StatusInternalServerError, ldapErr.Error())
+		return
+	}
+	defer ldapConn.Close()
+	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
+	sr, _ := ldapConn.Search(searchReq)
+	if sr != nil {
+		c.Header("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

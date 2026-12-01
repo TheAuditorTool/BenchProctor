@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
 
 class BenchmarkTest00319Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,11 +11,15 @@ class BenchmarkTest00319Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00319
-    user_input = request.user_agent.to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
-    render json: { found: !account.nil? }
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    data = user_input ? user_input : ''
+    resolved = File.realpath(File.join("/var/app/data", data)) rescue nil
+    unless resolved && (resolved == "/var/app/data" || resolved.start_with?("/var/app/data/"))
+      render json: { error: "forbidden" }, status: 403
+      return
+    end
+    checked_path = resolved
+    File.delete(checked_path)
+    render json: { status: "ok" }
   end
 end

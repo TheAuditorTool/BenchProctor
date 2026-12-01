@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import * as ldapjs from "ldapjs";
 
 export const BenchmarkTest00329 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["user-agent"] as string) || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const blockKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
-  const blockIv = crypto.randomBytes(12);
-  const sealer = crypto.createCipheriv("aes-256-gcm", blockKey, blockIv);
-  stream.Readable.from([String(data)]).pipe(sealer).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([blockIv, sealer.getAuthTag()])));
-  res.json({ accepted: true });
+  const userInput = (req.body.field as string) || "";
+  const transform = (v: string): string => v.trim();
+  const data: string = transform(userInput);
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  const password = String(req.body.password ?? "");
+  if (!password) { res.status(400).json({ error: "password required" }); return; }
+  const authenticated = await new Promise<boolean>((resolve) => {
+    ldapClient.bind("uid=" + data + ",ou=people,dc=example,dc=com", password, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
+  });
+  res.json({ authenticated }); return;
 }

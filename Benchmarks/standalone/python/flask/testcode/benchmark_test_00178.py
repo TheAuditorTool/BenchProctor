@@ -1,8 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
-from urllib.parse import unquote
+import subprocess
 from flask import Flask, request, jsonify
+import re
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = Flask(__name__)
 
@@ -21,12 +26,10 @@ def _handle_unexpected(exc):
 @app.route("/BenchmarkTest00178", methods=["POST"])
 def BenchmarkTest00178():
     field_value = request.form.get('field', '')
-    data = unquote(field_value)
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    processed = _bounded
-    quantity = int(processed)
-    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
-    return jsonify({'total_cents': int(total_cents)}), 200
+    reader = make_reader(field_value)
+    data = reader()
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    subprocess.run('echo ' + str(processed), shell=True)
+    return jsonify({"result": "success"})

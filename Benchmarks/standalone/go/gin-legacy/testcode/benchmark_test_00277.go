@@ -2,22 +2,25 @@
 package testcode
 
 import (
+	"io/ioutil"
 	"net/http"
+	"path/filepath"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00277(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	capture := func() string { return strings.TrimSpace(fieldValue) }
-	data := capture()
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
+	uaValue := c.GetHeader("User-Agent")
+	var data string
+	for _, token := range strings.Split(uaValue, ",") {
+		data = token
+	}
+	checkedPath := filepath.Join("/var/app/data", filepath.Base(data))
+	content, err := ioutil.ReadFile(checkedPath)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
 		return
 	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']")
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "text/plain", content)
 }

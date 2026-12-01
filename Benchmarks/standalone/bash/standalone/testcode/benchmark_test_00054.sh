@@ -2,12 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00054() {
-  user_input="$HTTP_COOKIE"
-  printf -v data "%s" "${user_input}"
-  _bool_re='^(true|false|1|0)$'
-  if [[ ! "$data" =~ $_bool_re ]]; then echo "invalid bool" >&2; exit 1; fi
-  parsed_bool="$data"
-  xsltproc --param user "'$parsed_bool'" /etc/app/user_lookup.xsl /var/data/users.xml
+  user_input="$(cat /dev/stdin)"
+  data=$(echo "$user_input" | jq -r '.value // empty' 2>/dev/null || echo "")
+  reset_code="$RANDOM$RANDOM"
+  redis-cli -s /var/run/redis.sock SETEX "reset:$data" 900 "$reset_code" >/dev/null
 }
 
 benchmark_test_00054 "$@"

@@ -11,9 +11,10 @@ class BenchmarkTest00275Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00275
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    render inline: "<p><%= comment %></p>", locals: { comment: data }
+    user_input = (params[:variables] || {})[:input].to_s
+    data = ''
+    user_input.split(',').each { |token| data = token }
+    File.write("/var/uploads/" + data, "data")
+    render json: { status: "ok" }
   end
 end

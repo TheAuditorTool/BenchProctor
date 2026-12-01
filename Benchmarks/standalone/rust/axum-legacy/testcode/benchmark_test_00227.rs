@@ -1,15 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 
-pub async fn benchmark_test_00227(body: Bytes) -> impl IntoResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let captured = json_value.clone();
-    let reader = move || captured.trim().to_string();
-    let data = reader();
-    let processed = html_escape::encode_text(&data).to_string();
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
-    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => processed })).unwrap_or_default();
-    return ([("content-type", "text/html")], _page).into_response();
+pub async fn benchmark_test_00227(headers: HeaderMap) -> impl IntoResponse {
+    let forwarded_ip = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = match forwarded_ip.chars().next() { Some(_) => forwarded_ip.clone(), None => "default".to_string() };
+    return ([("content-type", "text/html")], format!("<div>{}</div>", data)).into_response();
 }

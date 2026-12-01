@@ -2,8 +2,8 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
-	"strings"
 )
 
 func BenchmarkTest00215(w http.ResponseWriter, r *http.Request) {
@@ -11,9 +11,13 @@ func BenchmarkTest00215(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var commentText string
-	DB.QueryRow("SELECT text FROM comments LIMIT 1").Scan(&commentText)
-	data := strings.ReplaceAll(commentText, "\x00", "")
-	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	uaValue := r.Header.Get("User-Agent")
+	var data string
+	if len(uaValue) > 0 {
+		data = uaValue
+	} else {
+		data = "default"
+	}
+	redisClient.HSet(context.Background(), "session:"+ctxString(r, ctxKeyUser), map[string]interface{}{"display_name": data, "locale": "en"})
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

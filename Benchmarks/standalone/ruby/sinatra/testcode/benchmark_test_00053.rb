@@ -3,6 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "net/ldap"
 
 class BenchmarkTest00053 < Sinatra::Base
   before do
@@ -18,10 +20,18 @@ class BenchmarkTest00053 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00053" do
-    user_input = request.cookies["session_token"].to_s
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    response.add_header("set-cookie", Rack::Utils.set_cookie_header("session", { value: data, secure: true, httponly: true, same_site: :strict }))
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%\-]+\z/) }
+    unless schema.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    processed = data
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: ENV.fetch("LDAP_BIND_DN"), password: ENV.fetch("LDAP_BIND_PASSWORD") })
+    ldap.replace_attribute("uid=" + processed.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
     content_type :json
     JSON.generate({ status: "ok" })
   end

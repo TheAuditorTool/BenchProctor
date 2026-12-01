@@ -2,11 +2,10 @@
 package testcode
 
 import (
-	"context"
-	"encoding/hex"
+	"io/ioutil"
 	"net/http"
-	"os/exec"
-	"time"
+	"path/filepath"
+	"strings"
 )
 
 func BenchmarkTest00052(w http.ResponseWriter, r *http.Request) {
@@ -14,23 +13,16 @@ func BenchmarkTest00052(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
+	uaValue := r.Header.Get("User-Agent")
+	var data string
+	for _, token := range strings.Split(uaValue, ",") {
+		data = token
+	}
+	checkedPath := filepath.Join("/var/app/data", filepath.Base(data))
+	content, err := ioutil.ReadFile(checkedPath)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	cookieValue := cookieObj.Value
-	hexBytes, _ := hex.DecodeString(cookieValue)
-	data := string(hexBytes)
-	allowedBins := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
-	if !allowedBins[data] {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	allowedBin := data
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", allowedBin)
-	output, _ := cmd.CombinedOutput()
-	w.Write(output)
+	w.Write(content)
 }

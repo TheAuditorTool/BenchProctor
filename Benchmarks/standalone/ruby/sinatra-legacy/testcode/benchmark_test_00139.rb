@@ -18,9 +18,10 @@ class BenchmarkTest00139 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00139" do
-    user_input = params[:id].to_s
-    JSON.parse(user_input)
-    content_type :json
-    JSON.generate({ status: "ok" })
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    content_type :html
+    erb "<p><%= comment %></p>", locals: { comment: data }
   end
 end

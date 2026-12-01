@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Req } from "@nestjs/common";
+import { Controller, Post, Req } from "@nestjs/common";
 import { Request, Response } from "express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,12 +18,10 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00001")
-  async BenchmarkTest00001(@Body("multipart_field") mf: string, @Req() req: Request): Promise<unknown> {
-    const userInput = mf || "";
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
-    return { created: true };
+  async BenchmarkTest00001(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const [data] = String(userInput).split(',');
+    const token = crypto.randomBytes(16).toString("hex");
+    return { token, label: String(data) };
   }
 }

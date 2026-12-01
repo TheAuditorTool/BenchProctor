@@ -11,12 +11,8 @@ class BenchmarkTest00080Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $hashCtx = hash_init('sha256');
-        hash_update($hashCtx, (string)$data);
-        $digest = hash_final($hashCtx);
+        $userInput = $request->headers->get('Referer', '');
+        unlink('/var/app/data/' . $userInput);
         return new JsonResponse(["committed" => true]);
     }
 }

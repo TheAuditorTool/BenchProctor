@@ -11,10 +11,11 @@ class BenchmarkTest00236Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        $data = "{$userInput}";
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Host', '');
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->set('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
+        return $resp;
     }
 }

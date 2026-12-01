@@ -20,10 +20,16 @@ public class BenchmarkTest00021 {
     }
 
     @GetMapping("/BenchmarkTest00021")
-    public void BenchmarkTest00021(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        String data = String.join(" ", userId.split("[ \\t]+"));
-        request.getServletContext().setAttribute("siteBanner", data);
+    public void BenchmarkTest00021(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String authHeader = authorization != null ? authorization : "";
+        java.util.Properties container = new java.util.Properties();
+        container.setProperty("value", authHeader);
+        String data = container.getProperty("value", "");
+        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

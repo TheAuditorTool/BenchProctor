@@ -11,13 +11,11 @@ class BenchmarkTest00071Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00071
-    user_input = (params[:variables] || {})[:input].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    content = File.read("/var/app/data/" + data)
-    render json: { content: content }
+    user_input = request.headers["Origin"].to_s
+    data = "#{user_input}"
+    _coerced = Float(data, exception: false).to_s
+    parsed_num = _coerced
+    Rails.application.config.x.announcement = parsed_num.to_s
+    render json: { status: "ok" }
   end
 end

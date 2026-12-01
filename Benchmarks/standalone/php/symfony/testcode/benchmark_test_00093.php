@@ -11,13 +11,10 @@ class BenchmarkTest00093Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $data = hex2bin($userInput);
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        if ($item === null) { return new JsonResponse(["error" => "not found"], 404); }
-        $price = $item->getAttribute('price');
+        $userInput = $request->cookies->get('session_token', '');
+        $thunk = function () use ($userInput) { return trim($userInput); };
+        $data = $thunk();
+        exec('tar -czf /tmp/backup.tgz -- ' . (string)$data);
         return new JsonResponse(["committed" => true]);
     }
 }

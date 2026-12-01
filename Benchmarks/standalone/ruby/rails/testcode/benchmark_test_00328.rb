@@ -11,14 +11,13 @@ class BenchmarkTest00328Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00328
-    user_input = request.headers["X-Forwarded-For"].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
+    user_input = request.headers["X-Custom-Header"].to_s
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
+      data = user_input
     end
-    processed = data
-    send_data("<div>" + processed + "</div>", type: "text/html", disposition: "inline")
+    content = File.read("/var/app/data/" + data)
+    render json: { content: content }
   end
 end

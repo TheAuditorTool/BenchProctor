@@ -20,12 +20,10 @@ class BenchmarkTest00293 < Sinatra::Base
   post "/benchmark_test_00293" do
     user_input = params[:field].to_s
     data = "%s" % user_input
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    content_type :html
-    erb "<p><%= comment %></p>", locals: { comment: processed }
+    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    parsed_bool = _coerced
+    settings.set(:announcement, parsed_bool.to_s)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

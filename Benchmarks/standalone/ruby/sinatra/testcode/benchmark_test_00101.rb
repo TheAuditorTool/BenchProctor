@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "socket"
 
 class BenchmarkTest00101 < Sinatra::Base
   before do
@@ -18,14 +19,10 @@ class BenchmarkTest00101 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00101" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    data = "%s" % user_input
-    unless data =~ /\A[a-zA-Z0-9 _.%\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    system("echo " + processed)
+    user_input = request.cookies["session_token"].to_s
+    data = ''
+    user_input.split(',').each { |token| data = token }
+    TCPSocket.new(URI.parse(data.to_s).host, 80).close
     content_type :json
     JSON.generate({ status: "ok" })
   end

@@ -18,11 +18,12 @@ class BenchmarkTest00170 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00170" do
-    user_input = ENV["APP_INPUT"] || ""
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    IO.popen(["sh", "-c", "echo " + data], &:read)
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    data = "#{user_input}"
+    hasher = OpenSSL::Digest.new("SHA256")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ digest: digest })
   end
 end

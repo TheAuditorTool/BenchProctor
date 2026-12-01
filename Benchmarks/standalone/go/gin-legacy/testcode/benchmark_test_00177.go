@@ -2,9 +2,7 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"encoding/hex"
-	"io"
+	"io/ioutil"
 	"net/http"
 	"strings"
 
@@ -12,22 +10,20 @@ import (
 )
 
 func BenchmarkTest00177(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	jsonValue := reqBody.Payload
-	data := strings.ReplaceAll(jsonValue, "\x00", "")
-	tokenBytes := make([]byte, 16)
-	_, err := io.ReadFull(rand.Reader, tokenBytes)
+	rawBody := string(rawBytes)
+	var data string
+	for _, token := range strings.Split(rawBody, ",") {
+		data = token
+	}
+	content, err := ioutil.ReadFile("/var/app/data/" + data)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusNotFound, "not found")
 		return
 	}
-	apiToken := hex.EncodeToString(tokenBytes)
-	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
-	c.JSON(http.StatusOK, map[string]string{"token": apiToken})
+	c.Data(200, "text/plain", content)
 }

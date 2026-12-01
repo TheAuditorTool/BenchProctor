@@ -8,10 +8,10 @@ class BenchmarkTest00217Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        $response = response()->json(['ok' => 1]);
-        $response->header('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
-        return $response;
+        $userInput = $request->json('variables.input', '');
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $e) { $data = $userInput; }
+        $claims = openssl_decrypt((string)$data, 'aes-256-ecb', getenv('DATA_ENC_KEY'));
+        return response()->json(['ok' => 1]);
     }
 }

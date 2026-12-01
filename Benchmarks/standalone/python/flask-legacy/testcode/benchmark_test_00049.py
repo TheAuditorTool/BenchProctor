@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import ctypes
+import io
+import xml.sax
+import defusedxml.sax
 from flask import Flask, request, jsonify
 
 
@@ -19,13 +21,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00049", methods=["POST"])
 def BenchmarkTest00049():
-    field_value = request.form.get('field', '')
-    data = ' '.join(str(field_value).split())
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    processed = _bounded
-    count = int(processed)
-    records = ctypes.create_string_buffer(min(count, 65536) * 64)
-    return jsonify({'allocated': len(records)}), 200
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    data = str(json_value).replace('\x00', '')
+    parser = defusedxml.sax.make_parser()
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return jsonify({"result": "success"})

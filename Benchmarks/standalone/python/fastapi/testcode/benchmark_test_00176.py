@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from fastapi import Form
-import defusedxml.ElementTree
-from fastapi.responses import JSONResponse
+import ctypes
+from starlette.responses import JSONResponse
 
 
 app = FastAPI()
@@ -21,11 +20,14 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00176")
-async def BenchmarkTest00176(request: Request, field: str = Form('')):
-    field_value = field
-    if field_value:
-        data = field_value
-    else:
-        data = ''
-    defusedxml.ElementTree.fromstring(str(data))
-    return {"updated": True}
+async def BenchmarkTest00176(request: Request):
+    cookie_value = request.cookies.get('session_token', '')
+    data = cookie_value if cookie_value else 'default'
+    try:
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid integer'}, status_code=400)
+    processed = _bounded
+    count = int(processed)
+    records = ctypes.create_string_buffer(min(count, 65536) * 64)
+    return JSONResponse({'allocated': len(records)}, status_code=200)

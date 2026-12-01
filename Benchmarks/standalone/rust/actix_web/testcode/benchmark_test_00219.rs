@@ -1,16 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use tokio::net::TcpStream;
-use url::Url;
+use actix_web::{HttpRequest, HttpResponse};
 
 #[actix_web::post("/benchmark_test_00219")]
-pub async fn benchmark_test_00219() -> HttpResponse {
-    let api_value = crate::shared::fetch_url("https://api.partner.example.com/v1/records");
-    let parsed = Url::parse(&api_value).unwrap_or_else(|_| Url::parse("http://invalid").unwrap());
-    static _RE_HOST: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(api\\.priv\\.local|cdn\\.edgecdn\\.io)$").unwrap());
-    if !_RE_HOST.is_match(parsed.host_str().unwrap_or("")) { return HttpResponse::Forbidden().finish(); }
-    let target_url = api_value.clone();
-    let _sock_host = if target_url.contains("://") { url::Url::parse(&target_url).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default() } else { target_url.clone() };
-    TcpStream::connect(format!("{}:80", _sock_host)).await.ok();
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn benchmark_test_00219(req: HttpRequest) -> HttpResponse {
+    let cookie_value = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
+    let data = cookie_value.replace("\t", " ");
+    HttpResponse::build(actix_web::http::StatusCode::SEE_OTHER).insert_header((actix_web::http::header::LOCATION, data.as_str())).finish()
 }

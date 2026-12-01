@@ -2,10 +2,9 @@
 package testcode
 
 import (
-	"fmt"
 	"io/ioutil"
 	"net/http"
-	"strings"
+	"strconv"
 )
 
 func BenchmarkTest00068(w http.ResponseWriter, r *http.Request) {
@@ -13,22 +12,13 @@ func BenchmarkTest00068(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_apiResp, _apiErr := http.Get("https://api.svc.cluster/data")
-	if _apiErr != nil {
-		return
-	}
-	defer _apiResp.Body.Close()
-	_apiBytes, _ := ioutil.ReadAll(_apiResp.Body)
-	apiValue := string(_apiBytes)
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", apiValue)
-	data := relayBuilder.String()
-	query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
-	rows, err := DB.Query(query)
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer rows.Close()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	xmlBody := string(rawBytes)
+	requested, _ := strconv.Atoi(xmlBody)
+	wrapped := int32(requested + 1)
+	w.Header().Set("X-Wrapped", strconv.Itoa(int(wrapped)))
 }

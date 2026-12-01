@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "base64"
 
 class BenchmarkTest00084Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -13,9 +13,15 @@ class BenchmarkTest00084Controller < ApplicationController
   end
   def benchmark_test_00084
     user_input = request.body.read
-    data = user_input.force_encoding("UTF-8")
-    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
-    values = reader.map { |node| node.value if node.value? }.compact
-    render json: { values: values }
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    aes = OpenSSL::Cipher::AES.new(256, :ECB)
+    aes.encrypt
+    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    ciphertext = aes.update(data.to_s) + aes.final
+    render json: { ciphertext: Base64.strict_encode64(ciphertext) }
   end
 end

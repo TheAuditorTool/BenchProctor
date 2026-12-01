@@ -11,11 +11,9 @@ class BenchmarkTest00043Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00043
-    user_input = cookies[:session_token].to_s
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    token = rand(1000000)
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO reset_tokens (account, token) VALUES (?, ?)", data.to_s, token]))
-    render json: { reset: "sent" }
+    user_input = request.headers["X-Forwarded-For"].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    render inline: "<p><%= raw comment %></p>", locals: { comment: data }
   end
 end

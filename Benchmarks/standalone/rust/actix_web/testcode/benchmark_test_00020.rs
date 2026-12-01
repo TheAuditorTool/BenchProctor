@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
+use actix_web::{HttpResponse, web};
 
 #[actix_web::post("/benchmark_test_00020")]
-pub async fn benchmark_test_00020() -> HttpResponse {
-    let comment_value = crate::shared::db_fetch_one("SELECT text FROM comments LIMIT 1");
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", comment_value).ok();
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio }}</div>").ok();
-    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => data })).unwrap_or_default();
-    return HttpResponse::Ok().content_type("text/html").body(_page);
+pub async fn benchmark_test_00020(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let user_id = query.get("id").cloned().unwrap_or_default();
+    let data = String::from_utf8_lossy(&hex::decode(&user_id).unwrap_or_default()).to_string();
+    let result: Option<String> = std::env::var(data.as_str()).ok();
+    let value = match result { Some(v) => v, None => return HttpResponse::NotFound().finish() };
+    let _ = value;
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import subprocess
-import base64
-from fastapi.responses import JSONResponse
+from lxml import etree
+from starlette.responses import JSONResponse
 
 
 app = FastAPI()
@@ -22,7 +21,18 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00006")
 async def BenchmarkTest00006(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    data = base64.b64decode(raw_body).decode('utf-8', 'ignore')
-    subprocess.run(['echo', data], shell=False)
+    cookie_value = request.cookies.get('session_token', '')
+    kind = 'json' if str(cookie_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(cookie_value).strip()
+        case _:
+            data = str(cookie_value)
+    try:
+        _coerced = float(data)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    processed = _coerced
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    tree.xpath('/users/user[@name="' + str(processed) + '"]')
     return {"updated": True}

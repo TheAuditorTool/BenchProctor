@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-from django.http import HttpResponse
-from django.template import Template, Context
+from django.http import JsonResponse
 
 
 def BenchmarkTest00232(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    data = json.loads(json_value).get('value', '')
-    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
-    return HttpResponse(page)
+    ua_value = request.META.get('HTTP_USER_AGENT', '')
+    parts = str(ua_value).split(',')
+    data = ' '.join(parts)
+    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    label = plan_labels.get(str(data))
+    if label is None:
+        return JsonResponse({'error': 'unknown plan'}, status=404)
+    value = label.upper()
+    return JsonResponse({'plan': value}, status=200)

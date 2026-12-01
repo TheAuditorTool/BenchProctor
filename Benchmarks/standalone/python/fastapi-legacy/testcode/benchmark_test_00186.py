@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from fastapi import Form
+import ctypes
+from pydantic import BaseModel
 from starlette.responses import JSONResponse
-import re
 
+
+class UserInput(BaseModel):
+    payload: str = ''
 
 app = FastAPI()
 
@@ -21,12 +24,14 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00186")
-async def BenchmarkTest00186(request: Request, field: str = Form('')):
-    field_value = field
-    data, _sep, _rest = str(field_value).partition('\x00')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    code = compile(str(processed), '<rule>', 'exec')
-    exec(code)
-    return {"updated": True}
+async def BenchmarkTest00186(request: Request, req: UserInput):
+    json_value = req.payload
+    kind = 'json' if str(json_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(json_value).strip()
+        case _:
+            data = str(json_value)
+    count = int(str(data))
+    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
+    return JSONResponse({'allocated': len(records)}, status_code=200)

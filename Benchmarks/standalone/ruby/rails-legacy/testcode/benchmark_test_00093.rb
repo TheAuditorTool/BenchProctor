@@ -11,10 +11,15 @@ class BenchmarkTest00093Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00093
-    user_input = request.headers["X-Custom-Header"].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    ActiveRecord::Base.connection.exec_query("SELECT * FROM users WHERE id = ?", "SQL", [ActiveRecord::Relation::QueryAttribute.new("id", data, ActiveRecord::Type::String.new)], prepare: true)
-    render json: { status: "ok" }
+    user_input = request.referer.to_s
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    host = URI.parse(data).host rescue ""
+    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
+      render json: { error: "forbidden host" }, status: 403
+      return
+    end
+    target_url = data
+    redirect_to target_url, allow_other_host: true
   end
 end

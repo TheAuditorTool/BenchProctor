@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
+const ldapjs = require("ldapjs");
 
 const BenchmarkTest00359 = async (ctx) => {
-  const userInput = (await db.query("SELECT text FROM comments WHERE post_id = $1", [1])).rows[0].text;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  crypto.createHash("md5").update(data).digest("hex");
+  const userInput = ctx.request.headers["x-custom-header"] || "";
+  const data = Buffer.from(userInput, "hex").toString();
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = data;
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.compare("uid=" + processed + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
   ctx.body = { ack: true };
 }
 

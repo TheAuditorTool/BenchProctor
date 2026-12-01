@@ -2,14 +2,17 @@
 // SPDX-License-Identifier: Apache-2.0
 namespace App\Http\Controllers;
 
+use Illuminate\Http\Request;
 
 class BenchmarkTest00122Controller
 {
-    public function __invoke()
+    public function __invoke(Request $request)
     {
-        $userInput = getenv('APP_INPUT') ?: '';
-        $data = str_replace("\0", '', $userInput);
-        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->json('payload', '');
+        $data = sprintf('%s', $userInput);
+        $stream = function () use ($data) {
+            echo '<div class="comment">' . $data . '</div>';
+        };
+        return response()->stream($stream, 200, ['Content-Type' => 'text/html']);
     }
 }

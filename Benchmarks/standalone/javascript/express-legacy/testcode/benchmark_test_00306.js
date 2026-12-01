@@ -2,9 +2,10 @@
 const childProcess = require("child_process");
 
 async function BenchmarkTest00306(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+  const userInput = req.body.field || "";
+  if (!["ls", "cat", "date", "whoami"].includes(userInput)) { res.status(403).json({error:'forbidden'}); return; }
+  const allowedBin = userInput;
+  childProcess.spawn("echo " + allowedBin, { shell: true, stdio: "inherit" });
   res.json({ done: true });
 }
 

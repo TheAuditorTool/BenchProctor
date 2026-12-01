@@ -11,9 +11,9 @@ class BenchmarkTest00296Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00296
-    user_input = params[:id].to_s
-    data = user_input ? user_input : ''
-    content = File.read("/var/app/data/" + data)
-    render json: { content: content }
+    user_input = cookies[:session_token].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    send_data("<div>" + data + "</div>", type: "text/html", disposition: "inline")
   end
 end

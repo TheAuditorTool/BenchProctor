@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "cgi"
 
 class BenchmarkTest00063Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,14 +11,11 @@ class BenchmarkTest00063Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00063
-    user_input = request.query_parameters[:q].to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    cookie_value = CGI.escape(data.to_s)
-    response.set_header("Set-Cookie", "session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict")
-    render json: { status: "ok" }
+    user_input = (params[:variables] || {})[:input].to_s
+    data = "#{user_input}"
+    hasher = OpenSSL::Digest.new("SHA256")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
+    render json: { digest: digest }
   end
 end

@@ -1,11 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
 import os
-from sqlalchemy import create_engine
+import json
 from fastapi.responses import JSONResponse
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 app = FastAPI()
 
@@ -24,9 +22,6 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00033")
 async def BenchmarkTest00033(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    parts = str(header_value).split(',')
-    data = ' '.join(parts)
-    with _engine.connect() as conn:
-        conn.exec_driver_sql('SELECT * FROM users WHERE id = :id', {'id': data})
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    os.unlink('/var/app/data/' + str(graphql_var))
     return {"updated": True}

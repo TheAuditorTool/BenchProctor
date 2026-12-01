@@ -11,13 +11,9 @@ class BenchmarkTest00173Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $processed . "']");
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        [$data] = [$userInput, 'http'];
+        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
         return new JsonResponse(["committed" => true]);
     }
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, StreamableFile } from "@nestjs/common";
+import { Controller, Post, Req, BadRequestException } from "@nestjs/common";
 import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -19,7 +19,12 @@ export class BenchmarkController {
   @Post("BenchmarkTest00354")
   async BenchmarkTest00354(@Req() req: Request): Promise<unknown> {
     const userInput = ((req as any).rawBody as string) || "";
-    const data = userInput != null ? userInput : '';
-    return new StreamableFile(Buffer.from("<section>" + data + "</section>"), { type: "text/html; charset=utf-8" });
+    let data;
+    try { data = JSON.parse(userInput).value || ""; }
+    catch (e) { data = String(userInput); }
+    if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const processed = data;
+    Object.assign(req.session, { data: String(processed), expiresAt: Date.now() + 900000 });
+    return { created: true };
   }
 }

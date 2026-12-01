@@ -7,44 +7,15 @@
 #include <stdint.h>
 #include <time.h>
 
-typedef struct ldap LDAP;
-typedef struct ldapmsg LDAPMessage;
-#define LDAP_SCOPE_SUBTREE 2
-#define LDAP_OPT_PROTOCOL_VERSION 0x0011
-#define LDAP_VERSION3 3
-extern int ldap_initialize(LDAP **_ldp, const char *_uri);
-extern int ldap_set_option(LDAP *_ld, int _option, const void *_invalue);
-extern int ldap_simple_bind_s(LDAP *_ld, const char *_who, const char *_passwd);
-extern int ldap_search_ext_s(LDAP *_ld, const char *_base, int _scope, const char *_filter, char **_attrs, int _attrsonly, void *_sc, void *_cc, void *_tmo, int _slim, LDAPMessage **_res);
-struct berval { unsigned long bv_len; char *bv_val; };
-#define LDAP_COMPARE_TRUE 6
-extern int ldap_compare_ext_s(LDAP *_ld, const char *_dn, const char *_attr, struct berval *_value, void *_sc, void *_cc);
-extern int ldap_unbind_ext_s(LDAP *_ld, void *_sc, void *_cc);
-
 void benchmark_test_00487(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
-    }
-    LDAP *_ld = NULL;
-    const char *_ldap_url = getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    ldap_simple_bind_s(_ld, NULL, NULL);
-    char _dn[512];
-    snprintf(_dn, sizeof(_dn), "uid=%s,ou=people,dc=example,dc=com", data);
-    struct berval _role = { 5, (char *)"admin" };
-    int _rc = ldap_compare_ext_s(_ld, _dn, "employeeType", &_role, NULL, NULL);
-    printf("%s\n", _rc == LDAP_COMPARE_TRUE ? "admin" : "user");
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    char _buf[16] = "fixedcontent12";
+    char _out[256];
+    size_t _span = (size_t)strtoul(data, NULL, 10);
+    if (_span > sizeof(_buf)) _span = sizeof(_buf);
+    memcpy(_out, _buf, _span);
+    printf("%.*s\n", (int)_span, _out);
 }

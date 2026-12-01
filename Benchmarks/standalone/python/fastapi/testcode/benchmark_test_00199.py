@@ -1,9 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import subprocess
-from fastapi import Form
+import yaml
 from fastapi.responses import JSONResponse
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = FastAPI()
 
@@ -21,8 +25,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00199")
-async def BenchmarkTest00199(request: Request, field: str = Form('')):
-    field_value = field
-    data = '{}'.format(field_value)
-    subprocess.run(['echo', data], shell=False)
+async def BenchmarkTest00199(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    reader = make_reader(xml_value)
+    data = reader()
+    yaml.load(data, Loader=yaml.UnsafeLoader)
     return {"updated": True}

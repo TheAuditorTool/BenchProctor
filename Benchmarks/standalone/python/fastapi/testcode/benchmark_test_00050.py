@@ -1,16 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import json
-from starlette.responses import JSONResponse
-import importlib
+from pydantic import BaseModel
+from lxml import etree
+from fastapi.responses import JSONResponse
 
 
-def _revive_typed(fields):
-    type_name = fields.pop('__type__', None)
-    if type_name is None:
-        return fields
-    module_name, _, class_name = type_name.rpartition('.')
-    return getattr(importlib.import_module(module_name), class_name)(**fields)
+class UserInput(BaseModel):
+    payload: str = ''
 
 app = FastAPI()
 
@@ -28,9 +24,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00050")
-async def BenchmarkTest00050(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    parts = str(ua_value).split(',')
-    data = ' '.join(parts)
-    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
-    return JSONResponse({'parsed': str(parsed)}, status_code=200)
+async def BenchmarkTest00050(request: Request, req: UserInput):
+    json_value = req.payload
+    data = json_value if json_value else 'default'
+    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
+    etree.fromstring(str(data).encode(), _parser)
+    return {"updated": True}

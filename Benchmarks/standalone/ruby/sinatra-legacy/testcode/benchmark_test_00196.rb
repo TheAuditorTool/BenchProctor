@@ -18,10 +18,13 @@ class BenchmarkTest00196 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00196" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    match = user_input.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    domain = match[:domain].downcase
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    def _normalize_local(v)
+      v.to_s.strip
+    end
+    data = _normalize_local(user_input)
+    redirect data
     content_type :json
-    JSON.generate({ domain: domain })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -2,13 +2,11 @@
 
 const BenchmarkTest00248 = async (ctx) => {
   const userInput = ctx.query.id || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const { stringifySetCookie } = require("cookie");
-  ctx.append(
-    "Set-Cookie",
-    stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict" }),
-  );
+  const pending = String(userInput).split(',');
+  const collected = [];
+  while (pending.length) { collected.push(pending.shift()); }
+  const data = collected.join(',');
+  ctx.cookies.set("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
   ctx.body = { ack: true };
 }
 

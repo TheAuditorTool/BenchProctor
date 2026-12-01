@@ -12,14 +12,13 @@ class BenchmarkTest00161Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00161
-    user_input = request.query_parameters[:q].to_s
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    _cipher = OpenSSL::Cipher.new("des-ede3-cbc")
-    _cipher.encrypt
-    _cipher.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, _cipher.key_len]
-    iv = _cipher.random_iv
-    ciphertext = iv + _cipher.update(data.to_s) + _cipher.final
+    user_input = request.headers["X-Custom-Header"].to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    aes = OpenSSL::Cipher::AES.new(256, :GCM)
+    aes.encrypt
+    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    nonce = aes.random_iv
+    ciphertext = nonce + aes.update(data.to_s) + aes.final + aes.auth_tag
     render json: { ciphertext: Base64.strict_encode64(ciphertext) }
   end
 end

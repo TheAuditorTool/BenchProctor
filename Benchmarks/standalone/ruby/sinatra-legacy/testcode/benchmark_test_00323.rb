@@ -3,10 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+require "nokogiri"
 
 class BenchmarkTest00323 < Sinatra::Base
   before do
@@ -22,14 +19,16 @@ class BenchmarkTest00323 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00323" do
-    user_input = DB[:comments].first&.fetch(:text, "").to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+    user_input = params[:upload][:filename].to_s rescue ""
+    payload, _origin = user_input, 'http'
+    data = payload
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    digest = Digest::MD5.hexdigest(data.to_s)
+    processed = data
+    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + processed + "']")
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ status: "ok" })
   end
 end

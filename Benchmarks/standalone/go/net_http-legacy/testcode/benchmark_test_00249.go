@@ -2,8 +2,11 @@
 package testcode
 
 import (
+	"context"
 	"io/ioutil"
 	"net/http"
+	"regexp"
+	"strings"
 )
 
 func BenchmarkTest00249(w http.ResponseWriter, r *http.Request) {
@@ -11,17 +14,20 @@ func BenchmarkTest00249(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	refererValue := r.Header.Get("Referer")
-	allowed := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !allowed[refererValue] {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	checkedPath := "/var/app/data/" + refererValue
-	content, err := ioutil.ReadFile(checkedPath)
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	w.Write(content)
+	rawBody := string(rawBytes)
+	var data string
+	for _, token := range strings.Split(rawBody, ",") {
+		data = token
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	processed := data
+	r = r.WithContext(context.WithValue(r.Context(), ctxKeyData, processed))
 }

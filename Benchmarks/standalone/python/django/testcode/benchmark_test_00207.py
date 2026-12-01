@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
+import json
 
 
 def BenchmarkTest00207(request):
-    host_value = request.META.get('HTTP_HOST', '')
-    match = re.match(r'^[^@]+@([^@]+)$', str(host_value))
-    domain = match.group(1)
-    return JsonResponse({'domain': domain}, status=200)
+    ua_value = request.META.get('HTTP_USER_AGENT', '')
+    try:
+        data = json.loads(ua_value).get('value', ua_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = ua_value
+    request.session.update({'data': str(data)})
+    return JsonResponse({"saved": True})

@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
-import { Response } from "express";
-import { IsString } from "class-validator";
+import { Controller, Post, Req, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -22,13 +19,14 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00310")
-  @UsePipes(new ValidationPipe())
-  async BenchmarkTest00310(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    JSON.parse(data);
+  async BenchmarkTest00310(@Req() req: Request): Promise<unknown> {
+    const userInput = ((req as any).rawBody as string) || "";
+    const formData = Object.freeze({ payload: userInput });
+    const data = formData.payload;
+    const resolved = path.resolve("/var/app/data", data);
+    if (!resolved.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
+    const checkedPath = resolved;
+    fs.writeFileSync(checkedPath, "data");
     return { created: true };
   }
 }

@@ -6,15 +6,18 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/sha.h>
+
+struct c_ctx { const char *captured; };
+static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
 
 void benchmark_test_00274(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    char *_dst = malloc(32);
-    if (_dst == NULL) return;
-    sprintf(_dst, "user=%s", user_input);
-    puts(_dst);
-    free(_dst);
+    struct c_ctx _clx = { user_input };
+    const char *data = c_capture(&_clx);
+    unsigned char _digest[64];
+    SHA512((const unsigned char *)data, strlen(data), _digest);
 }

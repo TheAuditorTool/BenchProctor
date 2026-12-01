@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
 
 async function BenchmarkTest00253(req, res) {
-  const userInput = req.body || "";
-  const data = String(userInput).slice(0, 200);
-  fs.unlinkSync("/var/app/data/" + data);
+  const userInput = req.body?.payload || "";
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
   res.json({ done: true });
 }
 

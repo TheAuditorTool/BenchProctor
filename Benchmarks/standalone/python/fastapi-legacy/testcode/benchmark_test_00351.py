@@ -1,13 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from lxml import etree
-from fastapi.responses import JSONResponse
+import secrets
+from starlette.responses import JSONResponse
+from app_runtime import db
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 app = FastAPI()
 
@@ -26,9 +22,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00351")
 async def BenchmarkTest00351(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    reader = make_reader(multipart_value)
-    data = reader()
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
-    return {"updated": True}
+    cookie_value = request.cookies.get('session_token', '')
+    data = '%s' % (cookie_value,)
+    token = secrets.token_hex(32)
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

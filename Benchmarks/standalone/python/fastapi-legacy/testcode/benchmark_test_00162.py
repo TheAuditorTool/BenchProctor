@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
 from starlette.responses import JSONResponse
-import urllib.parse
+import ctypes
 
 
 app = FastAPI()
@@ -19,14 +19,12 @@ async def _handle_unexpected(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"error": "internal"})
 
 
-@app.post("/BenchmarkTest00162")
-async def BenchmarkTest00162(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    parts = []
-    for token in str(cookie_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers['set-cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+@app.post("/BenchmarkTest00162/{id}")
+async def BenchmarkTest00162(request: Request, id: str):
+    path_value = id
+    def normalize(value):
+        return value.strip()
+    data = normalize(path_value)
+    requested = int(str(data))
+    wrapped = ctypes.c_int32(requested + 1).value
+    return JSONResponse({'wrapped': wrapped}, status_code=200)

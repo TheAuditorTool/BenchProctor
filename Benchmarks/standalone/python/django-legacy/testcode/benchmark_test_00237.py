@@ -1,16 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.contrib.auth.models import User
+import ldap
+import os
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 def BenchmarkTest00237(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    reader = make_reader(auth_header)
-    data = reader()
-    User.objects.filter(id=data).first()
+    xml_value = request.body.decode('utf-8')
+    data = '%s' % (xml_value,)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
     return JsonResponse({"saved": True})

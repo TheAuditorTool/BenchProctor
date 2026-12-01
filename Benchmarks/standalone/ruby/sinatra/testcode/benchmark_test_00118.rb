@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "yaml"
 
 class BenchmarkTest00118 < Sinatra::Base
   before do
@@ -20,10 +20,9 @@ class BenchmarkTest00118 < Sinatra::Base
   end
   post "/benchmark_test_00118" do
     user_input = request.body.read
-    data = "%s" % user_input
-    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
-    values = reader.map { |node| node.value if node.value? }.compact
+    data = user_input ? user_input : ''
+    YAML.safe_load(data)
     content_type :json
-    JSON.generate({ values: values })
+    JSON.generate({ status: "ok" })
   end
 end

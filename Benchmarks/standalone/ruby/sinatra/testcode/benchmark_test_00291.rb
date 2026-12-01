@@ -5,7 +5,6 @@ require "uri"
 require "openssl"
 
 class BenchmarkTest00291 < Sinatra::Base
-  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,15 +18,10 @@ class BenchmarkTest00291 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00291" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    session[:data] = processed.to_s
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    data = ''
+    user_input.split(',').each { |token| data = token }
+    File.write("/var/uploads/" + data, "data")
     content_type :json
     JSON.generate({ status: "ok" })
   end

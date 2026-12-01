@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "nokogiri"
 
 class BenchmarkTest00035 < Sinatra::Base
   before do
@@ -19,13 +19,10 @@ class BenchmarkTest00035 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00035" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
+    user_input = request.body.read
+    data = user_input.gsub("\u0000", "")
+    _doc = Nokogiri::XML(data) { |config| config.nonet.nodtdload }
+    _ = _doc
     content_type :json
     JSON.generate({ status: "ok" })
   end

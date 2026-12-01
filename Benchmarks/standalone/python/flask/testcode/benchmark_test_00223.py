@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
+import ldap3
+import re
 from flask import Flask, request, jsonify
-from app_runtime import db
+import os
 
 
 def make_reader(raw):
@@ -25,9 +26,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00223", methods=["POST"])
 def BenchmarkTest00223():
-    raw_body = request.get_data(as_text=True)
-    reader = make_reader(raw_body)
+    ua_value = request.headers.get('User-Agent', '')
+    reader = make_reader(ua_value)
     data = reader()
-    token = '%032x' % random.SystemRandom().getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'token': str(token)}), 200
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(processed) + ')', attributes=['cn'])
+    return jsonify({"result": "success"})

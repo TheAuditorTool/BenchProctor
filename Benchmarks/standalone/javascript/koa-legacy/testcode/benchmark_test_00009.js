@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const ldapjs = require("ldapjs");
+const crypto = require("crypto");
 
 const BenchmarkTest00009 = async (ctx) => {
-  const userInput = (await db.query("SELECT text FROM comments WHERE post_id = $1", [1])).rows[0].text;
-  const capture = (v) => () => String(v).trim();
-  const readInput = capture(userInput);
-  const data = readInput();
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
-  ctx.body = { ack: true };
+  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
+  let data;
+  try { data = JSON.parse(userInput).value || ""; }
+  catch (e) { data = String(userInput); }
+  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
+  ctx.body = { fingerprint: Buffer.from(digest).toString("hex") }; return;
 }
 
 module.exports = { BenchmarkTest00009 };

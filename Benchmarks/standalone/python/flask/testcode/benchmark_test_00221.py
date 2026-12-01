@@ -1,7 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask import Flask, request, jsonify
-import ctypes
+import base64
+import pickle
 
+
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
 
@@ -19,10 +27,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00221", methods=["POST"])
 def BenchmarkTest00221():
-    field_value = request.form.get('field', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(field_value)
-    requested = int(str(data))
-    wrapped = ctypes.c_int32(requested + 1).value
-    return jsonify({'wrapped': wrapped}), 200
+    upload_name = request.files['upload'].filename
+    data = RequestPayload(upload_name).value
+    pickle.loads(base64.b64decode(data))
+    return jsonify({"result": "success"})

@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "redcarpet"
 
 class BenchmarkTest00251 < Sinatra::Base
   before do
@@ -18,9 +19,11 @@ class BenchmarkTest00251 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00251" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    JSON.parse(user_input)
-    content_type :json
-    JSON.generate({ status: "ok" })
+    user_input = params[:id].to_s
+    payload, _origin = user_input, 'http'
+    data = payload
+    processed = Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(data)
+    content_type :html
+    erb "<p><%= comment %></p>", locals: { comment: processed }
   end
 end

@@ -2,7 +2,10 @@
 package testcode
 
 import (
+	"context"
+	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -17,8 +20,13 @@ func BenchmarkTest00155(c *gin.Context) {
 		return
 	}
 	jsonValue := reqBody.Payload
-	segments := strings.Split(jsonValue, ",")
-	data := strings.Join(segments, " ")
-	htmlOut := "<div>" + data + "</div>"
-	c.Data(200, "text/html", []byte(htmlOut))
+	data := fmt.Sprintf("%s", jsonValue)
+	_lower := strings.ToLower(data)
+	if !strings.HasPrefix(_lower, "t") && !strings.HasPrefix(_lower, "f") && _lower != "1" && _lower != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
+		return
+	}
+	parsedBool := strconv.FormatBool(strings.HasPrefix(_lower, "t") || _lower == "1")
+	redisClient.HSet(context.Background(), "session:"+c.GetString("user"), map[string]any{"display_name": parsedBool, "locale": "en"})
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -3,18 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class BenchmarkTest00019Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        [$data] = [$userInput, 'http'];
-        $dbh = DB::getPdo();
-        $stmt = $dbh->prepare('SELECT * FROM users WHERE id = \'' . $data . '\'');
-        $stmt->execute();
-        $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+        $userInput = $request->header('User-Agent', '');
+        $data = str_replace("\0", '', $userInput);
+        if (!preg_match('#^[a-zA-Z0-9_.%]+$#', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $processed = $data;
+        exec('tar -czf /tmp/backup.tgz -- ' . (string)$processed);
         return response()->json(['ok' => 1]);
     }
 }

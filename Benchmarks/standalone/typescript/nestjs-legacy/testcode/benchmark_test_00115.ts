@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Res, ForbiddenException } from "@nestjs/common";
+import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as net from "net";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,15 +18,11 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00115")
-  async BenchmarkTest00115(@Headers("authorization") auth: string, @Res() res: Response): Promise<unknown> {
-    const userInput = auth || "";
-    const capture = (v: string) => (): string => v.trim();
-    const readInput = capture(userInput);
-    const data: string = readInput();
-    let _host = "";
-    try { _host = new URL(String(data)).hostname; } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { throw new ForbiddenException({error:"host not allowed"}); }
-    const targetUrl = data;
-    return res.redirect(303, String(targetUrl));
+  async BenchmarkTest00115(@Body("multipart_field") mf: string): Promise<unknown> {
+    const userInput = mf || "";
+    const transform = (v: string): string => v.trim();
+    const data: string = transform(userInput);
+    net.connect(80, new URL(String(data)).hostname);
+    return { created: true };
   }
 }

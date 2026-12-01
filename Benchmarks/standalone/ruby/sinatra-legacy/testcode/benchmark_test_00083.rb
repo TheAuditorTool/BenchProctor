@@ -18,12 +18,11 @@ class BenchmarkTest00083 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00083" do
-    user_input = request.body.read
-    data = sprintf("%s", user_input)
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    limit = plan.fetch(:requests)
+    user_input = params[:upload][:filename].to_s rescue ""
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    response.set_cookie(:session, { value: data, httponly: true, same_site: :strict })
     content_type :json
-    JSON.generate({ requests: limit })
+    JSON.generate({ status: "ok" })
   end
 end

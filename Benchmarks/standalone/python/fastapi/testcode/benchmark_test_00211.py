@@ -1,10 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import ldap
+import numpy as np
 from starlette.responses import JSONResponse
-import os
-from pydantic import Field, ValidationError, create_model
-from app_runtime import db
 
 
 app = FastAPI()
@@ -24,18 +21,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00211")
 async def BenchmarkTest00211(request: Request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    kind = 'json' if str(db_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(db_value).strip()
-        case _:
-            data = str(db_value)
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.#%\\-]+$")))(value=str(data))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return {"updated": True}
+    multipart_value = (await request.form()).get('multipart_field', '')
+    data = str(multipart_value).replace('\x00', '')
+    quantity = int(str(data))
+    total_cents = np.int32(quantity) * np.int32(1999)
+    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)

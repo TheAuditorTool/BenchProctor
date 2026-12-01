@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "open-uri"
 
 class BenchmarkTest00025Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,13 +13,14 @@ class BenchmarkTest00025Controller < ApplicationController
   end
   def benchmark_test_00025
     user_input = request.body.read
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
+    data = "#{user_input}"
+    host = URI.parse(data).host rescue ""
+    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
+      render json: { error: "forbidden host" }, status: 403
+      return
     end
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("aes-256-cbc"), OpenSSL::PKCS7::BINARY)
-    render json: { envelope: envelope.to_pem }
+    target_url = data
+    URI.open(target_url, redirect: false).read
+    render json: { status: "ok" }
   end
 end

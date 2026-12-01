@@ -2,9 +2,8 @@
 import { Request, Response } from "express";
 
 export const BenchmarkTest00218 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  res.json({ accepted: true });
+  const userInput = (req.headers["x-custom-header"] as string) || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
+  res.json({ token });
 }

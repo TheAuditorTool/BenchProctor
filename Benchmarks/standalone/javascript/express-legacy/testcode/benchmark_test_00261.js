@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
 
 async function BenchmarkTest00261(req, res) {
-  const userInput = req.params.id || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  return res.status(302).set("Location", String(targetUrl)).end();
+  const userInput = req.headers["user-agent"] || "";
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  childProcess.execFileSync("echo", [data]);
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00261 };

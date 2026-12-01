@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "cgi/escape"
 
 class BenchmarkTest00121Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,11 +12,14 @@ class BenchmarkTest00121Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00121
-    user_input = request.body.read
-    payload, _origin = user_input, 'http'
-    data = payload
-    result = User.find_by(name: data)
-    value = result.name
-    render json: { name: value }
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    cookie_value = CGI.escape(data.to_s)
+    response.set_header("Set-Cookie", "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict")
+    render json: { status: "ok" }
   end
 end

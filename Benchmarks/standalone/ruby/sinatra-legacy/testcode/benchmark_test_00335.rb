@@ -18,12 +18,13 @@ class BenchmarkTest00335 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00335" do
-    user_input = params[:multipart_field].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    eval(parsed_num)
+    user_input = params[:field].to_s
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
+      data = user_input
+    end
+    JSON.parse(data, create_additions: true)
     content_type :json
     JSON.generate({ status: "ok" })
   end

@@ -8,13 +8,8 @@ class BenchmarkTest00329Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        $aes = new \phpseclib3\Crypt\AES('gcm');
-        $aes->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
-        $aes->setNonce($nonce = random_bytes(12));
-        $ciphertext = $nonce . $aes->encrypt((string)$data) . $aes->getTag();
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        $digest = hash('sha256', (string)$userInput);
         return response()->json(['ok' => 1]);
     }
 }

@@ -5,7 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.net.*;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
@@ -31,20 +30,19 @@ public class BenchmarkTest00061 {
         }
     }
 
+    record FormData(String payload) {}
+
     @GET
     @Path("/BenchmarkTest00061")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00061(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        java.util.function.Supplier<String> valueSupplier = () -> hostValue.strip();
-        String data = valueSupplier.get();
+    public Response BenchmarkTest00061(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String refererValue = referer != null ? referer : "";
+        FormData payload = new FormData(refererValue);
+        String data = payload.payload();
         java.net.URI parsed = java.net.URI.create(data);
         String parsedHost = parsed.getHost() == null ? "" : parsed.getHost();
         if (!parsedHost.matches("^(api\\.svc\\.local|cdn\\.acmecdn\\.net)$")) { return Response.status(403).build(); }
         String targetUrl = data;
-        String socketRaw = String.valueOf(targetUrl);
-        String socketHost = socketRaw.contains("://") ? java.net.URI.create(socketRaw).getHost() : socketRaw;
-        new Socket(socketHost, 80).close();
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+        return Response.seeOther(java.net.URI.create(targetUrl)).build();
     }
 }

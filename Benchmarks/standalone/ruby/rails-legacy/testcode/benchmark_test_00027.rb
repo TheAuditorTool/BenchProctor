@@ -11,8 +11,12 @@ class BenchmarkTest00027Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00027
-    user_input = request.headers["Authorization"].to_s
-    data = "#{user_input}"
-    render html: ("<div>" + data + "</div>").html_safe
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    def _normalize_local(v)
+      v.to_s.strip
+    end
+    data = _normalize_local(user_input)
+    ActiveRecord::Base.connection.exec_query("SELECT * FROM users WHERE id = '" + data + "'", "SQL", [], prepare: true)
+    render json: { status: "ok" }
   end
 end

@@ -2,14 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00006() {
-  user_input="`cat /dev/stdin`"
-  data=""
-  while IFS= read -r line || [ -n "$line" ]; do data+="$line"$'\n'; done <<< "$user_input"
-  data="${data%$'\n'}"
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  record_count=$data
-  (( buffer_bytes = record_count * 4096 ))
-  truncate -s "$buffer_bytes" /var/app/spool/batch.buf
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  printf '%s' "$data" | xmllint --nonet --dropdtd - | xsltproc --nonet /etc/app/order_summary.xsl -
 }
 
 benchmark_test_00006 "$@"

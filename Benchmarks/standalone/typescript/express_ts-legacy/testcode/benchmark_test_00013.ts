@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as ldapjs from "ldapjs";
 
 export const BenchmarkTest00013 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body.field as string) || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.parse("//user[name='" + processed + "']").select({ node: usersDoc });
-  res.json({ accepted: true });
+  const userInput = (req.cookies?.session_token as string) || "";
+  const data = `${userInput}`;
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  const password = String(req.body.password ?? "");
+  if (!password) { res.status(400).json({ error: "password required" }); return; }
+  const authenticated = await new Promise<boolean>((resolve) => {
+    ldapClient.bind("uid=" + data + ",ou=people,dc=example,dc=com", password, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
+  });
+  res.json({ authenticated }); return;
 }

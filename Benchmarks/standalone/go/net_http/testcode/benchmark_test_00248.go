@@ -2,24 +2,27 @@
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
-	"strings"
 )
 
 func BenchmarkTest00248(w http.ResponseWriter, r *http.Request) {
-	pathValue := strings.TrimPrefix(r.URL.Path, "/api/")
-	data := strings.ReplaceAll(pathValue, "\x00", "")
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE id = $1")
-	if err != nil {
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	jsonValue := reqBody.Payload
+	var data string
+	if jsonValue != "" {
+		data = jsonValue
+	}
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query(data)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer rows.Close()
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

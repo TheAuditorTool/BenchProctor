@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "yaml"
 
 class BenchmarkTest00161 < Sinatra::Base
   before do
@@ -19,9 +18,13 @@ class BenchmarkTest00161 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00161" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    data = format("%<value>s", value: user_input)
-    YAML.safe_load(data)
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    IO.popen(["sh", "-c", "echo " + data], &:read)
     content_type :json
     JSON.generate({ status: "ok" })
   end

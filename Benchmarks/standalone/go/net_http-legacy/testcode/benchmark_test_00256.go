@@ -2,10 +2,8 @@
 package testcode
 
 import (
-	"fmt"
-	"html"
+	"encoding/base64"
 	"net/http"
-	"strings"
 )
 
 func BenchmarkTest00256(w http.ResponseWriter, r *http.Request) {
@@ -13,9 +11,15 @@ func BenchmarkTest00256(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	data := func(v string) string { return strings.TrimSpace(v) }(headerValue)
-	processed := html.EscapeString(data)
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, "<p>Results for %s</p>", processed)
+	cookieObj, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
+		return
+	}
+	cookieValue := cookieObj.Value
+	decodedBytes, _ := base64.StdEncoding.DecodeString(cookieValue)
+	data := string(decodedBytes)
+	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	w.Header().Add("Set-Cookie", sessionCookie.String())
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

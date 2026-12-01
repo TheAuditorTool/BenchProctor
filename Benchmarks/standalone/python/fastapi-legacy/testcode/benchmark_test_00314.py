@@ -1,12 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from starlette.middleware.sessions import SessionMiddleware
 from fastapi import FastAPI, Request
+import subprocess
+from fastapi import Form
 from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
-app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
 
 
 @app.middleware("http")
@@ -22,11 +21,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00314")
-async def BenchmarkTest00314(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    parts = []
-    for token in str(upload_name).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    request.session['data'] = str(data)
+async def BenchmarkTest00314(request: Request, field: str = Form('')):
+    field_value = field
+    parts = str(field_value).split(',')
+    data = ' '.join(parts)
+    subprocess.run('echo ' + str(data), shell=True)
     return {"updated": True}

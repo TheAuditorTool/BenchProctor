@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
+import hashlib
 
 
 def BenchmarkTest00045(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    data = '%s' % str(origin_value)
-    parsed = json.loads(data)
-    return JsonResponse({'parsed': str(parsed)}, status=200)
+    host_value = request.META.get('HTTP_HOST', '')
+    digest = hashlib.sha3_256(str(host_value).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

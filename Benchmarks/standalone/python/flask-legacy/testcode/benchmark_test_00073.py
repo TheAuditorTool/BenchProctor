@@ -1,7 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
 from flask import Flask, request, jsonify
+import re
 
+
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
 
@@ -19,9 +26,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00073", methods=["POST"])
 def BenchmarkTest00073():
-    upload_name = request.files['upload'].filename
-    data = f'{upload_name!s}'
-    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
+    cookie_value = request.cookies.get('session_token', '')
+    data = RequestPayload(cookie_value).value
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
         return jsonify({'error': 'forbidden'}), 400
     processed = data
     with open('/var/app/data/' + str(processed), 'r') as fh:

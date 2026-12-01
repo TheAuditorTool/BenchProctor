@@ -18,12 +18,10 @@ class BenchmarkTest00041 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00041" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    data = "%s" % user_input
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    limit = plan.fetch(:requests)
-    content_type :json
-    JSON.generate({ requests: limit })
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    payload, _origin = user_input, 'http'
+    data = payload
+    content_type :html
+    erb "<p><%= comment %></p>", locals: { comment: data }
   end
 end

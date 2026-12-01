@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeSerialize from "node-serialize";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -18,12 +17,10 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00073")
-  async BenchmarkTest00073(@Headers("referer") referer: string): Promise<unknown> {
-    const userInput = referer || "";
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { parts.push(token); }
-    const data: string = parts.join(',');
-    nodeSerialize.unserialize(data);
+  async BenchmarkTest00073(@Headers("user-agent") ua: string): Promise<unknown> {
+    const userInput = ua || "";
+    const data = String(userInput).replace(/\u0000/g, "");
+    eval(data);
     return { created: true };
   }
 }

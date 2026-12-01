@@ -19,13 +19,11 @@ public class BenchmarkTest00245 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/BenchmarkTest00245")
-    public void BenchmarkTest00245(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : authHeader.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
+    @PostMapping(path="/BenchmarkTest00245", consumes="text/plain")
+    public void BenchmarkTest00245(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String rawData = rawBody != null ? rawBody : "";
+        String data = String.join(" ", rawData.split("[ \\t]+"));
+        if (!data.matches("^[a-zA-Z0-9 _.%~\\-]+$")) { response.sendError(400); return; }
         javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
         javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
         String userRole = roleQuery.evaluate(new org.xml.sax.InputSource(new java.io.StringReader("<users><user name=\"alice\" role=\"viewer\"/><user name=\"bob\" role=\"admin\"/></users>")));

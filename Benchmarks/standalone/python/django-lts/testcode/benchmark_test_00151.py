@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from Crypto.Hash import SHA256
-import json
-from app_runtime import db
+from dataclasses import dataclass
 
 
-def BenchmarkTest00151(request):
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    try:
-        data = json.loads(comment_value).get('value', comment_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = comment_value
-    digest = SHA256.new(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
+
+def BenchmarkTest00151(request, path_param):
+    path_value = path_param
+    form = FormData(payload=path_value)
+    data = form.payload
+    request.session['data'] = str(data)
+    return JsonResponse({"saved": True})

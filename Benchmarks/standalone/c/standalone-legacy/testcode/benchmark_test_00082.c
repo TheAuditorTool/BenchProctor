@@ -12,10 +12,14 @@ static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return 
 void benchmark_test_00082(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("DB_ROW_VALUE");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
     const char *(*_fn)(const char *) = c_passthrough;
     const char *data = _fn(user_input);
-    char *_dst = malloc(16);
-    if (_dst) { strcpy(_dst, data); printf("%s\n", _dst); free(_dst); }
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    free(_p);
+    _p = NULL;
+    if (_p) printf("%s\n", _p);
 }

@@ -11,10 +11,12 @@ class BenchmarkTest00304Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00304
-    user_input = request.headers["Authorization"].to_s
-    data = sprintf("%s", user_input)
-    checked_path = "/var/app/data/" + File.basename(data)
-    File.delete(checked_path)
+    user_input = request.host.to_s
+    payload, _origin = user_input, 'http'
+    data = payload
+    _coerced = Float(data, exception: false).to_s
+    parsed_num = _coerced
+    RubyVM::InstructionSequence.compile(parsed_num.to_s).eval
     render json: { status: "ok" }
   end
 end

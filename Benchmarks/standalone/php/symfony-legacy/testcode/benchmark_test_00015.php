@@ -2,21 +2,24 @@
 // SPDX-License-Identifier: Apache-2.0
 namespace App\Controller;
 
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
 
 #[Route('/BenchmarkTest00015', methods: ['POST'])]
 class BenchmarkTest00015Controller
 {
-    public function __invoke(Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT name FROM users LIMIT 1');
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$data, LIBXML_NONET);
-        $name = $doc->getElementsByTagName('name')->item(0)?->textContent;
+        $userInput = $request->getContent();
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $reader = new \XMLReader();
+        $reader->XML((string)$data, null, LIBXML_NONET);
+        $name = '';
+        while ($reader->read()) {
+            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
+        }
         return new JsonResponse(["committed" => true]);
     }
 }

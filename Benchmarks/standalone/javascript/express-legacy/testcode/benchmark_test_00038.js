@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
 async function BenchmarkTest00038(req, res) {
-  const userInput = (await db.query("SELECT text FROM comments WHERE post_id = $1", [1])).rows[0].text;
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const token = crypto.randomBytes(16).toString("hex");
-  res.json({ token, label: String(data) });
+  const userInput = req.headers.host || "";
+  if (!/^(asc|desc|name|created)$/.test(String(userInput))) { res.status(400).json({error:"invalid"}); return; }
+  const processed = userInput;
+  const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
+  xpath.select("//user[name='" + processed + "']", xmlDoc);
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00038 };

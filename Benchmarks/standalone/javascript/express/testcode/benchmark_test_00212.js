@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeUtil = require("util");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
 async function BenchmarkTest00212(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const { quota } = planQuotas.get(String(data));
-  res.json({ quota }); return;
+  const userInput = req.headers["user-agent"] || "";
+  const data = nodeUtil.format("%s", userInput);
+  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const processed = data;
+  const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
+  xpath.select("//user[name='" + processed + "']", xmlDoc);
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00212 };

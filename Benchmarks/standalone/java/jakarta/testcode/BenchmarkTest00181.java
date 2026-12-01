@@ -5,6 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import java.io.*;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
@@ -33,9 +34,16 @@ public class BenchmarkTest00181 {
     @GET
     @Path("/BenchmarkTest00181")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00181(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        String data = headerValue.replace("\u0000", "");
-        return Response.ok("<div>" + data + "</div>", MediaType.TEXT_HTML).build();
+    public Response BenchmarkTest00181(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
+        java.util.Properties container = new java.util.Properties();
+        container.setProperty("value", forwardedIp);
+        String data = container.getProperty("value", "");
+        byte[] serBytes = java.util.Base64.getDecoder().decode(data);
+        try (ObjectInputStream ois = new ObjectInputStream(new java.io.ByteArrayInputStream(serBytes))) {
+            Object obj = ois.readObject();
+            response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
+        }
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

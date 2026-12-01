@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from starlette.middleware.sessions import SessionMiddleware
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi import HTTPException
+from urllib.parse import urlparse
+from starlette.responses import JSONResponse
+import re
 
 
 app = FastAPI()
-app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
 
 
 @app.middleware("http")
@@ -23,6 +23,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00353")
 async def BenchmarkTest00353(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    request.session.update({'data': str(ua_value)})
-    return {"updated": True}
+    origin_value = request.headers.get('origin', '')
+    data = f'{origin_value!s}'
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    target_url = data
+    raise HTTPException(status_code=303, headers={'Location': str(target_url)})

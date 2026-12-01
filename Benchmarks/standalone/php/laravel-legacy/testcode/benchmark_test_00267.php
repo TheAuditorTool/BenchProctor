@@ -8,10 +8,12 @@ class BenchmarkTest00267Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        system('gzip -f /var/app/reports/' . (string)$data);
+        $userInput = $request->header('User-Agent', '');
+        $data = str_replace("\0", '', $userInput);
+        $aes = new \phpseclib3\Crypt\AES('gcm');
+        $aes->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $aes->setNonce($nonce = random_bytes(12));
+        $ciphertext = $nonce . $aes->encrypt((string)$data) . $aes->getTag();
         return response()->json(['ok' => 1]);
     }
 }

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
+use axum::response::Json;
+use tokio::process::Command;
 
-pub async fn benchmark_test_00053(headers: HeaderMap) -> impl IntoResponse {
-    let ua_value = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let (payload, _origin) = (ua_value.clone(), "http");
-    let data = payload;
-    return ([("content-type", "text/html")], format!("<div>{}</div>", data)).into_response();
+pub async fn benchmark_test_00053(body: Bytes) -> impl IntoResponse {
+    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    Command::new("echo").arg(&json_value).output().await.ok();
+    Json(serde_json::json!({"count": 0})).into_response()
 }

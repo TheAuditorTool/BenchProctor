@@ -18,20 +18,23 @@ extern xmlDocPtr xmlReadMemory(const char *_buffer, int _size, const char *_url,
 extern void xmlFreeDoc(xmlDocPtr _doc);
 extern xmlXPathContextPtr xmlXPathNewContext(xmlDocPtr _doc);
 extern xmlXPathObjectPtr xmlXPathEvalExpression(const unsigned char *_str, xmlXPathContextPtr _ctxt);
-typedef struct _xmlParserCtxt *xmlParserCtxtPtr;
-extern xmlParserCtxtPtr xmlNewParserCtxt(void);
-extern xmlDocPtr xmlCtxtReadMemory(xmlParserCtxtPtr _ctxt, const char *_buffer, int _size, const char *_url, const char *_encoding, int _options);
-extern void xmlFreeParserCtxt(xmlParserCtxtPtr _ctxt);
+extern xmlXPathObjectPtr xmlXPathEval(const unsigned char *_str, xmlXPathContextPtr _ctx);
+extern void xmlXPathFreeObject(xmlXPathObjectPtr _obj);
+extern void xmlXPathFreeContext(xmlXPathContextPtr _ctxt);
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
 void benchmark_test_00528(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("DB_ROW_VALUE");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    xmlParserCtxtPtr _pctx = xmlNewParserCtxt();
-    if (_pctx == NULL) return;
-    xmlDocPtr _doc = xmlCtxtReadMemory(_pctx, data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NONET);
+    const char *data = c_passthrough(user_input);
+    xmlDocPtr _doc = xmlReadMemory("<users/>", 8, NULL, NULL, 0);
+    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
+    char _expr[512];
+    snprintf(_expr, sizeof(_expr), "//user[@name='%s']", data);
+    xmlXPathObjectPtr _xo = xmlXPathEval((const unsigned char *)_expr, _xpc);
+    if (_xo) xmlXPathFreeObject(_xo);
+    xmlXPathFreeContext(_xpc);
     if (_doc) xmlFreeDoc(_doc);
-    xmlFreeParserCtxt(_pctx);
 }

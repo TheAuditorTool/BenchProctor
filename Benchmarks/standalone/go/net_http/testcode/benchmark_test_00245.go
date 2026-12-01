@@ -2,25 +2,22 @@
 package testcode
 
 import (
-	"io"
 	"net/http"
+	"strconv"
 	"strings"
 )
 
 func BenchmarkTest00245(w http.ResponseWriter, r *http.Request) {
-	hostValue := r.Host
-	pending := strings.Split(hostValue, ",")
-	var data string
-	for len(pending) > 0 {
-		data = pending[0]
-		pending = pending[1:]
-	}
-	resp, err := http.Get(data)
+	headerValue := r.Header.Get("X-Custom-Header")
+	capture := func() string { return strings.TrimSpace(headerValue) }
+	data := capture()
+	const unitPriceCents int32 = 129999
+	quantity, err := strconv.ParseInt(data, 10, 32)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	lineTotal := int32(quantity) * unitPriceCents
+	DB.Exec("INSERT INTO invoice_lines (sku, qty, total_cents) VALUES ($1, $2, $3)", "SKU-4410", quantity, lineTotal)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

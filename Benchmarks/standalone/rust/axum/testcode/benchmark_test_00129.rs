@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn benchmark_test_00129(headers: HeaderMap) -> impl IntoResponse {
-    let origin_value = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let mut data = String::new();
-    for token in origin_value.split(',') { data = token.to_string(); }
-    let mut _rng = fastrand::Rng::new();
-    let _token = _rng.u64(..);
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+pub async fn benchmark_test_00129(body: Bytes) -> impl IntoResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    let data = match raw_body.chars().next() { Some(_) => raw_body.clone(), None => "default".to_string() };
+    use sha2::Digest;
+    let mut _hasher = sha2::Sha256::new();
+    _hasher.update(data.as_bytes());
+    let _ = _hasher.finalize();
     Json(serde_json::json!({"count": 0})).into_response()
 }

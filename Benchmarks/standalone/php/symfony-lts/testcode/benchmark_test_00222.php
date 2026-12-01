@@ -11,10 +11,9 @@ class BenchmarkTest00222Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        exec('tar -czf /tmp/backup.tgz ' . (string)$data);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        $data = vsprintf('%1$s', [$userInput]);
+        $content = file_get_contents('/var/app/data/' . (string)$data);
         return new JsonResponse(["committed" => true]);
     }
 }

@@ -1,12 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
+from django.http import JsonResponse
 
 
 def BenchmarkTest00194(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(referer_value)
-    resp = HttpResponse(status=302)
-    resp['Location'] = str(data)
+    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+    data = auth_header if auth_header else 'default'
+    resp = JsonResponse({'status': 'ok'})
+    resp.set_cookie('session', str(data), secure=True, httponly=True, samesite='Strict')
     return resp

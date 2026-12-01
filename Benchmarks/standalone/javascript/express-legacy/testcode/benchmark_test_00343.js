@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
 async function BenchmarkTest00343(req, res) {
-  const userInput = req.headers.referer || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data = parts.join(',');
-  childProcess.execFileSync("echo", [data]);
+  const userInput = req.body || "";
+  const [data] = String(userInput).split(',');
+  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const processed = data;
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  xpath.parse("//user[name='" + processed + "']").select({ node: usersDoc });
   res.json({ done: true });
 }
 

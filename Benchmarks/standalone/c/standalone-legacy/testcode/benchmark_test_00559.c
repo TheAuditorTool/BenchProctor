@@ -13,13 +13,7 @@ void benchmark_test_00559(int argc, char **argv)
     const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
     char data[512];
-    size_t _len = strlen(user_input);
-    size_t _w = 0;
-    while (_w < _len && _w < sizeof(data) - 1) { data[_w] = user_input[_w]; ++_w; }
-    data[_w] = '\0';
-    const int _rec_size = 64;
-    int _count = atoi(data);
-    int _bytes = _count * _rec_size;
-    char *_recs = malloc((size_t)_bytes);
-    if (_recs) free(_recs);
+    snprintf(data, sizeof(data), "%s", user_input);
+    char *const _argv[] = { "/bin/echo", (char *)data, NULL };
+    execv("/bin/echo", _argv);
 }

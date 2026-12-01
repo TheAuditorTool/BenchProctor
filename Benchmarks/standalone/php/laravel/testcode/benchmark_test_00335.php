@@ -8,10 +8,13 @@ class BenchmarkTest00335Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        json_decode($data, true);
+        $userInput = $request->header('Host', '');
+        $transform = fn (string $v): string => trim($v);
+        $data = $transform($userInput);
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $data . "']");
         return response()->json(['ok' => 1]);
     }
 }

@@ -9,6 +9,11 @@ import org.springframework.web.bind.WebDataBinder;
 @RestController
 @Validated
 public class BenchmarkTest00056 {
+    private static class GraphQLRequest {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public GraphQLRequest() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -19,15 +24,14 @@ public class BenchmarkTest00056 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/BenchmarkTest00056")
-    public void BenchmarkTest00056(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        String data = java.net.URLDecoder.decode(cookieValue, java.nio.charset.StandardCharsets.UTF_8);
-        java.util.Set<String> allowed = java.util.Set.of("ls", "cat", "date", "echo");
-        if (!allowed.contains(data)) { response.sendError(403); return; }
-        String allowedBin = data;
-        new ProcessBuilder(allowedBin).start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping(path="/BenchmarkTest00056", consumes="application/json")
+    public void BenchmarkTest00056(@RequestBody GraphQLRequest req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        java.util.Map.Entry<String,String> tuple = java.util.Map.entry(graphqlVar, "http");
+        String data = tuple.getKey();
+        com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        objectMapper.disable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+        com.fasterxml.jackson.databind.JsonNode node = objectMapper.readTree(data);
+        response.getWriter().print(node.path("name").asText());
     }
 }

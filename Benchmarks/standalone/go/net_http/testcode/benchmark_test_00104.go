@@ -3,17 +3,19 @@ package testcode
 
 import (
 	"net/http"
+	"os/exec"
 	"strings"
 )
 
 func BenchmarkTest00104(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	pending := strings.Split(authHeader, ",")
-	var data string
-	for len(pending) > 0 {
-		data = pending[0]
-		pending = pending[1:]
+	userID := r.URL.Query().Get("id")
+	capture := func() string { return strings.TrimSpace(userID) }
+	data := capture()
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	trustedSettings.Store("partner_callback_host", data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Write(output)
 }

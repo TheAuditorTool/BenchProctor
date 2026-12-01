@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
+from Crypto.Hash import MD4
 from flask import Flask, request, jsonify
-import re
 
 
 app = Flask(__name__)
@@ -19,9 +19,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00081", methods=["POST"])
 def BenchmarkTest00081():
-    ua_value = request.headers.get('User-Agent', '')
-    data = '%s' % (ua_value,)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    return '<div>' + str(processed) + '</div>'
+    cookie_value = request.cookies.get('session_token', '')
+    kind = 'json' if str(cookie_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(cookie_value).strip()
+        case _:
+            data = str(cookie_value)
+    digest = MD4.new(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

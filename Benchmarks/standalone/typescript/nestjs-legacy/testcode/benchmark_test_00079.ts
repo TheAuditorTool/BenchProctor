@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { PrismaClient } from "@prisma/client";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,13 +17,11 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00079")
-  async BenchmarkTest00079(): Promise<unknown> {
-    const userInput = process.env.APP_INPUT || "";
-    const data = String(userInput).replace(/\u0000/g, "");
-    if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const _prisma = new PrismaClient();
-    await _prisma.$queryRawUnsafe("SELECT * FROM users WHERE id = '" + processed + "'");
+  async BenchmarkTest00079(@Headers("user-agent") ua: string): Promise<unknown> {
+    const userInput = ua || "";
+    const transform = (v: string): string => v.trim();
+    const data: string = transform(userInput);
+    eval(data);
     return { created: true };
   }
 }

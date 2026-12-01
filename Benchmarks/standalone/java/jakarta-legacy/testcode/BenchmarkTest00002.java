@@ -33,11 +33,18 @@ public class BenchmarkTest00002 {
     @GET
     @Path("/BenchmarkTest00002")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00002(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = transform.apply(headerValue);
-        response.sendRedirect(data);
-        return Response.ok().build();
+    public Response BenchmarkTest00002(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String authHeader = authorization != null ? authorization : "";
+        String prefix = authHeader.length() > 0 ? authHeader.substring(0, 1).toLowerCase() : "";
+        String data;
+        switch (prefix) {
+            case "h": data = authHeader.toLowerCase(); break;
+            case "f": data = authHeader.toUpperCase(); break;
+            default: data = authHeader.strip(); break;
+        }
+        int recordCount = Integer.parseInt(data);
+        java.nio.ByteBuffer exportBuffer = java.nio.ByteBuffer.allocate(recordCount * 512);
+        response.setHeader("X-Export-Capacity", String.valueOf(exportBuffer.capacity()));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

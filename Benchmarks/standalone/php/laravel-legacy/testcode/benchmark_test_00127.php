@@ -8,11 +8,9 @@ class BenchmarkTest00127Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        $data = vsprintf('%1$s', [$userInput]);
-        $outbound = new \GuzzleHttp\Psr7\Request('GET', (string)$data);
-        $http = new \GuzzleHttp\Client(['timeout' => 5]);
-        $upstream = $http->send($outbound);
+        $userInput = $request->cookie('session_token', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        $content = file_get_contents('/var/app/data/' . (string)$data);
         return response()->json(['ok' => 1]);
     }
 }

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask import Flask, request, jsonify
+import ctypes
 
 
 app = Flask(__name__)
@@ -18,14 +19,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00079", methods=["POST"])
 def BenchmarkTest00079():
-    referer_value = request.headers.get('Referer', '')
-    parts = str(referer_value).split(',')
-    data = ' '.join(parts)
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    processed = _bounded
-    requested = int(processed)
-    allocated = min(requested + 1, 2147483647)
-    return jsonify({'allocated': allocated}), 200
+    user_id = request.args.get('id', '')
+    data = '%s' % (user_id,)
+    requested = int(str(data))
+    wrapped = ctypes.c_int32(requested + 1).value
+    return jsonify({'wrapped': wrapped}), 200

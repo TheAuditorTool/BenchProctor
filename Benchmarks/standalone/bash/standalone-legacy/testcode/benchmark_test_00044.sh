@@ -2,10 +2,17 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00044() {
-  user_input="$PATH_INFO"
-  _first_line() { IFS= read -r _line; printf '%s' "$_line"; }
-  data=`printf "%s\n" "${user_input}" | _first_line`
-  printf '%s' "$data" | openssl enc -aes-256-ctr -pbkdf2 -iter 600000 -pass env:DATA_ENC_KEY -out /var/app/run/record.enc
+  user_input="$HTTP_AUTHORIZATION"
+  _prefix="${user_input:0:1}"
+  case "$_prefix" in
+    h|H) data=`printf '%s' "${user_input}" | tr '[:upper:]' '[:lower:]'`;;
+    f|F) data=`printf '%s' "${user_input}" | tr '[:lower:]' '[:upper:]'`;;
+    *) data="${user_input}";;
+  esac
+  _schema_re='^[a-zA-Z0-9 %._~-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  processed="$data"
+  xmllint --xpath "//user[name='$processed']" /var/data/users.xml
 }
 
 benchmark_test_00044 "$@"

@@ -2,10 +2,11 @@
 package testcode
 
 import (
+	"bytes"
 	"fmt"
 	"net/http"
-	"strconv"
-	"strings"
+
+	"github.com/yuin/goldmark"
 )
 
 func BenchmarkTest00276(w http.ResponseWriter, r *http.Request) {
@@ -13,23 +14,16 @@ func BenchmarkTest00276(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	hostValue := r.Host
-	data := hostValue
-	if _, after, ok := strings.Cut(hostValue, ","); ok {
-		data = after
+	fieldValue := r.FormValue("field")
+	var data string
+	if len(fieldValue) > 0 {
+		data = fieldValue
+	} else {
+		data = "default"
 	}
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		http.Error(w, "invalid integer", http.StatusBadRequest)
-		return
-	}
-	if _num < 0 {
-		_num = 0
-	} else if _num > 2147483647 {
-		_num = 2147483647
-	}
-	boundedVal := strconv.Itoa(_num)
-	requested, _ := strconv.Atoi(boundedVal)
-	allocated := requested + 1
-	w.Header().Set("X-Alloc-Size", strconv.Itoa(allocated))
+	var mdBuf bytes.Buffer
+	goldmark.New().Convert([]byte(data), &mdBuf)
+	processed := mdBuf.String()
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, "<p>Results for %s</p>", processed)
 }

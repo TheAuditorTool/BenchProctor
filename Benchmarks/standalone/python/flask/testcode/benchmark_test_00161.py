@@ -1,7 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from Crypto.Hash import SHA256
 from flask import Flask, request, jsonify
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
 
 app = Flask(__name__)
 
@@ -19,7 +34,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00161", methods=["POST"])
 def BenchmarkTest00161():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    data = json_value if json_value else 'default'
-    digest = SHA256.new(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+    ua_value = request.headers.get('User-Agent', '')
+    parts = []
+    for token in str(ua_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    with Session(_engine) as _session:
+        _session.scalars(select(User).where(User.id == data)).first()
+    return jsonify({"result": "success"})

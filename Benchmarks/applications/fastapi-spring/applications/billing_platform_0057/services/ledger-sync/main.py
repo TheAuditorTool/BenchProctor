@@ -4,13 +4,13 @@ from fastapi import FastAPI
 from starlette.middleware.sessions import SessionMiddleware
 
 from ledger_post import router as ledger_post_router
-from merge_report import router as merge_report_router
-from rotate_ledger import router as rotate_ledger_router
-from prune_summary import router as prune_summary_router
-from normalize_invoice import router as normalize_invoice_router
-from enrich_manifest import router as enrich_manifest_router
-from validate_summary import router as validate_summary_router
-from collect_header import router as collect_header_router
+from export_record import router as export_record_router
+from reconcile_invoice import router as reconcile_invoice_router
+from merge_ledger import router as merge_ledger_router
+from format_record import router as format_record_router
+from verify_window import router as verify_window_router
+from verify_charge import router as verify_charge_router
+from resolve_roster import router as resolve_roster_router
 
 app = FastAPI()
 app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
@@ -22,13 +22,13 @@ async def health():
 
 
 app.include_router(ledger_post_router)
-app.include_router(merge_report_router)
-app.include_router(rotate_ledger_router)
-app.include_router(prune_summary_router)
-app.include_router(normalize_invoice_router)
-app.include_router(enrich_manifest_router)
-app.include_router(validate_summary_router)
-app.include_router(collect_header_router)
+app.include_router(export_record_router)
+app.include_router(reconcile_invoice_router)
+app.include_router(merge_ledger_router)
+app.include_router(format_record_router)
+app.include_router(verify_window_router)
+app.include_router(verify_charge_router)
+app.include_router(resolve_roster_router)
 
 
 if __name__ == "__main__":

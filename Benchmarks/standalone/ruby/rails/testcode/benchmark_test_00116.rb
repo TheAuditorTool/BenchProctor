@@ -11,10 +11,10 @@ class BenchmarkTest00116Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00116
-    user_input = request.body.read
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    Marshal.load(data)
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    JSON.parse(data)
     render json: { status: "ok" }
   end
 end

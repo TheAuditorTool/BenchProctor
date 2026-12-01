@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-import bleach
-from django.http import HttpResponse
+from django.http import JsonResponse
+import subprocess
 
 
 def BenchmarkTest00089(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    data = '%s' % str(header_value)
-    processed = bleach.clean(data)
-    resp = HttpResponse(content_type='text/html')
-    resp.write('<div>' + str(processed) + '</div>')
-    return resp
+    raw_body = request.body.decode('utf-8')
+    parts = []
+    for token in str(raw_body).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    subprocess.run(['echo', data], shell=False)
+    return JsonResponse({"saved": True})

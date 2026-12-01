@@ -37,22 +37,19 @@ public class BenchmarkTest00212 {
         }
     }
 
-    record FormData(String payload) {}
-
     @POST
     @Path("/BenchmarkTest00212")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
     public Response BenchmarkTest00212(@Valid UserInput req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
         String jsonValue = req.payload;
-        FormData payload = new FormData(jsonValue);
-        String data = payload.payload();
-        org.bouncycastle.crypto.Digest contentDigest = new org.bouncycastle.crypto.digests.SHA256Digest();
-        byte[] digestInput = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        contentDigest.update(digestInput, 0, digestInput.length);
-        byte[] digest = new byte[contentDigest.getDigestSize()];
-        contentDigest.doFinal(digest, 0);
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
+        java.util.Properties store = new java.util.Properties();
+        store.setProperty("value", jsonValue);
+        String data = store.getProperty("value", "");
+        com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        objectMapper.activateDefaultTyping(com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator.builder().allowIfBaseType(Object.class).build(), com.fasterxml.jackson.databind.ObjectMapper.DefaultTyping.NON_FINAL);
+        Object polymorphicObj = objectMapper.readValue(data, Object.class);
+        response.setHeader("X-Deserialized-Class", polymorphicObj != null ? polymorphicObj.getClass().getName() : "null");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import os
 
 
 def BenchmarkTest00124(request):
-    field_value = request.POST.get('field', '')
-    if field_value:
-        data = field_value
-    else:
-        data = ''
-    resp = JsonResponse({'status': 'ok'})
-    resp.cookies['session'] = str(data)
-    resp.cookies['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    return resp
+    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+    data = f'{auth_header!s}'
+    base_dir = '/var/app/data'
+    full_path = os.path.realpath(os.path.join(base_dir, data))
+    if not full_path.startswith(base_dir + os.sep):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    checked_path = full_path
+    os.unlink(checked_path)
+    return JsonResponse({"saved": True})

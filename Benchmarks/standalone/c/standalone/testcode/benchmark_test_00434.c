@@ -7,14 +7,13 @@
 #include <stdint.h>
 #include <time.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
 void benchmark_test_00434(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
-    const char *data = c_passthrough(user_input);
-    char *const _argv[] = { "/usr/bin/grep", (char *)data, NULL };
-    execv("/usr/bin/grep", _argv);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char *_dst = malloc(16);
+    if (_dst == NULL) return;
+    size_t _n = strlen(user_input);
+    memcpy(_dst, user_input, _n + 1);
+    printf("%s\n", _dst);
+    free(_dst);
 }

@@ -1,8 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import hashlib
+import re
+import json
+from pydantic import BaseModel
 from starlette.responses import JSONResponse
+from starlette.responses import HTMLResponse
+from jinja2 import Environment
 
+
+class UserInput(BaseModel):
+    payload: str = ''
 
 app = FastAPI()
 
@@ -20,7 +27,11 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00319")
-async def BenchmarkTest00319(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    digest = hashlib.md5(str(upload_name).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+async def BenchmarkTest00319(request: Request, req: UserInput):
+    json_value = req.payload
+    data = json.loads(json_value).get('value', '')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(processed))
+    return HTMLResponse(page)

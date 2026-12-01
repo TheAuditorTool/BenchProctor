@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-from flask import Flask, request, jsonify
-import json
 import os
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
@@ -21,11 +19,6 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00110", methods=["POST"])
 def BenchmarkTest00110():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    try:
-        data = json.loads(forwarded_ip).get('value', forwarded_ip)
-    except (json.JSONDecodeError, AttributeError):
-        data = forwarded_ip
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    raw_body = request.get_data(as_text=True)
+    os.system('echo ' + str(raw_body))
     return jsonify({"result": "success"})

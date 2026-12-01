@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "socket"
 
 class BenchmarkTest00111Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,14 +12,15 @@ class BenchmarkTest00111Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00111
-    user_input = request.user_agent.to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    unless data =~ /\A[a-zA-Z0-9 _.%\-]+\z/
-      render json: { error: "invalid" }, status: 400
+    user_input = params[:id].to_s
+    data = format("%<value>s", value: user_input)
+    host = URI.parse(data).host rescue ""
+    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
+      render json: { error: "forbidden host" }, status: 403
       return
     end
-    processed = data
-    system("echo " + processed)
+    target_url = data
+    TCPSocket.new(URI.parse(target_url.to_s).host, 80).close
     render json: { status: "ok" }
   end
 end

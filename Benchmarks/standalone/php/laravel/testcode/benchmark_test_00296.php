@@ -8,16 +8,12 @@ class BenchmarkTest00296Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $scheme = strtolower((string) parse_url($data, PHP_URL_SCHEME));
-        $host = parse_url($data, PHP_URL_HOST) ?: '';
-        if (!in_array($scheme, ['http', 'https'], true) || preg_match('/[\x00-\x20\\\\]/', (string) $data) || !preg_match('#^(api\\.corp\\.lan|cdn\\.shopcdn\\.io)$#', $host)) { return response()->json(['error' => 'forbidden host'], 403); }
-        $targetUrl = $data;
-        $outbound = new \GuzzleHttp\Psr7\Request('GET', (string)$targetUrl);
-        $http = new \GuzzleHttp\Client(['timeout' => 5]);
-        $upstream = $http->send($outbound);
+        $userInput = $request->header('Authorization', '');
+        $thunk = function () use ($userInput) { return trim($userInput); };
+        $data = $thunk();
+        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $processed = $data;
+        \Illuminate\Support\Facades\Session::put(['data' => (string) $processed, 'data_updated_at' => time()]);
         return response()->json(['ok' => 1]);
     }
 }

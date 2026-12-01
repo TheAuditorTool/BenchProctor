@@ -2,8 +2,8 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 )
@@ -13,23 +13,30 @@ func BenchmarkTest00145(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	data := strings.ReplaceAll(authHeader, "\x00", "")
-	allowedBins := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
-	if !allowedBins[data] {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	originValue := r.Header.Get("Origin")
+	var data string
+	for _, token := range strings.Split(originValue, ",") {
+		data = token
+	}
+	var _num int
+	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
+		http.Error(w, "invalid integer", http.StatusBadRequest)
 		return
 	}
-	allowedBin := data
-	proc, err := os.StartProcess("/bin/echo", []string{"echo", allowedBin}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if _num < 0 {
+		_num = 0
+	} else if _num > 2147483647 {
+		_num = 2147483647
+	}
+	boundedVal := strconv.Itoa(_num)
+	const exportRecordSize = 512
+	const maxExportRecords = 10000
+	recordCount, err := strconv.ParseInt(boundedVal, 10, 64)
+	if err != nil || recordCount < 1 || recordCount > maxExportRecords {
+		http.Error(w, "invalid record count", http.StatusBadRequest)
 		return
 	}
-	procState, err := proc.Wait()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	exportBuf := make([]byte, 0, recordCount*exportRecordSize)
+	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

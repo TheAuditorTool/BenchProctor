@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
+import * as nodeUtil from "util";
+import lodash from "lodash";
 
 export const BenchmarkTest00086 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (await db.query("SELECT name FROM users WHERE id = $1", [1])).rows[0].name;
-  const data = String(userInput).slice(0, 200);
-  const digest = await crypto.subtle.digest("SHA-256", Buffer.from(String(data)));
-  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
+  const userInput = ((req as any).files?.[0]?.originalname as string) || "";
+  const data = nodeUtil.format("%s", userInput);
+  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }

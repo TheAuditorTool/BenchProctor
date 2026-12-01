@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
 from flask import Flask, request, jsonify
+from app_runtime import db
 
 
 app = Flask(__name__)
@@ -19,7 +19,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00067", methods=["POST"])
 def BenchmarkTest00067():
-    referer_value = request.headers.get('Referer', '')
-    data = '{}'.format(referer_value)
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    data = json_value if json_value else 'default'
+    db.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
     return jsonify({"result": "success"})

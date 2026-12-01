@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
 
 const BenchmarkTest00054 = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const targetUrl = data;
-  ctx.set("Location", String(targetUrl));
-  ctx.status = 302;
+  const userInput = ctx.cookies.get("session_token") || "";
+  const data = Buffer.from(userInput, "hex").toString();
+  const token = crypto.randomUUID() + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
 module.exports = { BenchmarkTest00054 };

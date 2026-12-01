@@ -11,13 +11,17 @@ func BenchmarkTest00013(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var commentText string
-	DB.QueryRow("SELECT text FROM comments LIMIT 1").Scan(&commentText)
-	var data string
-	for _, token := range strings.Split(commentText, ",") {
-		data = token
+	_, header, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
+		return
 	}
-	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	w.Header().Add("Set-Cookie", sessionCookie.String())
+	uploadName := header.Filename
+	data := strings.ReplaceAll(uploadName, "\x00", "")
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

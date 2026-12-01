@@ -3,16 +3,13 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class BenchmarkTest00053Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        DB::select('SELECT * FROM users WHERE id = ?', [$data]);
+        $userInput = $request->getContent();
+        simplexml_load_string($userInput, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
         return response()->json(['ok' => 1]);
     }
 }

@@ -19,15 +19,16 @@ public class BenchmarkTest00054 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/BenchmarkTest00054/{pathId}")
-    public void BenchmarkTest00054(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        java.util.Properties property = new java.util.Properties();
-        property.setProperty("value", pathValue);
-        String data = property.getProperty("value", "");
-        com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
-        objectMapper.disable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
-        com.fasterxml.jackson.databind.JsonNode node = objectMapper.readTree(data);
-        response.getWriter().print(node.path("name").asText());
+    @PostMapping("/BenchmarkTest00054")
+    public void BenchmarkTest00054(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fieldValue = field != null ? field : "";
+        java.util.Map.Entry<String,String> edge = java.util.Map.entry(fieldValue, "body");
+        String data = edge.getKey();
+        com.vladsch.flexmark.parser.Parser mdParser = com.vladsch.flexmark.parser.Parser.builder().build();
+        com.vladsch.flexmark.html.HtmlRenderer mdRenderer = com.vladsch.flexmark.html.HtmlRenderer.builder().build();
+        String mdRendered = mdRenderer.render(mdParser.parse(data));
+        org.owasp.html.PolicyFactory mdPolicy = org.owasp.html.Sanitizers.FORMATTING.and(org.owasp.html.Sanitizers.LINKS);
+        String processed = mdPolicy.sanitize(mdRendered);
+        response.getWriter().print("<div>" + processed + "</div>");
     }
 }

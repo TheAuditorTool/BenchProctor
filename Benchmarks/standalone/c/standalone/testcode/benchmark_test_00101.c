@@ -7,19 +7,24 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_payload { const char *value; };
-
 void benchmark_test_00101(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
-    if (user_input == NULL) user_input = "";
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    const char *user_input = user_input_buf;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\n') *_r = ' ';
     char _buf[16] = "fixedcontent12";
+    char _out[256];
     size_t _span = (size_t)strtoul(data, NULL, 10);
     if (_span > sizeof(_buf)) _span = sizeof(_buf);
-    fwrite(_buf, 1, _span, stdout);
-    putchar('\n');
+    memcpy(_out, _buf, _span);
+    printf("%.*s\n", (int)_span, _out);
 }

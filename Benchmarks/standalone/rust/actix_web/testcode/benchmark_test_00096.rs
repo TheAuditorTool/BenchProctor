@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/benchmark_test_00096/{id}")]
-pub async fn benchmark_test_00096(req: HttpRequest) -> HttpResponse {
-    let path_value = req.match_info().get("id").unwrap_or("").to_string();
-    struct FormData { payload: String }
-    let data = FormData { payload: path_value.clone() }.payload;
-    let requested: u32 = data.parse().unwrap_or(0);
-    let count = (requested * 4096) as usize;
-    let _buf: Vec<u8> = vec![0u8; count];
+#[actix_web::post("/benchmark_test_00096")]
+pub async fn benchmark_test_00096(body: web::Bytes) -> HttpResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    fn normalize(value: String) -> String { value.trim().to_string() }
+    let data = normalize(raw_body.clone());
+    fn _schema_check(v: &str) -> Result<(), validator::ValidationError> {
+        static _RE_SCHEMA: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
+        if _RE_SCHEMA.is_match(v) { Ok(()) } else { Err(validator::ValidationError::new("schema")) }
+    }
+    #[derive(validator::Validate)]
+    struct _SchemaInput<'a> { #[validate(custom(function = "_schema_check"))] value: &'a str }
+    use validator::Validate;
+    if (_SchemaInput { value: &data }).validate().is_err() { return HttpResponse::BadRequest().finish(); }
+    let processed = data.clone();
+    crate::shared::ldap_search(&format!("uid={}", processed));
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

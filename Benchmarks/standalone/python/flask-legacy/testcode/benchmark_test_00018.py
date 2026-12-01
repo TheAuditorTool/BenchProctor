@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
+from cryptography.hazmat.primitives import padding
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from flask import Flask, request, jsonify
 import os
-from flask import Flask, session
-from flask import request, jsonify
-from pydantic import Field, ValidationError, create_model
+import hashlib
 
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -22,16 +22,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00018", methods=["POST"])
 def BenchmarkTest00018():
-    user_id = request.args.get('id', '')
-    pending = list(str(user_id).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.\\-]+$")))(value=str(data))
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    processed = data
-    session['data'] = str(processed)
-    return jsonify({"result": "success"})
+    auth_header = request.headers.get('Authorization', '')
+    parts = str(auth_header).split(',')
+    data = ' '.join(parts)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    padder = padding.PKCS7(128).padder()
+    padded = padder.update(str(data).encode()) + padder.finalize()
+    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+    ciphertext = encryptor.update(padded) + encryptor.finalize()
+    return jsonify({'length': len(ciphertext)}), 200

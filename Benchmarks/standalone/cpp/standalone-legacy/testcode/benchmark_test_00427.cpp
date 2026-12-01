@@ -6,10 +6,12 @@
 
 void benchmark_test_00427(int, char **)
 {
-    const char *user_input_env = std::getenv("QUERY_STRING");
+    const char *user_input_env = std::getenv("APP_INPUT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data = user_input;
+    for (char &_c : data) if (_c == '\n') _c = ' ';
     char _dst[16];
-    if (user_input.size() < sizeof(_dst)) std::strcpy(_dst, user_input.c_str());
-    else _dst[0] = '\0';
+    size_t _n = data.size();
+    std::memcpy(_dst, data.c_str(), _n + 1);
     std::cout << _dst << std::endl;
 }

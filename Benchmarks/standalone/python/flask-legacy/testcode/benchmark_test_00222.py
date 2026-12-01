@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
+import secrets
 from flask import Flask, request, jsonify
-import json
-from pydantic import Field, ValidationError, create_model
+from app_runtime import db
 
 
 app = Flask(__name__)
@@ -21,17 +20,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00222", methods=["POST"])
 def BenchmarkTest00222():
-    referer_value = request.headers.get('Referer', '')
-    try:
-        data = json.loads(referer_value).get('value', referer_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = referer_value
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.%~\\-]+$")))(value=str(data))
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-    find_user(tree)
-    return jsonify({"result": "success"})
+    header_value = request.headers.get('X-Custom-Header', '')
+    parts = []
+    for token in str(header_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    token = secrets.token_bytes(16).hex()
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return jsonify({'reset': 'sent'}), 200

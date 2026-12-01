@@ -3,16 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class BenchmarkTest00045Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $data = sprintf('%s', $userInput);
-        if (!in_array((string)$data, ['ls', 'cat', 'date', 'whoami'], true)) { return response()->json(['error' => 'forbidden'], 403); }
-        $allowedBin = (string)$data;
-        shell_exec('bash -c "grep -r ' . $allowedBin . ' /var/app/logs"');
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $_coerced = (int)$data;
+        $parsedId = $_coerced;
+        $dbh = DB::getPdo();
+        $stmt = $dbh->prepare('SELECT * FROM users WHERE id = \'' . $parsedId . '\'');
+        $stmt->execute();
+        $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
         return response()->json(['ok' => 1]);
     }
 }

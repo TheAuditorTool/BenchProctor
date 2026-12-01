@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
 class BenchmarkTest00028 < Sinatra::Base
   before do
@@ -18,10 +19,9 @@ class BenchmarkTest00028 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00028" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    response.add_header("set-cookie", Rack::Utils.set_cookie_header("session", { value: data, secure: true, httponly: true, same_site: :strict }))
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    data = format("%<value>s", value: user_input)
+    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + data + "']")
     content_type :json
     JSON.generate({ status: "ok" })
   end

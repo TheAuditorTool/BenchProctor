@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as http from "http";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 
 export const BenchmarkTest00302 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.authorization as string) || "";
-  let _host = "";
-  try { _host = new URL(String(userInput)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = userInput;
-  http.get(targetUrl);
+  const userInput = (req.query.id as string) || "";
+  const data = Buffer.from(userInput, "hex").toString();
+  const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
+  xpath.select("//user[name='" + data + "']", xmlDoc);
   res.json({ accepted: true });
 }

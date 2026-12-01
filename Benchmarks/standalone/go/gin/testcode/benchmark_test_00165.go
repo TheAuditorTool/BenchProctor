@@ -2,36 +2,19 @@
 package testcode
 
 import (
-	"io"
-	"net/http"
-	"net/url"
-	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00165(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	data := func(v string) string { return strings.TrimSpace(v) }(multipartValue)
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
+	userID := c.Query("id")
+	var data string
+	for _, token := range strings.Split(userID, ",") {
+		data = token
 	}
-	targetUrl := data
-	upstreamReq, err := http.NewRequest(http.MethodGet, targetUrl, nil)
-	if err != nil {
-		c.String(http.StatusBadRequest, err.Error())
-		return
-	}
-	upstreamReq.Header.Set("Accept", "application/json")
-	resp, err := http.DefaultClient.Do(upstreamReq)
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	requested, _ := strconv.Atoi(data)
+	wrapped := int32(requested + 1)
+	c.Header("X-Wrapped", strconv.Itoa(int(wrapped)))
 }

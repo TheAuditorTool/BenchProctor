@@ -1,7 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Flask, request, jsonify
+import urllib.request
+from flask import Flask, jsonify
 
+
+class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
 
 app = Flask(__name__)
 
@@ -17,11 +24,11 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00009", methods=["POST"])
-def BenchmarkTest00009():
-    raw_body = request.get_data(as_text=True)
-    data = ' '.join(str(raw_body).split())
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    find_user(tree)
+@app.route("/BenchmarkTest00009/<path_param>", methods=["POST"])
+def BenchmarkTest00009(path_param):
+    path_value = path_param
+    data = ' '.join(str(path_value).split())
+    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(outbound, timeout=10) as upstream:
+        upstream.read()
     return jsonify({"result": "success"})

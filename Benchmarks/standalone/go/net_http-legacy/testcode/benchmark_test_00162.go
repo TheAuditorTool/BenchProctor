@@ -2,10 +2,10 @@
 package testcode
 
 import (
+	"fmt"
 	"io/ioutil"
 	"net/http"
-	"path/filepath"
-	"strings"
+	"strconv"
 )
 
 func BenchmarkTest00162(w http.ResponseWriter, r *http.Request) {
@@ -13,28 +13,30 @@ func BenchmarkTest00162(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_, header, err := r.FormFile("upload")
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	uploadName := header.Filename
-	data := uploadName
-	if _, after, ok := strings.Cut(uploadName, ","); ok {
-		data = after
+	xmlBody := string(rawBytes)
+	var data string
+	if len(xmlBody) > 0 {
+		data = xmlBody
+	} else {
+		data = "default"
 	}
-	baseDir := "/var/app/data"
-	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
-	resolvedPath, resolveErr := filepath.EvalSymlinks(cleanPath)
-	if resolveErr != nil {
-		http.Error(w, "access denied", http.StatusForbidden)
+	var _num int
+	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
+		http.Error(w, "invalid integer", http.StatusBadRequest)
 		return
 	}
-	if resolvedPath != baseDir && !strings.HasPrefix(resolvedPath, baseDir+"/") {
-		http.Error(w, "access denied", http.StatusForbidden)
-		return
+	if _num < 0 {
+		_num = 0
+	} else if _num > 2147483647 {
+		_num = 2147483647
 	}
-	checkedPath := resolvedPath
-	ioutil.WriteFile(checkedPath, []byte("data"), 0644)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	boundedVal := strconv.Itoa(_num)
+	requested, _ := strconv.Atoi(boundedVal)
+	allocated := requested + 1
+	w.Header().Set("X-Alloc-Size", strconv.Itoa(allocated))
 }

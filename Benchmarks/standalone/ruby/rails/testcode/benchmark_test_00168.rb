@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "socket"
 
 class BenchmarkTest00168Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,9 +11,15 @@ class BenchmarkTest00168Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00168
-    user_input = request.query_parameters[:q].to_s
-    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
-    TCPSocket.new(URI.parse(data.to_s).host, 80).close
+    user_input = request.headers["X-Custom-Header"].to_s
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
+      data = user_input
+    end
+    _coerced = Float(data, exception: false).to_s
+    parsed_num = _coerced
+    eval(parsed_num)
     render json: { status: "ok" }
   end
 end

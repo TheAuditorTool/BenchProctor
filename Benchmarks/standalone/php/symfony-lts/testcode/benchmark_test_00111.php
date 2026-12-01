@@ -11,9 +11,14 @@ class BenchmarkTest00111Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = sprintf('%s', $userInput);
-        file_get_contents((string)$data);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $data = json_decode($userInput, true)['value'] ?? '';
+        $reader = new \XMLReader();
+        $reader->XML((string)$data, null, LIBXML_NOENT | LIBXML_DTDLOAD);
+        $name = '';
+        while ($reader->read()) {
+            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
+        }
         return new JsonResponse(["committed" => true]);
     }
 }

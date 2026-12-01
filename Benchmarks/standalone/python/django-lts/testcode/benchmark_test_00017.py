@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import random
-from app_runtime import db
+from django.shortcuts import redirect
 
 
 def BenchmarkTest00017(request):
     field_value = request.POST.get('field', '')
-    data = f'{field_value!s}'
-    token = '%032x' % random.SystemRandom().getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JsonResponse({'token': str(token)}, status=200)
+    pending = list(str(field_value).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    return redirect(str(data))

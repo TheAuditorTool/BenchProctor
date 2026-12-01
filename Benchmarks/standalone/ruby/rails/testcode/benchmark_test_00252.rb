@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
 class BenchmarkTest00252Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,11 +11,12 @@ class BenchmarkTest00252Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00252
-    user_input = User.first&.name.to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    _doc = Nokogiri::XML(data) { |config| config.nonet.nodtdload }
-    _ = _doc
-    render json: { status: "ok" }
+    user_input = request.headers["X-Forwarded-For"].to_s
+    pending = user_input.split(',')
+    data = ''
+    data = pending.shift until pending.empty?
+    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+    domain = match[:domain].downcase
+    render json: { domain: domain }
   end
 end

@@ -11,14 +11,12 @@ class BenchmarkTest00154Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = ($userInput !== null) ? $userInput : '';
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
+        $userInput = $request->request->get('field', '');
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $upload = $request->files->get((string)$data);
+        if ($upload === null) { return new JsonResponse(["error" => "not found"], 404); }
+        $value = $upload->getClientOriginalName();
         return new JsonResponse(["committed" => true]);
     }
 }

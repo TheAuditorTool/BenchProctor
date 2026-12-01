@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const isoDompurify = require("isomorphic-dompurify");
 
 const BenchmarkTest00283 = async (ctx) => {
-  const userInput = (await db.query("SELECT text FROM comments WHERE post_id = $1", [1])).rows[0].text;
-  const [data] = String(userInput).split(',');
-  const _clean = isoDompurify.sanitize(data);
-  const processed = _clean;
-  ctx.body = "<div>" + processed + "</div>";
+  const userInput = ctx.request.headers.referer || "";
+  const capture = (v) => () => String(v).trim();
+  const readInput = capture(userInput);
+  const data = readInput();
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = data;
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  appDb.prepare("SELECT id, name FROM users ORDER BY " + processed).all();
+  ctx.body = { ack: true };
 }
 
 module.exports = { BenchmarkTest00283 };

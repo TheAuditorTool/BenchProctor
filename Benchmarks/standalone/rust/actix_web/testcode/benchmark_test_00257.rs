@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
 #[actix_web::post("/benchmark_test_00257")]
-pub async fn benchmark_test_00257(req: HttpRequest) -> HttpResponse {
-    let referer_value = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    if let Ok(_target) = reqwest::Url::parse(&referer_value) {
-        let _request = reqwest::Request::new(reqwest::Method::GET, _target);
-        let _client = reqwest::Client::new();
-        _client.execute(_request).await.ok();
-    }
+pub async fn benchmark_test_00257(body: web::Bytes) -> HttpResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    let data = match raw_body.chars().next() { Some(_) => raw_body.clone(), None => "default".to_string() };
+    use sha2::Digest;
+    let mut _hasher = sha2::Sha256::new();
+    _hasher.update(data.as_bytes());
+    let _ = _hasher.finalize();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

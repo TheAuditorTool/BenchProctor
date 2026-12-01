@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import requests
-from urllib.parse import urlparse
-from pydantic import BaseModel
-from starlette.responses import JSONResponse
-import re
+import ldap3
+import os
+from fastapi.responses import JSONResponse
 
 
-class UserInput(BaseModel):
-    payload: str = ''
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 app = FastAPI()
 
@@ -26,12 +28,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00025")
-async def BenchmarkTest00025(request: Request, req: UserInput):
-    json_value = req.payload
-    data = (lambda v: v.strip())(json_value)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = data
-    requests.get(str(target_url))
+async def BenchmarkTest00025(request: Request):
+    cookie_value = request.cookies.get('session_token', '')
+    data = RequestPayload(cookie_value).value
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
     return {"updated": True}

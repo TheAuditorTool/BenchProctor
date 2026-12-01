@@ -21,10 +21,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00300", methods=["POST"])
 def BenchmarkTest00300():
-    field_value = request.form.get('field', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(field_value)
+    multipart_value = request.form.get('multipart_field', '')
+    data, _sep, _rest = str(multipart_value).partition('\x00')
     parser = defusedxml.sax.make_parser()
     parser.setContentHandler(xml.sax.ContentHandler())
     parser.parse(io.StringIO(str(data)))

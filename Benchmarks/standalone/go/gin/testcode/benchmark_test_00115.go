@@ -2,23 +2,20 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"net/http"
-	"net/url"
-	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00115(c *gin.Context) {
-	pathValue := c.Param("id")
-	data, _ := url.QueryUnescape(pathValue)
-	tokenLen, _ := strconv.Atoi(data)
-	if tokenLen < 16 || tokenLen > 64 {
-		tokenLen = 32
+	cookieValue, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
+		return
 	}
-	buf := make([]byte, tokenLen)
-	rand.Read(buf)
-	c.JSON(http.StatusOK, map[string]string{"token": hex.EncodeToString(buf)})
+	capture := func() string { return strings.TrimSpace(cookieValue) }
+	data := capture()
+	http.SetCookie(c.Writer, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	c.JSON(200, gin.H{"code": "OK"})
 }

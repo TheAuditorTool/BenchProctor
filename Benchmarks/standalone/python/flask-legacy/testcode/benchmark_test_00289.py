@@ -1,13 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
+import io
+from lxml import etree
 from flask import Flask, request, jsonify
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
 
@@ -25,8 +20,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00289", methods=["POST"])
 def BenchmarkTest00289():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    data = RequestPayload(graphql_var).value
-    code = compile(str(data), '<rule>', 'exec')
-    exec(code)
+    xml_value = request.get_data(as_text=True)
+    data = '%s' % (xml_value,)
+    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
+        element.clear()
     return jsonify({"result": "success"})

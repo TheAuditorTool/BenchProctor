@@ -3,22 +3,18 @@ package testcode
 
 import (
 	"net/http"
-	"os"
 	"strings"
 )
 
 func BenchmarkTest00154(w http.ResponseWriter, r *http.Request) {
-	originValue := r.Header.Get("Origin")
-	data := originValue
-	if _, after, ok := strings.Cut(originValue, ","); ok {
-		data = after
+	uaValue := r.Header.Get("User-Agent")
+	trimField := func(v string) string { return strings.TrimSpace(v) }
+	data := trimField(uaValue)
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if scanErr := row.Scan(&name); scanErr == nil {
+		result = &name
 	}
-	allowed := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !allowed[data] {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	checkedPath := "/var/app/data/" + data
-	os.WriteFile(checkedPath, []byte("data"), 0644)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
 }

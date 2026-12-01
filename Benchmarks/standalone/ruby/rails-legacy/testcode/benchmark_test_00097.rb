@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "digest"
 
 class BenchmarkTest00097Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,12 +12,9 @@ class BenchmarkTest00097Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00097
-    user_input = request.body.read
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    return render json: { error: "not found" }, status: 404 if match.nil?
-    domain = match[:domain].downcase
-    render json: { domain: domain }
+    user_input = request.headers["Origin"].to_s
+    data = "#{user_input}"
+    digest = Digest::MD5.hexdigest(data.to_s)
+    render json: { digest: digest }
   end
 end

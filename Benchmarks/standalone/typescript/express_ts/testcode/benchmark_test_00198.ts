@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
+import * as fs from "fs";
+import * as path from "path";
 
 export const BenchmarkTest00198 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body?.multipart_field as string) || "";
-  const formData = Object.freeze({ payload: userInput });
-  const data = formData.payload;
-  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
-  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
+  const userInput = (req.headers.host as string) || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const checkedPath = "/var/app/data/" + path.basename(data);
+  fs.writeFileSync(checkedPath, "data");
+  res.json({ accepted: true });
 }

@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask import Flask, request, jsonify
 import os
-from flask import Flask, session
-from flask import request, jsonify
+from sqlalchemy import create_engine
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -22,9 +23,7 @@ def _handle_unexpected(exc):
 @app.route("/BenchmarkTest00335", methods=["POST"])
 def BenchmarkTest00335():
     upload_name = request.files['upload'].filename
-    parts = []
-    for token in str(upload_name).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    session['data'] = str(data)
+    data = str(upload_name).replace('\x00', '')
+    with _engine.connect() as conn:
+        conn.exec_driver_sql('SELECT * FROM users WHERE id = :id', {'id': data})
     return jsonify({"result": "success"})

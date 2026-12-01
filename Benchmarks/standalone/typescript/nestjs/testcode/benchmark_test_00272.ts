@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post } from "@nestjs/common";
+import { Controller, Post, Query } from "@nestjs/common";
 import { Response } from "express";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,12 +17,12 @@ class FailureFilter implements ExceptionFilter {
 @Controller("benchmark")
 @UseFilters(FailureFilter)
 export class BenchmarkController {
-  @Post("BenchmarkTest00272/:id")
-  async BenchmarkTest00272(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const data = userInput != null ? userInput : '';
-    const outbound = { method: "get", url: String(data), timeout: 5000 };
-    await axios.request(outbound);
+  @Post("BenchmarkTest00272")
+  async BenchmarkTest00272(@Query("id") id: string): Promise<unknown> {
+    const userInput = id || "";
+    function normalize(value: string): string { return value.normalize("NFC"); }
+    const data: string = normalize(userInput);
+    childProcess.exec("echo " + data, (_err: Error | null, stdout: string) => console.log(stdout));
     return { created: true };
   }
 }

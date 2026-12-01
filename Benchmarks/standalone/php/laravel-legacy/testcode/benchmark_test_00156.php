@@ -8,13 +8,9 @@ class BenchmarkTest00156Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
-        $zone = $zones[(string)$data] ?? null;
-        if ($zone === null) { return response()->json(["error" => "not found"], 404); }
-        $zoneName = $zone->getName();
+        $userInput = $request->cookie('session_token', '');
+        $data = hex2bin($userInput);
+        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $data);
         return response()->json(['ok' => 1]);
     }
 }

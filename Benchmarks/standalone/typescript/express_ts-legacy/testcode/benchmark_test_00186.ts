@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
 
 export const BenchmarkTest00186 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = ((req as any).file?.originalname as string) || "";
-  const data = `${userInput}`;
-  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  fs.unlinkSync("/var/app/data/" + processed);
-  res.json({ accepted: true });
+  const userInput = (req.body as string) || "";
+  const _input = String(userInput);
+  let data;
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
+  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
+  res.json({ token });
 }

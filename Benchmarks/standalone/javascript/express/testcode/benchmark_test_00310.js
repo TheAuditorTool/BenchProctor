@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const crypto = require("crypto");
 
 async function BenchmarkTest00310(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  const _input = String(userInput);
+  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
   let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  vm.runInNewContext(String(processed), { Math });
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const _desKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest().subarray(0, 24);
+  crypto.createCipheriv("des-ede3-ecb", _desKey, null).update(String(data));
   res.json({ done: true });
 }
 

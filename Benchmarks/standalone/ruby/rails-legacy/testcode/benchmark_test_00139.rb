@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
 class BenchmarkTest00139Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,9 +12,13 @@ class BenchmarkTest00139Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00139
-    user_input = request.host.to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
-    render json: { status: "ok" }
+    user_input = request.body.read
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    aes = OpenSSL::Cipher::AES.new(256, :ECB)
+    aes.encrypt
+    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    ciphertext = aes.update(data.to_s) + aes.final
+    render json: { ciphertext: Base64.strict_encode64(ciphertext) }
   end
 end

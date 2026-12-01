@@ -1,14 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from lxml import etree
-from dataclasses import dataclass
-from fastapi.responses import JSONResponse
+import os
+from starlette.responses import JSONResponse
+import re
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 app = FastAPI()
 
@@ -28,10 +23,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 @app.post("/BenchmarkTest00183/{id}")
 async def BenchmarkTest00183(request: Request, id: str):
     path_value = id
-    form = FormData(payload=path_value)
-    data = form.payload
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
+    data = '%s' % (path_value,)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    os.system('echo ' + str(processed))
     return {"updated": True}

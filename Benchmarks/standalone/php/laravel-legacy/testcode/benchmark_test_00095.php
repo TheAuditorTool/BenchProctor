@@ -9,9 +9,9 @@ class BenchmarkTest00095Controller
     public function __invoke(Request $request)
     {
         $userInput = $request->input('multipart_field', '');
-        $data = str_replace("\0", '', $userInput);
-        $requested = (int) $data;
-        $wrapped = unpack('l', pack('l', $requested + 1))[1];
-        return response()->json(['wrapped' => $wrapped], 200);
+        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $payload->value();
+        \Illuminate\Support\Facades\Session::put(['data' => (string) $data, 'data_updated_at' => time()]);
+        return response()->json(['ok' => 1]);
     }
 }

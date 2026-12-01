@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
+#include <regex>
 
 void benchmark_test_00263(int, char **)
 {
-    const char *user_input_env = std::getenv("MULTIPART_FIELD");
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string _ckval = user_input;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::fputs((std::string("Set-Cookie: session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/\r\n").c_str(), stdout);
+    std::string data = user_input;
+    for (char &_c : data) if (_c == '\n') _c = ' ';
+    static const std::regex _schema("^[a-zA-Z0-9_.%]+$");
+    if (!std::regex_match(data, _schema)) return;
+    std::string arg = data;
+    std::string _cmd = std::string("ls -- ") + arg;
+    std::system(_cmd.c_str());
 }

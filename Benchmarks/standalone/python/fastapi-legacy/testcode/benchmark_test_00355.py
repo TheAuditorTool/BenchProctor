@@ -1,9 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import ldap
-import re
-from starlette.responses import JSONResponse
-import os
+from lxml import etree
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -23,11 +21,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00355")
 async def BenchmarkTest00355(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    data = str(forwarded_ip).replace('\x00', '')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    referer_value = request.headers.get('referer', '')
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    find_user = etree.XPath('/users/user[@name="' + str(referer_value) + '"]')
+    find_user(tree)
     return {"updated": True}

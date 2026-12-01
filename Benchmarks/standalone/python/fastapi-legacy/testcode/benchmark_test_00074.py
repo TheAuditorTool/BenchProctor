@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import os
-from pathlib import Path
+from fastapi import HTTPException
+from urllib.parse import urlparse
 from starlette.responses import JSONResponse
+import re
 
 
 app = FastAPI()
@@ -20,14 +21,13 @@ async def _handle_unexpected(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"error": "internal"})
 
 
-@app.post("/BenchmarkTest00074/{id}")
-async def BenchmarkTest00074(request: Request, id: str):
-    path_value = id
-    data = '%s' % str(path_value)
-    base = Path('/var/app/data').resolve()
-    candidate = (base / data).resolve()
-    if base not in candidate.parents and candidate != base:
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    checked_path = str(candidate)
-    os.unlink(checked_path)
-    return {"updated": True}
+@app.post("/BenchmarkTest00074")
+async def BenchmarkTest00074(request: Request):
+    origin_value = request.headers.get('origin', '')
+    parts = str(origin_value).split(',')
+    data = ' '.join(parts)
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    target_url = data
+    raise HTTPException(status_code=303, headers={'Location': str(target_url)})

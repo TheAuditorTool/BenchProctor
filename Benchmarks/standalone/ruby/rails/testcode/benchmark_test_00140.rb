@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "yaml"
+require "open-uri"
 
 class BenchmarkTest00140Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,10 +12,8 @@ class BenchmarkTest00140Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00140
-    user_input = request.headers["Origin"].to_s
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    YAML.unsafe_load(data)
+    user_input = request.headers["X-Custom-Header"].to_s
+    URI.open(user_input, redirect: false).read
     render json: { status: "ok" }
   end
 end

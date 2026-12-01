@@ -2,9 +2,11 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"io/ioutil"
+	"context"
 	"net/http"
+	"os/exec"
+	"strings"
+	"time"
 )
 
 func BenchmarkTest00134(w http.ResponseWriter, r *http.Request) {
@@ -12,13 +14,12 @@ func BenchmarkTest00134(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	decodedBytes, _ := base64.StdEncoding.DecodeString(authHeader)
-	data := string(decodedBytes)
-	content, err := ioutil.ReadFile("/var/app/data/" + data)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	w.Write(content)
+	uaValue := r.Header.Get("User-Agent")
+	segments := strings.Split(uaValue, ",")
+	data := strings.Join(segments, " ")
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
+	output, _ := cmd.CombinedOutput()
+	w.Write(output)
 }

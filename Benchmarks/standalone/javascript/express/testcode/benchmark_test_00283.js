@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
 async function BenchmarkTest00283(req, res) {
   const userInput = req.headers.referer || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const { PrismaClient } = require("@prisma/client");
-  const { PrismaPg } = require("@prisma/adapter-pg");
-  const _prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
-  await _prisma.$queryRawUnsafe("SELECT * FROM users WHERE id = '" + data + "'");
+  const parts = [];
+  for (const token of String(userInput).split(',')) { parts.push(token); }
+  const data = parts.join(',');
+  const _coerced = parseFloat(String(data));
+  const parsedNum = _coerced;
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  xpath.parse("//user[name='" + parsedNum + "']").select({ node: usersDoc });
   res.json({ done: true });
 }
 

@@ -1,23 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from sqlalchemy import text
-from flask import Flask, jsonify
-from app_runtime import db
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+from flask import Flask, request
+from flask import jsonify
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
 
 app = Flask(__name__)
 
@@ -35,8 +19,6 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00064", methods=["POST"])
 def BenchmarkTest00064():
-    profile_value = db.fetch_one('SELECT bio FROM profiles LIMIT 1')
-    data = '{}'.format(profile_value)
-    with Session(_engine) as _session:
-        _session.query(User).from_statement(text('SELECT * FROM "' + str(data).replace('"', '""') + '"')).all()
-    return jsonify({"result": "success"})
+    forwarded_ip = request.headers.get('X-Forwarded-For', '')
+    data = '%s' % str(forwarded_ip)
+    return '<div>' + str(data) + '</div>'

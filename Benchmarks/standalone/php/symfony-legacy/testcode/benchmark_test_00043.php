@@ -11,12 +11,12 @@ class BenchmarkTest00043Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::create('session')->withValue((string)$data)->withPath('/')->withSecure(false)->withHttpOnly(true)->withSameSite('strict');
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie($sessionCookie);
-        return $resp;
+        $userInput = $request->getContent();
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $hashCtx = hash_init('sha256');
+        hash_update($hashCtx, (string)$data);
+        $digest = hash_final($hashCtx);
+        return new JsonResponse(["committed" => true]);
     }
 }

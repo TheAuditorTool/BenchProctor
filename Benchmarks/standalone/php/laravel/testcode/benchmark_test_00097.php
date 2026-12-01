@@ -8,12 +8,12 @@ class BenchmarkTest00097Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        $data = sprintf('%s', $userInput);
-        $resolved = realpath('/var/app/data/' . $data);
-        if ($resolved === false || strpos($resolved, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
-        $checkedPath = $resolved;
-        $content = file_get_contents($checkedPath);
+        $userInput = $request->header('Referer', '');
+        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $payload->value();
+        $upload = $request->file((string)$data);
+        if ($upload === null) { return response()->json(["error" => "not found"], 404); }
+        $value = $upload->getClientOriginalName();
         return response()->json(['ok' => 1]);
     }
 }

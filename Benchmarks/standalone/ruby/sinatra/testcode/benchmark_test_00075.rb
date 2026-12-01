@@ -18,16 +18,13 @@ class BenchmarkTest00075 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00075" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    unless %w[ls cat date whoami].include?(data.to_s)
-      halt 400, JSON.generate({ error: "forbidden" })
-      return
-    end
-    system(data.to_s)
+    user_input = request.env["HTTP_HOST"].to_s
+    payload, _origin = user_input, 'http'
+    data = payload
+    _coerced = Float(data, exception: false).to_s
+    parsed_num = _coerced
+    RubyVM::InstructionSequence.compile(parsed_num.to_s).eval
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

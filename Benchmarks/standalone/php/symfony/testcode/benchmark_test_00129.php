@@ -11,11 +11,10 @@ class BenchmarkTest00129Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->set('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
-        return $resp;
+        $userInput = $request->getContent();
+        $transform = fn (string $v): string => trim($v);
+        $data = $transform($userInput);
+        unlink('/var/app/data/' . $data);
+        return new JsonResponse(["committed" => true]);
     }
 }

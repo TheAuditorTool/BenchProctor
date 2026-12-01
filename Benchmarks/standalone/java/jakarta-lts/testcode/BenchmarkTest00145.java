@@ -13,11 +13,6 @@ import jakarta.ws.rs.ext.Provider;
 @Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00145 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -35,18 +30,16 @@ public class BenchmarkTest00145 {
         }
     }
 
-    @POST
-    @Path("/BenchmarkTest00145/graphql")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @GET
+    @Path("/BenchmarkTest00145")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00145(GraphQLRequest req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        java.util.Map.Entry<String,String> pair = java.util.Map.entry(graphqlVar, "json");
-        String data = pair.getKey();
-        int quantity = Integer.parseInt(data);
-        int orderTotalCents = quantity * 1250;
-        if (orderTotalCents > 5_000_000) { return Response.status(422).entity("order exceeds credit limit").build(); }
-        response.setHeader("X-Order-Total", String.valueOf(orderTotalCents));
+    public Response BenchmarkTest00145(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String refererValue = referer != null ? referer : "";
+        String data = refererValue.isEmpty() ? "default" : refererValue;
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
+        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource(new java.io.StringReader("<users><user name=\"alice\" role=\"viewer\"/><user name=\"bob\" role=\"admin\"/></users>")));
+        response.setHeader("X-User-Role", userRole);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

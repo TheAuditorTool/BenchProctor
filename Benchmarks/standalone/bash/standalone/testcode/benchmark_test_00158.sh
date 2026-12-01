@@ -2,9 +2,14 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00158() {
-  user_input="$(cat /dev/stdin)"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  ldapwhoami -x -D "uid=$data,ou=people,dc=example,dc=com" -y /run/secrets/ldap_bind_password
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
+  _prefix="${user_input:0:1}"
+  case "$_prefix" in
+    h|H) data=$(printf '%s' "${user_input}" | tr '[:upper:]' '[:lower:]');;
+    f|F) data=$(printf '%s' "${user_input}" | tr '[:lower:]' '[:upper:]');;
+    *) data="${user_input}";;
+  esac
+  printf '%s' "$data" | xmllint --stream --nonet -
 }
 
 benchmark_test_00158 "$@"

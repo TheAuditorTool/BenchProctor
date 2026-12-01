@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from http.cookies import SimpleCookie
+from fastapi import Form
 from starlette.responses import JSONResponse
+from app_runtime import db
 
 
 app = FastAPI()
@@ -20,12 +21,12 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00058")
-async def BenchmarkTest00058(request: Request):
-    host_value = request.headers.get('host', '')
-    data, _sep, _rest = str(host_value).partition('\x00')
-    cookie = SimpleCookie()
-    cookie['session'] = str(data)
-    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers.append('set-cookie', cookie['session'].OutputString())
-    return resp
+async def BenchmarkTest00058(request: Request, field: str = Form('')):
+    field_value = field
+    parts = str(field_value).split(',')
+    data = ' '.join(parts)
+    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    if result is None:
+        return JSONResponse({'error': 'not found'}, status_code=404)
+    value = result['name']
+    return JSONResponse({'name': str(value)}, status_code=200)

@@ -1,9 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import io
-from lxml import etree
-from fastapi.responses import JSONResponse
+from starlette.responses import JSONResponse
+import json
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = FastAPI()
 
@@ -20,10 +24,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"error": "internal"})
 
 
-@app.post("/BenchmarkTest00124")
-async def BenchmarkTest00124(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    data = '{}'.format(raw_body)
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
-    return {"updated": True}
+@app.post("/BenchmarkTest00124/{id}")
+async def BenchmarkTest00124(request: Request, id: str):
+    path_value = id
+    reader = make_reader(path_value)
+    data = reader()
+    parsed = json.loads(data)
+    return JSONResponse({'parsed': str(parsed)}, status_code=200)

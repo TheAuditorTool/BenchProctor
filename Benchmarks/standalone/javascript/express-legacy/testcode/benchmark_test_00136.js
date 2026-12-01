@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const nunjucks = require("nunjucks");
 
 async function BenchmarkTest00136(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const data = nodeUtil.format("%s", userInput);
-  const { serialize } = require("cookie");
-  res.append(
-    "Set-Cookie",
-    serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-  );
-  res.json({ done: true });
+  const userInput = req.headers["user-agent"] || "";
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+  res.send(page);
 }
 
 module.exports = { BenchmarkTest00136 };

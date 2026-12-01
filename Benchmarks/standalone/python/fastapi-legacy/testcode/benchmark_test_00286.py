@@ -1,8 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import hashlib
+import urllib.request
+from urllib.parse import urlparse
+from pydantic import BaseModel
 from starlette.responses import JSONResponse
+import re
 
+
+class UserInput(BaseModel):
+    payload: str = ''
+class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
 
 app = FastAPI()
 
@@ -20,8 +32,13 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00286")
-async def BenchmarkTest00286(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    data, _sep, _rest = str(xml_value).partition('\x00')
-    digest = hashlib.sha256(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+async def BenchmarkTest00286(request: Request, req: UserInput):
+    json_value = req.payload
+    parsed = urlparse(json_value)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", json_value) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    target_url = json_value
+    outbound = urllib.request.Request(str(target_url), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(outbound, timeout=10) as upstream:
+        upstream.read()
+    return {"updated": True}

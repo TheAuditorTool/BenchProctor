@@ -11,14 +11,9 @@ class BenchmarkTest00199Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00199
-    user_input = request.body.read
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    result = User.find_by(name: data)
-    value = result.name
-    render json: { name: value }
+    user_input = cookies[:session_token].to_s
+    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
+    Rails.application.config.x.announcement = data.to_s
+    render json: { status: "ok" }
   end
 end

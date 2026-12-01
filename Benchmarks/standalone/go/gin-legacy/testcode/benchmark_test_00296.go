@@ -2,9 +2,7 @@
 package testcode
 
 import (
-	"net"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
 
@@ -12,22 +10,13 @@ import (
 )
 
 func BenchmarkTest00296(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	data := strings.ReplaceAll(authHeader, "\x00", "")
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		c.String(http.StatusForbidden, "forbidden host")
+	forwardedIP := c.GetHeader("X-Forwarded-For")
+	data := strings.ReplaceAll(forwardedIP, "\x00", "")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	targetUrl := data
-	dialURL, dialErr := url.Parse(targetUrl)
-	if dialErr != nil {
-		c.String(http.StatusBadRequest, "invalid url")
-		return
-	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	processed := data
+	c.Set("data", processed)
 }

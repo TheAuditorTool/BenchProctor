@@ -1,5 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
+from cryptography.hazmat.primitives import padding
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from flask import Flask, request, jsonify
+import os
+import hashlib
 
 
 app = Flask(__name__)
@@ -18,13 +22,14 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00114", methods=["POST"])
 def BenchmarkTest00114():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    data, _sep, _rest = str(forwarded_ip).partition('\x00')
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    processed = _bounded
-    requested = int(processed)
-    allocated = min(requested + 1, 2147483647)
-    return jsonify({'allocated': allocated}), 200
+    xml_value = request.get_data(as_text=True)
+    if xml_value:
+        data = xml_value
+    else:
+        data = ''
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    padder = padding.PKCS7(128).padder()
+    padded = padder.update(str(data).encode()) + padder.finalize()
+    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+    ciphertext = encryptor.update(padded) + encryptor.finalize()
+    return jsonify({'length': len(ciphertext)}), 200

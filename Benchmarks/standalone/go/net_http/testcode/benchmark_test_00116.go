@@ -2,28 +2,32 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"fmt"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 )
 
 func BenchmarkTest00116(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
+	hostValue := r.Host
 	relayPrefix := ""
-	if len(authHeader) > 0 {
-		relayPrefix = strings.ToLower(authHeader[:1])
+	if len(hostValue) > 0 {
+		relayPrefix = strings.ToLower(hostValue[:1])
 	}
 	var data string
 	switch relayPrefix {
 	case "h":
-		data = authHeader
+		data = hostValue
 	case "f":
-		data = authHeader
+		data = hostValue
 	default:
-		data = authHeader
+		data = hostValue
 	}
-	sum := sha256.Sum256([]byte(data))
-	hashStr := fmt.Sprintf("%x", sum)
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	parsedURL, parseErr := url.Parse(data)
+	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	targetUrl := data
+	http.Redirect(w, r, targetUrl, http.StatusFound)
 }

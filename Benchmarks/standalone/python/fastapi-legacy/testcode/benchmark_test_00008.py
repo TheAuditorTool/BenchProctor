@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import base64
-import pickle
+from pathlib import Path
 from fastapi.responses import JSONResponse
 
 
@@ -22,7 +21,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00008")
 async def BenchmarkTest00008(request: Request):
-    referer_value = request.headers.get('referer', '')
-    data = '%s' % str(referer_value)
-    pickle.loads(base64.b64decode(data))
+    origin_value = request.headers.get('origin', '')
+    parts = str(origin_value).split(',')
+    data = ' '.join(parts)
+    Path('/var/app/data/' + str(data)).write_text('data')
     return {"updated": True}

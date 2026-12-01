@@ -1,10 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
-from django.template import Template, Context
+from django.http import JsonResponse
+import re
 
 
 def BenchmarkTest00105(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    data = (lambda v: v.strip())(ua_value)
-    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
-    return HttpResponse(page)
+    cookie_value = request.COOKIES.get('session_token', '')
+    data = ' '.join(str(cookie_value).split())
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    processed = data
+    code = compile(str(processed), '<rule>', 'exec')
+    exec(code)
+    return JsonResponse({"saved": True})

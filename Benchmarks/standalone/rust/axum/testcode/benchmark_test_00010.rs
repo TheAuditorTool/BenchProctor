@@ -1,9 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::StatusCode;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn benchmark_test_00010() -> impl IntoResponse {
-    let env_value = std::env::var("APP_SETTING").unwrap_or_default();
-    let data = if env_value.len() <= 4096 { env_value.clone() } else { env_value.chars().take(4096).collect() };
-    (StatusCode::FOUND, [(axum::http::header::LOCATION, data.clone())]).into_response()
+pub async fn benchmark_test_00010(headers: HeaderMap) -> impl IntoResponse {
+    let ua_value = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = ua_value.replace("\t", " ");
+    use cbc::cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
+    use hmac::Mac;
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    let mac_key = hex::decode(std::env::var("DATA_MAC_KEY").unwrap_or_default()).unwrap_or_default();
+    let iv: [u8; 16] = rand::random();
+    if let Ok(_aes) = cbc::Encryptor::<aes::Aes256>::new_from_slices(&data_key, &iv) {
+        let _sealed = _aes.encrypt_padded_vec::<Pkcs7>(data.as_bytes());
+        let mut _ciphertext = iv.to_vec();
+        _ciphertext.extend_from_slice(&_sealed);
+        if let Ok(mut _mac) = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(&mac_key) {
+            _mac.update(&_ciphertext);
+            _ciphertext.extend_from_slice(&_mac.finalize().into_bytes());
+            tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+        }
+    }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

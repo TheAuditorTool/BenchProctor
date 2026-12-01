@@ -2,8 +2,8 @@
 import { Controller, Post, Req } from "@nestjs/common";
 import { Request, Response } from "express";
 import * as fs from "fs";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -21,12 +21,10 @@ class FailureFilter implements ExceptionFilter {
 export class BenchmarkController {
   @Post("BenchmarkTest00313")
   async BenchmarkTest00313(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const streamKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
-    const streamIv = crypto.randomBytes(12);
-    const sealer = crypto.createCipheriv("aes-256-gcm", streamKey, streamIv);
-    stream.pipeline(stream.Readable.from([String(data)]), sealer, fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, sealer.getAuthTag()])); });
+    const userInput = ((req as any).rawBody as string) || "";
+    const data = Buffer.from(userInput, "base64").toString();
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
     return { created: true };
   }
 }

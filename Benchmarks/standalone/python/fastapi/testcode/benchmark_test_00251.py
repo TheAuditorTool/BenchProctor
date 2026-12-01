@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from app_runtime import db
-from fastapi.responses import JSONResponse
+from starlette.responses import JSONResponse
+import ctypes
 
 
 app = FastAPI()
@@ -21,7 +21,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00251")
 async def BenchmarkTest00251(request: Request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = bytes.fromhex(db_value).decode('utf-8', 'ignore')
-    exec(str(data))
-    return {"updated": True}
+    ua_value = request.headers.get('user-agent', '')
+    data = ua_value if ua_value else 'default'
+    requested = int(str(data))
+    wrapped = ctypes.c_int32(requested + 1).value
+    return JSONResponse({'wrapped': wrapped}, status_code=200)

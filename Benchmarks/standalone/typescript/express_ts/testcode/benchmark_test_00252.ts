@@ -2,9 +2,9 @@
 import { Request, Response } from "express";
 
 export const BenchmarkTest00252 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const transform = (v: string): string => v.trim();
-  const data: string = transform(userInput);
-  new Function("return (" + String(data) + ");")();
+  const userInput = ((req.body?.variables?.input) as string) || "";
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  eval(data);
   res.json({ accepted: true });
 }

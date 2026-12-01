@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import random
-import json
-from app_runtime import db
+from django.contrib.auth.models import User
 
 
 def BenchmarkTest00045(request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = json.loads(db_value).get('value', '')
-    token = random.randbytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JsonResponse({'token': str(token)}, status=200)
+    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    data = header_value if header_value else 'default'
+    try:
+        _coerced = int(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid integer'}, status=400)
+    processed = _coerced
+    User.objects.extra(where=['id = ' + str(processed)]).first()
+    return JsonResponse({"saved": True})

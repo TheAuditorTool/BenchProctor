@@ -2,28 +2,18 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/aes"
-	"crypto/sha256"
-	"fmt"
+	"encoding/hex"
 	"net/http"
-	"os"
+
+	"golang.org/x/crypto/md4"
 )
 
 func BenchmarkTest00053(w http.ResponseWriter, r *http.Request) {
-	var commentText string
-	DB.QueryRow("SELECT text FROM comments LIMIT 1").Scan(&commentText)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	blockCipher, err := aes.NewCipher(keyHash[:])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	padLen := aes.BlockSize - len(commentText)%aes.BlockSize
-	ptext := append([]byte(commentText), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
-	cipherOut := make([]byte, len(ptext))
-	for off := 0; off < len(ptext); off += aes.BlockSize {
-		blockCipher.Encrypt(cipherOut[off:off+aes.BlockSize], ptext[off:off+aes.BlockSize])
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-ecb", "out": fmt.Sprintf("%x", cipherOut)})
+	authHeader := r.Header.Get("Authorization")
+	hexBytes, _ := hex.DecodeString(authHeader)
+	data := string(hexBytes)
+	legacyDigest := md4.New()
+	legacyDigest.Write([]byte(data))
+	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

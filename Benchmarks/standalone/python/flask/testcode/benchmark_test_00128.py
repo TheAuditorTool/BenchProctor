@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
+from Crypto.Hash import SHA256
 from flask import Flask, request, jsonify
-import os
 
 
 app = Flask(__name__)
@@ -20,11 +19,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00128", methods=["POST"])
 def BenchmarkTest00128():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    parts = []
-    for token in str(json_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return jsonify({"result": "success"})
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    if graphql_var:
+        data = graphql_var
+    else:
+        data = ''
+    digest = SHA256.new(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

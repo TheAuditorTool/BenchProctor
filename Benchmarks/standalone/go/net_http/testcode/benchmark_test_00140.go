@@ -2,22 +2,27 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"fmt"
-	"math/big"
+	"io"
 	"net/http"
+	"strings"
 )
 
 func BenchmarkTest00140(w http.ResponseWriter, r *http.Request) {
-	multipartValue := r.FormValue("multipart_field")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(multipartValue)
-	otpValue, err := rand.Int(rand.Reader, big.NewInt(1000000))
+	rawBytes, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	rawBody := string(rawBytes)
+	segments := strings.Split(rawBody, ",")
+	data := strings.Join(segments, " ")
+	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := fetchClient.Get(data)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	otpCode := fmt.Sprintf("%06d", otpValue.Int64())
-	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", data, otpCode)
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
 }

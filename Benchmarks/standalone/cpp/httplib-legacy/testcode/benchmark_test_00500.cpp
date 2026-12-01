@@ -16,6 +16,7 @@ struct Response {
     void set_header(const std::string &key, const std::string &val);
     void set_redirect(const std::string &url, int status);
     int status;
+    std::string body;
 };
 struct Result {};
 struct Client {
@@ -26,12 +27,13 @@ struct Client {
 
 void benchmark_test_00500(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data = !user_input.empty() ? user_input : std::string();
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string _raw = user_input;
+    auto _closure = [&_raw]() { std::string::size_type _e = _raw.find_last_not_of(" \t\r\n"); return _e == std::string::npos ? _raw : _raw.substr(0, _e + 1); };
+    std::string data = _closure();
     char *_p = new char[data.size() + 1];
     std::strcpy(_p, data.c_str());
     delete[] _p;
-    char _first = _p[0];
-    std::cout << _first << std::endl;
+    std::cout << _p << std::endl;
     res.set_content("ok", "text/plain");
 }

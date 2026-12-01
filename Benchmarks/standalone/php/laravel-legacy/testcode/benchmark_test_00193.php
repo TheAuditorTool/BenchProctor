@@ -8,9 +8,10 @@ class BenchmarkTest00193Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        return response()->json(['ok' => 1])->cookie('session', (string)$data, 0, '/', null, true, true, false, 'Strict');
+        $userInput = $request->cookie('session_token', '');
+        $data = "{$userInput}";
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $data . "']");
+        return response()->json(['ok' => 1]);
     }
 }

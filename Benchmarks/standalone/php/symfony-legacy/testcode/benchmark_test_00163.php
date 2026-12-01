@@ -4,7 +4,6 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
 #[Route('/BenchmarkTest00163', methods: ['POST'])]
@@ -12,14 +11,11 @@ class BenchmarkTest00163Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $data = "{$userInput}";
-        $scheme = strtolower((string) parse_url($data, PHP_URL_SCHEME));
-        $host = parse_url($data, PHP_URL_HOST) ?: '';
-        if (!in_array($scheme, ['http', 'https'], true) || preg_match('/[\x00-\x20\\\\]/', (string) $data) || !preg_match('#^(api\\.corp\\.lan|cdn\\.shopcdn\\.io)$#', $host)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $targetUrl = $data;
-        $response = new RedirectResponse('/account');
-        $response->setTargetUrl((string)$targetUrl);
-        return $response;
+        $userInput = $request->headers->get('User-Agent', '');
+        $data = str_replace("\0", '', $userInput);
+        if (!preg_match('#^[a-zA-Z0-9_.%]+$#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $processed = $data;
+        exec('tar -czf /tmp/backup.tgz -- ' . (string)$processed);
+        return new JsonResponse(["committed" => true]);
     }
 }

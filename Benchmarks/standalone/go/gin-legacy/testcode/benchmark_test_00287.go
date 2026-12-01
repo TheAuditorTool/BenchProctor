@@ -3,35 +3,34 @@ package testcode
 
 import (
 	"net/http"
-	"os"
-	"strconv"
+	"regexp"
 	"strings"
 
 	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
 func BenchmarkTest00287(c *gin.Context) {
-	var commentText string
-	DB.QueryRow("SELECT text FROM comments LIMIT 1").Scan(&commentText)
-	capture := func() string { return strings.TrimSpace(commentText) }
-	data := capture()
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
+	forwardedIP := c.GetHeader("X-Forwarded-For")
+	var data string
+	if forwardedIP != "" {
+		data = forwardedIP
+	}
+	validate := validator.New()
+	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(fl.Field().String())
+	})
+	if err := validate.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
+	processed := data
+	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
 	if xmlErr != nil {
 		c.String(http.StatusInternalServerError, xmlErr.Error())
 		return
 	}
-	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
-	if queryErr != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
+	xmlquery.FindOne(xmlDoc, "//user[@name='"+processed+"']")
 	c.JSON(200, gin.H{"code": "OK"})
 }

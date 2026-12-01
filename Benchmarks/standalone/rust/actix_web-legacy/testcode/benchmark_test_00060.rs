@@ -1,17 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-#[actix_web::post("/benchmark_test_00060/{id}")]
-pub async fn benchmark_test_00060(req: HttpRequest) -> HttpResponse {
-    let path_value = req.match_info().get("id").unwrap_or("").to_string();
-    let mut data = String::new();
-    for token in path_value.split(',') { data = token.to_string(); }
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.#\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let processed = data.clone();
-    use diesel::prelude::*;
-    if let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
-        let _ = diesel::sql_query(format!("SELECT id, name FROM users WHERE name = '{}'", processed)).execute(&mut _conn);
-    }
+#[actix_web::post("/benchmark_test_00060")]
+pub async fn benchmark_test_00060(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let multipart_value = {
+        let mut _mv = String::new();
+        if let Some(Ok(mut _field)) = payload.next().await {
+            let mut _buf: Vec<u8> = Vec::new();
+            while let Some(Ok(_chunk)) = _field.next().await {
+                _buf.extend_from_slice(&_chunk);
+            }
+            _mv = String::from_utf8_lossy(&_buf).to_string();
+        }
+        _mv
+    };
+    struct FormData { payload: String }
+    let data = FormData { payload: multipart_value.clone() }.payload;
+    use rand::{Rng, SeedableRng};
+    let _seed: u64 = data.bytes().fold(0u64, |a, b| a.wrapping_add(b as u64));
+    let mut _rng = rand::rngs::StdRng::seed_from_u64(_seed);
+    let _token: u64 = _rng.gen();
+    crate::shared::store_session("csrf_token", &_token.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

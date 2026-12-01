@@ -1,9 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import xml.sax
-import defusedxml.sax
-from urllib.parse import unquote
-from flask import Flask, request, jsonify
+from flask import Flask, request
+from flask import render_template_string
+from flask import jsonify
 
 
 app = Flask(__name__)
@@ -22,9 +20,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00261", methods=["POST"])
 def BenchmarkTest00261():
-    multipart_value = request.form.get('multipart_field', '')
-    data = unquote(multipart_value)
-    parser = defusedxml.sax.make_parser()
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return jsonify({"result": "success"})
+    cookie_value = request.cookies.get('session_token', '')
+    if cookie_value:
+        data = cookie_value
+    else:
+        data = ''
+    return render_template_string('<div>{{ value|safe }}</div>', value=str(data))

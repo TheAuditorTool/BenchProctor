@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "open3"
 
 class BenchmarkTest00247Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,13 +11,13 @@ class BenchmarkTest00247Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00247
-    user_input = request.referer.to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    unless %w[ls cat date whoami].include?(data.to_s)
-      render json: { error: "forbidden" }, status: 400
+    user_input = request.headers["Authorization"].to_s
+    unless user_input =~ /\A[a-zA-Z0-9_.%]+\z/
+      render json: { error: "invalid" }, status: 400
       return
     end
-    Open3.capture2e(data.to_s)
+    processed = user_input
+    IO.popen(["sh", "-c", "echo " + processed], &:read)
+    render json: { status: "ok" }
   end
 end

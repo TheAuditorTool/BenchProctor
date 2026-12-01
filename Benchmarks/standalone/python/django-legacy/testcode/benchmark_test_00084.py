@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.contrib.auth.models import User
+from pathlib import Path
 
 
 def BenchmarkTest00084(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    parts = str(header_value).split(',')
+    origin_value = request.META.get('HTTP_ORIGIN', '')
+    parts = str(origin_value).split(',')
     data = ' '.join(parts)
-    User.objects.extra(where=['id = %s'], params=[data]).first()
+    Path('/var/app/data/' + str(data)).write_text('data')
     return JsonResponse({"saved": True})

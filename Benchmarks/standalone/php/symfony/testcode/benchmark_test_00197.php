@@ -11,9 +11,10 @@ class BenchmarkTest00197Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
-        ini_set('yaml.decode_php', '0');
-        $document = yaml_parse((string)$userInput);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        [$data] = [$userInput, 'http'];
+        $upload = $request->files->get((string)$data);
+        $value = $upload->getClientOriginalName();
         return new JsonResponse(["committed" => true]);
     }
 }

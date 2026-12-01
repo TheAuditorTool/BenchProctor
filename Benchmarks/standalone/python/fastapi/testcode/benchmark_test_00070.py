@@ -1,13 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
 from sqlalchemy import text
-import re
-from urllib.parse import unquote
-from starlette.responses import JSONResponse
 import os
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from fastapi.responses import JSONResponse
 
 
 _engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
@@ -38,11 +36,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00070")
 async def BenchmarkTest00070(request: Request):
-    referer_value = request.headers.get('referer', '')
-    data = unquote(referer_value)
-    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
+    user_id = request.query_params.get('id', '')
+    data = '%s' % str(user_id)
     with Session(_engine) as _session:
-        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(processed) + "'")).all()
+        _session.query(User).from_statement(text('SELECT * FROM "' + str(data).replace('"', '""') + '"')).all()
     return {"updated": True}

@@ -8,9 +8,8 @@ class BenchmarkTest00295Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
+        $userInput = $request->cookie('session_token', '');
+        $data = base64_decode($userInput);
         $digest = md5((string)$data);
         return response()->json(['ok' => 1]);
     }

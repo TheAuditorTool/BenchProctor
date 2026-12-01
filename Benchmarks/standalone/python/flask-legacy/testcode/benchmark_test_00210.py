@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from lxml import etree
 from flask import Flask, request, jsonify
+from pydantic import Field, ValidationError, create_model
 
 
 app = Flask(__name__)
@@ -19,16 +20,18 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00210", methods=["POST"])
 def BenchmarkTest00210():
-    host_value = request.headers.get('Host', '')
-    if host_value:
-        data = host_value
-    else:
-        data = ''
+    cookie_value = request.cookies.get('session_token', '')
+    kind = 'json' if str(cookie_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(cookie_value).strip()
+        case _:
+            data = str(cookie_value)
     try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    processed = _coerced
+        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.%~\\-]+$")))(value=str(data))
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    processed = data
     tree = etree.fromstring(b'<users><user name="admin"/></users>')
     tree.xpath('/users/user[@name="' + str(processed) + '"]')
     return jsonify({"result": "success"})

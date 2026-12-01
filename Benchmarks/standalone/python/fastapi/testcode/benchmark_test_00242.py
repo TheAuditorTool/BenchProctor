@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import HTMLResponse
-from jinja2 import Environment
+from starlette.responses import PlainTextResponse
 from fastapi.responses import JSONResponse
 
 
@@ -22,7 +21,11 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00242")
 async def BenchmarkTest00242(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    data = ' '.join(str(forwarded_ip).split())
-    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(data))
-    return HTMLResponse(page)
+    cookie_value = request.cookies.get('session_token', '')
+    if cookie_value:
+        data = cookie_value
+    else:
+        data = ''
+    with open('/var/app/data/' + str(data), 'r') as fh:
+        content = fh.read()
+    return PlainTextResponse(content)

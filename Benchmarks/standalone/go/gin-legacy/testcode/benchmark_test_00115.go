@@ -2,30 +2,27 @@
 package testcode
 
 import (
-	"fmt"
-	"math/rand"
 	"net/http"
-	"strings"
-	"time"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00115(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+	pathValue := c.Param("id")
+	var data string
+	if len(pathValue) > 0 {
+		data = pathValue
+	} else {
+		data = "default"
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	const unitPriceCents int32 = 129999
+	quantity, err := strconv.ParseInt(data, 10, 32)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid quantity")
 		return
 	}
-	jsonValue := reqBody.Payload
-	var data string
-	for _, token := range strings.Split(jsonValue, ",") {
-		data = token
-	}
-	tokenRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
-	apiToken := fmt.Sprintf("%016x", tokenRNG.Uint64())
-	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
-	c.JSON(http.StatusOK, map[string]string{"token": apiToken})
+	lineTotal := int32(quantity) * unitPriceCents
+	DB.Exec("INSERT INTO invoice_lines (sku, qty, total_cents) VALUES ($1, $2, $3)", "SKU-4410", quantity, lineTotal)
+	c.JSON(200, gin.H{"code": "OK"})
 }

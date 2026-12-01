@@ -8,10 +8,10 @@ class BenchmarkTest00131Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        system('gzip -f /var/app/reports/' . (string)$data);
+        $userInput = $request->header('X-Custom-Header', '');
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $e) { $data = $userInput; }
+        $content = file_get_contents('/var/app/data/' . (string)$data);
         return response()->json(['ok' => 1]);
     }
 }

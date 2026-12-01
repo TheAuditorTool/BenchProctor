@@ -1,6 +1,4 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import xml.sax
 from flask import Flask, request, jsonify
 
 
@@ -20,10 +18,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00083", methods=["POST"])
 def BenchmarkTest00083():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    data = (lambda v: v.strip())(json_value)
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
+    ua_value = request.headers.get('User-Agent', '')
+    data = str(ua_value).replace('\x00', '')
+    try:
+        _coerced = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    processed = _coerced
+    exec(str(processed))
     return jsonify({"result": "success"})

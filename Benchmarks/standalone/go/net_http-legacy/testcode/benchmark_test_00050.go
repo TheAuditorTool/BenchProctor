@@ -2,11 +2,8 @@
 package testcode
 
 import (
-	"encoding/hex"
 	"net/http"
 	"strings"
-
-	"golang.org/x/crypto/sha3"
 )
 
 func BenchmarkTest00050(w http.ResponseWriter, r *http.Request) {
@@ -14,10 +11,10 @@ func BenchmarkTest00050(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	data := strings.ReplaceAll(forwardedIP, "\x00", "")
-	strongDigest := sha3.New256()
-	strongDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(strongDigest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	originValue := r.Header.Get("Origin")
+	trimField := func(v string) string { return strings.TrimSpace(v) }
+	data := trimField(originValue)
+	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	w.Header().Add("Set-Cookie", sessionCookie.String())
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

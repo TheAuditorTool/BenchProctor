@@ -11,9 +11,8 @@ class BenchmarkTest00232Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
+        $userInput = $request->getContent();
+        $data = sprintf('%s', $userInput);
         $hashCtx = hash_init('md4');
         hash_update($hashCtx, (string)$data);
         $digest = hash_final($hashCtx);

@@ -1,12 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import os
-from pydantic import BaseModel
-from fastapi.responses import JSONResponse
+from starlette.responses import JSONResponse
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 app = FastAPI()
 
@@ -24,11 +19,14 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00303")
-async def BenchmarkTest00303(request: Request, req: UserInput):
-    json_value = req.payload
-    if json_value:
-        data = json_value
-    else:
-        data = ''
-    os.unlink('/var/app/data/' + str(data))
-    return {"updated": True}
+async def BenchmarkTest00303(request: Request):
+    user_id = request.query_params.get('id', '')
+    data, _sep, _rest = str(user_id).partition('\x00')
+    try:
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid integer'}, status_code=400)
+    processed = _bounded
+    requested = int(processed)
+    allocated = min(requested + 1, 2147483647)
+    return JSONResponse({'allocated': allocated}, status_code=200)

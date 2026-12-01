@@ -4,9 +4,7 @@ package testcode
 import (
 	"fmt"
 	"net/http"
-	"os"
 	"strconv"
-	"strings"
 )
 
 func BenchmarkTest00280(w http.ResponseWriter, r *http.Request) {
@@ -15,18 +13,26 @@ func BenchmarkTest00280(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	headerValue := r.Header.Get("X-Custom-Header")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", headerValue)
-	data := relayBuilder.String()
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	form := submissionForm{payload: headerValue}
+	data := form.payload
+	var _num int
+	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
+		http.Error(w, "invalid integer", http.StatusBadRequest)
 		return
 	}
-	procState, err := proc.Wait()
+	if _num < 0 {
+		_num = 0
+	} else if _num > 2147483647 {
+		_num = 2147483647
+	}
+	boundedVal := strconv.Itoa(_num)
+	const unitPriceCents int32 = 129999
+	quantity, err := strconv.ParseInt(boundedVal, 10, 32)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	lineTotal := int64(quantity) * int64(unitPriceCents)
+	DB.Exec("INSERT INTO invoice_lines (sku, qty, total_cents) VALUES ($1, $2, $3)", "SKU-4410", quantity, lineTotal)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

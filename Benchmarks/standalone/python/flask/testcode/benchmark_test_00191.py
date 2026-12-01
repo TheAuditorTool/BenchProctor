@@ -1,7 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
 from flask import Flask, request, jsonify
 
+
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
 
@@ -19,7 +25,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00191", methods=["POST"])
 def BenchmarkTest00191():
-    ua_value = request.headers.get('User-Agent', '')
-    data = '%s' % str(ua_value)
-    digest = hashlib.sha256(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+    host_value = request.headers.get('Host', '')
+    data = RequestPayload(host_value).value
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
+    return jsonify({"result": "success"})

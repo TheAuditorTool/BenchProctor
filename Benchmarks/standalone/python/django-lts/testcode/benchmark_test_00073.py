@@ -1,14 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from app_runtime import db
-from django.contrib.auth.models import User
+import urllib.request
 
+
+class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
 
 def BenchmarkTest00073(request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    if db_value:
-        data = db_value
+    referer_value = request.META.get('HTTP_REFERER', '')
+    if referer_value:
+        data = referer_value
     else:
         data = ''
-    User.objects.extra(where=["name = '" + str(data) + "'"]).first()
+    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(outbound, timeout=10) as upstream:
+        upstream.read()
     return JsonResponse({"saved": True})

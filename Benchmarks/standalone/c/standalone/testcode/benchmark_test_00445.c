@@ -12,12 +12,11 @@ static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captur
 
 void benchmark_test_00445(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
+    const char *user_input = (argc > 2) ? argv[2] : "";
     struct c_ctx _clx = { user_input };
     const char *data = c_capture(&_clx);
-    char _dst[32];
-    sprintf(_dst, "user=%s", data);
-    puts(_dst);
+    char _dst[16];
+    if (strlen(data) < sizeof(_dst)) strcpy(_dst, data);
+    else _dst[0] = '\0';
+    printf("%s\n", _dst);
 }

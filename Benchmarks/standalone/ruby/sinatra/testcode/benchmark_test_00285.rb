@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open3"
+require "nokogiri"
 
 class BenchmarkTest00285 < Sinatra::Base
   before do
@@ -19,15 +19,17 @@ class BenchmarkTest00285 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00285" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    data = "%s" % user_input
-    unless data =~ /\A[a-zA-Z0-9 _.%\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    Open3.capture2e("echo " + processed)
+    user_input = request.body.read
+    data = format("%<value>s", value: user_input)
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      attr_reader :text
+      def characters(string)
+        (@text ||= +"") << string
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse(data) { |ctx| ctx.replace_entities = true }
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ text: handler.text })
   end
 end

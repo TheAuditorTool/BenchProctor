@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Header, Headers, Post } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Post, Redirect } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
-import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,11 +23,10 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00008")
-  @Header("Content-Type", "text/html")
-  async BenchmarkTest00008(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const userInput = hdr || "";
-    const data = nodeUtil.format("%s", userInput);
-    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-    return page;
+  @Redirect()
+  async BenchmarkTest00008(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const userInput = cookieToken || "";
+    const data = `${userInput}`;
+    return { url: data };
   }
 }

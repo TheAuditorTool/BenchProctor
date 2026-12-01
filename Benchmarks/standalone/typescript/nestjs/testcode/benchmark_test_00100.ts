@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as libxmljs from "libxmljs";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -18,11 +23,12 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00100")
-  async BenchmarkTest00100(@Body("multipart_field") mf: string): Promise<unknown> {
-    const userInput = mf || "";
+  @UsePipes(new ValidationPipe())
+  async BenchmarkTest00100(@Body() dto: UserInputDto): Promise<unknown> {
+    const userInput = dto.payload;
     const payload = { get value() { return userInput; } };
     const data = payload.value;
-    const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
-    return { fingerprint: Buffer.from(digest).toString("hex") };
+    libxmljs.parseXml(data, { noent: false, dtdload: false, nonet: true } as libxmljs.XMLParseOptions);
+    return { created: true };
   }
 }

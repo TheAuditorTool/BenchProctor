@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const { db } = require("./shared");
 
 async function BenchmarkTest00201(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const [data] = String(userInput).split(',');
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
-  xpath.select("//user[name='" + data + "']", xmlDoc);
+  const userInput = req.body?.payload || "";
+  const parts = [];
+  for (const token of String(userInput).split(',')) { parts.push(token); }
+  const data = parts.join(',');
+  await db.query("SELECT * FROM users WHERE id = $1", [data]);
   res.json({ done: true });
 }
 

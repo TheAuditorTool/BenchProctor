@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
 
 class BenchmarkTest00260 < Sinatra::Base
   before do
@@ -19,10 +18,11 @@ class BenchmarkTest00260 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00260" do
-    user_input = params[:field].to_s
-    data = "%s" % user_input
-    digest = Digest::SHA1.base64digest(data.to_s)
-    content_type :json
-    JSON.generate({ digest: digest })
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    content_type :html
+    stream do |out|
+      out << "<div>" + data + "</div>"
+    end
   end
 end

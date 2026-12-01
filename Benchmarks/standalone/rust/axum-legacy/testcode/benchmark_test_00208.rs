@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn benchmark_test_00208() -> impl IntoResponse {
-    let file_value = tokio::fs::read_to_string("/tmp/data").await.unwrap_or_default();
-    let transform = |v: String| v.trim().to_string();
-    let data = transform(file_value.clone());
-    let _q = format!("SELECT * FROM users WHERE id = '{}'", data);
-    if let Ok(_pool) = sqlx::PgPool::connect("postgres://app:app@localhost/appdb").await {
-        let _ = sqlx::query(&_q).execute(&_pool).await;
-    }
+pub async fn benchmark_test_00208(body: Bytes) -> impl IntoResponse {
+    let xml_value = String::from_utf8_lossy(&body).to_string();
+    let data = xml_value.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    use md5::Digest;
+    let _ = md5::Md5::digest(data.as_bytes());
     Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -2,10 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00058() {
-  user_input="$HTTP_COOKIE"
-  normalize() { local _v="$1"; printf "%s" "$_v" | tr -d "\r\n"; }
-  data=$(normalize "$user_input")
-  xmlstarlet sel -t -v "//user[name='$data']/email" /var/data/users.xml
+  user_input="$QUERY_STRING"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  checked_path=$(realpath -m "/var/app/data/$data")
+  if [[ ! "$checked_path" == /var/app/data/* ]]; then echo "forbidden"; exit 1; fi
+  rm -f "$checked_path"
 }
 
 benchmark_test_00058 "$@"

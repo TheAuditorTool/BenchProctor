@@ -2,11 +2,12 @@
 import { Request, Response } from "express";
 
 export const BenchmarkTest00134 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body.payload as string) || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  new Function("return (" + String(parsedNum) + ");")();
-  res.json({ accepted: true });
+  const userInput = ((req as any).files?.[0]?.originalname as string) || "";
+  const formData = Object.freeze({ payload: userInput });
+  const data = formData.payload;
+  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const plan = planQuotas.get(String(data));
+  if (!plan) { res.status(404).json({ error: "unknown plan" }); return; }
+  const { quota } = plan;
+  res.json({ quota }); return;
 }

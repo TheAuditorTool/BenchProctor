@@ -1,17 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import ldap
 import os
 
 
 def BenchmarkTest00034(request):
-    env_value = os.environ.get('APP_INPUT', '')
-    parts = []
-    for token in str(env_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    if label is None:
-        return JsonResponse({'error': 'unknown plan'}, status=404)
-    value = label.upper()
-    return JsonResponse({'plan': value}, status=200)
+    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    data = '%s' % (forwarded_ip,)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return JsonResponse({"saved": True})

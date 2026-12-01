@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
 
 async function BenchmarkTest00093(req, res) {
-  const userInput = (req && req.file && req.file.originalname) || "";
-  const data = `${userInput}`;
-  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  fs.unlinkSync("/var/app/data/" + processed);
+  const userInput = req.cookies.session_token || "";
+  const formData = Object.freeze({ payload: userInput });
+  const data = formData.payload;
+  JSON.parse(data);
   res.json({ done: true });
 }
 

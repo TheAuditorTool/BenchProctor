@@ -1,13 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from starlette.middleware.sessions import SessionMiddleware
 from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-import re
+import ldap
+import os
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
-app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
 
 
 @app.middleware("http")
@@ -24,10 +22,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00063")
 async def BenchmarkTest00063(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    data = ' '.join(str(forwarded_ip).split())
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    request.session['data'] = str(processed)
+    user_id = request.query_params.get('id', '')
+    data = str(user_id).replace('\x00', '')
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
     return {"updated": True}

@@ -1,20 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
-from cryptography.hazmat.primitives.ciphers import Cipher
-import os
-import hashlib
-from app_runtime import db
+from django.contrib.auth.models import User
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 def BenchmarkTest00114(request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    parts = []
-    for token in str(db_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    algorithm = ARC4(key)
-    encryptor = Cipher(algorithm, mode=None).encryptor()
-    ciphertext = encryptor.update(str(data).encode()) + encryptor.finalize()
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+    field_value = request.POST.get('field', '')
+    reader = make_reader(field_value)
+    data = reader()
+    try:
+        _coerced = int(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid integer'}, status=400)
+    processed = _coerced
+    matches = len(User.objects.raw('SELECT * FROM auth_user WHERE id = ' + str(processed)))
+    return JsonResponse({'matches': matches}, status=200)

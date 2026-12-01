@@ -11,13 +11,13 @@ class BenchmarkTest00145Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
+        $userInput = $request->headers->get('Authorization', '');
+        $thunk = function () use ($userInput) { return trim($userInput); };
+        $data = $thunk();
+        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $processed = $data;
+        $session = $request->getSession();
+        $session->replace(array_merge($session->all(), ['data' => (string) $processed, 'data_updated_at' => time()]));
         return new JsonResponse(["committed" => true]);
     }
 }

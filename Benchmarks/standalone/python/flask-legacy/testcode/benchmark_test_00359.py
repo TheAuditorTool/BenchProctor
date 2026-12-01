@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import Flask, jsonify
-from app_runtime import db
+import yaml
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
@@ -20,10 +19,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00359", methods=["POST"])
 def BenchmarkTest00359():
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    def normalize(value):
-        return value.strip()
-    data = normalize(db_value)
-    token = '%032x' % random.SystemRandom().getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'token': str(token)}), 200
+    auth_header = request.headers.get('Authorization', '')
+    data = auth_header if auth_header else 'default'
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return jsonify({"result": "success"})

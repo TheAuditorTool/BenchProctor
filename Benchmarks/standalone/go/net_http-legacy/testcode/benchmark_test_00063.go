@@ -2,10 +2,9 @@
 package testcode
 
 import (
-	"encoding/hex"
 	"net/http"
-
-	"golang.org/x/crypto/sha3"
+	"net/url"
+	"strings"
 )
 
 func BenchmarkTest00063(w http.ResponseWriter, r *http.Request) {
@@ -13,15 +12,9 @@ func BenchmarkTest00063(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	var data string
-	if len(userID) > 0 {
-		data = userID
-	} else {
-		data = "default"
-	}
-	strongDigest := sha3.New256()
-	strongDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(strongDigest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	headerValue := r.Header.Get("X-Custom-Header")
+	capture := func() string { return strings.TrimSpace(headerValue) }
+	data := capture()
+	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

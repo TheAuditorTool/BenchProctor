@@ -13,11 +13,6 @@ import javax.ws.rs.ext.Provider;
 @Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00066 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -35,15 +30,15 @@ public class BenchmarkTest00066 {
         }
     }
 
-    @POST
-    @Path("/BenchmarkTest00066/graphql")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @GET
+    @Path("/BenchmarkTest00066")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00066(GraphQLRequest req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", graphqlVar);
-        String data = sw.toString();
-        return Response.seeOther(java.net.URI.create(data)).build();
+    public Response BenchmarkTest00066(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String refererValue = referer != null ? referer : "";
+        java.util.Map.Entry<String,String> tuple = java.util.Map.entry(refererValue, "form");
+        String data = tuple.getKey();
+        Object codeResult = new javax.el.ELProcessor().eval(data);
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

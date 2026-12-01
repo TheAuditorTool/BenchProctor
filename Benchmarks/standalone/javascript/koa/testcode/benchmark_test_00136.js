@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
 const BenchmarkTest00136 = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const data = String(userInput).slice(0, 200);
-  const lodash = require("lodash");
-  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+  const userInput = ctx.request.headers["user-agent"] || "";
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
+  xpath.select("//user[name='" + data + "']", xmlDoc);
+  ctx.body = { ack: true };
 }
 
 module.exports = { BenchmarkTest00136 };

@@ -2,11 +2,14 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00167() {
-  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  user_input="`cat /dev/stdin`"
   _captured="${user_input}"
   make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
   data=`make_reader`
-  timeout 10 sh -c "getent passwd $data"
+  _enum_re='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
+  processed="$data"
+  cat "/var/app/data/$processed"
 }
 
 benchmark_test_00167 "$@"

@@ -1,12 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
+from django.core.cache import cache
+from dataclasses import dataclass
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 def BenchmarkTest00097(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    data = '{}'.format(cookie_value)
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    find_user(tree)
+    origin_value = request.META.get('HTTP_ORIGIN', '')
+    form = FormData(payload=origin_value)
+    data = form.payload
+    cache.set('active_tenant', str(data), None)
     return JsonResponse({"saved": True})

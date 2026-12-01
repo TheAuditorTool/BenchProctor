@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn benchmark_test_00253(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
-    let user_id = params.get("id").cloned().unwrap_or_default();
-    let data = String::from_utf8_lossy(&hex::decode(&user_id).unwrap_or_default()).to_string();
-    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-        if let Ok(mut _stmt) = _conn.prepare("SELECT * FROM users WHERE name = :name") {
-            let _ = _stmt.exists(rusqlite::named_params! { ":name": data });
-        }
+pub async fn benchmark_test_00253(headers: HeaderMap) -> impl IntoResponse {
+    let header_value = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data: String = header_value.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| header_value.clone());
+    use aes_gcm::aead::{Aead, KeyInit};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    if let Ok(_gcm) = aes_gcm::Aes256Gcm::new_from_slice(&data_key) {
+        let _nonce: [u8; 12] = rand::random();
+        let mut _ciphertext = _nonce.to_vec();
+        _ciphertext.extend(_gcm.encrypt(&_nonce.into(), data.as_bytes()).unwrap_or_default());
+        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
     }
     Json(serde_json::json!({"count": 0})).into_response()
 }

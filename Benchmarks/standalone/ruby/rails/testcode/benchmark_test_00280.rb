@@ -11,10 +11,9 @@ class BenchmarkTest00280Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00280
-    user_input = request.headers["Authorization"].to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    cookies[:session] = { value: data, httponly: true, same_site: :strict }
-    render json: { status: "ok" }
+    user_input = request.headers["X-Custom-Header"].to_s
+    payload, _origin = user_input, 'http'
+    data = payload
+    render inline: "<p><%= raw comment %></p>", locals: { comment: data }
   end
 end

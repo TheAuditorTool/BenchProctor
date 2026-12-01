@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 
 async function BenchmarkTest00339(req, res) {
-  const userInput = req.headers["x-forwarded-for"] || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const token = crypto.randomUUID() + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+  const userInput = req.headers.referer || "";
+  const _coerced = Math.max(0, Math.min(parseInt(String(userInput), 10) || 0, 1048576));
+  const boundedVal = _coerced;
+  const quantity = boundedVal;
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { res.status(400).json({ error: "quantity out of range" }); return; }
+  const totalCents = Math.imul(quantity, 1999);
+  res.json({ quantity, totalCents }); return;
 }
 
 module.exports = { BenchmarkTest00339 };

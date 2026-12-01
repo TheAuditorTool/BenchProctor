@@ -12,11 +12,9 @@ class BenchmarkTest00150Controller
     public function __invoke(Request $request)
     {
         $userInput = $request->query->get('id', '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        eval((string)$processed);
+        [$data] = [$userInput, 'http'];
+        $pipes = [];
+        proc_open(['echo', (string)$data], [], $pipes);
         return new JsonResponse(["committed" => true]);
     }
 }

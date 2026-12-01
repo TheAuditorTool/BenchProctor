@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
+from lxml import etree
 from flask import Flask, request, jsonify
 
 
@@ -19,7 +19,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00281", methods=["POST"])
 def BenchmarkTest00281():
-    host_value = request.headers.get('Host', '')
-    data = ' '.join(str(host_value).split())
-    parsed = json.JSONDecoder().decode(str(data))
-    return jsonify({'parsed': str(parsed)}), 200
+    header_value = request.headers.get('X-Custom-Header', '')
+    data = f'{header_value!s}'
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return jsonify({"result": "success"})

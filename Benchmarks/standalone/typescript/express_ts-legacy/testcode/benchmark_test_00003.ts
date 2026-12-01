@@ -2,8 +2,13 @@
 import { Request, Response } from "express";
 
 export const BenchmarkTest00003 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = process.env.APP_INPUT || "";
-  const [data] = String(userInput).split(',');
-  res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
+  const userInput = (req.body.field as string) || "";
+  const _input = String(userInput);
+  let data;
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
+  res.cookie("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
   res.json({ accepted: true });
 }

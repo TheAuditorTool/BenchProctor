@@ -2,11 +2,10 @@
 package testcode
 
 import (
-	"context"
-	"fmt"
 	"io/ioutil"
+	"net"
 	"net/http"
-	"strconv"
+	"net/url"
 	"strings"
 )
 
@@ -21,13 +20,18 @@ func BenchmarkTest00092(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	xmlBody := string(rawBytes)
-	capture := func() string { return strings.TrimSpace(xmlBody) }
-	data := capture()
-	var _num float64
-	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
+	data := xmlBody
+	if _, after, ok := strings.Cut(xmlBody, ","); ok {
+		data = after
+	}
+	dialURL, dialErr := url.Parse(data)
+	if dialErr != nil {
+		http.Error(w, "invalid url", http.StatusBadRequest)
 		return
 	}
-	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
-	r = r.WithContext(context.WithValue(r.Context(), ctxKeyData, boundedVal))
+	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
+	if err == nil {
+		defer conn.Close()
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,7 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-import json
-from flask import Flask, jsonify
+from flask import Flask, request, jsonify
 from app_runtime import db
 
 
@@ -21,8 +19,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00145", methods=["POST"])
 def BenchmarkTest00145():
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = json.loads(db_value).get('value', '')
-    token = random.randbytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'token': str(token)}), 200
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    data, _sep, _rest = str(graphql_var).partition('\x00')
+    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    value = result['name']
+    return jsonify({'name': str(value)}), 200

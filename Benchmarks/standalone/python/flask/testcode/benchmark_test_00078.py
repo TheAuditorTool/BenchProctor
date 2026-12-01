@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+from flask import Flask, request, jsonify
 import os
-from flask import Flask, session
-from flask import request, jsonify
+import hashlib
 
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -21,7 +21,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00078", methods=["POST"])
 def BenchmarkTest00078():
-    multipart_value = request.form.get('multipart_field', '')
-    data = multipart_value if multipart_value else 'default'
-    session.update({'data': str(data)})
-    return jsonify({"result": "success"})
+    xml_value = request.get_data(as_text=True)
+    data = str(xml_value).replace('\x00', '')
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    nonce = os.urandom(12)
+    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
+    return jsonify({'length': len(ciphertext)}), 200

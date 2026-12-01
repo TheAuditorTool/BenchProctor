@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
+const net = require("net");
 
 const BenchmarkTest00017 = async (ctx) => {
-  const userInput = ctx.request.headers.referer || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data = parts.join(',');
-  nodeSerialize.unserialize(data);
+  const userInput = (ctx.request.body && ctx.request.body.field) || "";
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  let _host = "";
+  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  const targetUrl = data;
+  net.connect(80, new URL(String(targetUrl)).hostname);
   ctx.body = { ack: true };
 }
 

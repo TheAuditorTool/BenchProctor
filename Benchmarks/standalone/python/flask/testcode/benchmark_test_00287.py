@@ -1,7 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
+from sqlalchemy import text
 from flask import Flask, request, jsonify
-from pathlib import Path
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
 
 app = Flask(__name__)
 
@@ -19,7 +38,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00287", methods=["POST"])
 def BenchmarkTest00287():
-    referer_value = request.headers.get('Referer', '')
-    data, _sep, _rest = str(referer_value).partition('\x00')
-    Path('/var/app/data/' + str(data)).write_text('data')
+    field_value = request.form.get('field', '')
+    reader = make_reader(field_value)
+    data = reader()
+    with Session(_engine) as _session:
+        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
     return jsonify({"result": "success"})

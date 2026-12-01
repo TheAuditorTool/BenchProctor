@@ -2,9 +2,8 @@
 
 const BenchmarkTest00349 = async (ctx) => {
   const userInput = ctx.request.body || "";
-  const data = String(userInput).slice(0, 200);
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  ctx.app.context.announcement = String(processed);
+  const data = userInput != null ? userInput : '';
+  Object.assign(ctx.session, { data: String(data), expiresAt: Date.now() + 900000 });
   ctx.body = { ack: true };
 }
 

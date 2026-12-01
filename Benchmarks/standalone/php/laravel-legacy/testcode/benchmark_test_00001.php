@@ -8,10 +8,9 @@ class BenchmarkTest00001Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        file_get_contents((string)$data);
+        $userInput = $request->header('Authorization', '');
+        $data = str_replace("\0", '', $userInput);
+        system('gzip -f /var/app/reports/' . (string)$data);
         return response()->json(['ok' => 1]);
     }
 }

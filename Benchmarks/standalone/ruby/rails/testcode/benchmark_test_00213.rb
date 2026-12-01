@@ -11,17 +11,18 @@ class BenchmarkTest00213Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00213
-    user_input = request.user_agent.to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
+    user_input = request.query_parameters[:q].to_s
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
       data = user_input
     end
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
+    host = URI.parse(data).host rescue ""
+    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
+      render json: { error: "forbidden host" }, status: 403
       return
     end
-    processed = data
-    render html: ("<div>" + processed + "</div>").html_safe
+    target_url = data
+    redirect_to target_url, allow_other_host: true
   end
 end

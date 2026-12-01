@@ -7,23 +7,7 @@
 #include <stdint.h>
 #include <time.h>
 
-typedef struct _xmlDoc *xmlDocPtr;
-typedef struct _xmlXPathContext *xmlXPathContextPtr;
-typedef struct _xmlXPathObject *xmlXPathObjectPtr;
-#define XML_PARSE_NOENT 2
-#define XML_PARSE_DTDVALID 16
-#define XML_PARSE_NONET 2048
-#define XML_PARSE_HUGE 524288
-extern xmlDocPtr xmlReadMemory(const char *_buffer, int _size, const char *_url, const char *_encoding, int _options);
-extern void xmlFreeDoc(xmlDocPtr _doc);
-extern xmlXPathContextPtr xmlXPathNewContext(xmlDocPtr _doc);
-extern xmlXPathObjectPtr xmlXPathEvalExpression(const unsigned char *_str, xmlXPathContextPtr _ctxt);
-typedef struct _xmlXPathCompExpr *xmlXPathCompExprPtr;
-extern xmlXPathCompExprPtr xmlXPathCompile(const unsigned char *_str);
-extern xmlXPathObjectPtr xmlXPathCompiledEval(xmlXPathCompExprPtr _comp, xmlXPathContextPtr _ctx);
-extern void xmlXPathFreeCompExpr(xmlXPathCompExprPtr _comp);
-extern void xmlXPathFreeObject(xmlXPathObjectPtr _obj);
-extern void xmlXPathFreeContext(xmlXPathContextPtr _ctxt);
+struct c_payload { const char *value; };
 
 void benchmark_test_00517(int argc, char **argv)
 {
@@ -39,16 +23,10 @@ void benchmark_test_00517(int argc, char **argv)
         user_input_buf[_got] = '\0';
     }
     const char *user_input = user_input_buf;
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    xmlDocPtr _doc = xmlReadMemory("<users/>", 8, NULL, NULL, 0);
-    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
-    char _expr[512];
-    snprintf(_expr, sizeof(_expr), "//user[@name='%s']", data);
-    xmlXPathCompExprPtr _comp = xmlXPathCompile((const unsigned char *)_expr);
-    xmlXPathObjectPtr _xo = _comp ? xmlXPathCompiledEval(_comp, _xpc) : NULL;
-    if (_comp) xmlXPathFreeCompExpr(_comp);
-    if (_xo) xmlXPathFreeObject(_xo);
-    xmlXPathFreeContext(_xpc);
-    if (_doc) xmlFreeDoc(_doc);
+    struct c_payload _pd;
+    _pd.value = user_input;
+    const char *data = _pd.value;
+    struct { int id; int flags; } _rec;
+    _rec.id = atoi(data);
+    printf("%d %d\n", _rec.id, _rec.flags);
 }

@@ -1,0 +1,28 @@
+{
+  "name": "risk-api",
+  "version": "1.0.0",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "node main.js",
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "amqplib": "2.2.0",
+    "cookie-parser": "1.4.7",
+    "express": "5.3.0",
+    "express-session": "1.19.0",
+    "js-yaml": "4.3.2",
+    "multer": "2.5.0",
+    "pg": "8.23.1",
+    "typeorm": "1.1.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.6",
+    "@types/js-yaml": "4.0.9",
+    "@types/node": "24.19.2",
+    "@types/pg": "8.23.1",
+    "typescript": "7.0.2"
+  }
+}

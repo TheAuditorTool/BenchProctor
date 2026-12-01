@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, Req, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as ldapjs from "ldapjs";
+import { Controller, Post, Query } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { DataTypes, Sequelize } from "sequelize";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,17 +17,13 @@ class FailureFilter implements ExceptionFilter {
 @Controller("benchmark")
 @UseFilters(FailureFilter)
 export class BenchmarkController {
-  @Post("BenchmarkTest00126/:id")
-  async BenchmarkTest00126(@Param("id") pathId: string, @Req() req: Request): Promise<unknown> {
-    const userInput = pathId;
-    const data = `${userInput}`;
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    const password = String(req.body?.password ?? "");
-    if (!password) { throw new BadRequestException({ error: "password required" }); }
-    const authenticated = await new Promise<boolean>((resolve) => {
-      ldapClient.bind("uid=" + data + ",ou=people,dc=example,dc=com", password, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
-    });
-    return { authenticated };
+  @Post("BenchmarkTest00126")
+  async BenchmarkTest00126(@Query("id") id: string): Promise<unknown> {
+    const userInput = id || "";
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const _sequelize = new Sequelize("sqlite::memory:", { logging: false });
+    const User = _sequelize.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
+    await User.findAll({ where: _sequelize.literal("name = :name"), replacements: { name: data } });
+    return { created: true };
   }
 }

@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
 
 class BenchmarkTest00211 < Sinatra::Base
   before do
@@ -19,10 +18,15 @@ class BenchmarkTest00211 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00211" do
-    user_input = ENV["APP_INPUT"] || ""
-    data = sprintf("%s", user_input)
-    digest = Digest::SHA256.hexdigest(data.to_s)
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    data = format("%<value>s", value: user_input)
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    processed = data
+    Object.new.instance_eval(processed.to_s)
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ status: "ok" })
   end
 end

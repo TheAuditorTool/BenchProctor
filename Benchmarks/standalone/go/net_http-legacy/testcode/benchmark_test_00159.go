@@ -2,9 +2,11 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
+	"strconv"
 	"strings"
+
+	"github.com/go-ldap/ldap/v3"
 )
 
 func BenchmarkTest00159(w http.ResponseWriter, r *http.Request) {
@@ -12,20 +14,22 @@ func BenchmarkTest00159(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_fileBytes, _ := ioutil.ReadFile("/var/app/data.txt")
-	fileValue := string(_fileBytes)
-	data := func(v string) string { return strings.TrimSpace(v) }(fileValue)
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + data + "'")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	userID := r.URL.Query().Get("id")
+	var data string
+	for _, token := range strings.Split(userID, ",") {
+		data = token
+	}
+	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if ldapErr != nil {
+		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	defer ldapConn.Close()
+	isAdmin, cmpErr := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if cmpErr != nil {
+		http.Error(w, cmpErr.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer rows.Close()
+	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

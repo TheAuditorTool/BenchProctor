@@ -11,7 +11,7 @@ class BenchmarkTest00050Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
         $_prefix = strtolower(substr($userInput, 0, 1));
         $data = '';
         switch ($_prefix) {
@@ -19,9 +19,8 @@ class BenchmarkTest00050Controller
             case 'f': $data = strtoupper($userInput); break;
             default: $data = trim($userInput); break;
         }
-        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
-        $zone = $zones[(string)$data];
-        $zoneName = $zone->getName();
+        $digestBytes = sodium_crypto_generichash((string)$data);
+        $digest = sodium_bin2hex($digestBytes);
         return new JsonResponse(["committed" => true]);
     }
 }

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
+const nodeUtil = require("util");
+const nunjucks = require("nunjucks");
 
 async function BenchmarkTest00293(req, res) {
-  const userInput = req.body?.payload || "";
-  const data = `${userInput}`;
-  net.connect(80, new URL(String(data)).hostname);
-  res.json({ done: true });
+  const userInput = req.headers.referer || "";
+  const data = nodeUtil.format("%s", userInput);
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+  res.send(page);
 }
 
 module.exports = { BenchmarkTest00293 };

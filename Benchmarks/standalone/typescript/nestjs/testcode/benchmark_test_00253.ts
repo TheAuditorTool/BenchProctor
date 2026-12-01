@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
+import { Controller, Headers, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -20,11 +17,11 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00253")
-  async BenchmarkTest00253(): Promise<unknown> {
-    const userInput = (await db.query("SELECT name FROM users WHERE id = $1", [1])).rows[0].name;
-    const formData = Object.freeze({ payload: userInput });
-    const data = formData.payload;
-    crypto.createHash("sha256").update(data).digest("hex");
+  async BenchmarkTest00253(@Headers("origin") origin: string, @Req() req: Request): Promise<unknown> {
+    const userInput = origin || "";
+    const _coerced = parseFloat(String(userInput));
+    const parsedNum = _coerced;
+    req.session.data = String(parsedNum);
     return { created: true };
   }
 }

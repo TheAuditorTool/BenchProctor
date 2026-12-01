@@ -2,27 +2,27 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"context"
 	"net/http"
-	"os"
+	"net/url"
+	"os/exec"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/chacha20poly1305"
 )
 
 func BenchmarkTest00151(c *gin.Context) {
-	var dbValue string
-	DB.QueryRow("SELECT name FROM users LIMIT 1").Scan(&dbValue)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	aead, err := chacha20poly1305.NewX(keyHash[:])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	userID := c.Query("id")
+	data, _ := url.QueryUnescape(userID)
+	allowedBins := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
+	if !allowedBins[data] {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	nonce := make([]byte, aead.NonceSize())
-	rand.Read(nonce)
-	cipherOut := aead.Seal(nonce, nonce, []byte(dbValue), nil)
-	c.JSON(http.StatusOK, map[string]string{"alg": "xchacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
+	allowedBin := data
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, allowedBin)
+	output, _ := cmd.CombinedOutput()
+	c.Data(200, "text/plain", output)
 }

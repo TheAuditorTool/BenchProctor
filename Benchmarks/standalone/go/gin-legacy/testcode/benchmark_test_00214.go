@@ -2,24 +2,16 @@
 package testcode
 
 import (
-	"net/http"
-	"regexp"
-	"strings"
+	"fmt"
 
 	"github.com/gin-gonic/gin"
+	"github.com/microcosm-cc/bluemonday"
 )
 
 func BenchmarkTest00214(c *gin.Context) {
-	var dbValue string
-	DB.QueryRow("SELECT name FROM users LIMIT 1").Scan(&dbValue)
-	var data string
-	for _, token := range strings.Split(dbValue, ",") {
-		data = token
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	processed := data
-	c.Set("data", processed)
+	forwardedIP := c.GetHeader("X-Forwarded-For")
+	data := fmt.Sprintf("%s", forwardedIP)
+	processed := bluemonday.UGCPolicy().Sanitize(data)
+	c.Header("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", processed)
 }

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
+import hashlib
 from flask import Flask, request, jsonify
 
 
@@ -19,12 +19,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00102", methods=["POST"])
 def BenchmarkTest00102():
-    upload_name = request.files['upload'].filename
-    kind = 'json' if str(upload_name).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(upload_name).strip()
-        case _:
-            data = str(upload_name)
-    parsed = json.loads(data)
-    return jsonify({'parsed': str(parsed)}), 200
+    header_value = request.headers.get('X-Custom-Header', '')
+    data = header_value if header_value else 'default'
+    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

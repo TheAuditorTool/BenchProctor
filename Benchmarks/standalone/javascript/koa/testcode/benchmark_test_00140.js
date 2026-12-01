@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const http = require("http");
 
 const BenchmarkTest00140 = async (ctx) => {
-  const userInput = ctx.request.headers.origin || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const quantity = boundedVal;
-  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { ctx.status = 400; ctx.body = { error: "quantity out of range" }; return; }
-  const totalCents = Math.imul(quantity, 1999);
-  ctx.body = { quantity, totalCents }; return;
+  const userInput = (ctx.request.body && ctx.request.body.field) || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  let _host = "";
+  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  const targetUrl = data;
+  http.get(targetUrl);
+  ctx.body = { ack: true };
 }
 
 module.exports = { BenchmarkTest00140 };

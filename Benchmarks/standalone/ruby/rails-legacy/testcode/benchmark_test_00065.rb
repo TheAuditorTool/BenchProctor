@@ -11,13 +11,11 @@ class BenchmarkTest00065Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00065
-    user_input = request.headers["Authorization"].to_s
-    data = sprintf("%s", user_input)
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
+    user_input = request.headers["X-Custom-Header"].to_s
+    def _normalize_local(v)
+      v.to_s.strip
     end
-    processed = data
-    send_data("<div>" + processed + "</div>", type: "text/html", disposition: "inline")
+    data = _normalize_local(user_input)
+    render html: ("<div>" + data + "</div>").html_safe
   end
 end

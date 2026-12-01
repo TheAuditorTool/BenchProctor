@@ -1,8 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, jsonify
-import json
-from app_runtime import db
+import numpy as np
+from flask import Flask, request, jsonify
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = Flask(__name__)
 
@@ -20,14 +24,14 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00212", methods=["POST"])
 def BenchmarkTest00212():
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
+    header_value = request.headers.get('X-Custom-Header', '')
+    reader = make_reader(header_value)
+    data = reader()
     try:
-        data = json.loads(db_value).get('value', db_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = db_value
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    if label is None:
-        return jsonify({'error': 'unknown plan'}), 404
-    value = label.upper()
-    return jsonify({'plan': value}), 200
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    processed = _bounded
+    quantity = int(processed)
+    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
+    return jsonify({'total_cents': int(total_cents)}), 200

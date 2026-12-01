@@ -2,29 +2,42 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00254(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	data := func(v string) string { return strings.TrimSpace(v) }(uaValue)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+	userID := c.Query("id")
+	data := strings.ReplaceAll(userID, "\x00", "")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
 	processed := data
-	query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", processed)
-	rows, err := DB.Query(query)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	directoryFile, openErr := os.Open("/var/app/data/users.xml")
+	if openErr != nil {
+		c.String(http.StatusInternalServerError, openErr.Error())
 		return
 	}
-	defer rows.Close()
+	defer directoryFile.Close()
+	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
+	if xmlErr != nil {
+		c.String(http.StatusInternalServerError, xmlErr.Error())
+		return
+	}
+	roleExpr, exprErr := xpath.Compile("//user[@name='" + processed + "']/role")
+	if exprErr != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
+		return
+	}
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		c.Header("X-User-Role", roleNode.InnerText())
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

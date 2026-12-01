@@ -3,13 +3,13 @@
 
 benchmark_test_00090() {
   user_input="$APP_INPUT"
-  _prefix="${user_input:0:1}"
-  case "$_prefix" in
-    h|H) data=`printf '%s' "${user_input}" | tr '[:upper:]' '[:lower:]'`;;
-    f|F) data=`printf '%s' "${user_input}" | tr '[:lower:]' '[:upper:]'`;;
-    *) data="${user_input}";;
-  esac
-  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
+  _captured="${user_input}"
+  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
+  data=`make_reader`
+  _schema_re='^[a-zA-Z0-9 #._~-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  processed="$data"
+  echo "data" > "/var/uploads/$processed"
 }
 
 benchmark_test_00090 "$@"

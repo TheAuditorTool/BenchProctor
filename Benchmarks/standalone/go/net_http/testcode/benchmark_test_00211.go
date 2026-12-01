@@ -3,15 +3,27 @@ package testcode
 
 import (
 	"net/http"
+	"regexp"
+	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
 func BenchmarkTest00211(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
+	multipartValue := r.FormValue("multipart_field")
 	var data string
-	if len(authHeader) > 0 {
-		data = authHeader
-	} else {
-		data = "default"
+	for _, token := range strings.Split(multipartValue, ",") {
+		data = token
 	}
-	http.Redirect(w, r, data, http.StatusFound)
+	validate := validator.New()
+	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(fl.Field().String())
+	})
+	if err := validate.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	processed := data
+	trustedSettings.Store("partner_callback_host", processed)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

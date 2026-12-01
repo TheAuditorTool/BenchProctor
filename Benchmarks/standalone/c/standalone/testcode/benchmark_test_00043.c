@@ -13,15 +13,7 @@ void benchmark_test_00043(int argc, char **argv)
     const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
     char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
-    }
-    char _dst[32];
-    snprintf(_dst, sizeof(_dst), "user=%s", data);
-    puts(_dst);
+    snprintf(data, sizeof(data), "%s", user_input);
+    char *_dst = malloc(16);
+    if (_dst) { strcpy(_dst, data); printf("%s\n", _dst); free(_dst); }
 }

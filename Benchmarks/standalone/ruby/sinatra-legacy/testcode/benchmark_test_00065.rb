@@ -18,16 +18,13 @@ class BenchmarkTest00065 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00065" do
-    user_input = ENV["APP_INPUT"] || ""
-    payload, _origin = user_input, 'http'
-    data = payload
-    unless data =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    File.delete("/var/app/data/" + processed)
+    user_input = params[:multipart_field].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans[data.to_s]
+    limit = plan.fetch(:requests)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ requests: limit })
   end
 end

@@ -1,17 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
+const crypto = require("crypto");
 
 const BenchmarkTest00236 = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const data = `${userInput}`;
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  const password = String((ctx.request.body && ctx.request.body.password) || "");
-  if (!password) { ctx.status = 400; ctx.body = { error: "password required" }; return; }
-  const authenticated = await new Promise((resolve) => {
-    ldapClient.bind("uid=" + data + ",ou=people,dc=example,dc=com", password, (err) => { ldapClient.unbind(); resolve(!err); });
-  });
-  ctx.body = { authenticated }; return;
+  const userInput = ctx.cookies.get("session_token") || "";
+  const [data] = String(userInput).split(',');
+  const digest = await crypto.subtle.digest("SHA-256", Buffer.from(String(data)));
+  ctx.body = { fingerprint: Buffer.from(digest).toString("hex") }; return;
 }
 
 module.exports = { BenchmarkTest00236 };

@@ -8,10 +8,12 @@ class BenchmarkTest00092Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $data = str_replace("\0", '', $userInput);
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $data . "']");
+        $userInput = $request->header('Host', '');
+        $data = "{$userInput}";
+        $resolved = realpath('/var/app/data/' . $data);
+        if ($resolved === false || strpos($resolved, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
+        $checkedPath = $resolved;
+        unlink((string)$checkedPath);
         return response()->json(['ok' => 1]);
     }
 }

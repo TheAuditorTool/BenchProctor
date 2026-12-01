@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
@@ -11,10 +10,10 @@ pub async fn benchmark_test_00035(mut multipart: axum::extract::Multipart) -> im
         }
         _fname
     };
-    let data = if upload_name.len() <= 4096 { upload_name.clone() } else { upload_name.chars().take(4096).collect() };
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let processed = data.clone();
-    crate::shared::xpath_eval(&format!("//user[@id='{}']", processed));
+    let data = upload_name.replace("\t", " ");
+    use diesel::prelude::*;
+    if let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
+        let _ = diesel::sql_query(format!("SELECT id, name FROM users WHERE name = '{}'", data)).execute(&mut _conn);
+    }
     Json(serde_json::json!({"count": 0})).into_response()
 }

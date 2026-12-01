@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+from Crypto.Hash import MD4
 from dataclasses import dataclass
 
 
@@ -9,8 +10,8 @@ class FormData:
     content_type: str = 'text/plain'
 
 def BenchmarkTest00185(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    form = FormData(payload=auth_header)
+    xml_value = request.body.decode('utf-8')
+    form = FormData(payload=xml_value)
     data = form.payload
-    request.session['data'] = str(data)
-    return JsonResponse({"saved": True})
+    digest = MD4.new(str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

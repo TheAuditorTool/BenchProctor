@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "socket"
 
 class BenchmarkTest00340 < Sinatra::Base
   before do
@@ -19,10 +18,11 @@ class BenchmarkTest00340 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00340" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    TCPSocket.new(URI.parse(data.to_s).host, 80).close
+    user_input = request.env["HTTP_REFERER"].to_s
+    data = user_input.gsub("\u0000", "")
+    _coerced = Float(data, exception: false).to_s
+    parsed_num = _coerced
+    Object.new.instance_eval(parsed_num.to_s)
     content_type :json
     JSON.generate({ status: "ok" })
   end

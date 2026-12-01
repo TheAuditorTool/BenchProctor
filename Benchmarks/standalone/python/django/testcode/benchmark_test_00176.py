@@ -1,18 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
 from lxml import etree
-from dataclasses import dataclass
+import re
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 def BenchmarkTest00176(request):
-    user_id = request.GET.get('id', '')
-    form = FormData(payload=user_id)
-    data = form.payload
+    ua_value = request.META.get('HTTP_USER_AGENT', '')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(ua_value)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    processed = ua_value
     tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(data) + '"]')
+    tree.xpath('/users/user[@name="' + str(processed) + '"]')
     return JsonResponse({"saved": True})

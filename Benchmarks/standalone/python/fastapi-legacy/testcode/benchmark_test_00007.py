@@ -1,11 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import os
-from sqlalchemy import create_engine
-from fastapi.responses import JSONResponse
+import subprocess
+import jsonschema
+from starlette.responses import JSONResponse
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 app = FastAPI()
 
@@ -22,10 +20,14 @@ async def _handle_unexpected(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"error": "internal"})
 
 
-@app.post("/BenchmarkTest00007/{id}")
-async def BenchmarkTest00007(request: Request, id: str):
-    path_value = id
-    data, _sep, _rest = str(path_value).partition('\x00')
-    with _engine.connect() as conn:
-        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(data) + "'")
+@app.post("/BenchmarkTest00007")
+async def BenchmarkTest00007(request: Request):
+    referer_value = request.headers.get('referer', '')
+    data = '{}'.format(referer_value)
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9_.%]+$"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    processed = data
+    subprocess.Popen('echo ' + str(processed), shell=True).wait()
     return {"updated": True}

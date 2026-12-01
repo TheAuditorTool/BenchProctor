@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const jsYaml = require("js-yaml");
 
 async function BenchmarkTest00255(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const formData = Object.freeze({ payload: userInput });
-  const data = formData.payload;
-  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
-  res.json({ token });
+  const userInput = req.body.field || "";
+  const parts = [];
+  for (const token of String(userInput).split(',')) { parts.push(token); }
+  const data = parts.join(',');
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }
 
 module.exports = { BenchmarkTest00255 };

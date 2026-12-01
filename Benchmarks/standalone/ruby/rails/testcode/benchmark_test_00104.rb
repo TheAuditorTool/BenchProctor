@@ -11,9 +11,10 @@ class BenchmarkTest00104Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00104
-    user_input = request.referer.to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    ActiveRecord::Base.connection.exec_query("SELECT * FROM users WHERE id = '" + data + "'", "SQL", [], prepare: true)
-    render json: { status: "ok" }
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    data = sprintf("%s", user_input)
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("aes-256-cbc"), OpenSSL::PKCS7::BINARY)
+    render json: { envelope: envelope.to_pem }
   end
 end

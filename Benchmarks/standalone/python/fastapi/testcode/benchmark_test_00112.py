@@ -1,17 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import requests
-import asyncio
+import ldap
+from starlette.responses import JSONResponse
 import os
-import pika
-from fastapi.responses import JSONResponse
+from pydantic import Field, ValidationError, create_model
 
-
-def _amqp_receive(queue):
-    with pika.BlockingConnection(pika.URLParameters(os.environ.get("AMQP_URL", "amqp://guest:guest@broker:5672/%2F"))) as connection:
-        channel = connection.channel()
-        channel.queue_declare(queue=queue, durable=True)
-        return channel.basic_get(queue=queue, auto_ack=True)[2]
 
 app = FastAPI()
 
@@ -30,8 +23,13 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00112")
 async def BenchmarkTest00112(request: Request):
-    msg_value = ((await asyncio.to_thread(_amqp_receive, 'app-events')) or b'').decode()
-    parts = str(msg_value).split(',')
-    data = ' '.join(parts)
-    requests.get(str(data))
+    multipart_value = (await request.form()).get('multipart_field', '')
+    data = multipart_value if multipart_value else 'default'
+    try:
+        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.#%\\-]+$")))(value=str(data))
+    except ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    processed = data
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(processed) + ')')
     return {"updated": True}

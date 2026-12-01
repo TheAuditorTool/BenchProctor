@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const childProcess = require("child_process");
 
 async function BenchmarkTest00046(req, res) {
-  const userInput = req.headers.origin || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  vm.runInNewContext(String(data), { Math });
+  const userInput = req.headers.authorization || "";
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  childProcess.execFile("echo", [String(data)], (_err, stdout) => console.log(stdout));
   res.json({ done: true });
 }
 

@@ -2,10 +2,12 @@
 package testcode
 
 import (
+	"crypto/sha1"
+	"encoding/hex"
+	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
-
-	"github.com/antchfx/xmlquery"
 )
 
 func BenchmarkTest00111(w http.ResponseWriter, r *http.Request) {
@@ -13,17 +15,22 @@ func BenchmarkTest00111(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	refererValue := r.Header.Get("Referer")
-	var data string
-	for _, token := range strings.Split(refererValue, ",") {
-		data = token
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
-	if parseErr != nil {
-		http.Error(w, "malformed order", http.StatusBadRequest)
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	orderTotal := totalNode.InnerText()
-	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
+	jsonValue := reqBody.Payload
+	pending := strings.Split(jsonValue, ",")
+	var data string
+	for len(pending) > 0 {
+		data = pending[0]
+		pending = pending[1:]
+	}
+	digest := sha1.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

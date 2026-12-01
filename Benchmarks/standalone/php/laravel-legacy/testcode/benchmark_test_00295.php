@@ -8,10 +8,11 @@ class BenchmarkTest00295Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $digest = md5((string)$data);
+        $userInput = $request->json('variables.input', '');
+        $data = "{$userInput}";
+        $hashCtx = hash_init('sha256');
+        hash_update($hashCtx, (string)$data);
+        $digest = hash_final($hashCtx);
         return response()->json(['ok' => 1]);
     }
 }

@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Post } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Post, Req, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Request, Response } from "express";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -23,11 +18,13 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00223")
-  async BenchmarkTest00223(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const userInput = cookieToken || "";
-    const formData = Object.freeze({ payload: userInput });
-    const data = formData.payload;
-    const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
-    return { token };
+  @UseInterceptors(FileInterceptor("file"))
+  async BenchmarkTest00223(@UploadedFile() file: Express.Multer.File, @Req() req: Request): Promise<unknown> {
+    const userInput = file?.originalname || "";
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const _coerced = parseFloat(String(data));
+    const parsedNum = _coerced;
+    req.app.locals.announcement = String(parsedNum);
+    return { created: true };
   }
 }

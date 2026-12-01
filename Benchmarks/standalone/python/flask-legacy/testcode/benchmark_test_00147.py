@@ -1,8 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, jsonify
-from app_runtime import db
+import io
+import xml.sax
+from dataclasses import dataclass
+from flask import Flask, request, jsonify
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = Flask(__name__)
 
@@ -20,7 +26,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00147", methods=["POST"])
 def BenchmarkTest00147():
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    data = '%s' % str(comment_value)
-    os.unlink('/var/app/data/' + str(data))
+    multipart_value = request.form.get('multipart_field', '')
+    form = FormData(payload=multipart_value)
+    data = form.payload
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, True)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
     return jsonify({"result": "success"})

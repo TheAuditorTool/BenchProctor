@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import base64
+from fastapi import HTTPException
 from fastapi.responses import JSONResponse
 
 
@@ -21,7 +21,6 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00138")
 async def BenchmarkTest00138(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    data = base64.b64decode(cookie_value).decode('utf-8', 'ignore')
-    exec(str(data))
-    return {"updated": True}
+    multipart_value = (await request.form()).get('multipart_field', '')
+    data = ' '.join(str(multipart_value).split())
+    raise HTTPException(status_code=303, headers={'Location': str(data)})

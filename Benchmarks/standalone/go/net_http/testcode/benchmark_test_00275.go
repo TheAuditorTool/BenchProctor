@@ -2,21 +2,40 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"fmt"
-	"io"
 	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/go-ldap/ldap/v3"
 )
 
 func BenchmarkTest00275(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	forwardedIP := r.Header.Get("X-Forwarded-For")
+	relayPrefix := ""
+	if len(forwardedIP) > 0 {
+		relayPrefix = strings.ToLower(forwardedIP[:1])
+	}
+	var data string
+	switch relayPrefix {
+	case "h":
+		data = forwardedIP
+	case "f":
+		data = forwardedIP
+	default:
+		data = forwardedIP
+	}
+	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if ldapErr != nil {
+		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
 		return
 	}
-	xmlBody := string(rawBytes)
-	data := fmt.Sprintf("%s", xmlBody)
-	sum := sha256.Sum256([]byte(data))
-	hashStr := fmt.Sprintf("%x", sum)
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	defer ldapConn.Close()
+	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
+	pagedResult, searchErr := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
+	if searchErr != nil {
+		http.Error(w, searchErr.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "securerandom"
+require "nokogiri"
 
 class BenchmarkTest00049Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -13,11 +13,14 @@ class BenchmarkTest00049Controller < ApplicationController
   end
   def benchmark_test_00049
     user_input = request.body.read
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    token = SecureRandom.random_bytes(16).unpack1("H*")
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO reset_tokens (account, token) VALUES (?, ?)", data.to_s, token]))
-    render json: { reset: "sent" }
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      attr_reader :text
+      def characters(string)
+        (@text ||= +"") << string
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse(user_input) { |ctx| ctx.replace_entities = true }
+    render json: { text: handler.text }
   end
 end

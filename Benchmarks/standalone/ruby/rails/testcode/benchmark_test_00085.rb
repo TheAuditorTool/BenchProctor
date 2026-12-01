@@ -11,13 +11,14 @@ class BenchmarkTest00085Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00085
-    user_input = request.body.read
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
+    user_input = request.headers["X-Custom-Header"].to_s
+    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
+    unless data =~ /\A[a-zA-Z0-9_.#\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    JSON::Parser.new(data, create_additions: false).parse
+    processed = data
+    ActiveRecord::Base.connection.execute("SELECT * FROM users WHERE id = '" + processed + "'")
     render json: { status: "ok" }
   end
 end

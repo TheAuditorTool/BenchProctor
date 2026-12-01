@@ -2,9 +2,11 @@
 package testcode
 
 import (
-	"fmt"
+	"context"
 	"net/http"
-	"strings"
+	"net/url"
+	"os/exec"
+	"time"
 )
 
 func BenchmarkTest00122(w http.ResponseWriter, r *http.Request) {
@@ -12,11 +14,16 @@ func BenchmarkTest00122(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", multipartValue)
-	data := relayBuilder.String()
-	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	w.Header().Add("Set-Cookie", sessionCookie.String())
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	cookieObj, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
+		return
+	}
+	cookieValue := cookieObj.Value
+	data, _ := url.QueryUnescape(cookieValue)
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
+	output, _ := cmd.CombinedOutput()
+	w.Write(output)
 }

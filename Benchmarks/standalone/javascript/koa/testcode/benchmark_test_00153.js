@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
 
 const BenchmarkTest00153 = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const capture = (v) => () => String(v).trim();
-  const readInput = capture(userInput);
-  const data = readInput();
-  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
+  const userInput = (ctx.request.body && ctx.request.body.field) || "";
+  const data = String(userInput).slice(0, 200);
+  ctx.res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
   ctx.body = { ack: true };
 }
 

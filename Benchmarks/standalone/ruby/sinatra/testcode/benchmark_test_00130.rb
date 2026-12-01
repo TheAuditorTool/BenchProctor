@@ -18,10 +18,13 @@ class BenchmarkTest00130 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00130" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    user_input = request.env["HTTP_ORIGIN"].to_s
     data = user_input ? user_input : ''
-    IO.popen(["sh", "-c", "echo " + data], &:read)
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans[data.to_s]
+    return halt 404, JSON.generate({ error: "not found" }) if plan.nil?
+    limit = plan.fetch(:requests)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ requests: limit })
   end
 end

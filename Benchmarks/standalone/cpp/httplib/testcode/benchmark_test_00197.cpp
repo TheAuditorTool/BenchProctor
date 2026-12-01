@@ -3,8 +3,6 @@
 #include <string>
 #include <cstdlib>
 #include <cstring>
-#include <unistd.h>
-#include <fcntl.h>
 #include <unordered_map>
 
 namespace httplib {
@@ -19,6 +17,7 @@ struct Response {
     void set_header(const std::string &key, const std::string &val);
     void set_redirect(const std::string &url, int status);
     int status;
+    std::string body;
 };
 struct Result {};
 struct Client {
@@ -37,22 +36,22 @@ extern "C" EVP_CIPHER_CTX *EVP_CIPHER_CTX_new(void);
 extern "C" int EVP_EncryptInit_ex(EVP_CIPHER_CTX *, const EVP_CIPHER *, void *, const unsigned char *, const unsigned char *);
 extern "C" int EVP_EncryptUpdate(EVP_CIPHER_CTX *, unsigned char *, int *, const unsigned char *, int);
 extern "C" void EVP_CIPHER_CTX_free(EVP_CIPHER_CTX *);
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+extern "C" const EVP_CIPHER *EVP_aes_256_ecb(void);
+extern "C" int EVP_EncryptInit_ex2(EVP_CIPHER_CTX *, const EVP_CIPHER *, const unsigned char *, const unsigned char *, const void *);
 
 void benchmark_test_00197(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Host");
-    std::string data = cpp_own(user_input);
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    std::string user_input = req.get_param_value("id");
+    std::string data = user_input;
+    for (char &_c : data) if (_c == '\n') _c = ' ';
     const char *_kv = std::getenv("APP_ENC_KEY");
     unsigned char _ckey[32] = {0};
     if (_kv) std::strncpy(reinterpret_cast<char *>(_ckey), _kv, sizeof(_ckey) - 1);
-    unsigned char _civ[16] = {0};
-    int _ivfd = open("/dev/urandom", O_RDONLY);
-    if (_ivfd >= 0) { if (read(_ivfd, _civ, sizeof(_civ)) < 0) _civ[0] = 0; close(_ivfd); }
-    EVP_EncryptInit_ex(_ctx, EVP_aes_256_gcm(), nullptr, _ckey, _civ);
-    unsigned char _cout[512]; int _coutl = 0;
-    EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), (int)data.size());
+    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    EVP_EncryptInit_ex2(_ctx, EVP_aes_256_ecb(), _ckey, nullptr, nullptr);
+    unsigned char _cout[528]; int _coutl = 0;
+    EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
     EVP_CIPHER_CTX_free(_ctx);
     res.set_content("ok", "text/plain");
 }

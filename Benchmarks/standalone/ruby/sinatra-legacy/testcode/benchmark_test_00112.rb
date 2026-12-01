@@ -18,13 +18,12 @@ class BenchmarkTest00112 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00112" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    return halt 404, JSON.generate({ error: "not found" }) if match.nil?
-    domain = match[:domain].downcase
-    content_type :json
-    JSON.generate({ domain: domain })
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    def _normalize_local(v)
+      v.to_s.strip
+    end
+    data = _normalize_local(user_input)
+    content_type :html
+    "<div>" + data + "</div>"
   end
 end

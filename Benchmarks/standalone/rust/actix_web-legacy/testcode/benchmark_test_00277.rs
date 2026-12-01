@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
 #[actix_web::post("/benchmark_test_00277")]
-pub async fn benchmark_test_00277(req: HttpRequest) -> HttpResponse {
-    let referer_value = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data: String = referer_value.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| referer_value.clone());
-    let at = data.find('@').unwrap();
-    let mail_domain = &data[at + 1..];
-    let _ = mail_domain;
+pub async fn benchmark_test_00277(body: web::Bytes) -> HttpResponse {
+    let xml_value = String::from_utf8_lossy(&body).to_string();
+    let data = String::from_utf8_lossy(xml_value.as_bytes()).to_string();
+    let _ = tokio::fs::read_to_string(format!("/var/app/data/{}", data)).await;
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -8,9 +8,12 @@ class BenchmarkTest00048Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        [$data] = [$userInput, 'http'];
-        $sessionCookie = cookie('session', (string)$data, 0, '/', null, true, true, false, 'strict');
-        return response()->json(['ok' => 1])->withCookie($sessionCookie);
+        $userInput = $request->getContent();
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        $hashCtx = hash_init('sha256');
+        hash_update($hashCtx, (string)$data);
+        $digest = hash_final($hashCtx);
+        return response()->json(['ok' => 1]);
     }
 }

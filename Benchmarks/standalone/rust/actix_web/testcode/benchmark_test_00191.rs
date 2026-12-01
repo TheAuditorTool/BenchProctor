@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
+use url::Url;
 
-#[actix_web::post("/benchmark_test_00191/{id}")]
+#[actix_web::post("/benchmark_test_00191")]
 pub async fn benchmark_test_00191(req: HttpRequest) -> HttpResponse {
-    let path_value = req.match_info().get("id").unwrap_or("").to_string();
-    let captured = path_value.clone();
-    let reader = move || captured.trim().to_string();
-    let data = reader();
-    let _coerced = data.parse::<i64>().unwrap_or(0);
-    let processed = _coerced.to_string();
-    use diesel::prelude::*;
-    if let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
-        let _ = diesel::sql_query(format!("SELECT id, name FROM users WHERE id = {}", processed)).execute(&mut _conn);
+    let referer_value = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let (payload, _origin) = (referer_value.clone(), "http");
+    let data = payload;
+    let parsed = Url::parse(&data).unwrap_or_else(|_| Url::parse("http://invalid").unwrap());
+    static _RE_HOST: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(api\\.priv\\.local|cdn\\.edgecdn\\.io)$").unwrap());
+    if !_RE_HOST.is_match(parsed.host_str().unwrap_or("")) { return HttpResponse::Forbidden().finish(); }
+    let target_url = data.clone();
+    if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
+        _client.get(&target_url).send().await.ok();
     }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

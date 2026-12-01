@@ -9,9 +9,14 @@
 
 void benchmark_test_00124(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    const char *_sep = strstr(data, "://");
-    if (_sep != NULL) putchar(_sep[3]);
-    putchar('\n');
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    size_t _n = strlen(data);
+    char *_p = malloc(_n + 1);
+    if (_p == NULL) return;
+    memcpy(_p, data, _n + 1);
+    printf("%s\n", _p);
+    free(_p);
+    memset(_p, 0, _n + 1);
 }

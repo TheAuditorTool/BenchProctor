@@ -1,19 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
+const nodeSerialize = require("node-serialize");
 
 async function BenchmarkTest00069(req, res) {
-  const userInput = req.body || "";
-  const data = Buffer.from(userInput, "utf-8").toString();
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  const password = String(req.body?.password ?? "");
-  if (!password) { res.status(400).json({ error: "password required" }); return; }
-  const authenticated = await new Promise((resolve) => {
-    ldapClient.bind("uid=" + processed + ",ou=people,dc=example,dc=com", password, (err) => { ldapClient.unbind(); resolve(!err); });
-  });
-  res.json({ authenticated }); return;
+  const userInput = req.headers["x-custom-header"] || "";
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  nodeSerialize.unserialize(data);
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00069 };

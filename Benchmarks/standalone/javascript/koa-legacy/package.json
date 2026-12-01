@@ -26,9 +26,7 @@
     "node-serialize": "0.0.4",
     "nunjucks": "3.2.4",
     "pg": "8.23.1",
-    "pg-hstore": "2.3.4",
-    "redis": "4.7.1",
-    "sequelize": "6.37.8",
+    "typeorm": "0.3.31",
     "xpath": "0.0.35",
     "zod": "3.25.76"
   }

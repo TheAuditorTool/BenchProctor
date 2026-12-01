@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, jsonify
-from app_runtime import db
+from flask import Flask, request, jsonify
+import defusedxml.ElementTree
 
 
 app = Flask(__name__)
@@ -19,8 +19,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00127", methods=["POST"])
 def BenchmarkTest00127():
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    parts = str(db_value).split(',')
-    data = ' '.join(parts)
-    db.execute('SELECT * FROM users WHERE id = ?', (data,))
+    multipart_value = request.form.get('multipart_field', '')
+    data = '{}'.format(multipart_value)
+    defusedxml.ElementTree.fromstring(str(data))
     return jsonify({"result": "success"})

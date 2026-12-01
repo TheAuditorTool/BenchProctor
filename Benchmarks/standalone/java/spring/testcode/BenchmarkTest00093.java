@@ -19,11 +19,10 @@ public class BenchmarkTest00093 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/BenchmarkTest00093", consumes="text/plain")
-    public void BenchmarkTest00093(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        java.util.Map.Entry<String,String> kv = java.util.Map.entry(rawData, "cookie");
-        String data = kv.getKey();
+    @PostMapping(path="/BenchmarkTest00093", consumes="multipart/form-data")
+    public void BenchmarkTest00093(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String multipartValue = multipartField != null ? multipartField : "";
+        String data = java.net.URLDecoder.decode(multipartValue, java.nio.charset.StandardCharsets.UTF_8);
         byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
         org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher blockMode = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.engines.AESEngine.newInstance());
         blockMode.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));

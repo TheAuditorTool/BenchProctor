@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
+use actix_web::{HttpResponse, web};
 
 #[actix_web::post("/benchmark_test_00024")]
-pub async fn benchmark_test_00024() -> HttpResponse {
-    let upload_name = crate::shared::uploaded_filename();
-    let data = upload_name.replace("\t", " ");
-    if !["config.json", "index.html", "readme.md"].contains(&data.as_str()) { return HttpResponse::Forbidden().finish(); }
-    let checked_path = format!("/var/app/data/{}", data);
-    tokio::fs::remove_file(&checked_path).await.ok();
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn benchmark_test_00024(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let user_id = query.get("id").cloned().unwrap_or_default();
+    let data = match user_id.chars().next() { Some(_) => user_id.clone(), None => "default".to_string() };
+    HttpResponse::build(actix_web::http::StatusCode::SEE_OTHER).insert_header((actix_web::http::header::LOCATION, data.as_str())).finish()
 }

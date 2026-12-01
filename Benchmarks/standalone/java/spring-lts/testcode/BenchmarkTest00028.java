@@ -19,15 +19,18 @@ public class BenchmarkTest00028 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/BenchmarkTest00028")
-    public void BenchmarkTest00028(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String envValue = java.util.Optional.ofNullable(System.getenv("APP_INPUT")).orElse("");
-        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = transform.apply(envValue);
-        int quantity = Integer.parseInt(data);
-        int orderTotalCents = quantity * 1250;
-        if (orderTotalCents > 5_000_000) { response.sendError(422, "order exceeds credit limit"); return; }
-        response.setHeader("X-Order-Total", String.valueOf(orderTotalCents));
+    @PostMapping(path="/BenchmarkTest00028", consumes="multipart/form-data")
+    public void BenchmarkTest00028(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String multipartValue = multipartField != null ? multipartField : "";
+        String prefix = multipartValue.length() > 0 ? multipartValue.substring(0, 1).toLowerCase() : "";
+        String data;
+        switch (prefix) {
+            case "h": data = multipartValue.toLowerCase(); break;
+            case "f": data = multipartValue.toUpperCase(); break;
+            default: data = multipartValue.strip(); break;
+        }
+        long randValue = java.util.random.RandomGenerator.of("SecureRandom").nextLong() ^ data.hashCode();
+        response.setHeader("X-Rand", String.valueOf(randValue));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

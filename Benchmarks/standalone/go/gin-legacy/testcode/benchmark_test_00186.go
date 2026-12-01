@@ -2,24 +2,19 @@
 package testcode
 
 import (
+	"encoding/hex"
 	"net/http"
-	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/sha3"
 )
 
 func BenchmarkTest00186(c *gin.Context) {
-	userID := c.Query("id")
-	data, _ := url.QueryUnescape(userID)
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
-	}
-	upstream := upstreams[data]
-	if upstream == nil {
-		c.String(http.StatusNotFound, "unknown service")
-		return
-	}
-	upstreamHost := upstream.Host
-	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
+	uaValue := c.GetHeader("User-Agent")
+	data := strings.ReplaceAll(uaValue, "\x00", "")
+	strongDigest := sha3.New256()
+	strongDigest.Write([]byte(data))
+	hashStr := hex.EncodeToString(strongDigest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

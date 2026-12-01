@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00102() {
-  user_input="$(mysql -N -e 'SELECT name FROM users LIMIT 1')"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  cat "/var/app/data/$data"
+  user_input="$HTTP_REFERER"
+  printf -v data "%s" "${user_input}"
+  ldapwhoami -x -D "uid=$data,ou=people,dc=example,dc=com" -y /run/secrets/ldap_bind_password
 }
 
 benchmark_test_00102 "$@"

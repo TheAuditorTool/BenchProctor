@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const crypto = require("crypto");
 
 async function BenchmarkTest00154(req, res) {
-  const userInput = (await db.query("SELECT text FROM comments WHERE post_id = $1", [1])).rows[0].text;
-  const data = `${userInput}`;
-  const emailMatch = String(data).match(/@([A-Za-z0-9.-]+)$/);
-  if (!emailMatch) { res.status(400).json({ error: "not an email address" }); return; }
-  const domain = emailMatch[1];
-  res.json({ domain }); return;
+  const userInput = req.body?.variables?.input || "";
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  const token = crypto.randomUUID() + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
 module.exports = { BenchmarkTest00154 };

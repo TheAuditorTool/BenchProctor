@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
+use tokio::net::TcpStream;
 
 #[actix_web::post("/benchmark_test_00017")]
 pub async fn benchmark_test_00017(body: web::Bytes) -> HttpResponse {
-    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let (payload, _origin) = (graphql_var.clone(), "http");
-    let data = payload;
-    let rows: u32 = data.parse().unwrap_or(0);
-    let _records: Vec<u8> = Vec::with_capacity((rows * 512) as usize);
+    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let mut data = String::new();
+    for token in json_value.split(',') { data = token.to_string(); }
+    let _sock_host = if data.contains("://") { url::Url::parse(&data).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default() } else { data.clone() };
+    TcpStream::connect(format!("{}:80", _sock_host)).await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -1,15 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from lxml import etree
-from fastapi.responses import JSONResponse
+import numpy as np
+from starlette.responses import JSONResponse
+import json
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 app = FastAPI()
 
@@ -28,8 +22,7 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00154")
 async def BenchmarkTest00154(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    data = RequestPayload(auth_header).value
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return {"updated": True}
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    quantity = int(str(graphql_var))
+    total_cents = np.int32(quantity) * np.int32(1999)
+    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)

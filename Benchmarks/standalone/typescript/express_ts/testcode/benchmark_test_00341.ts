@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import isoDompurify from "isomorphic-dompurify";
-import * as marked from "marked";
-import * as nunjucks from "nunjucks";
+import * as http from "http";
 
 export const BenchmarkTest00341 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (await db.query("SELECT text FROM comments WHERE post_id = $1", [1])).rows[0].text;
-  const capture = (v: string) => (): string => v.trim();
-  const readInput = capture(userInput);
-  const data: string = readInput();
-  const processed = isoDompurify.sanitize(marked.parse(data) as string);
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
-  res.send(page);
+  const userInput = (req.body?.field as string) || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  let _host = "";
+  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
+  const targetUrl = data;
+  http.get(targetUrl);
+  res.json({ accepted: true });
 }

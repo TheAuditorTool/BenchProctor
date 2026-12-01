@@ -1,14 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import json
-from pathlib import Path
+import html
+from django.http import HttpResponse
+from django.template import Template, Context
 
 
-def BenchmarkTest00240(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    parts = []
-    for token in str(graphql_var).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    Path('/var/app/data/' + str(data)).write_text('data')
-    return JsonResponse({"saved": True})
+def BenchmarkTest00240(request, path_param):
+    path_value = path_param
+    data = path_value if path_value else 'default'
+    processed = html.escape(data)
+    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(processed)}))
+    return HttpResponse(page)

@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import subprocess
+import json
 
 
 def BenchmarkTest00020(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    data = auth_header if auth_header else 'default'
-    subprocess.run(['echo', data], shell=False)
+    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    code = compile(str(graphql_var), '<rule>', 'exec')
+    exec(code)
     return JsonResponse({"saved": True})

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::http::HeaderMap;
 use axum::response::IntoResponse;
-use axum::response::Json;
 
 pub async fn benchmark_test_00182(headers: HeaderMap) -> impl IntoResponse {
-    let referer_value = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = referer_value.to_string();
-    let _cookie = cookie::Cookie::build(("session", data.clone())).http_only(true).same_site(cookie::SameSite::Strict).build();
-    return (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, _cookie.to_string())]), Json(serde_json::json!({"count": 0}))).into_response();
+    let ua_value = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = match ua_value.chars().next() { Some(_) => ua_value.clone(), None => "default".to_string() };
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
+    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => data })).unwrap_or_default();
+    return ([("content-type", "text/html")], _page).into_response();
 }

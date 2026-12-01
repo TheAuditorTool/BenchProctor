@@ -2,7 +2,6 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -12,20 +11,18 @@ import (
 )
 
 func BenchmarkTest00108(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	data := func(v string) string { return strings.TrimSpace(v) }(authHeader)
+	refererValue := c.GetHeader("Referer")
+	pending := strings.Split(refererValue, ",")
+	var data string
+	for len(pending) > 0 {
+		data = pending[0]
+		pending = pending[1:]
+	}
 	parsedURL, parseErr := url.Parse(data)
 	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
 		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
 	targetUrl := data
-	resp, err := http.Get(targetUrl)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	c.Redirect(http.StatusFound, targetUrl)
 }

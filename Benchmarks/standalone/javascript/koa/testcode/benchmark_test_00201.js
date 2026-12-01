@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const net = require("net");
 
 const BenchmarkTest00201 = async (ctx) => {
-  const userInput = (await db.query("SELECT name FROM users WHERE id = $1", [1])).rows[0].name;
-  let data;
-  try { data = JSON.parse(userInput).value || ""; }
-  catch (e) { data = String(userInput); }
-  ctx.app.context.announcement = String(data);
+  const userInput = ctx.query.id || "";
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  net.connect(80, new URL(String(data)).hostname);
   ctx.body = { ack: true };
 }
 

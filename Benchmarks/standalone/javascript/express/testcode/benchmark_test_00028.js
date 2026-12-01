@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
 async function BenchmarkTest00028(req, res) {
-  const userInput = req.headers.authorization || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const recordCount = parseInt(String(data), 10);
-  const table = new ArrayBuffer((recordCount * 64) >>> 0);
-  res.json({ allocated: table.byteLength }); return;
+  const userInput = req.headers.host || "";
+  const [data] = String(userInput).split(',');
+  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const processed = data;
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  xpath.evaluate("//user[name='" + processed + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00028 };

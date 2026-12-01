@@ -2,32 +2,15 @@
 package testcode
 
 import (
-	"encoding/json"
-	"net/http"
-	"strings"
+	"net/url"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00030(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(graphqlVar)
-	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
-	if parseErr != nil {
-		c.String(http.StatusBadRequest, "malformed order")
-		return
-	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	if totalNode == nil {
-		c.String(http.StatusBadRequest, "order total missing")
-		return
-	}
-	orderTotal := totalNode.InnerText()
-	c.JSON(http.StatusOK, map[string]string{"total": orderTotal})
+	authHeader := c.GetHeader("Authorization")
+	form := submissionForm{payload: authHeader}
+	data := form.payload
+	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
+	c.JSON(200, gin.H{"code": "OK"})
 }

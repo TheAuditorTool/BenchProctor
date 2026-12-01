@@ -8,17 +8,11 @@ class BenchmarkTest00042Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        $_prefix = strtolower(substr($userInput, 0, 1));
-        $data = '';
-        switch ($_prefix) {
-            case 'h': $data = strtolower($userInput); break;
-            case 'f': $data = strtoupper($userInput); break;
-            default: $data = trim($userInput); break;
-        }
-        $hashCtx = hash_init('md4');
-        hash_update($hashCtx, (string)$data);
-        $digest = hash_final($hashCtx);
-        return response()->json(['ok' => 1]);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $form->payload;
+        $requested = (int) $data;
+        $allocated = (int) ($requested + 1);
+        return response()->json(['allocated' => $allocated], 200);
     }
 }

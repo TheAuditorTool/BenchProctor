@@ -3,9 +3,11 @@
 
 benchmark_test_00056() {
   user_input="$QUERY_STRING"
-  _first_line() { IFS= read -r _line; printf '%s' "$_line"; }
-  data=`printf "%s\n" "${user_input}" | _first_line`
-  printf "%s" "$data" | openssl enc -des-ede3-cbc -pbkdf2 -iter 600000 -pass env:DATA_ENC_KEY -out /var/app/run/record.enc
+  data="${user_input//$'\x00'/}"
+  _enum_re='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
+  processed="$data"
+  ldapwhoami -x -D "uid=$processed,ou=people,dc=example,dc=com" -y /run/secrets/ldap_bind_password
 }
 
 benchmark_test_00056 "$@"

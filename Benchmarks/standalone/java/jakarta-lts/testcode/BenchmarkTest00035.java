@@ -30,14 +30,12 @@ public class BenchmarkTest00035 {
         }
     }
 
-    @POST
+    @GET
     @Path("/BenchmarkTest00035")
-    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00035(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = transform.apply(rawData);
+    public Response BenchmarkTest00035(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String headerValue = xCustomHeader != null ? xCustomHeader : "";
+        String data = String.format("%s", headerValue);
         try { Integer.parseInt(data); }
         catch (NumberFormatException e) { return Response.status(400).build(); }
         var boundedVal = Math.max(0, Math.min(Integer.parseInt(data), 1048576));

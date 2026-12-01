@@ -1,13 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.contrib.auth.models import User
 
 
 def BenchmarkTest00219(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    if header_value:
-        data = header_value
-    else:
-        data = ''
-    User.objects.filter(id=data).first()
+    raw_body = request.body.decode('utf-8')
+    data = '%s' % str(raw_body)
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    eval(str(processed))
     return JsonResponse({"saved": True})

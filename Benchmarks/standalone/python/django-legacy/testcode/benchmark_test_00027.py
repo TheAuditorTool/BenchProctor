@@ -1,16 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.contrib.auth.models import User
 
 
 def BenchmarkTest00027(request):
-    with open('/etc/app/config.json', 'r') as fh:
-        config_value = fh.read()
-    data = '%s' % str(config_value)
+    user_id = request.GET.get('id', '')
+    data = f'{user_id!s}'
     try:
-        _coerced = int(data)
+        _coerced = float(data)
     except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid integer'}, status=400)
+        return JsonResponse({'error': 'invalid number'}, status=400)
     processed = _coerced
-    User.objects.extra(where=['id = ' + str(processed)]).first()
+    eval(str(processed))
     return JsonResponse({"saved": True})

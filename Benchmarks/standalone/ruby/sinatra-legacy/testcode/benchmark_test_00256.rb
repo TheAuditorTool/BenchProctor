@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
 class BenchmarkTest00256 < Sinatra::Base
   before do
@@ -19,15 +18,9 @@ class BenchmarkTest00256 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00256" do
-    user_input = request.env["HTTP_HOST"].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + parsed_num + "']")
+    user_input = params[:field].to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    Rack::Utils.set_cookie_header!(response.headers, "session", { value: data, secure: true, httponly: true, same_site: :strict })
     content_type :json
     JSON.generate({ status: "ok" })
   end

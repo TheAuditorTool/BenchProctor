@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
@@ -20,10 +20,10 @@ export class BenchmarkController {
   @Post("BenchmarkTest00102")
   async BenchmarkTest00102(@Headers("referer") referer: string): Promise<unknown> {
     const userInput = referer || "";
-    const data = decodeURIComponent(userInput);
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const fileContent = fs.readFileSync("/var/app/data/" + processed, "utf8");
+    const capture = (v: string) => (): string => v.trim();
+    const readInput = capture(userInput);
+    const data: string = readInput();
+    const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
     return fileContent;
   }
 }

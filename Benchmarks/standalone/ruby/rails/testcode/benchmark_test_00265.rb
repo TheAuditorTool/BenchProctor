@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "net/ldap"
 
 class BenchmarkTest00265Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,12 +12,20 @@ class BenchmarkTest00265Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00265
-    user_input = request.referer.to_s
-    def _normalize_local(v)
-      v.to_s.strip
+    user_input = request.host.to_s
+    data = "#{user_input}"
+    password = params[:password].to_s
+    if password.empty?
+      render json: { error: "password required" }, status: 400
+      return
     end
-    data = _normalize_local(user_input)
-    response.set_header("Location", data)
-    head :found
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + data.to_s + ")", password: password)
+    unless account
+      render json: { error: "invalid credentials" }, status: 401
+      return
+    end
+    render json: { dn: account.first.dn }
   end
 end

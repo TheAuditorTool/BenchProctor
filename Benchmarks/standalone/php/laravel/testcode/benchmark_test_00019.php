@@ -3,21 +3,14 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class BenchmarkTest00019Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        $_coerced = (int)$data;
-        $parsedId = $_coerced;
-        $dbh = DB::getPdo();
-        $stmt = $dbh->prepare('SELECT * FROM users WHERE id = \'' . $parsedId . '\'');
-        $stmt->execute();
-        $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+        $userInput = $request->input('field', '');
+        $data = ($userInput !== null) ? $userInput : '';
+        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $data);
         return response()->json(['ok' => 1]);
     }
 }

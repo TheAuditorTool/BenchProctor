@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
 class BenchmarkTest00049Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,12 +12,21 @@ class BenchmarkTest00049Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00049
-    user_input = request.body.read
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    token = rand(1000000)
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO reset_tokens (account, token) VALUES (?, ?)", data.to_s, token]))
-    render json: { reset: "sent" }
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    payload, _origin = user_input, 'http'
+    data = payload
+    validator = Class.new do
+      include ActiveModel::Validations
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9_.%]+\z/ }
+    end.new
+    validator.value = data.to_s
+    unless validator.valid?
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    IO.popen(["sh", "-c", "echo " + processed], &:read)
+    render json: { status: "ok" }
   end
 end

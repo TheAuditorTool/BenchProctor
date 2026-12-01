@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
 #[actix_web::post("/benchmark_test_00283")]
-pub async fn benchmark_test_00283(body: web::Bytes) -> HttpResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = json_value.to_string();
-    use md5::Digest;
-    let mut _hasher = md5::Md5::new();
-    _hasher.update(data.as_bytes());
-    let _ = _hasher.finalize();
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn benchmark_test_00283(req: HttpRequest) -> HttpResponse {
+    let host_value = req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let captured = host_value.clone();
+    let reader = move || captured.trim().to_string();
+    let data = reader();
+    use actix_web::Responder;
+    actix_web::web::Redirect::to(data.clone()).respond_to(&req).map_into_boxed_body()
 }

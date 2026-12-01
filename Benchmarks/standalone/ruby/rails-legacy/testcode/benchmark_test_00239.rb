@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
 
 class BenchmarkTest00239Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,9 +11,12 @@ class BenchmarkTest00239Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00239
-    user_input = User.first&.name.to_s
-    data = format("%<value>s", value: user_input)
-    digest = Digest::SHA1.base64digest(data.to_s)
-    render json: { digest: digest }
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans[data.to_s]
+    limit = plan.fetch(:requests)
+    render json: { requests: limit }
   end
 end

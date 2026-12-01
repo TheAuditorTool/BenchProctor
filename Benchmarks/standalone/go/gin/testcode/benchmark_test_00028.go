@@ -3,21 +3,32 @@ package testcode
 
 import (
 	"net/http"
-	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00028(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	segments := strings.Split(forwardedIP, ",")
-	data := strings.Join(segments, " ")
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
+	refererValue := c.GetHeader("Referer")
+	capture := func() string { return strings.TrimSpace(refererValue) }
+	data := capture()
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
 	}
-	upstream := upstreams[data]
-	upstreamHost := upstream.Host
-	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
+	processed := data
+	lookupStmt, err := DB.Prepare("SELECT id, name FROM users ORDER BY " + processed)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer lookupStmt.Close()
+	rows, err := lookupStmt.Query()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer rows.Close()
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -2,15 +2,15 @@
 // SPDX-License-Identifier: Apache-2.0
 namespace App\Http\Controllers;
 
+use Illuminate\Http\Request;
 
 class BenchmarkTest00218Controller
 {
-    public function __invoke()
+    public function __invoke(Request $request)
     {
-        $userInput = getenv('APP_INPUT') ?: '';
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        system('gzip -f /var/app/reports/' . (string)$data);
+        $userInput = $request->header('Referer', '');
+        $data = "{$userInput}";
+        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
         return response()->json(['ok' => 1]);
     }
 }

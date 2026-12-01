@@ -1,20 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+from cryptography.fernet import Fernet
 import os
-import json
 
 
 def BenchmarkTest00156(request):
-    env_value = os.environ.get('APP_INPUT', '')
-    try:
-        data = json.loads(env_value).get('value', env_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = env_value
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    processed = _coerced
-    code = compile(str(processed), '<rule>', 'exec')
-    exec(code)
-    return JsonResponse({"saved": True})
+    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    data = '%s' % (header_value,)
+    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
+    return JsonResponse({'length': len(ciphertext)}, status=200)

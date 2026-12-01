@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "socket"
+require "open3"
 
 class BenchmarkTest00100 < Sinatra::Base
   before do
@@ -19,15 +19,9 @@ class BenchmarkTest00100 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00100" do
-    user_input = request.env["HTTP_HOST"].to_s
-    data = user_input.gsub("\u0000", "")
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      halt 403, JSON.generate({ error: "forbidden host" })
-      return
-    end
-    target_url = data
-    TCPSocket.new(URI.parse(target_url.to_s).host, 80).close
+    user_input = params[:q].to_s
+    data = user_input ? user_input : ''
+    Open3.capture2e("echo " + data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

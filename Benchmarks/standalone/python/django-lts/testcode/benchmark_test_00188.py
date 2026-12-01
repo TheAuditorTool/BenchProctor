@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
 import json
-import os
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
+import importlib
 
+
+def _revive_typed(fields):
+    type_name = fields.pop('__type__', None)
+    if type_name is None:
+        return fields
+    module_name, _, class_name = type_name.rpartition('.')
+    return getattr(importlib.import_module(module_name), class_name)(**fields)
 
 def BenchmarkTest00188(request):
-    raw_body = request.body.decode('utf-8')
-    try:
-        data = json.loads(raw_body).get('value', raw_body)
-    except (json.JSONDecodeError, AttributeError):
-        data = raw_body
-    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+    xml_value = request.body.decode('utf-8')
+    parts = str(xml_value).split(',')
+    data = ' '.join(parts)
+    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
+    return JsonResponse({'parsed': str(parsed)}, status=200)

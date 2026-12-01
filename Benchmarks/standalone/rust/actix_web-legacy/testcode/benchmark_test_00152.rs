@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00152")]
+#[actix_web::post("/benchmark_test_00152/{id}")]
 pub async fn benchmark_test_00152(req: HttpRequest) -> HttpResponse {
-    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let transform = |v: String| v.trim().to_string();
-    let data = transform(auth_header.clone());
-    let processed = ammonia::clean(&data);
-    let _chunk = web::Bytes::from(format!("<div>{}</div>", processed));
-    let mut _response = HttpResponse::Ok();
-    _response.content_type("text/html; charset=utf-8");
-    return _response.streaming(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }));
+    let path_value = req.match_info().get("id").unwrap_or("").to_string();
+    let data = path_value.replace("\t", " ");
+    fn _schema_check(v: &str) -> Result<(), validator::ValidationError> {
+        static _RE_SCHEMA: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
+        if _RE_SCHEMA.is_match(v) { Ok(()) } else { Err(validator::ValidationError::new("schema")) }
+    }
+    #[derive(validator::Validate)]
+    struct _SchemaInput<'a> { #[validate(custom(function = "_schema_check"))] value: &'a str }
+    use validator::Validate;
+    if (_SchemaInput { value: &data }).validate().is_err() { return HttpResponse::BadRequest().finish(); }
+    let processed = data.clone();
+    crate::shared::ldap_search(&format!("uid={}", processed));
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

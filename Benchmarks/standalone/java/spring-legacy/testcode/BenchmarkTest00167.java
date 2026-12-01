@@ -19,15 +19,11 @@ public class BenchmarkTest00167 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/BenchmarkTest00167", consumes="multipart/form-data")
-    public void BenchmarkTest00167(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        java.util.Properties store = new java.util.Properties();
-        store.setProperty("value", multipartValue);
-        String data = store.getProperty("value", "");
-        long randValue = new java.util.SplittableRandom().nextLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping("/BenchmarkTest00167")
+    public void BenchmarkTest00167(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String refererValue = referer != null ? referer : "";
+        String data = java.net.URLDecoder.decode(refererValue, java.nio.charset.StandardCharsets.UTF_8);
+        String processed = org.owasp.encoder.Encode.forHtml(data);
+        response.getWriter().print("<div>" + processed + "</div>");
     }
 }

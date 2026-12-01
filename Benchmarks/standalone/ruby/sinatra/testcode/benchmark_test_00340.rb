@@ -3,8 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
-require "socket"
+require "base64"
 
 class BenchmarkTest00340 < Sinatra::Base
   before do
@@ -20,18 +19,15 @@ class BenchmarkTest00340 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00340" do
-    user_input = Net::HTTP.get(URI("https://api.intra.net/data"))
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      halt 403, JSON.generate({ error: "forbidden host" })
-      return
-    end
-    target_url = data
-    TCPSocket.new(URI.parse(target_url.to_s).host, 80).close
+    user_input = params[:field].to_s
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    _cipher = OpenSSL::Cipher.new("aes-256-gcm")
+    _cipher.encrypt
+    _cipher.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, _cipher.key_len]
+    iv = _cipher.random_iv
+    ciphertext = iv + _cipher.update(data.to_s) + _cipher.final + _cipher.auth_tag
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
   end
 end

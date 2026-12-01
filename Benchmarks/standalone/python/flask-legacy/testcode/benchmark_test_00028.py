@@ -1,12 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, session
-import re
-from flask import request, jsonify
+import json
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -22,15 +19,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00028", methods=["POST"])
 def BenchmarkTest00028():
-    ua_value = request.headers.get('User-Agent', '')
-    kind = 'json' if str(ua_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(ua_value).strip()
-        case _:
-            data = str(ua_value)
-    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    session.update({'data': str(processed)})
-    return jsonify({"result": "success"})
+    auth_header = request.headers.get('Authorization', '')
+    pending = list(str(auth_header).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    parsed = json.JSONDecoder().decode(str(data))
+    return jsonify({'parsed': str(parsed)}), 200

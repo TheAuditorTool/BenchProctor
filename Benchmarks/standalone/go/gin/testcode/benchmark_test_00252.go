@@ -2,38 +2,32 @@
 package testcode
 
 import (
-	"context"
-	"net"
 	"net/http"
-	"net/url"
+	"regexp"
 	"strings"
 
-	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/aws/aws-sdk-go-v2/service/sqs"
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
 func BenchmarkTest00252(c *gin.Context) {
-	var msgValue string
-	_sqsOut, _sqsErr := sqsClient.ReceiveMessage(context.Background(), &sqs.ReceiveMessageInput{
-		QueueUrl:            aws.String("https://sqs.us-east-1.amazonaws.com/123456789012/app-events"),
-		MaxNumberOfMessages: 1,
+	multipartValue := c.PostForm("multipart_field")
+	data := strings.Join(strings.FieldsFunc(multipartValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	validate := validator.New()
+	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(fl.Field().String())
 	})
-	if _sqsErr == nil && len(_sqsOut.Messages) > 0 {
-		msgValue = aws.ToString(_sqsOut.Messages[0].Body)
-	}
-	var data string
-	for _, token := range strings.Split(msgValue, ",") {
-		data = token
-	}
-	dialURL, dialErr := url.Parse(data)
-	if dialErr != nil {
-		c.String(http.StatusBadRequest, "invalid url")
+	if err := validate.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
+	processed := data
+	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
+	if xmlErr != nil {
+		c.String(http.StatusInternalServerError, xmlErr.Error())
+		return
 	}
+	xmlquery.FindOne(xmlDoc, "//user[@name='"+processed+"']")
 	c.JSON(200, gin.H{"code": "OK"})
 }

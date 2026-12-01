@@ -1,8 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import ctypes
+import json
 from starlette.responses import JSONResponse
+import importlib
 
+
+def _revive_typed(fields):
+    type_name = fields.pop('__type__', None)
+    if type_name is None:
+        return fields
+    module_name, _, class_name = type_name.rpartition('.')
+    return getattr(importlib.import_module(module_name), class_name)(**fields)
 
 app = FastAPI()
 
@@ -21,9 +29,7 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00196")
 async def BenchmarkTest00196(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    parts = str(cookie_value).split(',')
-    data = ' '.join(parts)
-    count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return JSONResponse({'allocated': len(records)}, status_code=200)
+    forwarded_ip = request.headers.get('x-forwarded-for', '')
+    data = '%s' % str(forwarded_ip)
+    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
+    return JSONResponse({'parsed': str(parsed)}, status_code=200)

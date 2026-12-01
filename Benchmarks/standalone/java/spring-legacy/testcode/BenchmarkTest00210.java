@@ -20,11 +20,12 @@ public class BenchmarkTest00210 {
     }
 
     @GetMapping("/BenchmarkTest00210")
-    public void BenchmarkTest00210(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        byte[] tokenBytes = new byte[32];
-        new java.security.SecureRandom().nextBytes(tokenBytes);
-        String randToken = org.apache.commons.codec.binary.Hex.encodeHexString(tokenBytes);
-        response.setHeader("X-Rand", randToken);
+    public void BenchmarkTest00210(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String hostValue = host != null ? host : "";
+        java.util.Map.Entry<String,String> pair = java.util.Map.entry(hostValue, "form");
+        String data = pair.getKey();
+        long randValue = java.security.SecureRandom.getInstance("DRBG").nextLong() ^ data.hashCode();
+        response.setHeader("X-Rand", String.valueOf(randValue));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

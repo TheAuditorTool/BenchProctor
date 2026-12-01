@@ -1,7 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import json
-from fastapi import Form
 from starlette.responses import JSONResponse
 
 
@@ -21,8 +19,14 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00002")
-async def BenchmarkTest00002(request: Request, field: str = Form('')):
-    field_value = field
-    data = '%s' % str(field_value)
-    parsed = json.loads(data)
-    return JSONResponse({'parsed': str(parsed)}, status_code=200)
+async def BenchmarkTest00002(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    data = '{}'.format(xml_value)
+    try:
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid integer'}, status_code=400)
+    processed = _bounded
+    requested = int(processed)
+    allocated = min(requested + 1, 2147483647)
+    return JSONResponse({'allocated': allocated}, status_code=200)

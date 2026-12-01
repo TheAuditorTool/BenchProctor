@@ -4,9 +4,6 @@ require "json"
 require "uri"
 require "openssl"
 require "net/ldap"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00308 < Sinatra::Base
   before do
@@ -22,9 +19,12 @@ class BenchmarkTest00308 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00308" do
-    user_input = DB[:users].first&.fetch(:name, "").to_s
-    payload, _origin = user_input, 'http'
-    data = payload
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    unless user_input =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    processed = user_input
     password = params[:password].to_s
     if password.empty?
       halt 400, JSON.generate({ error: "password required" })
@@ -32,7 +32,7 @@ class BenchmarkTest00308 < Sinatra::Base
     end
     _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
     ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + data.to_s + ")", password: password)
+    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + processed.to_s + ")", password: password)
     unless account
       halt 401, JSON.generate({ error: "invalid credentials" })
       return

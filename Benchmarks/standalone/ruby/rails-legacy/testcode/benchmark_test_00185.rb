@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "rexml/document"
 
 class BenchmarkTest00185Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,10 +12,10 @@ class BenchmarkTest00185Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00185
-    user_input = request.headers["Origin"].to_s
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    digest = Digest::MD5.hexdigest(data.to_s)
-    render json: { digest: digest }
+    user_input = cookies[:session_token].to_s
+    data = "#{user_input}"
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
+    render json: { found: !account.nil? }
   end
 end

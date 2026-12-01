@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
+from urllib.parse import urlparse
 from flask import Flask, request, jsonify
+import json
+import re
 
 
 app = Flask(__name__)
@@ -19,12 +21,13 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00247", methods=["POST"])
 def BenchmarkTest00247():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    parts = []
-    for token in str(json_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    find_user(tree)
-    return jsonify({"result": "success"})
+    header_value = request.headers.get('X-Custom-Header', '')
+    try:
+        data = json.loads(header_value).get('value', header_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = header_value
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return jsonify({'error': 'forbidden host'}), 403
+    target_url = data
+    return '', 302, {'Location': str(target_url)}

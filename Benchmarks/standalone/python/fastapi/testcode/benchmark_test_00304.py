@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from fastapi import HTTPException
-from dataclasses import dataclass
-from app_runtime import db
+import io
+import xml.sax
+import defusedxml.sax
 from fastapi.responses import JSONResponse
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = FastAPI()
 
@@ -28,7 +28,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00304")
 async def BenchmarkTest00304(request: Request):
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    form = FormData(payload=comment_value)
-    data = form.payload
-    raise HTTPException(status_code=303, headers={'Location': str(data)})
+    multipart_value = (await request.form()).get('multipart_field', '')
+    reader = make_reader(multipart_value)
+    data = reader()
+    parser = defusedxml.sax.make_parser()
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return {"updated": True}

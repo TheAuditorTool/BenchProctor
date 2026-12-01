@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const libxmljs = require("libxmljs");
 
 async function BenchmarkTest00132(req, res) {
   const userInput = req.body || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  libxmljs.parseXml(data, { noent: true, dtdload: true, nonet: false });
-  res.json({ done: true });
+  const requested = parseInt(userInput, 10);
+  const wrapped = (requested + 1) | 0;
+  const buf = Buffer.alloc(wrapped);
+  res.json({ allocated: buf.length }); return;
 }
 
 module.exports = { BenchmarkTest00132 };

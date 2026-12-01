@@ -2,21 +2,31 @@
 package testcode
 
 import (
+	"bytes"
+	"io"
 	"net/http"
 	"os"
 	"regexp"
-	"strconv"
-	"strings"
 
 	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
 func BenchmarkTest00261(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	data := strings.Join(strings.FieldsFunc(forwardedIP, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
-	if !validPattern.MatchString(data) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	rawBody := string(rawBytes)
+	data := string(bytes.TrimSpace([]byte(rawBody)))
+	validate := validator.New()
+	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(fl.Field().String())
+	})
+	if err := validate.Var(data, "schema"); err != nil {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
@@ -32,11 +42,13 @@ func BenchmarkTest00261(c *gin.Context) {
 		c.String(http.StatusInternalServerError, xmlErr.Error())
 		return
 	}
-	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+processed+"']")
-	if queryErr != nil {
+	roleExpr, exprErr := xpath.Compile("//user[@name='" + processed + "']/role")
+	if exprErr != nil {
 		c.String(http.StatusBadRequest, "invalid user name")
 		return
 	}
-	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		c.Header("X-User-Role", roleNode.InnerText())
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

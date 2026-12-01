@@ -2,7 +2,11 @@
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 )
 
 func BenchmarkTest00130(w http.ResponseWriter, r *http.Request) {
@@ -10,13 +14,25 @@ func BenchmarkTest00130(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	cookieValue := cookieObj.Value
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(cookieValue)
-	http.Redirect(w, r, data, http.StatusFound)
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	relayPrefix := ""
+	if len(graphqlVar) > 0 {
+		relayPrefix = strings.ToLower(graphqlVar[:1])
+	}
+	var data string
+	switch relayPrefix {
+	case "h":
+		data = graphqlVar
+	case "f":
+		data = graphqlVar
+	default:
+		data = graphqlVar
+	}
+	checkedPath := filepath.Join("/var/app/data", filepath.Base(data))
+	os.Remove(checkedPath)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

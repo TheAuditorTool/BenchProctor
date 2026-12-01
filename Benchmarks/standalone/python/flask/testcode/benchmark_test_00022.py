@@ -1,12 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from http.cookies import SimpleCookie
-from flask import Flask, make_response
-from flask import request, jsonify
+from flask import Flask, request, jsonify
+from app_runtime import db
 
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -22,11 +19,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00022", methods=["POST"])
 def BenchmarkTest00022():
-    xml_value = request.get_data(as_text=True)
-    data = ' '.join(str(xml_value).split())
-    cookie = SimpleCookie()
-    cookie['session'] = str(data)
-    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers.add('Set-Cookie', cookie['session'].OutputString())
-    return resp
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(graphql_var)
+    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    value = result['name']
+    return jsonify({'name': str(value)}), 200

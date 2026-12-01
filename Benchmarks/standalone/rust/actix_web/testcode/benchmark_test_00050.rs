@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use base64::Engine;
-use base64::engine::general_purpose;
-use url::Url;
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00050")]
-pub async fn benchmark_test_00050() -> HttpResponse {
-    let db_value = crate::shared::db_fetch_one("SELECT name FROM users LIMIT 1");
-    let data = String::from_utf8_lossy(&general_purpose::STANDARD.decode(&db_value).unwrap_or_default()).to_string();
-    let parsed = Url::parse(&data).unwrap_or_else(|_| Url::parse("http://invalid").unwrap());
-    static _RE_HOST: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(api\\.priv\\.local|cdn\\.edgecdn\\.io)$").unwrap());
-    if !_RE_HOST.is_match(parsed.host_str().unwrap_or("")) { return HttpResponse::Forbidden().finish(); }
-    let target_url = data.clone();
-    HttpResponse::Found().append_header(("Location", target_url.as_str())).finish()
+#[actix_web::post("/benchmark_test_00050/{id}")]
+pub async fn benchmark_test_00050(req: HttpRequest) -> HttpResponse {
+    let path_value = req.match_info().get("id").unwrap_or("").to_string();
+    let data = path_value.replace("\t", " ");
+    if let Ok(_pkg) = sxd_document::parser::parse("<users><user id='1' role='admin'/><user id='2' role='member'/></users>") {
+        let _ = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", data));
+    }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -3,10 +3,16 @@ use actix_web::{HttpRequest, HttpResponse};
 
 #[actix_web::post("/benchmark_test_00199")]
 pub async fn benchmark_test_00199(req: HttpRequest) -> HttpResponse {
-    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(auth_header.clone());
-    use sha2::Digest;
-    let _ = sha2::Sha256::digest(data.as_bytes());
+    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data: String = header_value.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| header_value.clone());
+    use aes_gcm::aead::{Aead, KeyInit};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    if let Ok(_gcm) = aes_gcm::Aes256Gcm::new_from_slice(&data_key) {
+        let _nonce: [u8; 12] = rand::random();
+        let mut _ciphertext = _nonce.to_vec();
+        _ciphertext.extend(_gcm.encrypt(&_nonce.into(), data.as_bytes()).unwrap_or_default());
+        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

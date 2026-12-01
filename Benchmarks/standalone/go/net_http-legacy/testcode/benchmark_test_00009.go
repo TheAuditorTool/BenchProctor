@@ -2,9 +2,12 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"encoding/hex"
+	"fmt"
 	"net/http"
 	"strings"
+
+	"golang.org/x/crypto/md4"
 )
 
 func BenchmarkTest00009(w http.ResponseWriter, r *http.Request) {
@@ -12,17 +15,10 @@ func BenchmarkTest00009(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	var data string
-	for _, token := range strings.Split(forwardedIP, ",") {
-		data = token
-	}
-	allowed := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !allowed[data] {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	checkedPath := "/var/app/data/" + data
-	ioutil.WriteFile(checkedPath, []byte("data"), 0644)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	pathValue := strings.TrimPrefix(r.URL.Path, "/api/")
+	data := fmt.Sprintf("%s", pathValue)
+	legacyDigest := md4.New()
+	legacyDigest.Write([]byte(data))
+	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
+use actix_web::{HttpRequest, HttpResponse};
+use rand::rngs::OsRng;
 
 #[actix_web::post("/benchmark_test_00124")]
-pub async fn benchmark_test_00124() -> HttpResponse {
-    let comment_value = crate::shared::db_fetch_one("SELECT text FROM comments LIMIT 1");
-    struct FormData { payload: String }
-    let data = FormData { payload: comment_value.clone() }.payload;
-    let Some(at) = data.find('@') else { return HttpResponse::BadRequest().finish(); };
-    let mail_domain = &data[at + 1..];
-    let _ = mail_domain;
+pub async fn benchmark_test_00124(req: HttpRequest) -> HttpResponse {
+    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data: String = header_value.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| header_value.clone());
+    use rand::RngCore;
+    let mut _rng = rand::rngs::OsRng;
+    let _token = _rng.next_u64();
+    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

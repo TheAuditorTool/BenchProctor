@@ -1,11 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, session
-from flask import request, jsonify
+from flask import Flask, request, jsonify
+import base64
+import pickle
 
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -21,8 +20,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00048", methods=["POST"])
 def BenchmarkTest00048():
-    xml_value = request.get_data(as_text=True)
-    parts = str(xml_value).split(',')
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    parts = str(json_value).split(',')
     data = ' '.join(parts)
-    session.update({'data': str(data)})
+    pickle.loads(base64.b64decode(data))
     return jsonify({"result": "success"})

@@ -4,9 +4,7 @@ import subprocess
 
 
 def BenchmarkTest00015(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(referer_value)
-    subprocess.run('echo ' + str(data), shell=True)
+    user_id = request.GET.get('id', '')
+    data = str(user_id).replace('\x00', '')
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
     return JsonResponse({"saved": True})

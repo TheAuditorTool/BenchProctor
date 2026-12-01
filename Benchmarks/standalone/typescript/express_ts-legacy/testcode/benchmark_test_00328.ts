@@ -2,9 +2,11 @@
 import { Request, Response } from "express";
 
 export const BenchmarkTest00328 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-forwarded-for"] as string) || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
-  res.json({ token });
+  const userInput = (req.headers.authorization as string) || "";
+  const formData = Object.freeze({ payload: userInput });
+  const data = formData.payload;
+  const emailMatch = String(data).match(/@([A-Za-z0-9.-]+)$/);
+  if (!emailMatch) { res.status(400).json({ error: "not an email address" }); return; }
+  const domain = emailMatch[1];
+  res.json({ domain }); return;
 }

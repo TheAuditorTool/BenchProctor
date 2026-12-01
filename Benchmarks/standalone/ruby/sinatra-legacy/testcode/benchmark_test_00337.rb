@@ -18,14 +18,13 @@ class BenchmarkTest00337 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00337" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    def _normalize_local(v)
-      v.to_s.strip
+    user_input = request.body.read
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
+      data = user_input
     end
-    data = _normalize_local(user_input)
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    RubyVM::InstructionSequence.compile(parsed_num.to_s).eval
+    response.redirect(data, 303)
     content_type :json
     JSON.generate({ status: "ok" })
   end

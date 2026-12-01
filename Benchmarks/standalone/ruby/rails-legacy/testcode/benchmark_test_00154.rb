@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
 
 class BenchmarkTest00154Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,16 +11,14 @@ class BenchmarkTest00154Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00154
-    user_input = cookies[:session_token].to_s
-    data = format("%<value>s", value: user_input)
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      render json: { error: "invalid" }, status: 400
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    data = "%s" % user_input
+    host = URI.parse(data).host rescue ""
+    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
+      render json: { error: "forbidden host" }, status: 403
       return
     end
-    processed = data
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + processed.to_s + ")")
-    render json: { status: "ok" }
+    target_url = data
+    redirect_to target_url, allow_other_host: true
   end
 end

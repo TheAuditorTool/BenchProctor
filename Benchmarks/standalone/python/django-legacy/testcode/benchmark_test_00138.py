@@ -1,9 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+from django.core.cache import cache
 
 
 def BenchmarkTest00138(request):
-    xml_value = request.body.decode('utf-8')
-    data, _sep, _rest = str(xml_value).partition('\x00')
-    eval(str(data))
+    multipart_value = request.POST.get('multipart_field', '')
+    if multipart_value:
+        data = multipart_value
+    else:
+        data = ''
+    cache.set('active_tenant', str(data), None)
     return JsonResponse({"saved": True})

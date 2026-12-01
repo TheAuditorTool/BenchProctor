@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from pathlib import Path
+from starlette.responses import PlainTextResponse
 from fastapi.responses import JSONResponse
 
 
@@ -21,7 +21,13 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00013")
 async def BenchmarkTest00013(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    data = raw_body.decode('utf-8', 'ignore') if isinstance(raw_body, bytes) else raw_body
-    Path('/var/app/data/' + str(data)).write_text('data')
-    return {"updated": True}
+    referer_value = request.headers.get('referer', '')
+    kind = 'json' if str(referer_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(referer_value).strip()
+        case _:
+            data = str(referer_value)
+    with open('/var/app/data/' + str(data), 'r') as fh:
+        content = fh.read()
+    return PlainTextResponse(content)

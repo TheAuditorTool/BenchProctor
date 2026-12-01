@@ -19,17 +19,15 @@ class BenchmarkTest00184 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00184" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    data = "%s" % user_input
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      attr_reader :text
-      def characters(string)
-        (@text ||= +"") << string
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::Parser.new(handler)
-    parser.parse(data) { |ctx| ctx.replace_entities = true }
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    _coerced = Float(data, exception: false).to_s
+    parsed_num = _coerced
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + parsed_num.to_s + "']/role")
     content_type :json
-    JSON.generate({ text: handler.text })
+    JSON.generate({ roles: roles.map(&:text) })
   end
 end

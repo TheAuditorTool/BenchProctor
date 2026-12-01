@@ -1,12 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import subprocess
-from pydantic import BaseModel
+import json
+import defusedxml.ElementTree
 from fastapi.responses import JSONResponse
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 app = FastAPI()
 
@@ -24,8 +21,11 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00173")
-async def BenchmarkTest00173(request: Request, req: UserInput):
-    json_value = req.payload
-    data = (lambda v: v.strip())(json_value)
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
+async def BenchmarkTest00173(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    try:
+        data = json.loads(raw_body).get('value', raw_body)
+    except (json.JSONDecodeError, AttributeError):
+        data = raw_body
+    defusedxml.ElementTree.fromstring(str(data))
     return {"updated": True}

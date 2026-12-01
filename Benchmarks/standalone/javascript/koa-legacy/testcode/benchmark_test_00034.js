@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 const { db } = require("./shared");
-const fs = require("fs");
+const nodeUtil = require("util");
 
 const BenchmarkTest00034 = async (ctx) => {
-  const userInput = (await db.query("SELECT text FROM comments WHERE post_id = $1", [1])).rows[0].text;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  fs.writeFileSync("/var/uploads/" + data, "data");
+  const userInput = ctx.request.headers["x-custom-header"] || "";
+  const data = nodeUtil.format("%s", userInput);
+  await db.query({ name: "user-by-id", text: "SELECT * FROM users WHERE id = $1", values: [data] });
   ctx.body = { ack: true };
 }
 

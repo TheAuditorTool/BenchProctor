@@ -8,11 +8,13 @@ class BenchmarkTest00172Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        [$data] = [$userInput, 'http'];
-        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        session(['data' => (string) $processed]);
+        $userInput = $request->input('field', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        $catalog = new \DOMDocument();
+        $catalog->load('/var/app/data/catalog.xml');
+        $item = $catalog->getElementById((string)$data);
+        if ($item === null) { return response()->json(["error" => "not found"], 404); }
+        $price = $item->getAttribute('price');
         return response()->json(['ok' => 1]);
     }
 }

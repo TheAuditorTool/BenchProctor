@@ -11,11 +11,10 @@ class BenchmarkTest00219Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
-        $data = sprintf('%s', $userInput);
-        $outbound = new \GuzzleHttp\Psr7\Request('GET', (string)$data);
-        $http = new \GuzzleHttp\Client(['timeout' => 5]);
-        $upstream = $http->send($outbound);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->request->get('multipart_field', '');
+        [$data] = [$userInput, 'http'];
+        $records = (int) $data;
+        $frame = str_repeat("\0", (int) ($records * 16));
+        return new JsonResponse(['frame_bytes' => strlen($frame)], 200);
     }
 }

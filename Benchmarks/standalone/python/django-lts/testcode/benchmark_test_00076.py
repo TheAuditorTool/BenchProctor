@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ctypes
 
 
 def BenchmarkTest00076(request):
-    user_id = request.GET.get('id', '')
-    data = f'{user_id!s}'
-    count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return JsonResponse({'allocated': len(records)}, status=200)
+    referer_value = request.META.get('HTTP_REFERER', '')
+    strip_value = lambda v: v.strip()
+    data = strip_value(referer_value)
+    resp = JsonResponse({'status': 'ok'})
+    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
+    return resp

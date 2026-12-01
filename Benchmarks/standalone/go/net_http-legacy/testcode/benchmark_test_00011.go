@@ -2,9 +2,8 @@
 package testcode
 
 import (
-	"fmt"
-	"io/ioutil"
 	"net/http"
+	"strings"
 )
 
 func BenchmarkTest00011(w http.ResponseWriter, r *http.Request) {
@@ -12,18 +11,11 @@ func BenchmarkTest00011(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	rawBody := string(rawBytes)
+	pathValue := strings.TrimPrefix(r.URL.Path, "/api/")
 	var data string
-	if len(rawBody) > 0 {
-		data = rawBody
-	} else {
-		data = "default"
+	for _, token := range strings.Split(pathValue, ",") {
+		data = token
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, "<p>Results for %s</p>", data)
+	trustedSettings.Store("partner_callback_host", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

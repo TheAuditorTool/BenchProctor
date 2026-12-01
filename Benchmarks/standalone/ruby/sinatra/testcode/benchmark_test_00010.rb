@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "open3"
 
 class BenchmarkTest00010 < Sinatra::Base
   before do
@@ -18,15 +19,16 @@ class BenchmarkTest00010 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00010" do
-    user_input = request.body.read
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
+    user_input = request.cookies["session_token"].to_s
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("aes-256-cbc"), OpenSSL::PKCS7::BINARY)
+    processed = data
+    Open3.capture2e("echo " + processed)
     content_type :json
-    JSON.generate({ envelope: envelope.to_pem })
+    JSON.generate({ status: "ok" })
   end
 end

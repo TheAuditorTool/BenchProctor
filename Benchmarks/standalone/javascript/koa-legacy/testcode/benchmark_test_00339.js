@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
 
 const BenchmarkTest00339 = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-for"] || "";
-  const [data] = String(userInput).split(',');
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const plan = planQuotas.get(String(data));
-  if (!plan) { ctx.status = 404; ctx.body = { error: "unknown plan" }; return; }
-  const { quota } = plan;
-  ctx.body = { quota }; return;
+  const userInput = ctx.cookies.get("session_token") || "";
+  const data = String(userInput).slice(0, 200);
+  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+  if (!row) { ctx.status = 404; ctx.body = {error:"not found"}; return; }
+  const value = row.name;
+  ctx.body = { ack: true };
 }
 
 module.exports = { BenchmarkTest00339 };

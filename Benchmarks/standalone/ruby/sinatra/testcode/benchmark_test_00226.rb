@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "redcarpet"
 
 class BenchmarkTest00226 < Sinatra::Base
   before do
@@ -20,12 +20,10 @@ class BenchmarkTest00226 < Sinatra::Base
   end
   post "/benchmark_test_00226" do
     user_input = JSON.parse(request.body.read).fetch("payload", "")
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
-    content_type :json
-    JSON.generate({ status: "ok" })
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    processed = Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(data)
+    content_type :html
+    erb "<p><%= comment %></p>", locals: { comment: processed }
   end
 end

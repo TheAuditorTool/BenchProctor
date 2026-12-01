@@ -2,16 +2,15 @@
 // SPDX-License-Identifier: Apache-2.0
 namespace App\Http\Controllers;
 
-use Illuminate\Support\Facades\DB;
+use Illuminate\Http\Request;
 
 class BenchmarkTest00243Controller
 {
-    public function __invoke()
+    public function __invoke(Request $request)
     {
-        $userInput = DB::selectOne('SELECT name FROM users LIMIT 1')->name;
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Forwarded-For', '');
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        return response('<div>' . $data . '</div>')->header('Content-Type', 'text/html');
     }
 }

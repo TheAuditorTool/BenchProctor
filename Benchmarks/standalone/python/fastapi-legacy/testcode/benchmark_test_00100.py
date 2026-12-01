@@ -1,15 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from lxml import etree
+import subprocess
 from fastapi.responses import JSONResponse
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 app = FastAPI()
 
@@ -28,8 +21,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00100")
 async def BenchmarkTest00100(request: Request):
-    origin_value = request.headers.get('origin', '')
-    data = RequestPayload(origin_value).value
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    header_value = request.headers.get('x-custom-header', '')
+    parts = str(header_value).split(',')
+    data = ' '.join(parts)
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
     return {"updated": True}

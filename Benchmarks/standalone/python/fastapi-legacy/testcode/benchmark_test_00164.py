@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import RedirectResponse
-from urllib.parse import urlparse
-from starlette.responses import JSONResponse
 import re
+from starlette.responses import JSONResponse
+from pathlib import Path
 
 
 app = FastAPI()
@@ -24,8 +23,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 @app.post("/BenchmarkTest00164")
 async def BenchmarkTest00164(request: Request):
     host_value = request.headers.get('host', '')
-    parsed = urlparse(host_value)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", host_value) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = host_value
-    return RedirectResponse(url=str(target_url))
+    strip_value = lambda v: v.strip()
+    data = strip_value(host_value)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    Path('/var/app/data/' + str(processed)).write_text('data')
+    return {"updated": True}

@@ -1,14 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from dataclasses import dataclass
-from flask import Flask, request, jsonify
-from app_runtime import db
+import os
+from flask import Flask, request
+from flask import jsonify
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 app = Flask(__name__)
 
@@ -26,9 +20,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00341", methods=["POST"])
 def BenchmarkTest00341():
-    cookie_value = request.cookies.get('session_token', '')
-    form = FormData(payload=cookie_value)
-    data = form.payload
-    token = '%032x' % random.getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'token': str(token)}), 200
+    user_id = request.args.get('id', '')
+    data = '{}'.format(user_id)
+    checked_path = os.path.join('/var/app/data', os.path.basename(data))
+    with open(checked_path, 'r') as fh:
+        content = fh.read()
+    return content

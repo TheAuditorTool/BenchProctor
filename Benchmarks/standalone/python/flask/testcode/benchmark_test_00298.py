@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import ctypes
+import json
 from flask import Flask, request, jsonify
+import defusedxml.ElementTree
 
 
 app = Flask(__name__)
@@ -19,13 +20,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00298", methods=["POST"])
 def BenchmarkTest00298():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    data = ' '.join(str(forwarded_ip).split())
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    processed = _bounded
-    count = int(processed)
-    records = ctypes.create_string_buffer(min(count, 65536) * 64)
-    return jsonify({'allocated': len(records)}), 200
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    data = json.loads(json_value).get('value', '')
+    defusedxml.ElementTree.fromstring(str(data))
+    return jsonify({"result": "success"})

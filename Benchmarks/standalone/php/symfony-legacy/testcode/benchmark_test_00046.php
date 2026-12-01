@@ -11,11 +11,12 @@ class BenchmarkTest00046Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $sharedStore = new \Redis();
-        $sharedStore->connect('redis', 6379);
-        $sharedStore->set('tenant:display_name', (string) $data);
+        $userInput = $request->headers->get('Authorization', '');
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        $upload = $request->files->get((string)$data);
+        if ($upload === null) { return new JsonResponse(["error" => "not found"], 404); }
+        $value = $upload->getClientOriginalName();
         return new JsonResponse(["committed" => true]);
     }
 }

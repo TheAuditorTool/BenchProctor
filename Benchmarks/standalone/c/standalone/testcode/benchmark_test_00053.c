@@ -9,15 +9,10 @@
 
 void benchmark_test_00053(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
+    const char *user_input = (argc > 1) ? argv[1] : "";
     char data[512];
-    size_t _len = strlen(user_input);
-    size_t _w = 0;
-    while (_w < _len && _w < sizeof(data) - 1) { data[_w] = user_input[_w]; ++_w; }
-    data[_w] = '\0';
-    char _dst[32];
-    sprintf(_dst, "user=%s", data);
-    puts(_dst);
+    snprintf(data, sizeof(data), "%s", user_input);
+    const char *_sep = strstr(data, "://");
+    if (_sep != NULL) putchar(_sep[3]);
+    putchar('\n');
 }

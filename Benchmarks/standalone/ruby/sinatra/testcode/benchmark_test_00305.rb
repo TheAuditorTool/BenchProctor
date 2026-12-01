@@ -18,10 +18,14 @@ class BenchmarkTest00305 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00305" do
-    user_input = params[:field].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    IO.popen(["sh", "-c", "echo " + data], &:read)
+    user_input = params[:multipart_field].to_s
+    data = sprintf("%s", user_input)
+    unless %w[config.json index.html readme.md].include?(data.to_s)
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    checked_path = data
+    File.write(checked_path, "data")
     content_type :json
     JSON.generate({ status: "ok" })
   end

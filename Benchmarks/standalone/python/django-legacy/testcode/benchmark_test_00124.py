@@ -3,8 +3,8 @@ from django.http import JsonResponse
 
 
 def BenchmarkTest00124(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    data = ' '.join(str(multipart_value).split())
+    raw_body = request.body.decode('utf-8')
+    data = '%s' % (raw_body,)
     resp = JsonResponse({'status': 'ok'})
-    resp.set_cookie('session', str(data), secure=True, httponly=True, samesite='Strict')
+    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
     return resp

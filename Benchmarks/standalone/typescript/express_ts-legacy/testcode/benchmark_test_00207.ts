@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
+import * as shared from "./shared";
+const { db } = shared;
+import Database from "better-sqlite3";
 
 export const BenchmarkTest00207 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = ((req.body.variables?.input) as string) || "";
-  const data = nodeUtil.format("%s", userInput);
-  const token = crypto.randomBytes(16).toString("hex");
-  res.json({ token, label: String(data) });
+  const userInput = (req.cookies?.session_token as string) || "";
+  const data = `${userInput}`;
+  const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
+  res.json({ accepted: true });
 }

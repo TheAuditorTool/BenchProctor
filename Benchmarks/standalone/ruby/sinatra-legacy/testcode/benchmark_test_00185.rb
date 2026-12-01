@@ -3,10 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+require "nokogiri"
 
 class BenchmarkTest00185 < Sinatra::Base
   before do
@@ -22,24 +19,10 @@ class BenchmarkTest00185 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00185" do
-    user_input = DB[:comments].first&.fetch(:text, "").to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      halt 403, JSON.generate({ error: "forbidden host" })
-      return
-    end
-    target_url = data
-    uri = URI.parse(target_url.to_s)
-    outbound = Net::HTTP::Get.new(uri)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = uri.scheme == "https"
-    reply = http.request(outbound)
+    user_input = request.body.read
+    data = user_input.split(/[ \t]+/).join(" ")
+    Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
     content_type :json
-    JSON.generate({ upstream_status: reply.code.to_i })
+    JSON.generate({ status: "ok" })
   end
 end

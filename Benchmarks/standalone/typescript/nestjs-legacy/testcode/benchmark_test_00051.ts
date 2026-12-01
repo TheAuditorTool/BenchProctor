@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Res } from "@nestjs/common";
+import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -17,9 +23,14 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00051")
-  async BenchmarkTest00051(@Query("id") id: string, @Res() res: Response): Promise<unknown> {
-    const userInput = id || "";
-    const data = Buffer.from(userInput, "hex").toString();
-    return res.redirect(303, String(data));
+  @UsePipes(new ValidationPipe())
+  async BenchmarkTest00051(@Body() dto: UserInputDto): Promise<unknown> {
+    const userInput = dto.payload;
+    const pending: string[] = String(userInput).split(',');
+    const collected: string[] = [];
+    while (pending.length) { collected.push(pending.shift() ?? ""); }
+    const data: string = collected.join(',');
+    fs.unlinkSync("/var/app/data/" + data);
+    return { created: true };
   }
 }

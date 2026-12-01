@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
+from http.cookies import SimpleCookie
 from starlette.responses import JSONResponse
 
 
@@ -20,15 +21,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00099")
 async def BenchmarkTest00099(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    pending = list(str(multipart_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    if label is None:
-        return JSONResponse({'error': 'unknown plan'}, status_code=404)
-    value = label.upper()
-    return JSONResponse({'plan': value}, status_code=200)
+    forwarded_ip = request.headers.get('x-forwarded-for', '')
+    cookie = SimpleCookie()
+    cookie['session'] = str(forwarded_ip)
+    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers.append('set-cookie', cookie['session'].OutputString())
+    return resp

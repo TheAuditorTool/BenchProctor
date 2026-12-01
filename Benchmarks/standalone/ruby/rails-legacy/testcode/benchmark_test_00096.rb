@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "rexml/document"
 
 class BenchmarkTest00096Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,25 +12,14 @@ class BenchmarkTest00096Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00096
-    user_input = (params[:variables] || {})[:input].to_s
-    data = sprintf("%s", user_input)
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
     end
-    processed = data
-    password = params[:password].to_s
-    if password.empty?
-      render json: { error: "password required" }, status: 400
-      return
-    end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + processed.to_s + ")", password: password)
-    unless account
-      render json: { error: "invalid credentials" }, status: 401
-      return
-    end
-    render json: { dn: account.first.dn }
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
+    render json: { found: !account.nil? }
   end
 end

@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::body::Bytes;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
+use url::Url;
 
-pub async fn benchmark_test_00222() -> impl IntoResponse {
-    let db_value = crate::shared::db_fetch_one("SELECT name FROM users LIMIT 1");
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", db_value).ok();
-    use sha2::Digest;
-    let mut _hasher = sha2::Sha256::new();
-    _hasher.update(data.as_bytes());
-    let _ = _hasher.finalize();
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn benchmark_test_00222(body: Bytes) -> impl IntoResponse {
+    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let captured = graphql_var.clone();
+    let reader = move || captured.trim().to_string();
+    let data = reader();
+    let parsed = Url::parse(&data).unwrap_or_else(|_| Url::parse("http://invalid").unwrap());
+    static _RE_HOST: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(api\\.priv\\.local|cdn\\.edgecdn\\.io)$").unwrap());
+    if !_RE_HOST.is_match(parsed.host_str().unwrap_or("")) { return (StatusCode::FORBIDDEN, "").into_response(); }
+    let target_url = data.clone();
+    axum::response::Redirect::temporary(target_url.as_str()).into_response()
 }

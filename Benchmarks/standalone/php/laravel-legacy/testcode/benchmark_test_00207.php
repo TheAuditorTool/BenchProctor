@@ -8,10 +8,13 @@ class BenchmarkTest00207Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $sessionCookie = cookie('session', (string)$data, 0, '/', null, true, true, false, 'strict');
-        return response()->json(['ok' => 1])->withCookie($sessionCookie);
+        $userInput = $request->header('User-Agent', '');
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $iv = random_bytes(12);
+        $tag = '';
+        $_ct = openssl_encrypt((string)$data, 'aes-256-gcm', getenv('DATA_ENC_KEY'), 0, $iv, $tag);
+        $ciphertext = base64_encode($iv . $tag . $_ct);
+        return response()->json(['ok' => 1]);
     }
 }

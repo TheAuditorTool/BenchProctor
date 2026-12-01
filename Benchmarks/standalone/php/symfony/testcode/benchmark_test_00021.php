@@ -11,11 +11,12 @@ class BenchmarkTest00021Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
-        $zone = $zones[(string)$data];
-        $zoneName = $zone->getName();
+        $userInput = $request->query->get('id', '');
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $sharedStore = new \Redis();
+        $sharedStore->connect('redis', 6379);
+        $sharedStore->set('tenant:display_name', (string) $data);
         return new JsonResponse(["committed" => true]);
     }
 }

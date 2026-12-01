@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, ForbiddenException } from "@nestjs/common";
+import { Controller, Param, Post, Redirect } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,15 +16,11 @@ class FailureFilter implements ExceptionFilter {
 @Controller("benchmark")
 @UseFilters(FailureFilter)
 export class BenchmarkController {
-  @Post("BenchmarkTest00323")
-  async BenchmarkTest00323(@Headers("origin") origin: string): Promise<unknown> {
-    const userInput = origin || "";
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const allowedFiles = new Set(["config.json", "index.html", "readme.md"]);
-    if (!allowedFiles.has(data)) { throw new ForbiddenException({error:"forbidden"}); }
-    const checkedPath = "/var/app/data/" + data;
-    fs.writeFileSync(checkedPath, "data");
-    return { created: true };
+  @Post("BenchmarkTest00323/:id")
+  @Redirect()
+  async BenchmarkTest00323(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    return { url: data };
   }
 }

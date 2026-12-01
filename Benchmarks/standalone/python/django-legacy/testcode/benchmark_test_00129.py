@@ -1,17 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.core.cache import cache
-import jsonschema
-from app_runtime import db
+import urllib.request
 
+
+class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
 
 def BenchmarkTest00129(request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = (lambda v: v.strip())(db_value)
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.\\-]+$"})
-    except jsonschema.ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    processed = data
-    cache.set('active_tenant', str(processed), None)
+    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    data = f'{header_value!s}'
+    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(outbound, timeout=10) as upstream:
+        upstream.read()
     return JsonResponse({"saved": True})

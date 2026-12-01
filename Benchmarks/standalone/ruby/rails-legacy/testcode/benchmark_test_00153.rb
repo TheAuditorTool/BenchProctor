@@ -11,15 +11,10 @@ class BenchmarkTest00153Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00153
-    user_input = request.headers["Authorization"].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    hasher = OpenSSL::Digest.new("SHA256")
-    hasher.update(data.to_s)
-    digest = hasher.hexdigest
-    render json: { digest: digest }
+    user_input = request.user_agent.to_s
+    data = user_input.gsub("\u0000", "")
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("aes-256-cbc"), OpenSSL::PKCS7::BINARY)
+    render json: { envelope: envelope.to_pem }
   end
 end

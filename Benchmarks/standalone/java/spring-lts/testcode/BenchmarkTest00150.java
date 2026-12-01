@@ -20,15 +20,12 @@ public class BenchmarkTest00150 {
     }
 
     @GetMapping("/BenchmarkTest00150")
-    public void BenchmarkTest00150(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : uaValue.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        java.util.Random rng = new java.util.Random();
-        int randValue = rng.nextInt() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    public void BenchmarkTest00150(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String hostValue = host != null ? host : "";
+        String data;
+        try { data = String.valueOf(Integer.parseInt(hostValue)); }
+        catch (NumberFormatException e) { data = hostValue; }
+        response.setStatus(HttpServletResponse.SC_FOUND);
+        response.setHeader("Location", data);
     }
 }

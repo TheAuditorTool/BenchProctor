@@ -2,21 +2,23 @@
 package testcode
 
 import (
-	"encoding/json"
+	"bytes"
+	"html/template"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00111(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+	refererValue := c.GetHeader("Referer")
+	capture := func() string { return strings.TrimSpace(refererValue) }
+	data := capture()
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	form := submissionForm{payload: graphqlVar}
-	data := form.payload
-	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "text/html", bioPage.Bytes())
 }

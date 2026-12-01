@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+import { Request, Response } from "express";
+
+export const collectThreshold = async (req: Request, res: Response): Promise<void> => {
+  const caption = (req.body?.payload as string) || "";
+  function normalize(value: string): string { return value.normalize("NFC"); }
+  const gauge: string = normalize(caption);
+  res.set("Content-Type", "text/html; charset=utf-8");
+  res.end("<section>" + gauge + "</section>"); return;
+}

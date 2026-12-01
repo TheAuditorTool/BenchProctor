@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import defusedxml.ElementTree
-from flask import Flask, jsonify
-from app_runtime import db
+import ctypes
+from flask import Flask, request, jsonify
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = Flask(__name__)
 
@@ -21,7 +24,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00220", methods=["POST"])
 def BenchmarkTest00220():
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(comment_value).encode()), events=('end',)):
-        element.clear()
-    return jsonify({"result": "success"})
+    header_value = request.headers.get('X-Custom-Header', '')
+    reader = make_reader(header_value)
+    data = reader()
+    count = int(str(data))
+    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
+    return jsonify({'allocated': len(records)}), 200

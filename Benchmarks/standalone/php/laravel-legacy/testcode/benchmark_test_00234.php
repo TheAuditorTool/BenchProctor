@@ -8,11 +8,11 @@ class BenchmarkTest00234Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
+        $userInput = $request->header('User-Agent', '');
         $data = ($userInput !== null) ? $userInput : '';
-        $hashCtx = hash_init('md4');
-        hash_update($hashCtx, (string)$data);
-        $digest = hash_final($hashCtx);
+        if (!preg_match('#^[a-zA-Z0-9_.%]+$#', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $processed = $data;
+        exec('tar -czf /tmp/backup.tgz -- ' . (string)$processed);
         return response()->json(['ok' => 1]);
     }
 }

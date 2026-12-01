@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import ctypes
-from dataclasses import dataclass
-from fastapi import Form
+import numpy as np
 from starlette.responses import JSONResponse
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 app = FastAPI()
 
@@ -27,15 +27,14 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00036")
-async def BenchmarkTest00036(request: Request, field: str = Form('')):
-    field_value = field
-    form = FormData(payload=field_value)
-    data = form.payload
+async def BenchmarkTest00036(request: Request):
+    header_value = request.headers.get('x-custom-header', '')
+    data = RequestPayload(header_value).value
     try:
         _bounded = max(0, min(int(data), 2147483647))
     except (TypeError, ValueError):
         return JSONResponse({'error': 'invalid integer'}, status_code=400)
     processed = _bounded
-    count = int(processed)
-    records = ctypes.create_string_buffer(min(count, 65536) * 64)
-    return JSONResponse({'allocated': len(records)}, status_code=200)
+    quantity = int(processed)
+    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
+    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)

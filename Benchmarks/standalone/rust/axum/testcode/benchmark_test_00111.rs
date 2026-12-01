@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Form;
 use axum::response::IntoResponse;
+use axum::response::Json;
+use rand::rngs::SysRng;
+use std::collections::HashMap;
 
-pub async fn benchmark_test_00111(headers: HeaderMap) -> impl IntoResponse {
-    let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", auth_header).ok();
-    axum::response::Redirect::to(data.as_str()).into_response()
+pub async fn benchmark_test_00111(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let field_value = form.get("field").cloned().unwrap_or_default();
+    let captured = field_value.clone();
+    let reader = move || captured.trim().to_string();
+    let data = reader();
+    let _token: u64 = rand::random();
+    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+    Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
 class BenchmarkTest00315 < Sinatra::Base
   before do
@@ -18,15 +19,10 @@ class BenchmarkTest00315 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00315" do
-    user_input = params[:multipart_field].to_s
-    data = format("%<value>s", value: user_input)
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      halt 403, JSON.generate({ error: "forbidden host" })
-      return
-    end
-    target_url = data
-    response.redirect(target_url, 303)
+    user_input = request.env["HTTP_HOST"].to_s
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + data + "']")
     content_type :json
     JSON.generate({ status: "ok" })
   end

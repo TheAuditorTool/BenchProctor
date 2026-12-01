@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -22,7 +24,8 @@ export class BenchmarkController {
     const userInput = ua || "";
     function normalize(value: string): string { return value.normalize("NFC"); }
     const data: string = normalize(userInput);
-    childProcess.exec("echo " + data, (_err: Error | null, stdout: string) => console.log(stdout));
+    const _drizzle = drizzle({ client: new Database(":memory:") });
+    await _drizzle.run(sql.raw("SELECT * FROM users WHERE id = '" + data + "'"));
     return { created: true };
   }
 }

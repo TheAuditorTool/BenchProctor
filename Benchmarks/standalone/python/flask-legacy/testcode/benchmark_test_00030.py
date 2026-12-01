@@ -1,11 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+from sqlalchemy import text
+from flask import Flask, request, jsonify
 import os
-from flask import Flask, make_response
-from flask import request, jsonify
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -21,8 +34,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00030", methods=["POST"])
 def BenchmarkTest00030():
-    host_value = request.headers.get('Host', '')
-    data = str(host_value).replace('\x00', '')
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
-    return resp
+    referer_value = request.headers.get('Referer', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(referer_value)
+    with Session(_engine) as _session:
+        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
+    return jsonify({"result": "success"})

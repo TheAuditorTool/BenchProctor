@@ -3,10 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "redis"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+require "socket"
 
 class BenchmarkTest00263 < Sinatra::Base
   before do
@@ -22,10 +19,9 @@ class BenchmarkTest00263 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00263" do
-    user_input = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).get("user_data").to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    DB[:users].with_sql("SELECT * FROM users WHERE id = '" + data + "'").all
+    user_input = request.env["HTTP_HOST"].to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    TCPSocket.new(URI.parse(data.to_s).host, 80).close
     content_type :json
     JSON.generate({ status: "ok" })
   end

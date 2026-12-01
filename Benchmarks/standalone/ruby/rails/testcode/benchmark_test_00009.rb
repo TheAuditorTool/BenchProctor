@@ -2,9 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
-require "shellwords"
-require "open3"
+require "net/ldap"
 
 class BenchmarkTest00009Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -14,10 +12,25 @@ class BenchmarkTest00009Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00009
-    user_input = request.body.read
-    data = Base64.decode64(user_input)
-    processed = Shellwords.escape(data)
-    Open3.capture2e("echo " + processed)
-    render json: { status: "ok" }
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    data = user_input ? user_input : ''
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    password = params[:password].to_s
+    if password.empty?
+      render json: { error: "password required" }, status: 400
+      return
+    end
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + processed.to_s + ")", password: password)
+    unless account
+      render json: { error: "invalid credentials" }, status: 401
+      return
+    end
+    render json: { dn: account.first.dn }
   end
 end

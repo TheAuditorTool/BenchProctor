@@ -2,11 +2,11 @@
 use actix_web::{HttpResponse, web};
 
 #[actix_web::post("/benchmark_test_00087")]
-pub async fn benchmark_test_00087() -> HttpResponse {
-    let comment_value = crate::shared::db_fetch_one("SELECT text FROM comments LIMIT 1");
-    let data = comment_value.to_string();
-    let _chunk = web::Bytes::from(format!("<div>{}</div>", data));
-    let mut _response = HttpResponse::Ok();
-    _response.content_type("text/html; charset=utf-8");
-    return _response.streaming(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }));
+pub async fn benchmark_test_00087(body: web::Bytes) -> HttpResponse {
+    let xml_value = String::from_utf8_lossy(&body).to_string();
+    let data = xml_value.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    let result: Option<String> = std::env::var(data.as_str()).ok();
+    let value = result.unwrap();
+    let _ = value;
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

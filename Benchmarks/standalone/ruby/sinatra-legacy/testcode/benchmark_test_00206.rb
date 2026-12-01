@@ -18,10 +18,13 @@ class BenchmarkTest00206 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00206" do
-    user_input = params[:id].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    content_type :html
-    erb "<p><%= comment %></p>", locals: { comment: data }
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    payload, _origin = user_input, 'http'
+    data = payload
+    hasher = OpenSSL::Digest.new("MD5")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
+    content_type :json
+    JSON.generate({ digest: digest })
   end
 end

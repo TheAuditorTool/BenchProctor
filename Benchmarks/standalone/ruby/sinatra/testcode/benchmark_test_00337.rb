@@ -18,16 +18,11 @@ class BenchmarkTest00337 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00337" do
-    user_input = request.body.read
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    RubyVM::InstructionSequence.compile(parsed_num.to_s).eval
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    data = user_input.gsub("\u0000", "")
+    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+    domain = match[:domain].downcase
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ domain: domain })
   end
 end

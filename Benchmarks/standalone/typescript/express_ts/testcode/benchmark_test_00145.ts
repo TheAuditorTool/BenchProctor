@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as ldapjs from "ldapjs";
+import * as shared from "./shared";
+const { db } = shared;
 
 export const BenchmarkTest00145 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body?.payload as string) || "";
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + userInput + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
+  const userInput = (req.body as string) || "";
+  const formData = Object.freeze({ payload: userInput });
+  const data = formData.payload;
+  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+  const value = (row as any).name;
   res.json({ accepted: true });
 }

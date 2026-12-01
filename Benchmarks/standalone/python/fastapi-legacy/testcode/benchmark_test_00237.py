@@ -1,12 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import yaml
+import json
 from starlette.responses import JSONResponse
-import os
-import redis
 
-
-redis_client = redis.Redis.from_url(os.environ.get("REDIS_URL", "redis://cache:6379"))
 
 app = FastAPI()
 
@@ -25,7 +21,12 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00237")
 async def BenchmarkTest00237(request: Request):
-    redis_value = redis_client.get('user_data')
-    data = '{}'.format(redis_value)
-    parsed = yaml.safe_load(data)
+    xml_value = (await request.body()).decode('utf-8')
+    kind = 'json' if str(xml_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(xml_value).strip()
+        case _:
+            data = str(xml_value)
+    parsed = json.JSONDecoder().decode(str(data))
     return JSONResponse({'parsed': str(parsed)}, status_code=200)

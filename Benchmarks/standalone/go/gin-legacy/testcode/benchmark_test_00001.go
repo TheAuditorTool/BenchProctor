@@ -2,8 +2,6 @@
 package testcode
 
 import (
-	"fmt"
-	"io/ioutil"
 	"net/http"
 	"strconv"
 	"strings"
@@ -13,27 +11,22 @@ import (
 )
 
 func BenchmarkTest00001(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
+	userID := c.Query("id")
+	var data string
+	for _, token := range strings.Split(userID, ",") {
+		data = token
 	}
-	xmlBody := string(rawBytes)
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", xmlBody)
-	data := relayBuilder.String()
 	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if ldapErr != nil {
 		c.String(http.StatusInternalServerError, ldapErr.Error())
 		return
 	}
 	defer ldapConn.Close()
-	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
-	pagedResult, searchErr := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
-	if searchErr != nil {
-		c.String(http.StatusInternalServerError, searchErr.Error())
+	isAdmin, cmpErr := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if cmpErr != nil {
+		c.String(http.StatusInternalServerError, cmpErr.Error())
 		return
 	}
-	c.Header("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
+	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
 	c.JSON(200, gin.H{"code": "OK"})
 }

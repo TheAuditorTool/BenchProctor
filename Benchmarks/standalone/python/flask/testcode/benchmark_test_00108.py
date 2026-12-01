@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from flask import Flask, request, jsonify
 import os
-import hashlib
+from http.cookies import SimpleCookie
+from flask import Flask, make_response
+from flask import request, jsonify
 
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -21,12 +22,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00108", methods=["POST"])
 def BenchmarkTest00108():
-    ua_value = request.headers.get('User-Agent', '')
-    if ua_value:
-        data = ua_value
-    else:
-        data = ''
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
-    return jsonify({'length': len(ciphertext)}), 200
+    raw_body = request.get_data(as_text=True)
+    cookie = SimpleCookie()
+    cookie['session'] = str(raw_body)
+    cookie['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.headers.add('Set-Cookie', cookie['session'].OutputString())
+    return resp

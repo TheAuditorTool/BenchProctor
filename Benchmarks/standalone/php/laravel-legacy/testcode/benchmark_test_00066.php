@@ -8,12 +8,9 @@ class BenchmarkTest00066Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
+        $userInput = $request->getContent();
         [$data] = [$userInput, 'http'];
-        $processed = (new \HTMLPurifier())->purify($data);
-        $stream = function () use ($processed) {
-            echo '<div class="comment">' . $processed . '</div>';
-        };
-        return response()->stream($stream, 200, ['Content-Type' => 'text/html']);
+        unlink('/var/app/data/' . $data);
+        return response()->json(['ok' => 1]);
     }
 }

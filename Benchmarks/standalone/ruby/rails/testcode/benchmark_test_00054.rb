@@ -11,15 +11,10 @@ class BenchmarkTest00054Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00054
-    user_input = request.headers["Authorization"].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    session[:data] = processed.to_s
+    user_input = request.user_agent.to_s
+    data = ''
+    user_input.split(',').each { |token| data = token }
+    User.where(id: data).to_a
     render json: { status: "ok" }
   end
 end

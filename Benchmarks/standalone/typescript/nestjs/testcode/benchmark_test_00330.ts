@@ -2,7 +2,7 @@
 import { Controller, Post, Req } from "@nestjs/common";
 import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { parseXmlString } from "libxmljs2";
+import lodash from "lodash";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,11 +19,10 @@ class FailureFilter implements ExceptionFilter {
 export class BenchmarkController {
   @Post("BenchmarkTest00330")
   async BenchmarkTest00330(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { parts.push(token); }
-    const data: string = parts.join(',');
-    parseXmlString(String(data), { noent: false, dtdload: false, nonet: true });
-    return { created: true };
+    const userInput = ((req as any).rawBody as string) || "";
+    const _raw = userInput;
+    const data = (_raw && _raw.length > 0) ? _raw : 'default';
+    const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }

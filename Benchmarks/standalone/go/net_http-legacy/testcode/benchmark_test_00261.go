@@ -2,8 +2,12 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
-	"os"
+	"net/url"
+	"os/exec"
+	"regexp"
+	"time"
 )
 
 func BenchmarkTest00261(w http.ResponseWriter, r *http.Request) {
@@ -11,13 +15,16 @@ func BenchmarkTest00261(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	var data string
-	if len(authHeader) > 0 {
-		data = authHeader
-	} else {
-		data = "default"
+	userID := r.URL.Query().Get("id")
+	data, _ := url.QueryUnescape(userID)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
 	}
-	os.Remove("/var/app/data/" + data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	processed := data
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+processed+"'))")
+	output, _ := cmd.CombinedOutput()
+	w.Write(output)
 }

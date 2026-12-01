@@ -21,12 +21,14 @@ class BenchmarkTest00190 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00190" do
-    user_input = DB[:users].first&.fetch(:name, "").to_s
-    data = "%s" % user_input
-    alphabet = [*"a".."z", *"A".."Z", *"0".."9"]
-    token = alphabet.sample(24).join
-    DB[:reset_tokens].insert(account: data.to_s, token: token)
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    def _normalize_local(v)
+      v.to_s.strip
+    end
+    data = _normalize_local(user_input)
+    result = DB[:users].where(name: data).first
+    value = result[:name]
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ name: value })
   end
 end

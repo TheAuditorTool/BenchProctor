@@ -4,25 +4,22 @@ package testcode
 import (
 	"fmt"
 	"net/http"
-	"regexp"
-	"strings"
-
-	"github.com/antchfx/xmlquery"
+	"strconv"
 )
 
 func BenchmarkTest00178(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	data := fmt.Sprintf("%s", fieldValue)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	hostValue := r.Host
+	var data string
+	if hostValue != "" {
+		data = hostValue
+	}
+	var _num int
+	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
+		http.Error(w, "invalid integer", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+processed+"']")
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	boundedVal := strconv.Itoa(max(0, min(_num, 2147483647)))
+	requested, _ := strconv.Atoi(boundedVal)
+	allocated := requested + 1
+	w.Header().Set("X-Alloc-Size", strconv.Itoa(allocated))
 }

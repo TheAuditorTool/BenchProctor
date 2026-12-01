@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
 class BenchmarkTest00147 < Sinatra::Base
   before do
@@ -18,13 +19,14 @@ class BenchmarkTest00147 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00147" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
+    user_input = request.body.read
+    data = sprintf("%s", user_input)
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    JSON::Parser.new(data, create_additions: false).parse
+    processed = data
+    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + processed + "']")
     content_type :json
     JSON.generate({ status: "ok" })
   end

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
+import numpy as np
 from flask import Flask, request, jsonify
 
 
@@ -19,12 +19,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00151", methods=["POST"])
 def BenchmarkTest00151():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    try:
-        _coerced = float(forwarded_ip)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(processed) + '"]')
-    return jsonify({"result": "success"})
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    quantity = int(str(graphql_var))
+    total_cents = np.int32(quantity) * np.int32(1999)
+    return jsonify({'total_cents': int(total_cents)}), 200

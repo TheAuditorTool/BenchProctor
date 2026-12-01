@@ -2,24 +2,28 @@
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
-	"os"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00182(c *gin.Context) {
-	header, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	trimField := func(v string) string { return strings.TrimSpace(v) }
+	data := trimField(graphqlVar)
+	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
+	if parseErr != nil {
+		c.String(http.StatusBadRequest, "malformed order")
 		return
 	}
-	uploadedName := header.Filename
-	data := uploadedName
-	if _, after, ok := strings.Cut(uploadedName, ","); ok {
-		data = after
-	}
-	os.Remove("/var/app/data/" + data)
-	c.JSON(200, gin.H{"code": "OK"})
+	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
+	orderTotal := totalNode.InnerText()
+	c.JSON(http.StatusOK, map[string]string{"total": orderTotal})
 }

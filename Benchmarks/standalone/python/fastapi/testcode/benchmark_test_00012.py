@@ -1,9 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import io
-import xml.sax
-import defusedxml.sax
-from urllib.parse import unquote
 from fastapi.responses import JSONResponse
 
 
@@ -24,9 +20,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00012")
 async def BenchmarkTest00012(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    data = unquote(multipart_value)
-    parser = defusedxml.sax.make_parser()
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
+    user_id = request.query_params.get('id', '')
+    if user_id:
+        data = user_id
+    else:
+        data = ''
+    request.app.state.active_tenant = str(data)
     return {"updated": True}

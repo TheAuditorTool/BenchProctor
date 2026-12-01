@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-import re
+import ctypes
 from flask import Flask, request, jsonify
 
 
@@ -20,11 +19,13 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00247", methods=["POST"])
 def BenchmarkTest00247():
-    field_value = request.form.get('field', '')
-    data = '%s' % (field_value,)
-    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(processed) + '"]')
-    return jsonify({"result": "success"})
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    data = '%s' % str(graphql_var)
+    try:
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    processed = _bounded
+    count = int(processed)
+    records = ctypes.create_string_buffer(min(count, 65536) * 64)
+    return jsonify({'allocated': len(records)}), 200

@@ -1,13 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import io
-from lxml import etree
-import base64
+import hashlib
 
 
 def BenchmarkTest00067(request):
-    raw_body = request.body.decode('utf-8')
-    data = base64.b64decode(raw_body).decode('utf-8', 'ignore')
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
-    return JsonResponse({"saved": True})
+    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(header_value)
+    digest = hashlib.sha1(str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

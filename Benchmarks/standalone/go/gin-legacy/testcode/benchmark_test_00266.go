@@ -2,9 +2,9 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
-	"path/filepath"
+	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
@@ -15,14 +15,13 @@ func BenchmarkTest00266(c *gin.Context) {
 		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	uploadedName := header.Filename
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(uploadedName)
-	checkedPath := filepath.Join("/var/app/data", filepath.Base(data))
-	content, err := ioutil.ReadFile(checkedPath)
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
-		return
+	uploadName := header.Filename
+	pending := strings.Split(uploadName, ",")
+	var data string
+	for len(pending) > 0 {
+		data = pending[0]
+		pending = pending[1:]
 	}
-	c.Data(200, "text/plain", content)
+	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+	c.JSON(200, gin.H{"code": "OK"})
 }

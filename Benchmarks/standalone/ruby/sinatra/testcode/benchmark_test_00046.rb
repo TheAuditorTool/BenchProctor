@@ -18,13 +18,14 @@ class BenchmarkTest00046 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00046" do
-    user_input = ENV["APP_INPUT"] || ""
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    settings.set(:announcement, parsed_num.to_s)
+    user_input = request.cookies["session_token"].to_s
+    _prefix = user_input[0,1].downcase
+    data = case _prefix
+           when 'h' then user_input.downcase
+           when 'f' then user_input.upcase
+           else user_input.strip
+           end
+    File.delete("/var/app/data/" + data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

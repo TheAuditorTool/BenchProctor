@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
-from starlette.responses import JSONResponse
 import os
-import hashlib
+from starlette.middleware.sessions import SessionMiddleware
+from fastapi import FastAPI, Request
+from starlette.responses import JSONResponse
+import re
 
 
 app = FastAPI()
+app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
 
 
 @app.middleware("http")
@@ -23,15 +24,13 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00139")
 async def BenchmarkTest00139(request: Request):
-    host_value = request.headers.get('host', '')
-    kind = 'json' if str(host_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(host_value).strip()
-        case _:
-            data = str(host_value)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    algorithm = algorithms.ARC4(key)
-    encryptor = Cipher(algorithm, mode=None).encryptor()
-    ciphertext = encryptor.update(str(data).encode()) + encryptor.finalize()
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+    header_value = request.headers.get('x-custom-header', '')
+    parts = []
+    for token in str(header_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    request.session['data'] = str(processed)
+    return {"updated": True}

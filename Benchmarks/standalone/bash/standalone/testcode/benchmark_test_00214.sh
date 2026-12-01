@@ -2,10 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00214() {
-  user_input="$HTTP_ORIGIN"
-  normalize() { local _v="$1"; printf "%s" "$_v" | tr -d "\r\n"; }
-  data=$(normalize "$user_input")
-  echo "$data" | openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 -pass env:DATA_ENC_KEY -out /dev/null
+  user_input="$(cat /dev/stdin)"
+  data="${user_input:-default}"
+  _enum_re='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
+  processed="$data"
+  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users ORDER BY $processed; EXECUTE user_lookup;"
 }
 
 benchmark_test_00214 "$@"

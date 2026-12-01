@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import ldap
-import os
+from pydantic import BaseModel
+from app_runtime import db
 from fastapi.responses import JSONResponse
 
+
+class UserInput(BaseModel):
+    payload: str = ''
 
 app = FastAPI()
 
@@ -21,9 +24,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00332")
-async def BenchmarkTest00332(request: Request):
-    origin_value = request.headers.get('origin', '')
-    data = ' '.join(str(origin_value).split())
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+async def BenchmarkTest00332(request: Request, req: UserInput):
+    json_value = req.payload
+    data = json_value if json_value else 'default'
+    db.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
     return {"updated": True}

@@ -3,25 +3,22 @@ package testcode
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00139(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", originValue)
-	data := relayBuilder.String()
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
+	uaValue := c.GetHeader("User-Agent")
+	var data string
+	if len(uaValue) > 0 {
+		data = uaValue
+	} else {
+		data = "default"
 	}
-	targetUrl := data
-	c.Header("Location", targetUrl)
-	c.Status(http.StatusSeeOther)
+	tokenRNG := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+	apiToken := fmt.Sprintf("%016x", tokenRNG.Uint64())
+	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
+	c.JSON(http.StatusOK, map[string]string{"token": apiToken})
 }

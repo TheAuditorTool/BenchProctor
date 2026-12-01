@@ -2,13 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00180() {
-  user_input="$QUERY_STRING"
-  normalize() { local _v="$1"; printf "%s" "$_v" | tr -d "\r\n"; }
-  data=$(normalize "$user_input")
-  _int_re='^-?[0-9]+$'
-  if [[ ! "$data" =~ $_int_re ]]; then echo "invalid"; exit 1; fi
-  parsed_id="$data"
-  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = $parsed_id; EXECUTE user_lookup;"
+  user_input="$HTTP_REFERER"
+  data=$(printf "%b" "${user_input//%/\\x}")
+  case $data in /bin/echo|/bin/cat|/usr/bin/id) allowed_bin=$data;; *) echo "forbidden binary" >&2; exit 1;; esac
+  timeout 10 sh -c "$allowed_bin"
 }
 
 benchmark_test_00180 "$@"

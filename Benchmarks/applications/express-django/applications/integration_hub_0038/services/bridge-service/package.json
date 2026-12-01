@@ -1,0 +1,22 @@
+{
+  "name": "bridge-service",
+  "version": "1.0.0",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@prisma/client": "5.22.0",
+    "amqplib": "0.10.9",
+    "cookie-parser": "1.4.7",
+    "express": "4.22.3",
+    "express-session": "1.19.0",
+    "js-yaml": "4.3.2",
+    "pg": "8.23.1",
+    "redis": "4.7.1"
+  },
+  "devDependencies": {
+    "prisma": "5.22.0"
+  }
+}

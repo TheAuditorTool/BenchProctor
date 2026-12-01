@@ -2,14 +2,18 @@
 // SPDX-License-Identifier: Apache-2.0
 namespace App\Http\Controllers;
 
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class BenchmarkTest00338Controller
 {
-    public function __invoke()
+    public function __invoke(Request $request)
     {
-        $userInput = getenv('APP_INPUT') ?: '';
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $sessionCookie = cookie('session', (string)$data, 0, '/', null, false, true, false, 'strict');
-        return response()->json(['ok' => 1])->withCookie($sessionCookie);
+        $userInput = $request->header('X-Custom-Header', '');
+        $data = hex2bin($userInput);
+        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+$#', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $processed = $data;
+        DB::select('SELECT * FROM users WHERE id = \'' . $processed . '\'');
+        return response()->json(['ok' => 1]);
     }
 }

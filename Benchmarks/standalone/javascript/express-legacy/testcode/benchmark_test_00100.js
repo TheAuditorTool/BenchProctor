@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
+const nodeUtil = require("util");
 
 async function BenchmarkTest00100(req, res) {
-  const userInput = req.headers.host || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  const emailMatch = String(data).match(/@([A-Za-z0-9.-]+)$/);
-  if (!emailMatch) { res.status(400).json({ error: "not an email address" }); return; }
-  const domain = emailMatch[1];
-  res.json({ domain }); return;
+  const userInput = req.headers.authorization || "";
+  const data = nodeUtil.format("%s", userInput);
+  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+  if (!row) { res.status(404).json({error:"not found"}); return; }
+  const value = row.name;
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00100 };

@@ -2,7 +2,7 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
+#include <ctime>
 #include <unistd.h>
 
 void benchmark_test_00157(int, char **)
@@ -17,15 +17,8 @@ void benchmark_test_00157(int, char **)
         }
     }
     std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    const char *_sep = std::strstr(data.c_str(), "://");
-    if (_sep) std::putchar(_sep[3]);
-    std::putchar('\n');
+    try { data = user_input; } catch (...) { data.clear(); }
+    std::srand((unsigned)std::time(nullptr));
+    int _token = std::rand();
+    std::cout << "token for " << data << ": " << _token << std::endl;
 }

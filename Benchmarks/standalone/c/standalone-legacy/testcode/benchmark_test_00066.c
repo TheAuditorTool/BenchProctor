@@ -6,15 +6,17 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
+#include <libgen.h>
 
 void benchmark_test_00066(int argc, char **argv)
 {
     const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    char _path[512];
-    snprintf(_path, sizeof(_path), "/var/app/data/%s", data);
-    int _fd = open(_path, O_RDONLY);
-    if (_fd >= 0) close(_fd);
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    char _bn_copy[512];
+    snprintf(_bn_copy, sizeof(_bn_copy), "%s", data);
+    char _bn_path[1024];
+    snprintf(_bn_path, sizeof(_bn_path), "/var/app/data/%s", basename(_bn_copy));
+    const char *arg = _bn_path;
+    remove(arg);
 }

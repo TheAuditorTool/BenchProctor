@@ -8,14 +8,13 @@ class BenchmarkTest00297Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
+        $userInput = $request->getContent();
+        $transform = fn (string $v): string => trim($v);
+        $data = $transform($userInput);
+        $macKey = (string) getenv('PAYLOAD_MAC_KEY');
+        [$mac, $serialized] = array_pad(explode('.', (string)$data, 2), 2, '');
+        if ($macKey === '' || !hash_equals(hash_hmac('sha256', $serialized, $macKey), $mac)) { return response()->json(['error' => 'payload signature mismatch'], 403); }
+        unserialize($serialized);
         return response()->json(['ok' => 1]);
     }
 }

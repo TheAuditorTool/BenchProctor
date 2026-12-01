@@ -3,11 +3,7 @@ import { Request, Response } from "express";
 
 export const BenchmarkTest00068 = async (req: Request, res: Response): Promise<void> => {
   const userInput = (req.body.multipart_field as string) || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
   res.location(String(data)).sendStatus(303); return;
 }

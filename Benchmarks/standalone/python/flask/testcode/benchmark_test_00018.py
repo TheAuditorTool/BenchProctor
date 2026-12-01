@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 import os
-from flask import Flask, session
-import re
+from flask import Flask, make_response
 from flask import request, jsonify
+import urllib.parse
 
 
 app = Flask(__name__)
@@ -22,10 +22,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00018", methods=["POST"])
 def BenchmarkTest00018():
-    multipart_value = request.form.get('multipart_field', '')
-    data = ' '.join(str(multipart_value).split())
-    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    session.update({'data': str(processed)})
-    return jsonify({"result": "success"})
+    upload_name = request.files['upload'].filename
+    if upload_name:
+        data = upload_name
+    else:
+        data = ''
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
+    return resp

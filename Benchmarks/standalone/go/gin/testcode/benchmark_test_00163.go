@@ -2,25 +2,37 @@
 package testcode
 
 import (
-	"net"
+	"fmt"
+	"io"
 	"net/http"
-	"net/url"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-ldap/ldap/v3"
 )
 
 func BenchmarkTest00163(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(headerValue)
-	dialURL, dialErr := url.Parse(data)
-	if dialErr != nil {
-		c.String(http.StatusBadRequest, "invalid url")
+	rawBytes, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
+	xmlBody := string(rawBytes)
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", xmlBody)
+	data := relayBuilder.String()
+	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if ldapErr != nil {
+		c.String(http.StatusInternalServerError, ldapErr.Error())
+		return
 	}
+	defer ldapConn.Close()
+	isAdmin, cmpErr := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if cmpErr != nil {
+		c.String(http.StatusInternalServerError, cmpErr.Error())
+		return
+	}
+	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
 	c.JSON(200, gin.H{"code": "OK"})
 }

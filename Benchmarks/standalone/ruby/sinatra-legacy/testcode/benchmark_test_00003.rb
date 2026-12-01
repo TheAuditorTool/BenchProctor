@@ -3,6 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "securerandom"
+require "sequel"
+
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00003 < Sinatra::Base
   before do
@@ -18,14 +22,11 @@ class BenchmarkTest00003 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00003" do
-    user_input = params[:field].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    content_type :html
-    "<div>" + processed + "</div>"
+    user_input = params[:q].to_s
+    data = "%s" % user_input
+    token = SecureRandom.hex(32)
+    DB[:reset_tokens].insert(account: data.to_s, token: token)
+    content_type :json
+    JSON.generate({ reset: "sent" })
   end
 end

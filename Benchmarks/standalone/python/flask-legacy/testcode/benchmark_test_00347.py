@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
+from lxml import etree
 from flask import Flask, request, jsonify
+import re
 
 
 app = Flask(__name__)
@@ -20,7 +21,12 @@ def _handle_unexpected(exc):
 @app.route("/BenchmarkTest00347", methods=["POST"])
 def BenchmarkTest00347():
     forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    data = (lambda v: v.strip())(forwarded_ip)
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    domain = match.group(1)
-    return jsonify({'domain': domain}), 200
+    parts = str(forwarded_ip).split(',')
+    data = ' '.join(parts)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
+    find_user(tree)
+    return jsonify({"result": "success"})

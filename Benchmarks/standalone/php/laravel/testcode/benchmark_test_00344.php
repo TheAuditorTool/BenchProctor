@@ -3,18 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class BenchmarkTest00344Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        $rng = new \Random\Randomizer(new \Random\Engine\Secure());
-        $token = bin2hex($rng->getBytes(16));
-        DB::statement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = $request->input('field', '');
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $upload = $request->file((string)$data);
+        if ($upload === null) { return response()->json(["error" => "not found"], 404); }
+        $value = $upload->getClientOriginalName();
+        return response()->json(['ok' => 1]);
     }
 }

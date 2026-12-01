@@ -11,15 +11,10 @@ class BenchmarkTest00253Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00253
-    user_input = request.body.read
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    Rails.application.config.x.announcement = parsed_num.to_s
-    render json: { status: "ok" }
+    user_input = request.headers["Origin"].to_s
+    data = user_input.gsub("\u0000", "")
+    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+    domain = match[:domain].downcase
+    render json: { domain: domain }
   end
 end

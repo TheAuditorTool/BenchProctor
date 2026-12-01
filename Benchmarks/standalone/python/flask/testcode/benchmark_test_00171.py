@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
 from flask import Flask, request, jsonify
-import json
+import os
+from sqlalchemy import create_engine
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 app = Flask(__name__)
 
@@ -20,11 +22,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00171", methods=["POST"])
 def BenchmarkTest00171():
-    upload_name = request.files['upload'].filename
-    try:
-        data = json.loads(upload_name).get('value', upload_name)
-    except (json.JSONDecodeError, AttributeError):
-        data = upload_name
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(data) + '"]')
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    parts = str(json_value).split(',')
+    data = ' '.join(parts)
+    with _engine.connect() as conn:
+        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(data) + "'")
     return jsonify({"result": "success"})

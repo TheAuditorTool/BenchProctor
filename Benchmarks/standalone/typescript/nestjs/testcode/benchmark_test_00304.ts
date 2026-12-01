@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
-import { IsString, Matches, validateSync } from "class-validator";
+import * as http from "http";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -21,21 +18,14 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00304")
-  async BenchmarkTest00304(@Headers("origin") origin: string): Promise<unknown> {
-    const userInput = origin || "";
-    const data = nodeUtil.format("%s", userInput);
-    class PayloadRules {
-      @IsString()
-      @Matches(/^[a-zA-Z0-9 _.%~\-]+$/)
-      value!: string;
-    }
-    const _rules = new PayloadRules();
-    _rules.value = String(data);
-    const _violations = validateSync(_rules);
-    if (_violations.length > 0) { throw new BadRequestException({error:"invalid"}); }
-    const processed = _rules.value;
-    const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
-    xpath.select("//user[name='" + processed + "']", xmlDoc);
+  async BenchmarkTest00304(@Body("field") field: string): Promise<unknown> {
+    const userInput = field || "";
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    let _host = "";
+    try { _host = new URL(String(data)).hostname; } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { throw new ForbiddenException({error:"host not allowed"}); }
+    const targetUrl = data;
+    http.get(targetUrl);
     return { created: true };
   }
 }

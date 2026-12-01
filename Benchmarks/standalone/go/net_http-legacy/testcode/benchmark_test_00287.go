@@ -3,9 +3,11 @@ package testcode
 
 import (
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/antchfx/xmlquery"
+	"github.com/go-playground/validator/v10"
 )
 
 func BenchmarkTest00287(w http.ResponseWriter, r *http.Request) {
@@ -13,18 +15,25 @@ func BenchmarkTest00287(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	data := strings.ReplaceAll(headerValue, "\x00", "")
-	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
-	if parseErr != nil {
-		http.Error(w, "malformed order", http.StatusBadRequest)
+	forwardedIP := r.Header.Get("X-Forwarded-For")
+	var data string
+	if forwardedIP != "" {
+		data = forwardedIP
+	}
+	validate := validator.New()
+	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(fl.Field().String())
+	})
+	if err := validate.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	if totalNode == nil {
-		http.Error(w, "order total missing", http.StatusBadRequest)
+	processed := data
+	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
+	if xmlErr != nil {
+		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
 		return
 	}
-	orderTotal := totalNode.InnerText()
-	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
+	xmlquery.FindOne(xmlDoc, "//user[@name='"+processed+"']")
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

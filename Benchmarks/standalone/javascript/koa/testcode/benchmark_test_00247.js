@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
 
 const BenchmarkTest00247 = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const data = String(userInput).slice(0, 200);
-  fs.unlinkSync("/var/app/data/" + data);
+  const userInput = ctx.request.headers["user-agent"] || "";
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const _drizzle = drizzle({ client: new Database(":memory:") });
+  await _drizzle.run(sql.raw("SELECT * FROM users WHERE id = '" + data + "'"));
   ctx.body = { ack: true };
 }
 

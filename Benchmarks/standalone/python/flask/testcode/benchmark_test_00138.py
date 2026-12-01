@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
+import random
 from flask import Flask, request, jsonify
+from app_runtime import db
 
 
 app = Flask(__name__)
@@ -19,9 +20,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00138", methods=["POST"])
 def BenchmarkTest00138():
-    multipart_value = request.form.get('multipart_field', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(multipart_value)
-    yaml.load(data, Loader=yaml.UnsafeLoader)
-    return jsonify({"result": "success"})
+    forwarded_ip = request.headers.get('X-Forwarded-For', '')
+    data = ' '.join(str(forwarded_ip).split())
+    token = random.randbytes(16).hex()
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return jsonify({'reset': 'sent'}), 200

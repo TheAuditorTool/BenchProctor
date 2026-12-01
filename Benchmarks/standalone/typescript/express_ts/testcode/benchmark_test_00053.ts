@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import Database from "better-sqlite3";
+import * as nunjucks from "nunjucks";
 
 export const BenchmarkTest00053 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = process.env.APP_INPUT || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
-  res.json({ accepted: true });
+  const userInput = (req.cookies?.session_token as string) || "";
+  const data = userInput != null ? userInput : '';
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const processed = data;
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
+  res.send(page);
 }

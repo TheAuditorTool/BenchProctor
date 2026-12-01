@@ -11,9 +11,10 @@ class BenchmarkTest00334Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00334
-    user_input = request.body.read
-    data = user_input ? user_input : ''
-    JSON.parse(data, create_additions: true)
+    user_input = request.query_parameters[:q].to_s
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    Marshal.load(data)
     render json: { status: "ok" }
   end
 end

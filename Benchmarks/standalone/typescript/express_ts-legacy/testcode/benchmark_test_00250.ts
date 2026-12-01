@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nunjucks from "nunjucks";
 
 export const BenchmarkTest00250 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const [data] = String(userInput).split(',');
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-  res.send(page);
+  const userInput = (req.cookies?.session_token as string) || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  return res.status(302).set("Location", String(data)).end();
 }

@@ -18,9 +18,13 @@ class BenchmarkTest00183 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00183" do
-    user_input = params[:q].to_s
-    data = format("%<value>s", value: user_input)
-    headers["Location"] = data
-    halt 302
+    user_input = params[:field].to_s
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    hasher = OpenSSL::Digest.new("MD5")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
+    content_type :json
+    JSON.generate({ digest: digest })
   end
 end

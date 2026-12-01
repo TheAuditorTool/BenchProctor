@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
 class BenchmarkTest00202 < Sinatra::Base
-  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,11 +19,13 @@ class BenchmarkTest00202 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00202" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    session[:data] = data.to_s
+    user_input = params[:q].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ roles: roles.map(&:text) })
   end
 end

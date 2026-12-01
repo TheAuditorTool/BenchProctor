@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 const BenchmarkTest00089 = async (ctx) => {
-  const userInput = process.env.APP_INPUT || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
-  ctx.body = { ack: true };
+  const userInput = ctx.request.headers["x-forwarded-for"] || "";
+  const pending = String(userInput).split(',');
+  const collected = [];
+  while (pending.length) { collected.push(pending.shift()); }
+  const data = collected.join(',');
+  const requested = parseInt(data, 10);
+  const wrapped = (requested + 1) | 0;
+  const buf = Buffer.alloc(wrapped);
+  ctx.body = { allocated: buf.length }; return;
 }
 
 module.exports = { BenchmarkTest00089 };

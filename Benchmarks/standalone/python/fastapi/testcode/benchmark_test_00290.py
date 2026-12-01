@@ -1,13 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from lxml import etree
+import ldap
+import os
 from fastapi.responses import JSONResponse
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 app = FastAPI()
 
@@ -26,9 +22,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00290")
 async def BenchmarkTest00290(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    reader = make_reader(upload_name)
-    data = reader()
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    header_value = request.headers.get('x-custom-header', '')
+    strip_value = lambda v: v.strip()
+    data = strip_value(header_value)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
     return {"updated": True}

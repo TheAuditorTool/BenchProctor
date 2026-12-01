@@ -2,9 +2,13 @@
 import os
 from starlette.middleware.sessions import SessionMiddleware
 from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-from pydantic import Field, ValidationError, create_model
+from fastapi.responses import JSONResponse
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = FastAPI()
 app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
@@ -24,13 +28,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00029")
 async def BenchmarkTest00029(request: Request):
-    origin_value = request.headers.get('origin', '')
-    parts = str(origin_value).split(',')
-    data = ' '.join(parts)
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.\\-]+$")))(value=str(data))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    processed = data
-    request.session.update({'data': str(processed)})
+    cookie_value = request.cookies.get('session_token', '')
+    reader = make_reader(cookie_value)
+    data = reader()
+    request.session.update({'data': str(data)})
     return {"updated": True}

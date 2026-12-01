@@ -2,19 +2,19 @@
 package testcode
 
 import (
+	"crypto/sha1"
+	"encoding/hex"
+	"fmt"
+	"io"
 	"net/http"
-	"os"
-	"path/filepath"
+	"strings"
 )
 
 func BenchmarkTest00107(w http.ResponseWriter, r *http.Request) {
-	var commentText string
-	DB.QueryRow("SELECT text FROM comments LIMIT 1").Scan(&commentText)
-	var data string
-	if commentText != "" {
-		data = commentText
-	}
-	checkedPath := filepath.Join("/var/app/data", filepath.Base(data))
-	os.Remove(checkedPath)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	pathValue := strings.TrimPrefix(r.URL.Path, "/api/")
+	data := fmt.Sprintf("%s", pathValue)
+	digest := sha1.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

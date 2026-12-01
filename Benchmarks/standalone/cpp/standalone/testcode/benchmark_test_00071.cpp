@@ -2,18 +2,16 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <regex>
+#include <unistd.h>
 
 void benchmark_test_00071(int, char **)
 {
-    std::string user_input;
-    std::getline(std::cin, user_input);
-    std::string _raw = user_input;
-    auto _closure = [&_raw]() { std::string::size_type _e = _raw.find_last_not_of(" \t\r\n"); return _e == std::string::npos ? _raw : _raw.substr(0, _e + 1); };
-    std::string data = _closure();
-    static const std::regex _schema("^[a-zA-Z0-9 _.%\\-]+$");
-    if (!std::regex_match(data, _schema)) return;
-    std::string arg = data;
-    std::string _cmd = std::string("ls ") + arg;
-    std::system(_cmd.c_str());
+    const char *user_input_env = std::getenv("HTTP_HOST");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data = user_input;
+    for (char &_c : data) if (_c == '\n') _c = ' ';
+    std::string _loc = data;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    const std::string _refresh = "Refresh: 0; url=" + _loc + "\r\n\r\n";
+    std::cout.write(_refresh.data(), static_cast<std::streamsize>(_refresh.size()));
 }

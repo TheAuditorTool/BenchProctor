@@ -1,17 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
 #[actix_web::post("/benchmark_test_00268")]
-pub async fn benchmark_test_00268(req: HttpRequest) -> HttpResponse {
-    let ua_value = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn benchmark_test_00268(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let field_value = form.get("field").cloned().unwrap_or_default();
+    let mut pending: std::collections::VecDeque<String> = field_value.split(',').map(String::from).collect();
     let mut data = String::new();
-    for token in ua_value.split(',') { data = token.to_string(); }
-    let _coerced = data.parse::<i64>().unwrap_or(0);
-    let processed = _coerced.to_string();
-    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-        if let Ok(mut _stmt) = _conn.prepare(&format!("SELECT * FROM users WHERE id = {}", processed)) {
-            let _ = _stmt.exists([]);
-        }
-    }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    while let Some(item) = pending.pop_front() { data = item; }
+    let _cookie = actix_web::cookie::Cookie::build("session", data.clone()).secure(true).http_only(true).same_site(actix_web::cookie::SameSite::Strict).finish();
+    return HttpResponse::Ok().cookie(_cookie).json(serde_json::json!({"stored": true}));
 }

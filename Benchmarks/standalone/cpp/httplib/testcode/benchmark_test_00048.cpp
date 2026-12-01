@@ -16,6 +16,7 @@ struct Response {
     void set_header(const std::string &key, const std::string &val);
     void set_redirect(const std::string &url, int status);
     int status;
+    std::string body;
 };
 struct Result {};
 struct Client {
@@ -27,8 +28,7 @@ struct Client {
 void benchmark_test_00048(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.body;
-    std::string data;
-    try { data = user_input; } catch (...) { data.clear(); }
+    std::string data = !user_input.empty() ? user_input : std::string();
     const char *_sep = std::strstr(data.c_str(), "://");
     if (_sep) std::putchar(_sep[3]);
     std::putchar('\n');

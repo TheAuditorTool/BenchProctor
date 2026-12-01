@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
+require "net/ldap"
 
 class BenchmarkTest00212Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,13 +12,21 @@ class BenchmarkTest00212Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00212
-    user_input = request.host.to_s
-    data = sprintf("%s", user_input)
-    uri = URI.parse(data.to_s)
-    outbound = Net::HTTP::Get.new(uri)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = uri.scheme == "https"
-    reply = http.request(outbound)
-    render json: { upstream_status: reply.code.to_i }
+    user_input = cookies[:session_token].to_s
+    _prefix = user_input[0,1].downcase
+    data = case _prefix
+           when 'h' then user_input.downcase
+           when 'f' then user_input.upcase
+           else user_input.strip
+           end
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + processed.to_s + ")")
+    render json: { status: "ok" }
   end
 end

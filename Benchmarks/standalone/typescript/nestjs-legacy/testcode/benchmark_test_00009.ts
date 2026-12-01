@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Header, Post, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Body, Controller, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-import { IsString } from "class-validator";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -23,11 +18,14 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00009")
-  @UsePipes(new ValidationPipe())
-  @Header("Content-Type", "text/html")
-  async BenchmarkTest00009(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    return shared.escapeHtml(data);
+  async BenchmarkTest00009(@Body("multipart_field") mf: string): Promise<unknown> {
+    const userInput = mf || "";
+    const capture = (v: string) => (): string => v.trim();
+    const readInput = capture(userInput);
+    const data: string = readInput();
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const processed = data;
+    fs.unlinkSync("/var/app/data/" + processed);
+    return { created: true };
   }
 }

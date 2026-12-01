@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
+import yaml
 from flask import Flask, request, jsonify
-from app_runtime import db
 
 
 app = Flask(__name__)
@@ -19,8 +19,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00347", methods=["POST"])
 def BenchmarkTest00347():
-    xml_value = request.get_data(as_text=True)
-    data, _sep, _rest = str(xml_value).partition('\x00')
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    value = result['name']
-    return jsonify({'name': str(value)}), 200
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    data = '%s' % (graphql_var,)
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return jsonify({"result": "success"})

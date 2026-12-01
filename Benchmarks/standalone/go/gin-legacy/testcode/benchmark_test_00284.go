@@ -2,24 +2,20 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"crypto/sha1"
+	"encoding/hex"
+	"fmt"
+	"io"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00284(c *gin.Context) {
-	pathValue := c.Param("id")
-	var data string
-	if pathValue != "" {
-		data = pathValue
-	}
-	resp, err := http.Get(data)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	headerValue := c.GetHeader("X-Custom-Header")
+	data := fmt.Sprintf("%s", headerValue)
+	digest := sha1.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

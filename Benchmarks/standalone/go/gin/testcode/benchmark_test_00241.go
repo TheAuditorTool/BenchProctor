@@ -2,18 +2,20 @@
 package testcode
 
 import (
-	"fmt"
-	"html"
-	"strings"
+	"net/http"
+	"os"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00241(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	capture := func() string { return strings.TrimSpace(refererValue) }
-	data := capture()
-	processed := html.EscapeString(data)
-	c.Header("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", processed)
+	userID := c.Query("id")
+	form := submissionForm{payload: userID}
+	data := form.payload
+	content, err := os.ReadFile("/var/app/data/" + data)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	c.Data(200, "text/plain", content)
 }

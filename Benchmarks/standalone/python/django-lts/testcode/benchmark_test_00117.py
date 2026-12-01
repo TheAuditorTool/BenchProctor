@@ -1,14 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ldap3
-import os
+import base64
+import pickle
 
 
 def BenchmarkTest00117(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(multipart_value)
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    strip_value = lambda v: v.strip()
+    data = strip_value(forwarded_ip)
+    pickle.loads(base64.b64decode(data))
     return JsonResponse({"saved": True})

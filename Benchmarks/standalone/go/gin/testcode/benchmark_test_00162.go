@@ -2,34 +2,29 @@
 package testcode
 
 import (
-	"io"
+	"fmt"
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00162(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
+	fieldValue := c.PostForm("field")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", fieldValue)
+	data := relayBuilder.String()
+	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	rawBody := string(rawBytes)
-	relayPrefix := ""
-	if len(rawBody) > 0 {
-		relayPrefix = strings.ToLower(rawBody[:1])
+	procState, err := proc.Wait()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = rawBody
-	case "f":
-		data = rawBody
-	default:
-		data = rawBody
-	}
-	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
-	c.JSON(200, gin.H{"code": "OK"})
+	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
 }

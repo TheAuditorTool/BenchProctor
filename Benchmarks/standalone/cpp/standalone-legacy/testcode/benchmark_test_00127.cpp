@@ -3,22 +3,19 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <unistd.h>
+#include <climits>
 
 void benchmark_test_00127(int, char **)
 {
-    std::string user_input;
-    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(_fp);
-    }
-    const char _buf[16] = "fixedcontent12";
-    size_t _span = std::strtoul(user_input.c_str(), nullptr, 10);
-    std::cout.write(_buf, static_cast<std::streamsize>(_span));
-    std::cout << std::endl;
+    const char *user_input_env = std::getenv("APP_INPUT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    std::string _joined = std::string("/var/app/data/") + data;
+    char _resolved[PATH_MAX];
+    if (!realpath(_joined.c_str(), _resolved)) return;
+    if (std::string(_resolved).rfind("/var/app/data/", 0) != 0) return;
+    std::string arg = _resolved;
+    if (FILE *_f = std::fopen(arg.c_str(), "w")) std::fclose(_f);
 }

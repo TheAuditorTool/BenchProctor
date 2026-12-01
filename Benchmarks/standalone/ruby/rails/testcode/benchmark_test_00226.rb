@@ -11,10 +11,10 @@ class BenchmarkTest00226Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00226
-    user_input = Comment.first&.text.to_s
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    response.set_header("Location", data)
-    head :found
+    user_input = request.body.read
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    JSON.parse(data, create_additions: true)
+    render json: { status: "ok" }
   end
 end

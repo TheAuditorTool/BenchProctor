@@ -1,13 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
+import ctypes
 
 
 def BenchmarkTest00098(request):
     forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    data = ' '.join(str(forwarded_ip).split())
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    request.session['data'] = str(processed)
-    return JsonResponse({"saved": True})
+    kind = 'json' if str(forwarded_ip).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(forwarded_ip).strip()
+        case _:
+            data = str(forwarded_ip)
+    count = int(str(data))
+    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
+    return JsonResponse({'allocated': len(records)}, status=200)

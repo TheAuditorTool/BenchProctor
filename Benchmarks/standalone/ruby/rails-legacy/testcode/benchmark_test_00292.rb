@@ -11,9 +11,10 @@ class BenchmarkTest00292Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00292
-    user_input = params[:id].to_s
-    data = "%s" % user_input
-    session[:data] = data.to_s
+    user_input = request.query_parameters[:q].to_s
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    response.set_cookie("session", { value: data, secure: true, httponly: true, same_site: :strict })
     render json: { status: "ok" }
   end
 end

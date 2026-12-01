@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const libxmljs = require("libxmljs");
+const crypto = require("crypto");
+const fs = require("fs");
+const stream = require("node:stream");
 
 async function BenchmarkTest00203(req, res) {
-  const userInput = (await db.query("SELECT text FROM comments WHERE post_id = $1", [1])).rows[0].text;
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  await libxmljs.parseXmlAsync(String(data), { replaceEntities: true });
+  const userInput = req.headers.host || "";
+  const streamKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
+  const streamIv = crypto.randomBytes(12);
+  const sealer = crypto.createCipheriv("aes-256-gcm", streamKey, streamIv);
+  stream.pipeline(stream.Readable.from([String(userInput)]), sealer, fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, sealer.getAuthTag()])); });
   res.json({ done: true });
 }
 

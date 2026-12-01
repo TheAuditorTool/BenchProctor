@@ -2,28 +2,22 @@
 package testcode
 
 import (
-	"fmt"
-	"net/http"
-	"strconv"
-	"strings"
+	"context"
+	"encoding/json"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00229(c *gin.Context) {
-	var dbValue string
-	DB.QueryRow("SELECT name FROM users LIMIT 1").Scan(&dbValue)
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
 	var data string
-	for _, token := range strings.Split(dbValue, ",") {
-		data = token
+	if graphqlVar != "" {
+		data = graphqlVar
 	}
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid integer")
-		return
-	}
-	boundedVal := strconv.Itoa(max(0, min(_num, 2147483647)))
-	requested, _ := strconv.Atoi(boundedVal)
-	allocated := requested + 1
-	c.Header("X-Alloc-Size", strconv.Itoa(allocated))
+	redisClient.HSet(context.Background(), "session:"+c.GetString("user"), map[string]any{"display_name": data, "locale": "en"})
+	c.JSON(200, gin.H{"code": "OK"})
 }

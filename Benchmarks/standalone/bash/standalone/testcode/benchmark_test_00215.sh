@@ -2,12 +2,16 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00215() {
-  user_input="$QUERY_STRING"
-  data="${user_input//$'\x00'/}"
-  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  eval echo "~$processed"
+  user_input="$HTTP_REFERER"
+  if _parsed=$(printf "%d" "${user_input}" 2>/dev/null); then
+    data="$_parsed"
+  else
+    data="${user_input}"
+  fi
+  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
+  record_count=$data
+  (( buffer_bytes = record_count * 4096 ))
+  truncate -s "$buffer_bytes" /var/app/spool/batch.buf
 }
 
 benchmark_test_00215 "$@"

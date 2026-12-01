@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import isoDompurify from "isomorphic-dompurify";
+import * as marked from "marked";
 
 export const BenchmarkTest00060 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["user-agent"] as string) || "";
-  const formData = Object.freeze({ payload: userInput });
-  const data = formData.payload;
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const recordCount = boundedVal;
-  if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { res.status(400).json({ error: "too many records" }); return; }
-  const table = new ArrayBuffer(recordCount * 64);
-  res.json({ allocated: table.byteLength }); return;
+  const userInput = (req.body as string) || "";
+  const data = `${userInput}`;
+  const processed = isoDompurify.sanitize(marked.parse(data) as string);
+  res.send("<div>" + processed + "</div>");
 }

@@ -2,9 +2,7 @@
 import { Request, Response } from "express";
 
 export const BenchmarkTest00001 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["user-agent"] as string) || "";
-  const data = userInput != null ? userInput : '';
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  eval(processed);
+  const userInput = (req.headers.authorization as string) || "";
+  new Function("return (" + String(userInput) + ");")();
   res.json({ accepted: true });
 }

@@ -2,30 +2,34 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00233(c *gin.Context) {
-	fieldValue := c.PostForm("field")
+	headerValue := c.GetHeader("X-Custom-Header")
+	relayPrefix := ""
+	if len(headerValue) > 0 {
+		relayPrefix = strings.ToLower(headerValue[:1])
+	}
 	var data string
-	for _, token := range strings.Split(fieldValue, ",") {
-		data = token
+	switch relayPrefix {
+	case "h":
+		data = headerValue
+	case "f":
+		data = headerValue
+	default:
+		data = headerValue
 	}
-	lookupStmt, err := DB.Prepare(fmt.Sprintf(`SELECT id, name FROM "%s"`, strings.ReplaceAll(data, `"`, `""`)))
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	parsedURL, parseErr := url.Parse(data)
+	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer rows.Close()
-	c.JSON(200, gin.H{"code": "OK"})
+	targetUrl := data
+	http.RedirectHandler(targetUrl, http.StatusFound).ServeHTTP(c.Writer, c.Request)
 }

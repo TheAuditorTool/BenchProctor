@@ -2,12 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00103() {
-  user_input="$APP_INPUT"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  user_input="$(jq -r '.variables.input // empty' 2>/dev/null)"
+  data="${user_input:-default}"
+  _schema_re='^[a-zA-Z0-9 #%._-]+$'
   if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
   processed="$data"
-  awk -v name="$processed" 'BEGIN { system("getent group " name) }'
+  ldapsearch -x -b "dc=example,dc=com" "uid=$processed"
 }
 
 benchmark_test_00103 "$@"

@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import os
+import hashlib
 import json
 
 
 def BenchmarkTest00107(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    if json_value:
-        data = json_value
-    else:
-        data = ''
-    os.unlink('/var/app/data/' + str(data))
-    return JsonResponse({"saved": True})
+    raw_body = request.body.decode('utf-8')
+    try:
+        data = json.loads(raw_body).get('value', raw_body)
+    except (json.JSONDecodeError, AttributeError):
+        data = raw_body
+    digest = hashlib.sha1(str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from app_runtime import db
 from fastapi.responses import JSONResponse
 
 
@@ -21,10 +20,12 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00252")
 async def BenchmarkTest00252(request: Request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = '%s' % (db_value,)
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    code = compile(str(processed), '<rule>', 'exec')
+    raw_body = (await request.body()).decode('utf-8')
+    pending = list(str(raw_body).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    code = compile(str(data), '<rule>', 'exec')
     exec(code)
     return {"updated": True}

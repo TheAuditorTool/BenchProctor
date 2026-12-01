@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
+const fs = require("fs");
 
 const BenchmarkTest00225 = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const capture = (v) => () => String(v).trim();
-  const readInput = capture(userInput);
-  const data = readInput();
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-  ctx.body = page;
+  const userInput = ctx.params.id || "";
+  const parts = [];
+  for (const token of String(userInput).split(',')) { parts.push(token); }
+  const data = parts.join(',');
+  fs.writeFileSync("/var/uploads/" + data, "data");
+  ctx.body = { ack: true };
 }
 
 module.exports = { BenchmarkTest00225 };

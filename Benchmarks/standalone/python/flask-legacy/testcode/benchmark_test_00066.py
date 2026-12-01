@@ -1,8 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-import re
 from flask import Flask, request, jsonify
-import os
 
 
 app = Flask(__name__)
@@ -21,11 +18,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00066", methods=["POST"])
 def BenchmarkTest00066():
-    cookie_value = request.cookies.get('session_token', '')
-    data = f'{cookie_value!s}'
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(processed) + ')')
+    header_value = request.headers.get('X-Custom-Header', '')
+    strip_value = lambda v: v.strip()
+    data = strip_value(header_value)
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    code = compile(str(processed), '<rule>', 'exec')
+    exec(code)
     return jsonify({"result": "success"})

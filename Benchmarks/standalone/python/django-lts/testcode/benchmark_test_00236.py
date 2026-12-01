@@ -1,16 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
+import random
+from app_runtime import db
 
 
 def BenchmarkTest00236(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    parts = []
-    for token in str(forwarded_ip).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    exec(str(processed))
-    return JsonResponse({"saved": True})
+    ua_value = request.META.get('HTTP_USER_AGENT', '')
+    data = '%s' % (ua_value,)
+    token = random.randbytes(16).hex()
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return JsonResponse({'reset': 'sent'}, status=200)

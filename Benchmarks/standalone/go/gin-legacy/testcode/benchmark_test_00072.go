@@ -5,19 +5,17 @@ import (
 	"crypto/md5"
 	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00072(c *gin.Context) {
-	var dbValue string
-	DB.QueryRow("SELECT name FROM users LIMIT 1").Scan(&dbValue)
-	pending := strings.Split(dbValue, ",")
+	originValue := c.GetHeader("Origin")
 	var data string
-	for len(pending) > 0 {
-		data = pending[0]
-		pending = pending[1:]
+	if len(originValue) > 0 {
+		data = originValue
+	} else {
+		data = "default"
 	}
 	hash := md5.Sum([]byte(data))
 	hashStr := fmt.Sprintf("%x", hash)

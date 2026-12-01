@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
+import os
 
 
 def make_reader(raw):
@@ -9,11 +9,8 @@ def make_reader(raw):
     return read
 
 def BenchmarkTest00046(request):
-    field_value = request.POST.get('field', '')
-    reader = make_reader(field_value)
+    cookie_value = request.COOKIES.get('session_token', '')
+    reader = make_reader(cookie_value)
     data = reader()
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    exec(str(processed))
+    os.system('echo ' + str(data))
     return JsonResponse({"saved": True})

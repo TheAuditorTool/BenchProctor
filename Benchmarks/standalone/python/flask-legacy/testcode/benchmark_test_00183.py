@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
+import hashlib
 from flask import Flask, request, jsonify
 
 
@@ -19,10 +19,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00183", methods=["POST"])
 def BenchmarkTest00183():
-    referer_value = request.headers.get('Referer', '')
-    try:
-        data = json.loads(referer_value).get('value', referer_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = referer_value
-    parsed = json.JSONDecoder().decode(str(data))
-    return jsonify({'parsed': str(parsed)}), 200
+    raw_body = request.get_data(as_text=True)
+    pending = list(str(raw_body).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

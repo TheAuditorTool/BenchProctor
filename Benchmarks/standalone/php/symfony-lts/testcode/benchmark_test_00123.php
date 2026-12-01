@@ -11,12 +11,10 @@ class BenchmarkTest00123Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = sprintf('%s', $userInput);
-        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
-        $zone = $zones[(string)$data] ?? null;
-        if ($zone === null) { return new JsonResponse(["error" => "not found"], 404); }
-        $zoneName = $zone->getName();
+        $userInput = $request->headers->get('Referer', '');
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $errno = 0; $errstr = '';
+        fsockopen((string) parse_url((string)$data, PHP_URL_HOST), 80, $errno, $errstr, 30);
         return new JsonResponse(["committed" => true]);
     }
 }

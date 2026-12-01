@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import base64
+import io
+import xml.sax
 from flask import Flask, request, jsonify
-import pickle
 
 
 app = Flask(__name__)
@@ -20,7 +20,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00102", methods=["POST"])
 def BenchmarkTest00102():
-    auth_header = request.headers.get('Authorization', '')
-    data = base64.b64decode(auth_header).decode('utf-8', 'ignore')
-    pickle.loads(base64.b64decode(data))
+    xml_value = request.get_data(as_text=True)
+    data = '%s' % str(xml_value)
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, True)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
     return jsonify({"result": "success"})

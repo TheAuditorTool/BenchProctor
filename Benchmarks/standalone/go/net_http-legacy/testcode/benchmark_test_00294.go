@@ -3,7 +3,6 @@ package testcode
 
 import (
 	"net/http"
-	"net/url"
 	"strings"
 )
 
@@ -12,12 +11,10 @@ func BenchmarkTest00294(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	pathValue := strings.TrimPrefix(r.URL.Path, "/api/")
-	data, _ := url.QueryUnescape(pathValue)
-	var matched []User
-	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	multipartValue := r.FormValue("multipart_field")
+	var data string
+	for _, token := range strings.Split(multipartValue, ",") {
+		data = token
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
 }

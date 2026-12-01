@@ -2,10 +2,10 @@
 const crypto = require("crypto");
 
 async function BenchmarkTest00337(req, res) {
-  const userInput = req.query.id || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  crypto.createHash("sha256").update(data).digest("hex");
-  res.json({ done: true });
+  const userInput = req.headers["user-agent"] || "";
+  const data = `${userInput}`;
+  const token = crypto.randomBytes(16).toString("hex");
+  res.json({ token, label: String(data) });
 }
 
 module.exports = { BenchmarkTest00337 };

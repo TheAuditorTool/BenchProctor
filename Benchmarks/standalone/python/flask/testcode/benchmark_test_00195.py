@@ -1,6 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
+import random
 from flask import Flask, request, jsonify
+from app_runtime import db
 
+
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
 
@@ -18,13 +27,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00195", methods=["POST"])
 def BenchmarkTest00195():
-    cookie_value = request.cookies.get('session_token', '')
-    data = bytes.fromhex(cookie_value).decode('utf-8', 'ignore')
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    processed = _bounded
-    requested = int(processed)
-    allocated = min(requested + 1, 2147483647)
-    return jsonify({'allocated': allocated}), 200
+    auth_header = request.headers.get('Authorization', '')
+    data = RequestPayload(auth_header).value
+    token = '%032x' % random.getrandbits(128)
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return jsonify({'reset': 'sent'}), 200

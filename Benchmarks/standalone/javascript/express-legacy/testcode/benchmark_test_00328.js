@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeSerialize = require("node-serialize");
 
 async function BenchmarkTest00328(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const data = decodeURIComponent(userInput);
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  req.session.data = String(parsedNum);
+  const userInput = req.body.field || "";
+  nodeSerialize.unserialize(userInput);
   res.json({ done: true });
 }
 

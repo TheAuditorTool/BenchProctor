@@ -2,25 +2,31 @@
 package testcode
 
 import (
-	"encoding/json"
-	"os"
+	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00061(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+	cookieValue, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
+		return
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	pending := strings.Split(graphqlVar, ",")
+	relayPrefix := ""
+	if len(cookieValue) > 0 {
+		relayPrefix = strings.ToLower(cookieValue[:1])
+	}
 	var data string
-	for len(pending) > 0 {
-		data = pending[0]
-		pending = pending[1:]
+	switch relayPrefix {
+	case "h":
+		data = cookieValue
+	case "f":
+		data = cookieValue
+	default:
+		data = cookieValue
 	}
-	os.Remove("/var/app/data/" + data)
+	trustedSettings.Store("partner_callback_host", data)
 	c.JSON(200, gin.H{"code": "OK"})
 }

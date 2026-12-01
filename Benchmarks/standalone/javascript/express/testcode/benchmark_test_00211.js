@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
+const vm = require("node:vm");
 
 async function BenchmarkTest00211(req, res) {
   const userInput = req.headers.referer || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data = parts.join(',');
-  nodeSerialize.unserialize(data);
+  const data = String(userInput).replace(/\u0000/g, "");
+  vm.runInNewContext(String(data), { Math });
   res.json({ done: true });
 }
 

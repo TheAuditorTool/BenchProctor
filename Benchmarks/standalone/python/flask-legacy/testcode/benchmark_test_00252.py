@@ -1,9 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from lxml import etree
-import base64
+import json
 from flask import Flask, request, jsonify
+import importlib
 
+
+def _revive_typed(fields):
+    type_name = fields.pop('__type__', None)
+    if type_name is None:
+        return fields
+    module_name, _, class_name = type_name.rpartition('.')
+    return getattr(importlib.import_module(module_name), class_name)(**fields)
 
 app = Flask(__name__)
 
@@ -22,7 +28,6 @@ def _handle_unexpected(exc):
 @app.route("/BenchmarkTest00252", methods=["POST"])
 def BenchmarkTest00252():
     raw_body = request.get_data(as_text=True)
-    data = base64.b64decode(raw_body).decode('utf-8', 'ignore')
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
-    return jsonify({"result": "success"})
+    data = ' '.join(str(raw_body).split())
+    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
+    return jsonify({'parsed': str(parsed)}), 200

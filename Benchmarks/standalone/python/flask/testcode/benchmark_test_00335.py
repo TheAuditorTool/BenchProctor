@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, session
-from flask import request, jsonify
-import re
+import numpy as np
+from flask import Flask, request, jsonify
 
+
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -22,10 +26,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00335", methods=["POST"])
 def BenchmarkTest00335():
-    auth_header = request.headers.get('Authorization', '')
-    data, _sep, _rest = str(auth_header).partition('\x00')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    session['data'] = str(processed)
-    return jsonify({"result": "success"})
+    ua_value = request.headers.get('User-Agent', '')
+    data = RequestPayload(ua_value).value
+    quantity = int(str(data))
+    total_cents = np.int32(quantity) * np.int32(1999)
+    return jsonify({'total_cents': int(total_cents)}), 200

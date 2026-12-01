@@ -11,10 +11,12 @@ class BenchmarkTest00155Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $records = (int) $data;
-        $frame = str_repeat("\0", (int) ($records * 16));
-        return new JsonResponse(['frame_bytes' => strlen($frame)], 200);
+        $userInput = $request->headers->get('Origin', '');
+        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $form->payload;
+        $sharedStore = new \Redis();
+        $sharedStore->connect('redis', 6379);
+        $sharedStore->set('tenant:display_name', (string) $data);
+        return new JsonResponse(["committed" => true]);
     }
 }

@@ -13,11 +13,6 @@ import javax.ws.rs.ext.Provider;
 @Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00222 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -35,19 +30,15 @@ public class BenchmarkTest00222 {
         }
     }
 
+    private static String normalize(String v) { return v.strip(); }
+
     @POST
-    @Path("/BenchmarkTest00222/graphql")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @Path("/BenchmarkTest00222")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00222(GraphQLRequest req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        String prefix = graphqlVar.length() > 0 ? graphqlVar.substring(0, 1).toLowerCase() : "";
-        String data;
-        switch (prefix) {
-            case "h": data = graphqlVar.toLowerCase(); break;
-            case "f": data = graphqlVar.toUpperCase(); break;
-            default: data = graphqlVar.strip(); break;
-        }
+    public Response BenchmarkTest00222(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String fieldValue = field != null ? field : "";
+        String data = normalize(fieldValue);
         return Response.status(Response.Status.FOUND).header("Location", data).build();
     }
 }

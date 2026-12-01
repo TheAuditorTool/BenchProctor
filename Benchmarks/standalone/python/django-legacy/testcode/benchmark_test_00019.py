@@ -1,8 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponseRedirect
+from django.http import JsonResponse
+from django.contrib.auth.models import User
 
 
 def BenchmarkTest00019(request):
-    user_id = request.GET.get('id', '')
-    data = f'{user_id!s}'
-    return HttpResponseRedirect(str(data))
+    upload_name = request.FILES['upload'].name
+    parts = []
+    for token in str(upload_name).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    matches = len(User.objects.raw('SELECT * FROM auth_user WHERE id = %s', [data]))
+    return JsonResponse({'matches': matches}, status=200)

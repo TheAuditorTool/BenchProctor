@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
 class BenchmarkTest00231Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,11 +11,11 @@ class BenchmarkTest00231Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00231
-    user_input = request.headers["Authorization"].to_s
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + data + "']")
-    render json: { status: "ok" }
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    data = "#{user_input}"
+    result = User.find_by(name: data)
+    return render json: { error: "not found" }, status: 404 if result.nil?
+    value = result.name
+    render json: { name: value }
   end
 end

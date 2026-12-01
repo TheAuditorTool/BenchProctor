@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00201() {
-  dd if=/dev/urandom bs=16 count=1 2>/dev/null | xxd -p
+  user_input="$HTTP_X_CUSTOM_HEADER"
+  curl -s --max-time 10 -- "$user_input"
 }
 
 benchmark_test_00201 "$@"

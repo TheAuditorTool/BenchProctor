@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
 
 async function BenchmarkTest00274(req, res) {
   const userInput = req.cookies.session_token || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  childProcess.execSync("echo " + data);
+  const data = Buffer.from(userInput, "base64").toString();
+  res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
   res.json({ done: true });
 }
 

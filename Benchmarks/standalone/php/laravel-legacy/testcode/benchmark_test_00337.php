@@ -9,12 +9,10 @@ class BenchmarkTest00337Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        $result = DB::table('users')->where('id', $data)->first();
-        if ($result === null) { return response()->json(["error" => "not found"], 404); }
-        $value = $result->name;
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('User-Agent', '');
+        [$data] = [$userInput, 'http'];
+        $token = bin2hex(random_bytes(32));
+        DB::statement('UPDATE users SET token_hash = ? WHERE email = ?', [(string)$token, (string)$data]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

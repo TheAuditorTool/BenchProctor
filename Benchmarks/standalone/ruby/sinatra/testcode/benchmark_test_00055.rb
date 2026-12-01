@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "open-uri"
 
 class BenchmarkTest00055 < Sinatra::Base
   before do
@@ -19,9 +19,8 @@ class BenchmarkTest00055 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00055" do
-    user_input = params[:field].to_s
-    data = "%s" % user_input
-    Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    URI.open(user_input, redirect: false).read
     content_type :json
     JSON.generate({ status: "ok" })
   end

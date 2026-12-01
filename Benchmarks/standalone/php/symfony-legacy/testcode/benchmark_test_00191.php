@@ -11,11 +11,12 @@ class BenchmarkTest00191Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $checkedPath = '/var/app/data/' . basename($data);
-        unlink((string)$checkedPath);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $transform = fn (string $v): string => trim($v);
+        $data = $transform($userInput);
+        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $processed = $data;
+        exec('tar -czf /tmp/backup.tgz -- ' . (string)$processed);
         return new JsonResponse(["committed" => true]);
     }
 }

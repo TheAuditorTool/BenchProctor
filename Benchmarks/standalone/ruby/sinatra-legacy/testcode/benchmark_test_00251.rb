@@ -3,7 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "yaml"
+require "sequel"
+
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00251 < Sinatra::Base
   before do
@@ -19,15 +21,16 @@ class BenchmarkTest00251 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00251" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    _prefix = user_input[0,1].downcase
-    data = case _prefix
-           when 'h' then user_input.downcase
-           when 'f' then user_input.upcase
-           else user_input.strip
-           end
-    YAML.safe_load(data)
+    user_input = params[:multipart_field].to_s
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
+      data = user_input
+    end
+    result = DB[:users].where(name: data).first
+    return halt 404, JSON.generate({ error: "not found" }) if result.nil?
+    value = result[:name]
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ name: value })
   end
 end

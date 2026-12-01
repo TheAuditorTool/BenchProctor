@@ -2,10 +2,10 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
 #include <unistd.h>
+#include <unordered_map>
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+struct RatePlan { int limit; };
 
 void benchmark_test_00002(int, char **)
 {
@@ -18,8 +18,9 @@ void benchmark_test_00002(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data = cpp_own(user_input);
-    const char *_sep = std::strstr(data.c_str(), "://");
-    std::putchar(_sep[3]);
-    std::putchar('\n');
+    static const RatePlan _basic{10}, _pro{100};
+    std::unordered_map<std::string, const RatePlan *> _plans{{"basic", &_basic}, {"pro", &_pro}};
+    const RatePlan *_plan = _plans[user_input];
+    int _limit = _plan->limit;
+    std::cout << "limit " << _limit << std::endl;
 }

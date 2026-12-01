@@ -1,8 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-from flask import Flask, request, jsonify
-import os
+from flask import Flask, abort
+from flask import redirect
+from urllib.parse import urlparse
+from dataclasses import dataclass
+from flask import request, jsonify
+import re
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = Flask(__name__)
 
@@ -20,11 +28,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00099", methods=["POST"])
 def BenchmarkTest00099():
-    header_value = request.headers.get('X-Custom-Header', '')
-    if header_value:
-        data = header_value
-    else:
-        data = ''
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return jsonify({"result": "success"})
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    form = FormData(payload=json_value)
+    data = form.payload
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return jsonify({'error': 'forbidden host'}), 403
+    target_url = data
+    abort(redirect(str(target_url)))

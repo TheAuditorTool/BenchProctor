@@ -2,9 +2,10 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"fmt"
+	"math/rand"
 	"net/http"
-	"strings"
+	"time"
 )
 
 func BenchmarkTest00094(w http.ResponseWriter, r *http.Request) {
@@ -12,27 +13,11 @@ func BenchmarkTest00094(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	rawBody := string(rawBytes)
-	pending := strings.Split(rawBody, ",")
-	var data string
-	for len(pending) > 0 {
-		data = pending[0]
-		pending = pending[1:]
-	}
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
-	}
-	if result == nil {
-		http.Error(w, "not found", 404)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
+	refererValue := r.Header.Get("Referer")
+	form := submissionForm{payload: refererValue}
+	data := form.payload
+	tokenRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
+	apiToken := fmt.Sprintf("%016x", tokenRNG.Uint64())
+	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
+	RespondJSON(w, http.StatusOK, map[string]string{"token": apiToken})
 }

@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, redirect
-import requests
-from flask import jsonify
+import os
+from flask import Flask, session
+from flask import request, jsonify
+import re
 
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -20,5 +22,13 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00205", methods=["POST"])
 def BenchmarkTest00205():
-    api_value = requests.get('https://api.partner.example.com/v1/profile').text
-    return redirect(str(api_value))
+    header_value = request.headers.get('X-Custom-Header', '')
+    parts = []
+    for token in str(header_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    session['data'] = str(processed)
+    return jsonify({"result": "success"})

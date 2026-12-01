@@ -2,19 +2,27 @@
 package testcode
 
 import (
-	"os"
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00141(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	var data string
-	if len(authHeader) > 0 {
-		data = authHeader
-	} else {
-		data = "default"
+	forwardedIP := c.GetHeader("X-Forwarded-For")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", forwardedIP)
+	data := relayBuilder.String()
+	tokenBytes := make([]byte, 16)
+	if _, err := io.ReadFull(rand.Reader, tokenBytes); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	os.Remove("/var/app/data/" + data)
-	c.JSON(200, gin.H{"code": "OK"})
+	apiToken := hex.EncodeToString(tokenBytes)
+	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
+	c.JSON(http.StatusOK, map[string]string{"token": apiToken})
 }

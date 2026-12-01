@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "rexml/document"
 
 class BenchmarkTest00120 < Sinatra::Base
   before do
@@ -18,20 +19,11 @@ class BenchmarkTest00120 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00120" do
-    user_input = params[:id].to_s
-    _prefix = user_input[0,1].downcase
-    data = case _prefix
-           when 'h' then user_input.downcase
-           when 'f' then user_input.upcase
-           else user_input.strip
-           end
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    File.write("/var/uploads/" + processed, "data")
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    data = format("%<value>s", value: user_input)
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ found: !account.nil? })
   end
 end

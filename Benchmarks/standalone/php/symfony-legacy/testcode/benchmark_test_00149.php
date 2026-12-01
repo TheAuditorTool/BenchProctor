@@ -11,10 +11,12 @@ class BenchmarkTest00149Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        [$data] = [$userInput, 'http'];
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$data);
+        $userInput = $request->request->get('field', '');
+        $data = "{$userInput}";
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
         return new JsonResponse(["committed" => true]);
     }
 }

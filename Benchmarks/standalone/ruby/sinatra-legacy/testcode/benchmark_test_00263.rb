@@ -3,9 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00263 < Sinatra::Base
   before do
@@ -21,13 +18,8 @@ class BenchmarkTest00263 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00263" do
-    user_input = DB[:profiles].first&.fetch(:bio, "").to_s
-    unless user_input =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = user_input
-    DB["SELECT * FROM users ORDER BY #{processed}"].prepare(:select, :user_lookup).call
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    File.write("/var/uploads/" + user_input, "data")
     content_type :json
     JSON.generate({ status: "ok" })
   end

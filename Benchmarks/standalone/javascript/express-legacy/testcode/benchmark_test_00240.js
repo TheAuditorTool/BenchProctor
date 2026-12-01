@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
 
 async function BenchmarkTest00240(req, res) {
-  const userInput = req.body.field || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  return res.status(302).set("Location", String(data)).end();
+  const userInput = req.cookies.session_token || "";
+  const data = String(userInput).slice(0, 200);
+  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+  if (!row) { res.status(404).json({error:"not found"}); return; }
+  const value = row.name;
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00240 };

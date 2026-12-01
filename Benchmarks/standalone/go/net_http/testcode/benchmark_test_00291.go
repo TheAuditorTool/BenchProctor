@@ -2,23 +2,26 @@
 package testcode
 
 import (
-	"crypto/rand"
 	"fmt"
-	"math/big"
 	"net/http"
-	"strings"
+	"strconv"
 )
 
 func BenchmarkTest00291(w http.ResponseWriter, r *http.Request) {
 	multipartValue := r.FormValue("multipart_field")
-	capture := func() string { return strings.TrimSpace(multipartValue) }
-	data := capture()
-	otpValue, err := rand.Int(rand.Reader, big.NewInt(1000000))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	var _num int
+	if _, _err := fmt.Sscanf(multipartValue, "%d", &_num); _err != nil {
+		http.Error(w, "invalid integer", http.StatusBadRequest)
 		return
 	}
-	otpCode := fmt.Sprintf("%06d", otpValue.Int64())
-	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", data, otpCode)
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
+	boundedVal := strconv.Itoa(max(0, min(_num, 2147483647)))
+	const unitPriceCents int32 = 129999
+	quantity, err := strconv.ParseInt(boundedVal, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		return
+	}
+	lineTotal := int64(quantity) * int64(unitPriceCents)
+	DB.Exec("INSERT INTO invoice_lines (sku, qty, total_cents) VALUES ($1, $2, $3)", "SKU-4410", quantity, lineTotal)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

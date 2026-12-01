@@ -2,23 +2,12 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
 
 void benchmark_test_00138(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    delete[] _p;
-    _p = nullptr;
+    std::string user_input;
+    std::getline(std::cin, user_input);
+    const char _buf[16] = "fixedcontent12";
+    int _i = std::atoi(user_input.c_str());
+    std::cout << _buf[_i] << std::endl;
 }

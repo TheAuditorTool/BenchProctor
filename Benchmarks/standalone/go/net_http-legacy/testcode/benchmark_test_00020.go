@@ -2,9 +2,10 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"fmt"
+	"math/big"
 	"net/http"
-
-	"github.com/microcosm-cc/bluemonday"
 )
 
 func BenchmarkTest00020(w http.ResponseWriter, r *http.Request) {
@@ -12,15 +13,19 @@ func BenchmarkTest00020(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var dbValue string
-	DB.QueryRow("SELECT name FROM users LIMIT 1").Scan(&dbValue)
+	originValue := r.Header.Get("Origin")
 	var data string
-	if len(dbValue) > 0 {
-		data = dbValue
+	if len(originValue) > 0 {
+		data = originValue
 	} else {
 		data = "default"
 	}
-	processed := bluemonday.UGCPolicy().Sanitize(data)
-	htmlOut := "<div>" + processed + "</div>"
-	w.Write([]byte(htmlOut))
+	otpValue, err := rand.Int(rand.Reader, big.NewInt(1000000))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	otpCode := fmt.Sprintf("%06d", otpValue.Int64())
+	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", data, otpCode)
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
 }

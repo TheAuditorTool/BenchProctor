@@ -3,9 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+require "rexml/document"
 
 class BenchmarkTest00243 < Sinatra::Base
   before do
@@ -21,12 +19,11 @@ class BenchmarkTest00243 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00243" do
-    user_input = params[:multipart_field].to_s
-    data = "#{user_input}"
-    alphabet = [*"a".."z", *"A".."Z", *"0".."9"]
-    token = alphabet.sample(24).join
-    DB[:reset_tokens].insert(account: data.to_s, token: token)
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    data = user_input ? user_input : ''
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ found: !account.nil? })
   end
 end

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import re
+import hashlib
 from starlette.responses import JSONResponse
 
 
@@ -21,8 +21,6 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00083")
 async def BenchmarkTest00083(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    data = (lambda v: v.strip())(forwarded_ip)
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    domain = match.group(1)
-    return JSONResponse({'domain': domain}, status_code=200)
+    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
+    digest = hashlib.sha256(str(upload_name).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

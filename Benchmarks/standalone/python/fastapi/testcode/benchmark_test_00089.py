@@ -1,11 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from cryptography.hazmat.primitives import padding
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-from fastapi import Form
-from starlette.responses import JSONResponse
-import os
-import hashlib
+import yaml
+import json
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -24,11 +21,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00089")
-async def BenchmarkTest00089(request: Request, field: str = Form('')):
-    field_value = field
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    padder = padding.PKCS7(128).padder()
-    padded = padder.update(str(field_value).encode()) + padder.finalize()
-    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-    ciphertext = encryptor.update(padded) + encryptor.finalize()
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+async def BenchmarkTest00089(request: Request):
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    data = '%s' % (graphql_var,)
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return {"updated": True}

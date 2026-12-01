@@ -2,26 +2,30 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
-	"strings"
+	"os"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00291(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+	fieldValue := c.PostForm("field")
+	allowedBins := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
+	if !allowedBins[fieldValue] {
+		c.String(http.StatusForbidden, "forbidden")
+		return
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	pending := strings.Split(graphqlVar, ",")
-	var data string
-	for len(pending) > 0 {
-		data = pending[0]
-		pending = pending[1:]
+	allowedBin := fieldValue
+	proc, err := os.StartProcess("/bin/echo", []string{"echo", allowedBin}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
-	c.JSON(200, gin.H{"code": "OK"})
+	procState, err := proc.Wait()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
 }

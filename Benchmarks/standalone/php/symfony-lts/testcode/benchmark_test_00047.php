@@ -11,11 +11,13 @@ class BenchmarkTest00047Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $macKey = (string) getenv('PAYLOAD_MAC_KEY');
-        [$mac, $serialized] = array_pad(explode('.', (string)$userInput, 2), 2, '');
-        if ($macKey === '' || !hash_equals(hash_hmac('sha256', $serialized, $macKey), $mac)) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
-        unserialize($serialized);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $data = urldecode($userInput);
+        $scheme = strtolower((string) parse_url($data, PHP_URL_SCHEME));
+        $host = parse_url($data, PHP_URL_HOST) ?: '';
+        if (!in_array($scheme, ['http', 'https'], true) || preg_match('/[\x00-\x20\\\\]/', (string) $data) || !preg_match('#^(api\\.corp\\.lan|cdn\\.shopcdn\\.io)$#', $host)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        $targetUrl = $data;
+        file_get_contents((string)$targetUrl, false, stream_context_create(['http' => ['follow_location' => 0]]));
         return new JsonResponse(["committed" => true]);
     }
 }

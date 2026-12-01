@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
 
 async function BenchmarkTest00206(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const { quota } = planQuotas.get(String(userInput));
-  res.json({ quota }); return;
+  const userInput = req.body.field || "";
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  childProcess.execFileSync("echo", [data]);
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00206 };

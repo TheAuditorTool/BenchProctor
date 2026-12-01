@@ -1,9 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import random
+import hashlib
+from pydantic import BaseModel
 from starlette.responses import JSONResponse
-from app_runtime import db
 
+
+class UserInput(BaseModel):
+    payload: str = ''
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = FastAPI()
 
@@ -21,9 +28,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00149")
-async def BenchmarkTest00149(request: Request):
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    data = '%s' % (comment_value,)
-    token = random.randbytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JSONResponse({'token': str(token)}, status_code=200)
+async def BenchmarkTest00149(request: Request, req: UserInput):
+    json_value = req.payload
+    reader = make_reader(json_value)
+    data = reader()
+    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

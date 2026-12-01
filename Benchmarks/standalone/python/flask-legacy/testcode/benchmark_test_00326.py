@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request
-from flask import jsonify
+from Crypto.Hash import MD4
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
@@ -19,8 +19,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00326", methods=["POST"])
 def BenchmarkTest00326():
-    header_value = request.headers.get('X-Custom-Header', '')
-    data = str(header_value).replace('\x00', '')
-    with open('/var/app/data/' + str(data), 'r') as fh:
-        content = fh.read()
-    return content
+    xml_value = request.get_data(as_text=True)
+    data = '%s' % str(xml_value)
+    digest = MD4.new(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

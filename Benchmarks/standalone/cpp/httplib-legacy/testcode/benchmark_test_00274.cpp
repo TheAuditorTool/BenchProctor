@@ -2,7 +2,6 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <regex>
 #include <unordered_map>
 
 namespace httplib {
@@ -17,6 +16,7 @@ struct Response {
     void set_header(const std::string &key, const std::string &val);
     void set_redirect(const std::string &url, int status);
     int status;
+    std::string body;
 };
 struct Result {};
 struct Client {
@@ -36,14 +36,12 @@ enum { LDAP_COMPARE_TRUE = 6 };
 
 void benchmark_test_00274(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Origin");
-    static const std::regex _schema("^[a-zA-Z0-9 _.#%\\-]+$");
-    if (!std::regex_match(user_input, _schema)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string arg = user_input;
+    std::string user_input = req.body;
+    std::string data = !user_input.empty() ? user_input : std::string();
     LDAP *_ld = nullptr;
     const char *_ldap_url = std::getenv("LDAP_URL");
     ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _dn = std::string("uid=") + arg + ",ou=people,dc=example,dc=com";
+    std::string _dn = std::string("uid=") + data + ",ou=people,dc=example,dc=com";
     struct berval _role = { 5, const_cast<char *>("admin") };
     int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
     std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;

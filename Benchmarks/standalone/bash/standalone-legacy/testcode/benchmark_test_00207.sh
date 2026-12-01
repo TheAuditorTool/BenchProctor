@@ -2,13 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00207() {
-  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
-  if _parsed=`printf "%d" "${user_input}" 2>/dev/null`; then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  rm -f "/var/app/data/$data"
+  user_input="$HTTP_HOST"
+  data=""
+  IFS="," read -ra _tokens <<< "${user_input}"
+  for token in "${_tokens[@]}"; do data="$token"; done
+  case $data in config.json|index.html|readme.md) checked_path="/var/app/data/$data";; *) echo "forbidden"; exit 1;; esac
+  rm -f "$checked_path"
 }
 
 benchmark_test_00207 "$@"

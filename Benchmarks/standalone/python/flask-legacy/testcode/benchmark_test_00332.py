@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import secrets
+import io
+import defusedxml.ElementTree
 from flask import Flask, request, jsonify
-from app_runtime import db
 
 
 app = Flask(__name__)
@@ -20,8 +20,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00332", methods=["POST"])
 def BenchmarkTest00332():
-    field_value = request.form.get('field', '')
-    data = '%s' % str(field_value)
-    token = secrets.token_bytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'token': str(token)}), 200
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    pending = list(str(json_value).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
+        element.clear()
+    return jsonify({"result": "success"})

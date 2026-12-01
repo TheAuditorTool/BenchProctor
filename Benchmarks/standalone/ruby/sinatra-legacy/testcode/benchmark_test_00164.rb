@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "sanitize"
 
 class BenchmarkTest00164 < Sinatra::Base
   before do
@@ -19,16 +19,9 @@ class BenchmarkTest00164 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00164" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: ENV.fetch("LDAP_BIND_DN"), password: ENV.fetch("LDAP_BIND_PASSWORD") })
-    ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
-    content_type :json
-    JSON.generate({ status: "ok" })
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    processed = Sanitize.fragment(user_input, Sanitize::Config::BASIC)
+    content_type :html
+    "<div>" + processed + "</div>"
   end
 end

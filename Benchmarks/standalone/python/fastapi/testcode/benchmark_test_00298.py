@@ -1,15 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
+import os
+from starlette.middleware.sessions import SessionMiddleware
 from fastapi import FastAPI, Request
-from starlette.responses import StreamingResponse
-import json
-from pydantic import BaseModel
 from fastapi.responses import JSONResponse
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-
 app = FastAPI()
+app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
 
 
 @app.middleware("http")
@@ -25,7 +22,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00298")
-async def BenchmarkTest00298(request: Request, req: UserInput):
-    json_value = req.payload
-    data = json.loads(json_value).get('value', '')
-    return StreamingResponse(iter(['<div>' + str(data) + '</div>']), media_type='text/html')
+async def BenchmarkTest00298(request: Request):
+    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
+    data = f'{upload_name!s}'
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    request.session['data'] = str(processed)
+    return {"updated": True}

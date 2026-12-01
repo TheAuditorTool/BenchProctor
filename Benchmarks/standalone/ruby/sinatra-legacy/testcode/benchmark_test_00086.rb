@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "socket"
 
 class BenchmarkTest00086 < Sinatra::Base
   before do
@@ -19,14 +19,16 @@ class BenchmarkTest00086 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00086" do
-    user_input = params[:multipart_field].to_s
-    data = user_input ? user_input : ''
-    _cipher = OpenSSL::Cipher.new("des-ede3-cbc")
-    _cipher.encrypt
-    _cipher.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, _cipher.key_len]
-    iv = _cipher.random_iv
-    ciphertext = iv + _cipher.update(data.to_s) + _cipher.final
+    user_input = params[:upload][:filename].to_s rescue ""
+    data = "%s" % user_input
+    host = URI.parse(data).host rescue ""
+    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
+      halt 403, JSON.generate({ error: "forbidden host" })
+      return
+    end
+    target_url = data
+    TCPSocket.new(URI.parse(target_url.to_s).host, 80).close
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
+    JSON.generate({ status: "ok" })
   end
 end

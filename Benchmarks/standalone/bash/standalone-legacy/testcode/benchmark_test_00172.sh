@@ -2,12 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00172() {
-  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
-  data=""
-  IFS="," read -ra _tokens <<< "${user_input}"
-  for token in "${_tokens[@]}"; do data="$token"; done
-  reset_code=`uuidgen --time`
-  echo "$reset_code"
+  user_input="$APP_INPUT"
+  data="${user_input//$'\x00'/}"
+  _enum_re='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
+  processed="$data"
+  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users ORDER BY $processed; EXECUTE user_lookup;"
 }
 
 benchmark_test_00172 "$@"

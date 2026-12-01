@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import random
+from cryptography.hazmat.primitives import padding
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from starlette.responses import JSONResponse
-import json
-from app_runtime import db
+import os
+import hashlib
 
 
 app = FastAPI()
@@ -23,13 +24,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00222")
 async def BenchmarkTest00222(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    kind = 'json' if str(graphql_var).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(graphql_var).strip()
-        case _:
-            data = str(graphql_var)
-    token = random.randbytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JSONResponse({'token': str(token)}, status_code=200)
+    ua_value = request.headers.get('user-agent', '')
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    padder = padding.PKCS7(128).padder()
+    padded = padder.update(str(ua_value).encode()) + padder.finalize()
+    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+    ciphertext = encryptor.update(padded) + encryptor.finalize()
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

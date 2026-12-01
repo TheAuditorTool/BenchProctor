@@ -15,11 +15,9 @@ void benchmark_test_00105(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data = user_input;
-    for (char &_c : data) if (_c == '\n') _c = ' ';
-    const int _rec_size = 64;
-    int _count = std::atoi(data.c_str());
-    int _bytes = _count * _rec_size;
-    char *_recs = new (std::nothrow) char[(size_t)_bytes];
-    delete[] _recs;
+    std::string data;
+    data.reserve(user_input.size());
+    for (char _c : user_input) data.push_back(_c);
+    std::string _cmd = std::string("ls -- ") + data;
+    std::system(_cmd.c_str());
 }

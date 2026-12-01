@@ -1,7 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
+import secrets
+from dataclasses import dataclass
 from starlette.responses import JSONResponse
+from app_runtime import db
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = FastAPI()
 
@@ -18,15 +26,11 @@ async def _handle_unexpected(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"error": "internal"})
 
 
-@app.post("/BenchmarkTest00206")
-async def BenchmarkTest00206(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    data = bytes.fromhex(cookie_value).decode('utf-8', 'ignore')
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    processed = _bounded
-    requested = int(processed)
-    allocated = min(requested + 1, 2147483647)
-    return JSONResponse({'allocated': allocated}, status_code=200)
+@app.post("/BenchmarkTest00206/{id}")
+async def BenchmarkTest00206(request: Request, id: str):
+    path_value = id
+    form = FormData(payload=path_value)
+    data = form.payload
+    token = secrets.token_bytes(16).hex()
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "securerandom"
 
 class BenchmarkTest00044Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,11 +11,9 @@ class BenchmarkTest00044Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00044
-    user_input = cookies[:session_token].to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    token = SecureRandom.hex(32)
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO reset_tokens (account, token) VALUES (?, ?)", data.to_s, token]))
-    render json: { reset: "sent" }
+    user_input = request.headers["Authorization"].to_s
+    data = "#{user_input}"
+    File.delete("/var/app/data/" + data)
+    render json: { status: "ok" }
   end
 end

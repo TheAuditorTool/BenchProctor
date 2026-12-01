@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
 
 async function BenchmarkTest00092(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const [data] = String(userInput).split(',');
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
-  xpath.select("//user[name='" + processed + "']", xmlDoc);
+  const userInput = req.params.id || "";
+  const data = userInput != null ? userInput : '';
+  const _coerced = parseInt(String(data), 10);
+  const parsedId = _coerced;
+  const knex = require("knex");
+  const _knex = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+  await _knex.select("id", "name").from("users").whereRaw("name = '" + parsedId + "'");
   res.json({ done: true });
 }
 

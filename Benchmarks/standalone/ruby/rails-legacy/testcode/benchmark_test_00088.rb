@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "securerandom"
+require "net/ldap"
 
 class BenchmarkTest00088Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,11 +12,20 @@ class BenchmarkTest00088Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00088
-    user_input = request.headers["X-Custom-Header"].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    token = SecureRandom.hex(32)
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO reset_tokens (account, token) VALUES (?, ?)", data.to_s, token]))
-    render json: { reset: "sent" }
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
+      data = user_input
+    end
+    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + processed.to_s + ")")
+    render json: { status: "ok" }
   end
 end

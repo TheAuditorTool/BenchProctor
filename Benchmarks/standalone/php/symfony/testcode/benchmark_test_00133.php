@@ -11,15 +11,10 @@ class BenchmarkTest00133Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
         $data = (!empty($userInput)) ? $userInput : '';
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $processed . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
-        return new JsonResponse(["committed" => true]);
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->set('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
+        return $resp;
     }
 }

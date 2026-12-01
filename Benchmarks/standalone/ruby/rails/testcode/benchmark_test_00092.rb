@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
 class BenchmarkTest00092Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,12 +12,11 @@ class BenchmarkTest00092Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00092
-    user_input = request.headers["Authorization"].to_s
-    data = "%s" % user_input
-    unless %w[ls cat date whoami].include?(data.to_s)
-      render json: { error: "forbidden" }, status: 400
-      return
-    end
-    IO.popen(["sh", "-c", data.to_s], &:read)
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
+    values = reader.map { |node| node.value if node.value? }.compact
+    render json: { values: values }
   end
 end

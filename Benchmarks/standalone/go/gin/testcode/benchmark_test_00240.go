@@ -10,11 +10,9 @@ import (
 )
 
 func BenchmarkTest00240(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	var data string
-	if authHeader != "" {
-		data = authHeader
-	}
+	userID := c.Query("id")
+	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
+	data := applyPolicy(userID)
 	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
 	if parseErr != nil {
 		c.String(http.StatusBadRequest, "malformed order")

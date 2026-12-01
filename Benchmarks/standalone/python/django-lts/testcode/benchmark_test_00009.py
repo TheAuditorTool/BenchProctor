@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from dataclasses import dataclass
-import urllib.parse
+import io
+from lxml import etree
+import json
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 def BenchmarkTest00009(request):
-    user_id = request.GET.get('id', '')
-    form = FormData(payload=user_id)
-    data = form.payload
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JsonResponse({'status': 'ok'})
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+    raw_body = request.body.decode('utf-8')
+    try:
+        data = json.loads(raw_body).get('value', raw_body)
+    except (json.JSONDecodeError, AttributeError):
+        data = raw_body
+    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
+        element.clear()
+    return JsonResponse({"saved": True})

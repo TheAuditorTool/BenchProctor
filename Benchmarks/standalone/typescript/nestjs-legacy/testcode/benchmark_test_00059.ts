@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Res } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { serialize } from "cookie";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,13 +18,10 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00059")
-  async BenchmarkTest00059(@Headers("referer") referer: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = referer || "";
-    const data = userInput != null ? userInput : '';
-    res.append(
-      "Set-Cookie",
-      serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict" }),
-    );
-    return { created: true };
+  async BenchmarkTest00059(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const [data] = String(userInput).split(',');
+    const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
+    return fileContent;
   }
 }

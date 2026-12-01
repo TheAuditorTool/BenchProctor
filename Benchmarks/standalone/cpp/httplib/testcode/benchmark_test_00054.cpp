@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
 #include <unistd.h>
-#include <regex>
+#include <fstream>
+#include <climits>
 #include <unordered_map>
 
 namespace httplib {
@@ -19,6 +18,7 @@ struct Response {
     void set_header(const std::string &key, const std::string &val);
     void set_redirect(const std::string &url, int status);
     int status;
+    std::string body;
 };
 struct Result {};
 struct Client {
@@ -27,18 +27,18 @@ struct Client {
 };
 }
 
-void benchmark_test_00054(const httplib::Request &, httplib::Response &res)
+void benchmark_test_00054(const httplib::Request &req, httplib::Response &res)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string user_input = req.body;
     std::string data;
     data.reserve(user_input.size());
     for (char _c : user_input) data.push_back(_c);
-    static const std::regex _schema("^[a-zA-Z0-9 _.%\\-]+$");
-    if (!std::regex_match(data, _schema)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string arg = data;
-    std::string _cmd = std::string("grep ") + arg + " /var/log/app.log";
-    FILE *_p = popen(_cmd.c_str(), "r");
-    if (_p) pclose(_p);
+    std::string _joined = std::string("/var/app/data/") + data;
+    char _resolved[PATH_MAX];
+    if (!realpath(_joined.c_str(), _resolved)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    if (std::string(_resolved).rfind("/var/app/data/", 0) != 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string arg = _resolved;
+    std::ifstream _in(arg);
+    if (_in.is_open()) _in.close();
     res.set_content("ok", "text/plain");
 }

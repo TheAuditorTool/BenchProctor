@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Flask, jsonify
-from app_runtime import db
+import os
+from flask import Flask, make_response
+from flask import request, jsonify
 
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -20,14 +21,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00095", methods=["POST"])
 def BenchmarkTest00095():
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    parts = []
-    for token in str(db_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-    find_user(tree)
-    return jsonify({"result": "success"})
+    ua_value = request.headers.get('User-Agent', '')
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('session', str(ua_value), secure=True, httponly=True, samesite='Strict')
+    return resp

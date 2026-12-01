@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask import Flask, request, jsonify
-import ctypes
+from app_runtime import db
 
 
 app = Flask(__name__)
@@ -19,8 +19,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00139", methods=["POST"])
 def BenchmarkTest00139():
-    host_value = request.headers.get('Host', '')
-    data = ' '.join(str(host_value).split())
-    requested = int(str(data))
-    wrapped = ctypes.c_int32(requested + 1).value
-    return jsonify({'wrapped': wrapped}), 200
+    field_value = request.form.get('field', '')
+    parts = str(field_value).split(',')
+    data = ' '.join(parts)
+    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    if result is None:
+        return jsonify({'error': 'not found'}), 404
+    value = result['name']
+    return jsonify({'name': str(value)}), 200

@@ -1,9 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
+import yaml
+from dataclasses import dataclass
 from flask import Flask, request, jsonify
-import os
-import hashlib
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = Flask(__name__)
 
@@ -21,14 +25,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00111", methods=["POST"])
 def BenchmarkTest00111():
-    origin_value = request.headers.get('Origin', '')
-    pending = list(str(origin_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    algorithm = algorithms.ARC4(key)
-    encryptor = Cipher(algorithm, mode=None).encryptor()
-    ciphertext = encryptor.update(str(data).encode()) + encryptor.finalize()
-    return jsonify({'length': len(ciphertext)}), 200
+    field_value = request.form.get('field', '')
+    form = FormData(payload=field_value)
+    data = form.payload
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return jsonify({"result": "success"})

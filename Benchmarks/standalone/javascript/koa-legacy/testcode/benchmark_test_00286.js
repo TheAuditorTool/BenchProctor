@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const stream = require("node:stream");
+const fs = require("fs");
 
 const BenchmarkTest00286 = async (ctx) => {
-  const userInput = (ctx.request.files && ctx.request.files.file && ctx.request.files.file.name) || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("sha256")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
-  ctx.body = { ack: true };
+  const userInput = ctx.cookies.get("session_token") || "";
+  const formData = Object.freeze({ payload: userInput });
+  const data = formData.payload;
+  const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
+  ctx.body = fileContent;
 }
 
 module.exports = { BenchmarkTest00286 };

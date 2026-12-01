@@ -6,14 +6,14 @@ use Illuminate\Http\Request;
 
 class BenchmarkTest00006Controller
 {
-    public function __invoke()
+    public function __invoke(Request $request)
     {
-        $userInput = \Illuminate\Support\Facades\Redis::get('user_data');
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $outbound = new \GuzzleHttp\Psr7\Request('GET', (string)$data);
-        $http = new \GuzzleHttp\Client(['timeout' => 5]);
-        $upstream = $http->send($outbound);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->cookie('session_token', '');
+        $thunk = function () use ($userInput) { return trim($userInput); };
+        $data = $thunk();
+        $stream = function () use ($data) {
+            echo '<div class="comment">' . $data . '</div>';
+        };
+        return response()->stream($stream, 200, ['Content-Type' => 'text/html']);
     }
 }

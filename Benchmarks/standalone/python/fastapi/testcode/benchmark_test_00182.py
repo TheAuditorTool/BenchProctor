@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from cryptography.fernet import Fernet
+import numpy as np
+from fastapi import Form
 from starlette.responses import JSONResponse
-import os
 
 
 app = FastAPI()
@@ -21,12 +21,14 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00182")
-async def BenchmarkTest00182(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    pending = list(str(xml_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+async def BenchmarkTest00182(request: Request, field: str = Form('')):
+    field_value = field
+    data = '%s' % str(field_value)
+    try:
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid integer'}, status_code=400)
+    processed = _bounded
+    quantity = int(processed)
+    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
+    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)

@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00002() {
-  user_input="$PATH_INFO"
+  user_input="$1"
   data=`printf "%s" "$user_input"`
-  echo -n "$data" | md5sum
+  eval echo "~$data"
 }
 
 benchmark_test_00002 "$@"

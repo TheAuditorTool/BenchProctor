@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import { parseXmlString } from "libxmljs2";
 
 export const BenchmarkTest00041 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.referer as string) || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  res.cookie("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
+  const userInput = (req.body.payload as string) || "";
+  const transform = (v: string): string => v.trim();
+  const data: string = transform(userInput);
+  parseXmlString(String(data), { noent: false, dtdload: false, nonet: true });
   res.json({ accepted: true });
 }

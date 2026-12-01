@@ -8,12 +8,8 @@ class BenchmarkTest00171Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        $data = hex2bin($userInput);
-        $macKey = (string) getenv('PAYLOAD_MAC_KEY');
-        [$mac, $serialized] = array_pad(explode('.', (string)$data, 2), 2, '');
-        if ($macKey === '' || !hash_equals(hash_hmac('sha256', $serialized, $macKey), $mac)) { return response()->json(['error' => 'payload signature mismatch'], 403); }
-        unserialize($serialized);
+        $userInput = $request->json('variables.input', '');
+        $claims = openssl_decrypt((string)$userInput, 'aes-256-ecb', getenv('DATA_ENC_KEY'));
         return response()->json(['ok' => 1]);
     }
 }

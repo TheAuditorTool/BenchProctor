@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn benchmark_test_00112(headers: HeaderMap) -> impl IntoResponse {
-    let cookie_value = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
-    let data = cookie_value.to_string();
-    crate::shared::set_cookie(&format!("session={}; Secure; HttpOnly; SameSite=Strict", data));
+pub async fn benchmark_test_00112(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let multipart_value = {
+        let mut _mv = String::new();
+        if let Ok(Some(_field)) = multipart.next_field().await {
+            _mv = _field.text().await.unwrap_or_default();
+        }
+        _mv
+    };
+    let data = multipart_value.to_string();
+    use sha2::Digest;
+    let _ = sha2::Sha256::digest(data.as_bytes());
     Json(serde_json::json!({"count": 0})).into_response()
 }

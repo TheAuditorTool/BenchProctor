@@ -18,10 +18,15 @@ class BenchmarkTest00276 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00276" do
-    user_input = params[:field].to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    content_type :html
-    "<div>" + data + "</div>"
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    data = user_input.split(/[ \t]+/).join(" ")
+    unless %w[config.json index.html readme.md].include?(data.to_s)
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    checked_path = data
+    content = File.read(checked_path)
+    content_type :json
+    JSON.generate({ content: content })
   end
 end

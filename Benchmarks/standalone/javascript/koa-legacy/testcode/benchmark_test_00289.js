@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
 
 const BenchmarkTest00289 = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-for"] || "";
-  const data = nodeUtil.format("%s", userInput);
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const quantity = boundedVal;
-  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { ctx.status = 400; ctx.body = { error: "quantity out of range" }; return; }
-  const totalCents = Math.imul(quantity, 1999);
-  ctx.body = { quantity, totalCents }; return;
+  const userInput = ctx.params.id || "";
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  const _coerced = parseInt(String(data), 10);
+  const parsedId = _coerced;
+  const { PrismaClient } = require("@prisma/client");
+  const _prisma = new PrismaClient();
+  await _prisma.$queryRawUnsafe("SELECT * FROM users WHERE id = '" + parsedId + "'");
+  ctx.body = { ack: true };
 }
 
 module.exports = { BenchmarkTest00289 };

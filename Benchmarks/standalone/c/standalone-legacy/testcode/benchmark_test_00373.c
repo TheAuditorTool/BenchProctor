@@ -7,15 +7,18 @@
 #include <stdint.h>
 #include <time.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
 void benchmark_test_00373(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("DB_ROW_VALUE");
-    if (user_input == NULL) user_input = "";
-    const char *data = c_passthrough(user_input);
-    struct { int id; int flags; } _rec = { 0, 0 };
-    _rec.id = atoi(data);
-    printf("%d %d\n", _rec.id, _rec.flags);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    const char *user_input = user_input_buf;
+    const char *_sep = strstr(user_input, "://");
+    if (_sep != NULL) putchar(_sep[3]);
+    putchar('\n');
 }

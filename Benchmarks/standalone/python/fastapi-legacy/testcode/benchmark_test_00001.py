@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
+import os
+from starlette.middleware.sessions import SessionMiddleware
 from fastapi import FastAPI, Request
-from lxml import etree
-from starlette.responses import JSONResponse
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
+app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
 
 
 @app.middleware("http")
@@ -21,12 +23,7 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00001")
 async def BenchmarkTest00001(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    try:
-        _coerced = float(forwarded_ip)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(processed) + '"]')
+    auth_header = request.headers.get('authorization', '')
+    data, _sep, _rest = str(auth_header).partition('\x00')
+    request.session['data'] = str(data)
     return {"updated": True}

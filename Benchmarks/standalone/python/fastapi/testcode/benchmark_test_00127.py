@@ -1,16 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import os
-from starlette.responses import JSONResponse
-from starlette.responses import PlainTextResponse
+import io
+from lxml import etree
+from fastapi.responses import JSONResponse
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 app = FastAPI()
 
@@ -29,13 +22,7 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00127")
 async def BenchmarkTest00127(request: Request):
-    origin_value = request.headers.get('origin', '')
-    data = RequestPayload(origin_value).value
-    base_dir = '/var/app/data'
-    full_path = os.path.realpath(os.path.join(base_dir, data))
-    if not full_path.startswith(base_dir + os.sep):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    checked_path = full_path
-    with open(checked_path, 'r') as fh:
-        content = fh.read()
-    return PlainTextResponse(content)
+    xml_value = (await request.body()).decode('utf-8')
+    for _event, element in etree.iterparse(io.BytesIO(str(xml_value).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
+        element.clear()
+    return {"updated": True}

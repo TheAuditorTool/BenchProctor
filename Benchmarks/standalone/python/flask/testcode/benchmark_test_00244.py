@@ -1,18 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, jsonify
 import os
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
-from app_runtime import db
+from flask import Flask, session
+from flask import request, jsonify
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -28,9 +21,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00244", methods=["POST"])
 def BenchmarkTest00244():
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    reader = make_reader(db_value)
-    data = reader()
-    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
-    return jsonify({'length': len(ciphertext)}), 200
+    upload_name = request.files['upload'].filename
+    data = f'{upload_name!s}'
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    session['data'] = str(processed)
+    return jsonify({"result": "success"})

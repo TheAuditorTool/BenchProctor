@@ -1,13 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from starlette.middleware.sessions import SessionMiddleware
 from fastapi import FastAPI, Request
-from fastapi import Form
-from fastapi.responses import JSONResponse
+import re
+from starlette.responses import JSONResponse
 
 
 app = FastAPI()
-app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
 
 
 @app.middleware("http")
@@ -23,8 +20,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00047")
-async def BenchmarkTest00047(request: Request, field: str = Form('')):
-    field_value = field
-    data = f'{field_value!s}'
-    request.session.update({'data': str(data)})
-    return {"updated": True}
+async def BenchmarkTest00047(request: Request):
+    referer_value = request.headers.get('referer', '')
+    data = ' '.join(str(referer_value).split())
+    match = re.match(r'^[^@]+@([^@]+)$', str(data))
+    domain = match.group(1)
+    return JSONResponse({'domain': domain}, status_code=200)

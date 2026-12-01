@@ -11,10 +11,12 @@ class BenchmarkTest00175Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        $userInput = $request->headers->get('Host', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
         return new JsonResponse(["committed" => true]);
     }
 }

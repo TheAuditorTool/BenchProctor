@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from starlette.middleware.sessions import SessionMiddleware
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from starlette.responses import JSONResponse
+from starlette.responses import HTMLResponse
+from jinja2 import Environment
+import re
 
 
 app = FastAPI()
-app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
 
 
 @app.middleware("http")
@@ -23,12 +23,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00053")
 async def BenchmarkTest00053(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    if upload_name:
-        data = upload_name
-    else:
-        data = ''
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    request.session['data'] = str(processed)
-    return {"updated": True}
+    referer_value = request.headers.get('referer', '')
+    data = '{}'.format(referer_value)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(processed))
+    return HTMLResponse(page)

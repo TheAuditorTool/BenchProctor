@@ -8,11 +8,15 @@ class BenchmarkTest00104Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $records = (int) $data;
-        $frame = str_repeat("\0", (int) ($records * 16));
-        return response()->json(['frame_bytes' => strlen($frame)], 200);
+        $userInput = $request->cookie('session_token', '');
+        $transform = fn (string $v): string => trim($v);
+        $data = $transform($userInput);
+        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $processed = $data;
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $processed . "']/email)");
+        return response()->json(['ok' => 1]);
     }
 }

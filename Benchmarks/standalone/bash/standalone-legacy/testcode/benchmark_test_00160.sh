@@ -2,9 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00160() {
-  user_input="$APP_INPUT"
-  data="${user_input:-default}"
-  echo "$data" | openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 -pass env:DATA_ENC_KEY -out /dev/null
+  user_input="`cat /dev/stdin`"
+  data=""
+  while IFS= read -r line || [ -n "$line" ]; do data+="$line"$'\n'; done <<< "$user_input"
+  data="${data%$'\n'}"
+  reset_code="$RANDOM$RANDOM"
+  redis-cli -s /var/run/redis.sock SETEX "reset:$data" 900 "$reset_code" >/dev/null
 }
 
 benchmark_test_00160 "$@"

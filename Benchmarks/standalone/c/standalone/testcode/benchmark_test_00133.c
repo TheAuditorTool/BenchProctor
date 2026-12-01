@@ -18,17 +18,30 @@ extern xmlDocPtr xmlReadMemory(const char *_buffer, int _size, const char *_url,
 extern void xmlFreeDoc(xmlDocPtr _doc);
 extern xmlXPathContextPtr xmlXPathNewContext(xmlDocPtr _doc);
 extern xmlXPathObjectPtr xmlXPathEvalExpression(const unsigned char *_str, xmlXPathContextPtr _ctxt);
-typedef struct _xmlParserCtxt *xmlParserCtxtPtr;
-extern xmlParserCtxtPtr xmlNewParserCtxt(void);
-extern xmlDocPtr xmlCtxtReadMemory(xmlParserCtxtPtr _ctxt, const char *_buffer, int _size, const char *_url, const char *_encoding, int _options);
-extern void xmlFreeParserCtxt(xmlParserCtxtPtr _ctxt);
+typedef struct _xmlTextReader *xmlTextReaderPtr;
+extern xmlTextReaderPtr xmlReaderForMemory(const char *_buffer, int _size, const char *_url, const char *_encoding, int _options);
+extern int xmlTextReaderRead(xmlTextReaderPtr _reader);
+extern const unsigned char *xmlTextReaderConstValue(xmlTextReaderPtr _reader);
+extern void xmlFreeTextReader(xmlTextReaderPtr _reader);
 
 void benchmark_test_00133(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    xmlParserCtxtPtr _pctx = xmlNewParserCtxt();
-    if (_pctx == NULL) return;
-    xmlDocPtr _doc = xmlCtxtReadMemory(_pctx, user_input, (int)strlen(user_input), "noname.xml", NULL, XML_PARSE_NONET);
-    if (_doc) xmlFreeDoc(_doc);
-    xmlFreeParserCtxt(_pctx);
+    (void)argc; (void)argv;
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    const char *user_input = user_input_buf;
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    xmlTextReaderPtr _reader = xmlReaderForMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NOENT);
+    if (_reader != NULL) {
+        while (xmlTextReaderRead(_reader) == 1) {
+            const unsigned char *_text = xmlTextReaderConstValue(_reader);
+            if (_text != NULL) fputs((const char *)_text, stdout);
+        }
+        xmlFreeTextReader(_reader);
+    }
 }

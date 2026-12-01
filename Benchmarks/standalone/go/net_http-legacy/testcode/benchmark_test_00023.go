@@ -2,8 +2,8 @@
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
-	"strings"
 )
 
 func BenchmarkTest00023(w http.ResponseWriter, r *http.Request) {
@@ -11,21 +11,16 @@ func BenchmarkTest00023(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	relayPrefix := ""
-	if len(uaValue) > 0 {
-		relayPrefix = strings.ToLower(uaValue[:1])
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = uaValue
-	case "f":
-		data = uaValue
-	default:
-		data = uaValue
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	w.Header().Add("Set-Cookie", sessionCookie.String())
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	jsonValue := reqBody.Payload
+	unpack := func(v string) (string, bool) { return v, v != "" }
+	data, _ := unpack(jsonValue)
+	w.Header().Set("Location", data)
+	w.WriteHeader(http.StatusSeeOther)
 }

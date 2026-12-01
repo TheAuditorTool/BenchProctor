@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
-use tokio::process::Command;
+use actix_web::{HttpRequest, HttpResponse, web};
 
 #[actix_web::post("/benchmark_test_00269")]
-pub async fn benchmark_test_00269(req: HttpRequest) -> HttpResponse {
-    let referer_value = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = referer_value.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    Command::new("echo").arg(&data).output().await.ok();
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn benchmark_test_00269(req: HttpRequest, body: web::Bytes) -> HttpResponse {
+    let xml_value = String::from_utf8_lossy(&body).to_string();
+    let mut data = String::new();
+    for token in xml_value.split(',') { data = token.to_string(); }
+    use actix_web::Responder;
+    actix_web::web::Redirect::to(data.clone()).respond_to(&req).map_into_boxed_body()
 }

@@ -1,10 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.contrib.auth.models import User
+from django.core.cache import cache
+import re
 
 
 def BenchmarkTest00038(request):
-    field_value = request.POST.get('field', '')
-    data = str(field_value).replace('\x00', '')
-    User.objects.extra(where=['id = %s'], params=[data]).first()
+    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    data = f'{forwarded_ip!s}'
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    processed = data
+    cache.set('active_tenant', str(processed), None)
     return JsonResponse({"saved": True})

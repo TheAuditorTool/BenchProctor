@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import HTMLResponse
-from jinja2 import Environment
-from fastapi.responses import JSONResponse
+from starlette.responses import JSONResponse
 
 
 app = FastAPI()
@@ -22,9 +20,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00342")
 async def BenchmarkTest00342(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    parts = []
-    for token in str(header_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    return HTMLResponse(Environment(autoescape=True).from_string('{{ value }}').render(value=data))
+    host_value = request.headers.get('host', '')
+    data = ' '.join(str(host_value).split())
+    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    label = plan_labels.get(str(data))
+    value = label.upper()
+    return JSONResponse({'plan': value}, status_code=200)

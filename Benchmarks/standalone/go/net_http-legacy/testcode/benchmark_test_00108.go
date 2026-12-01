@@ -3,7 +3,8 @@ package testcode
 
 import (
 	"net/http"
-	"net/url"
+	"os/exec"
+	"strings"
 )
 
 func BenchmarkTest00108(w http.ResponseWriter, r *http.Request) {
@@ -11,18 +12,14 @@ func BenchmarkTest00108(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	refererValue := r.Header.Get("Referer")
-	var data string
-	if len(refererValue) > 0 {
-		data = refererValue
-	} else {
-		data = "default"
+	uaValue := r.Header.Get("User-Agent")
+	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
+	data := applyPolicy(uaValue)
+	cmd := exec.Command("echo", data)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
-	}
-	upstream := upstreams[data]
-	upstreamHost := upstream.Host
-	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
+	w.Write(output)
 }

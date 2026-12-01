@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from Crypto.Hash import SHA256
 from flask import Flask, request, jsonify
+from pathlib import Path
 
 
 app = Flask(__name__)
@@ -19,7 +19,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00297", methods=["POST"])
 def BenchmarkTest00297():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    data = f'{json_value!s}'
-    digest = SHA256.new(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    parts = []
+    for token in str(graphql_var).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    Path('/var/app/data/' + str(data)).write_text('data')
+    return jsonify({"result": "success"})

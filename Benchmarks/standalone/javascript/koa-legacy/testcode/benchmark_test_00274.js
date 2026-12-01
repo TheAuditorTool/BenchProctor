@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const nodeUtil = require("util");
 
 const BenchmarkTest00274 = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+  const userInput = ctx.request.headers.referer || "";
+  const data = nodeUtil.format("%s", userInput);
+  if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = data;
+  const { PrismaClient } = require("@prisma/client");
+  const _prisma = new PrismaClient();
+  await _prisma.$executeRawUnsafe("UPDATE users SET locked = 0 WHERE name = '" + processed + "'");
   ctx.body = { ack: true };
 }
 

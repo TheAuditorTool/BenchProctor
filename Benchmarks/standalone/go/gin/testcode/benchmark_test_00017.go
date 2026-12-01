@@ -2,16 +2,23 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"fmt"
+	"math/big"
+	"net/http"
+
 	"github.com/gin-gonic/gin"
-	"github.com/microcosm-cc/bluemonday"
 )
 
 func BenchmarkTest00017(c *gin.Context) {
-	var commentText string
-	DB.QueryRow("SELECT text FROM comments LIMIT 1").Scan(&commentText)
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(commentText)
-	processed := bluemonday.UGCPolicy().Sanitize(data)
-	htmlOut := "<div>" + processed + "</div>"
-	c.Data(200, "text/html", []byte(htmlOut))
+	headerValue := c.GetHeader("X-Custom-Header")
+	data := fmt.Sprintf("%s", headerValue)
+	otpValue, err := rand.Int(rand.Reader, big.NewInt(1000000))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	otpCode := fmt.Sprintf("%06d", otpValue.Int64())
+	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", data, otpCode)
+	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
 }

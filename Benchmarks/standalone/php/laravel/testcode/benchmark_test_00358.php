@@ -8,12 +8,11 @@ class BenchmarkTest00358Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = json_decode($userInput, true)['value'] ?? '';
-        $processed = \Parsedown::instance()->setSafeMode(true)->text($data);
-        $stream = function () use ($processed) {
-            echo '<div class="comment">' . $processed . '</div>';
-        };
-        return response()->stream($stream, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->header('X-Custom-Header', '');
+        $data = vsprintf('%1$s', [$userInput]);
+        if (!in_array((string)$data, ['ls', 'cat', 'date', 'whoami'], true)) { return response()->json(['error' => 'forbidden'], 403); }
+        $allowedBin = (string)$data;
+        exec('tar -czf /tmp/backup.tgz -- ' . (string)$allowedBin);
+        return response()->json(['ok' => 1]);
     }
 }

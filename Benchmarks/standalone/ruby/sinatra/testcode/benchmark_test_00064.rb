@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "digest"
 
 class BenchmarkTest00064 < Sinatra::Base
   before do
@@ -19,17 +19,10 @@ class BenchmarkTest00064 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00064" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    aes = OpenSSL::Cipher::AES.new(256, :ECB)
-    aes.encrypt
-    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
-    ciphertext = aes.update(data.to_s) + aes.final
+    user_input = params[:q].to_s
+    data = "#{user_input}"
+    digest = Digest::SHA256.base64digest(data.to_s)
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
+    JSON.generate({ digest: digest })
   end
 end

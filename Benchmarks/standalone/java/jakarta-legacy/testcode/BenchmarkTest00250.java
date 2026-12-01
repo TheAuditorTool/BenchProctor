@@ -30,15 +30,19 @@ public class BenchmarkTest00250 {
         }
     }
 
-    @GET
+    @POST
     @Path("/BenchmarkTest00250")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00250(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        String data;
-        if (forwardedIp.length() > 256) { data = forwardedIp.substring(0, 256); }
-        else { data = forwardedIp; }
-        request.getServletContext().setAttribute("siteBanner", data);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response BenchmarkTest00250(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String fieldValue = field != null ? field : "";
+        java.util.function.Supplier<String> valueSupplier = () -> fieldValue.strip();
+        String data = valueSupplier.get();
+        java.net.URI parsed = java.net.URI.create(data);
+        String parsedHost = parsed.getHost() == null ? "" : parsed.getHost();
+        if (!parsedHost.matches("^(api\\.svc\\.local|cdn\\.acmecdn\\.net)$")) { return Response.status(403).build(); }
+        String targetUrl = data;
+        response.sendRedirect(targetUrl);
+        return Response.ok().build();
     }
 }

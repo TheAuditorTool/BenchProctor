@@ -2,8 +2,9 @@
 import { Request, Response } from "express";
 
 export const BenchmarkTest00227 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = ((req.body.variables?.input) as string) || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  req.app.locals.announcement = String(data);
-  res.json({ accepted: true });
+  const userInput = (req.headers.referer as string) || "";
+  const data = userInput != null ? userInput : '';
+  const quantity = parseInt(String(data), 10);
+  const totalCents = Math.imul(quantity, 1999);
+  res.json({ quantity, totalCents }); return;
 }

@@ -44,13 +44,14 @@ public class BenchmarkTest00241 {
     @GET
     @Path("/BenchmarkTest00241")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00241(@Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String envValue = java.util.Optional.ofNullable(System.getenv("APP_INPUT")).orElse("");
-        String data = String.format("%s", envValue);
-        try (java.sql.PreparedStatement lookupStmt =
-                connection.prepareStatement("SELECT id, name FROM users WHERE name = '" + data + "'");
-             java.sql.ResultSet lookupRows = lookupStmt.executeQuery()) {
-            lookupRows.next();
+    public Response BenchmarkTest00241(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String hostValue = host != null ? host : "";
+        java.util.Random rng = new java.util.Random();
+        String randToken = String.valueOf(rng.nextInt() ^ hostValue.hashCode());
+        try (java.sql.PreparedStatement storeToken = connection.prepareStatement("UPDATE users SET token_hash = ? WHERE email = ?")) {
+            storeToken.setString(1, randToken);
+            storeToken.setString(2, hostValue);
+            storeToken.executeUpdate();
         }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }

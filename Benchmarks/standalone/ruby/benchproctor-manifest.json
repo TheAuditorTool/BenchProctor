@@ -9,13 +9,13 @@
   "language": "ruby",
   "scorer": {
     "file": "score_sarif.py",
-    "sha256": "623a8246152def2407fbb3157628d4ce6e6917f7dc6e32f95c8f106ca06b5111"
+    "sha256": "1419ac1af7a9dd9551aba9a2cc2ae6fb093abc8727b6c13e8c1b79a52d90d937"
   },
   "suites": {
     "rails": {
       "categories": 17,
-      "csv_sha256": "efa825b0468aaf0ca1b78efa8dd65d3b590889ea07c332cb1f39518b6798c1fc",
-      "expectedresults_csv": "expectedresults-2026.11.22.csv",
+      "csv_sha256": "e935ca16575f60ef3ffa49acdba7868b8f7079dd93ce29ce2cd73d2e2f984f80",
+      "expectedresults_csv": "expectedresults-2026.12.01.csv",
       "generation": "modern",
       "line": "Rails 8.1, Ruby 4.0",
       "published_files": 340,
@@ -25,8 +25,8 @@
     },
     "rails-legacy": {
       "categories": 17,
-      "csv_sha256": "057e1b35fdffdfbbfd0600ef42c2cc2c7b940aa67748652211693eba9870a107",
-      "expectedresults_csv": "expectedresults-2026.11.22.csv",
+      "csv_sha256": "9ef88c39d0e6062b986454110c828205d876224ed2263f2abd2197c599a0e132",
+      "expectedresults_csv": "expectedresults-2026.12.01.csv",
       "generation": "legacy",
       "line": "Rails 7.1, Ruby 3.2",
       "published_files": 340,
@@ -36,8 +36,8 @@
     },
     "sinatra": {
       "categories": 17,
-      "csv_sha256": "7ebb2ca1e5469a19ece57a7acd1a377970f53655db13d7844aebefdda47ab793",
-      "expectedresults_csv": "expectedresults-2026.11.22.csv",
+      "csv_sha256": "edaafe6c644865123e76f28102c14ef031d4f5a02e0b947148a2aba4a4bd7919",
+      "expectedresults_csv": "expectedresults-2026.12.01.csv",
       "generation": "modern",
       "line": "Sinatra 4, Rack 3",
       "published_files": 340,
@@ -47,8 +47,8 @@
     },
     "sinatra-legacy": {
       "categories": 17,
-      "csv_sha256": "1caad491f056fbd7dc43e84ed201f475630dbaf1d61a5578448872565190da6a",
-      "expectedresults_csv": "expectedresults-2026.11.22.csv",
+      "csv_sha256": "3457c748682156e4c6258d340dc8ee1b3d534e6b4a5d53e2d12cdcb75871a2fc",
+      "expectedresults_csv": "expectedresults-2026.12.01.csv",
       "generation": "legacy",
       "line": "Sinatra 3, Rack 2",
       "published_files": 340,
@@ -58,5 +58,5 @@
     }
   },
   "tier": "curated",
-  "version": "2026.11.22.1"
+  "version": "2026.12.01"
 }

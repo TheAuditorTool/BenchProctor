@@ -8,10 +8,10 @@ class BenchmarkTest00224Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        [$data] = [$userInput, 'http'];
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Authorization', '');
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        $sessionCookie = cookie('session', (string)$data, 0, '/', null, false, true, false, 'strict');
+        return response()->json(['ok' => 1])->withCookie($sessionCookie);
     }
 }

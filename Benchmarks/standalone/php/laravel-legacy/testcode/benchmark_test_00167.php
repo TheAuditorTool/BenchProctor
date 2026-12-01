@@ -8,13 +8,10 @@ class BenchmarkTest00167Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $data = "{$userInput}";
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        if ($item === null) { return response()->json(["error" => "not found"], 404); }
-        $price = $item->getAttribute('price');
+        $userInput = $request->getContent();
+        $thunk = function () use ($userInput) { return trim($userInput); };
+        $data = $thunk();
+        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
         return response()->json(['ok' => 1]);
     }
 }

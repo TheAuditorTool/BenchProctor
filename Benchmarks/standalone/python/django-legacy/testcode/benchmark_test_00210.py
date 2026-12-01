@@ -1,16 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import secrets
-import json
-from app_runtime import db
+from lxml import etree
+from rest_framework import serializers
 
 
 def BenchmarkTest00210(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    try:
-        data = json.loads(multipart_value).get('value', multipart_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = multipart_value
-    token = secrets.token_hex(32)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JsonResponse({'token': str(token)}, status=200)
+    cookie_value = request.COOKIES.get('session_token', '')
+    kind = 'json' if str(cookie_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(cookie_value).strip()
+        case _:
+            data = str(cookie_value)
+    class _InputSerializer(serializers.Serializer):
+        value = serializers.RegexField("^[a-zA-Z0-9 _.%~\\-]+$")
+    _ser = _InputSerializer(data={'value': str(data)})
+    if not _ser.is_valid():
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    processed = data
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    tree.xpath('/users/user[@name="' + str(processed) + '"]')
+    return JsonResponse({"saved": True})

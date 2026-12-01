@@ -11,11 +11,11 @@ class BenchmarkTest00016Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        $data = str_replace("\0", '', $userInput);
-        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::create('session')->withValue((string)$data)->withPath('/')->withSecure(true)->withHttpOnly(true)->withSameSite('strict');
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie($sessionCookie);
-        return $resp;
+        $userInput = $request->request->get('multipart_field', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        $sharedStore = new \Redis();
+        $sharedStore->connect('redis', 6379);
+        $sharedStore->set('tenant:display_name', (string) $data);
+        return new JsonResponse(["committed" => true]);
     }
 }

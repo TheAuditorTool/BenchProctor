@@ -1,130 +1,97 @@
 import { Router } from "express";
 import { BenchmarkTest00001 } from "./benchmark_test_00001";
-import { BenchmarkTest00002 } from "./benchmark_test_00002";
-import { BenchmarkTest00003 } from "./benchmark_test_00003";
-import { BenchmarkTest00004 } from "./benchmark_test_00004";
-import { BenchmarkTest00005 } from "./benchmark_test_00005";
-import { BenchmarkTest00006 } from "./benchmark_test_00006";
+import * as benchmark_test_00006 from "./benchmark_test_00006";
 import { BenchmarkTest00007 } from "./benchmark_test_00007";
-import { BenchmarkTest00008 } from "./benchmark_test_00008";
-import { BenchmarkTest00009 } from "./benchmark_test_00009";
-import { BenchmarkTest00010 } from "./benchmark_test_00010";
-import { BenchmarkTest00011 } from "./benchmark_test_00011";
+import * as benchmark_test_00011 from "./benchmark_test_00011";
 import { BenchmarkTest00012 } from "./benchmark_test_00012";
 import { BenchmarkTest00013 } from "./benchmark_test_00013";
-import { BenchmarkTest00014 } from "./benchmark_test_00014";
+import * as benchmark_test_00014 from "./benchmark_test_00014";
 import { BenchmarkTest00015 } from "./benchmark_test_00015";
-import { BenchmarkTest00016 } from "./benchmark_test_00016";
-import { BenchmarkTest00017 } from "./benchmark_test_00017";
+import * as benchmark_test_00016 from "./benchmark_test_00016";
 import { BenchmarkTest00018 } from "./benchmark_test_00018";
-import { BenchmarkTest00019 } from "./benchmark_test_00019";
-import { BenchmarkTest00020 } from "./benchmark_test_00020";
-import { BenchmarkTest00021 } from "./benchmark_test_00021";
+import * as benchmark_test_00020 from "./benchmark_test_00020";
 import { BenchmarkTest00022 } from "./benchmark_test_00022";
-import { BenchmarkTest00023 } from "./benchmark_test_00023";
 import { BenchmarkTest00024 } from "./benchmark_test_00024";
 import { BenchmarkTest00025 } from "./benchmark_test_00025";
 import { BenchmarkTest00026 } from "./benchmark_test_00026";
-import { BenchmarkTest00027 } from "./benchmark_test_00027";
-import { BenchmarkTest00028 } from "./benchmark_test_00028";
-import { BenchmarkTest00029 } from "./benchmark_test_00029";
+import * as benchmark_test_00027 from "./benchmark_test_00027";
 import { BenchmarkTest00030 } from "./benchmark_test_00030";
 import { BenchmarkTest00031 } from "./benchmark_test_00031";
 import { BenchmarkTest00032 } from "./benchmark_test_00032";
 import { BenchmarkTest00033 } from "./benchmark_test_00033";
 import { BenchmarkTest00034 } from "./benchmark_test_00034";
 import { BenchmarkTest00035 } from "./benchmark_test_00035";
-import { BenchmarkTest00036 } from "./benchmark_test_00036";
-import { BenchmarkTest00037 } from "./benchmark_test_00037";
+import * as benchmark_test_00036 from "./benchmark_test_00036";
 import { BenchmarkTest00038 } from "./benchmark_test_00038";
-import { BenchmarkTest00039 } from "./benchmark_test_00039";
-import { BenchmarkTest00040 } from "./benchmark_test_00040";
+import * as benchmark_test_00039 from "./benchmark_test_00039";
 import { BenchmarkTest00041 } from "./benchmark_test_00041";
 import { BenchmarkTest00042 } from "./benchmark_test_00042";
 import { BenchmarkTest00043 } from "./benchmark_test_00043";
-import { BenchmarkTest00044 } from "./benchmark_test_00044";
 import { BenchmarkTest00045 } from "./benchmark_test_00045";
 import { BenchmarkTest00046 } from "./benchmark_test_00046";
-import { BenchmarkTest00047 } from "./benchmark_test_00047";
+import * as benchmark_test_00047 from "./benchmark_test_00047";
 import { BenchmarkTest00048 } from "./benchmark_test_00048";
 import { BenchmarkTest00049 } from "./benchmark_test_00049";
-import { BenchmarkTest00050 } from "./benchmark_test_00050";
-import { BenchmarkTest00051 } from "./benchmark_test_00051";
+import * as benchmark_test_00050 from "./benchmark_test_00050";
+import * as benchmark_test_00051 from "./benchmark_test_00051";
 import { BenchmarkTest00052 } from "./benchmark_test_00052";
 import { BenchmarkTest00053 } from "./benchmark_test_00053";
 import { BenchmarkTest00054 } from "./benchmark_test_00054";
 import { BenchmarkTest00055 } from "./benchmark_test_00055";
 import { BenchmarkTest00056 } from "./benchmark_test_00056";
-import { BenchmarkTest00057 } from "./benchmark_test_00057";
+import * as benchmark_test_00057 from "./benchmark_test_00057";
 import { BenchmarkTest00058 } from "./benchmark_test_00058";
 import { BenchmarkTest00059 } from "./benchmark_test_00059";
 import { BenchmarkTest00060 } from "./benchmark_test_00060";
 import { BenchmarkTest00061 } from "./benchmark_test_00061";
-import { BenchmarkTest00062 } from "./benchmark_test_00062";
 import { BenchmarkTest00063 } from "./benchmark_test_00063";
-import { BenchmarkTest00064 } from "./benchmark_test_00064";
+import * as benchmark_test_00064 from "./benchmark_test_00064";
 import { BenchmarkTest00065 } from "./benchmark_test_00065";
 import { BenchmarkTest00066 } from "./benchmark_test_00066";
-import { BenchmarkTest00067 } from "./benchmark_test_00067";
-import { BenchmarkTest00068 } from "./benchmark_test_00068";
+import * as benchmark_test_00067 from "./benchmark_test_00067";
 import { BenchmarkTest00069 } from "./benchmark_test_00069";
-import { BenchmarkTest00070 } from "./benchmark_test_00070";
-import { BenchmarkTest00071 } from "./benchmark_test_00071";
-import { BenchmarkTest00072 } from "./benchmark_test_00072";
+import * as benchmark_test_00070 from "./benchmark_test_00070";
+import * as benchmark_test_00072 from "./benchmark_test_00072";
 import { BenchmarkTest00073 } from "./benchmark_test_00073";
 import { BenchmarkTest00074 } from "./benchmark_test_00074";
-import { BenchmarkTest00075 } from "./benchmark_test_00075";
+import * as benchmark_test_00075 from "./benchmark_test_00075";
 import { BenchmarkTest00076 } from "./benchmark_test_00076";
-import { BenchmarkTest00077 } from "./benchmark_test_00077";
-import { BenchmarkTest00078 } from "./benchmark_test_00078";
-import { BenchmarkTest00079 } from "./benchmark_test_00079";
-import { BenchmarkTest00080 } from "./benchmark_test_00080";
+import * as benchmark_test_00079 from "./benchmark_test_00079";
 import { BenchmarkTest00081 } from "./benchmark_test_00081";
-import { BenchmarkTest00082 } from "./benchmark_test_00082";
-import { BenchmarkTest00083 } from "./benchmark_test_00083";
+import * as benchmark_test_00082 from "./benchmark_test_00082";
 import { BenchmarkTest00084 } from "./benchmark_test_00084";
 import { BenchmarkTest00085 } from "./benchmark_test_00085";
 import { BenchmarkTest00086 } from "./benchmark_test_00086";
-import { BenchmarkTest00087 } from "./benchmark_test_00087";
 import { BenchmarkTest00088 } from "./benchmark_test_00088";
-import { BenchmarkTest00089 } from "./benchmark_test_00089";
-import { BenchmarkTest00090 } from "./benchmark_test_00090";
+import * as benchmark_test_00089 from "./benchmark_test_00089";
 import { BenchmarkTest00091 } from "./benchmark_test_00091";
-import { BenchmarkTest00092 } from "./benchmark_test_00092";
-import { BenchmarkTest00093 } from "./benchmark_test_00093";
-import { BenchmarkTest00094 } from "./benchmark_test_00094";
+import * as benchmark_test_00094 from "./benchmark_test_00094";
 import { BenchmarkTest00095 } from "./benchmark_test_00095";
-import { BenchmarkTest00096 } from "./benchmark_test_00096";
 import { BenchmarkTest00097 } from "./benchmark_test_00097";
 import { BenchmarkTest00098 } from "./benchmark_test_00098";
 import { BenchmarkTest00099 } from "./benchmark_test_00099";
 import { BenchmarkTest00100 } from "./benchmark_test_00100";
-import { BenchmarkTest00101 } from "./benchmark_test_00101";
-import { BenchmarkTest00102 } from "./benchmark_test_00102";
+import * as benchmark_test_00101 from "./benchmark_test_00101";
+import * as benchmark_test_00102 from "./benchmark_test_00102";
 import { BenchmarkTest00103 } from "./benchmark_test_00103";
 import { BenchmarkTest00104 } from "./benchmark_test_00104";
 import { BenchmarkTest00105 } from "./benchmark_test_00105";
-import { BenchmarkTest00106 } from "./benchmark_test_00106";
+import * as benchmark_test_00106 from "./benchmark_test_00106";
 import { BenchmarkTest00107 } from "./benchmark_test_00107";
-import { BenchmarkTest00108 } from "./benchmark_test_00108";
 import { BenchmarkTest00109 } from "./benchmark_test_00109";
-import { BenchmarkTest00110 } from "./benchmark_test_00110";
 import { BenchmarkTest00111 } from "./benchmark_test_00111";
 import { BenchmarkTest00112 } from "./benchmark_test_00112";
-import { BenchmarkTest00113 } from "./benchmark_test_00113";
-import { BenchmarkTest00114 } from "./benchmark_test_00114";
-import { BenchmarkTest00115 } from "./benchmark_test_00115";
+import * as benchmark_test_00113 from "./benchmark_test_00113";
+import * as benchmark_test_00115 from "./benchmark_test_00115";
 import { BenchmarkTest00116 } from "./benchmark_test_00116";
-import { BenchmarkTest00117 } from "./benchmark_test_00117";
+import * as benchmark_test_00117 from "./benchmark_test_00117";
 import { BenchmarkTest00118 } from "./benchmark_test_00118";
 import { BenchmarkTest00119 } from "./benchmark_test_00119";
 import { BenchmarkTest00120 } from "./benchmark_test_00120";
 import { BenchmarkTest00121 } from "./benchmark_test_00121";
-import { BenchmarkTest00122 } from "./benchmark_test_00122";
-import { BenchmarkTest00123 } from "./benchmark_test_00123";
-import { BenchmarkTest00124 } from "./benchmark_test_00124";
+import * as benchmark_test_00123 from "./benchmark_test_00123";
+import * as benchmark_test_00124 from "./benchmark_test_00124";
 import { BenchmarkTest00125 } from "./benchmark_test_00125";
-import { BenchmarkTest00126 } from "./benchmark_test_00126";
 import { BenchmarkTest00127 } from "./benchmark_test_00127";
 import { BenchmarkTest00128 } from "./benchmark_test_00128";
 import { BenchmarkTest00129 } from "./benchmark_test_00129";
@@ -132,92 +99,66 @@ import { BenchmarkTest00130 } from "./benchmark_test_00130";
 import { BenchmarkTest00131 } from "./benchmark_test_00131";
 import { BenchmarkTest00132 } from "./benchmark_test_00132";
 import { BenchmarkTest00133 } from "./benchmark_test_00133";
-import { BenchmarkTest00134 } from "./benchmark_test_00134";
-import { BenchmarkTest00135 } from "./benchmark_test_00135";
 import { BenchmarkTest00136 } from "./benchmark_test_00136";
 import { BenchmarkTest00137 } from "./benchmark_test_00137";
 import { BenchmarkTest00138 } from "./benchmark_test_00138";
-import { BenchmarkTest00139 } from "./benchmark_test_00139";
+import * as benchmark_test_00139 from "./benchmark_test_00139";
 import { BenchmarkTest00140 } from "./benchmark_test_00140";
 import { BenchmarkTest00141 } from "./benchmark_test_00141";
 import { BenchmarkTest00142 } from "./benchmark_test_00142";
 import { BenchmarkTest00143 } from "./benchmark_test_00143";
-import { BenchmarkTest00144 } from "./benchmark_test_00144";
-import { BenchmarkTest00145 } from "./benchmark_test_00145";
+import * as benchmark_test_00144 from "./benchmark_test_00144";
+import * as benchmark_test_00145 from "./benchmark_test_00145";
 import { BenchmarkTest00146 } from "./benchmark_test_00146";
-import { BenchmarkTest00147 } from "./benchmark_test_00147";
 import { BenchmarkTest00148 } from "./benchmark_test_00148";
-import { BenchmarkTest00149 } from "./benchmark_test_00149";
-import { BenchmarkTest00150 } from "./benchmark_test_00150";
+import * as benchmark_test_00150 from "./benchmark_test_00150";
 import { BenchmarkTest00151 } from "./benchmark_test_00151";
-import { BenchmarkTest00152 } from "./benchmark_test_00152";
-import { BenchmarkTest00153 } from "./benchmark_test_00153";
+import * as benchmark_test_00153 from "./benchmark_test_00153";
 import { BenchmarkTest00154 } from "./benchmark_test_00154";
 import { BenchmarkTest00155 } from "./benchmark_test_00155";
-import { BenchmarkTest00156 } from "./benchmark_test_00156";
+import * as benchmark_test_00156 from "./benchmark_test_00156";
 import { BenchmarkTest00157 } from "./benchmark_test_00157";
-import { BenchmarkTest00158 } from "./benchmark_test_00158";
-import { BenchmarkTest00159 } from "./benchmark_test_00159";
 import { BenchmarkTest00160 } from "./benchmark_test_00160";
-import { BenchmarkTest00161 } from "./benchmark_test_00161";
-import { BenchmarkTest00162 } from "./benchmark_test_00162";
-import { BenchmarkTest00163 } from "./benchmark_test_00163";
-import { BenchmarkTest00164 } from "./benchmark_test_00164";
-import { BenchmarkTest00165 } from "./benchmark_test_00165";
-import { BenchmarkTest00166 } from "./benchmark_test_00166";
-import { BenchmarkTest00167 } from "./benchmark_test_00167";
+import * as benchmark_test_00161 from "./benchmark_test_00161";
+import * as benchmark_test_00162 from "./benchmark_test_00162";
+import * as benchmark_test_00164 from "./benchmark_test_00164";
+import * as benchmark_test_00165 from "./benchmark_test_00165";
+import * as benchmark_test_00167 from "./benchmark_test_00167";
 import { BenchmarkTest00168 } from "./benchmark_test_00168";
 import { BenchmarkTest00169 } from "./benchmark_test_00169";
 import { BenchmarkTest00170 } from "./benchmark_test_00170";
 import { BenchmarkTest00171 } from "./benchmark_test_00171";
 import { BenchmarkTest00172 } from "./benchmark_test_00172";
-import { BenchmarkTest00173 } from "./benchmark_test_00173";
-import { BenchmarkTest00174 } from "./benchmark_test_00174";
-import { BenchmarkTest00175 } from "./benchmark_test_00175";
+import * as benchmark_test_00174 from "./benchmark_test_00174";
 import { BenchmarkTest00176 } from "./benchmark_test_00176";
-import { BenchmarkTest00177 } from "./benchmark_test_00177";
 import { BenchmarkTest00178 } from "./benchmark_test_00178";
 import { BenchmarkTest00179 } from "./benchmark_test_00179";
-import { BenchmarkTest00180 } from "./benchmark_test_00180";
+import * as benchmark_test_00180 from "./benchmark_test_00180";
 import { BenchmarkTest00181 } from "./benchmark_test_00181";
-import { BenchmarkTest00182 } from "./benchmark_test_00182";
-import { BenchmarkTest00183 } from "./benchmark_test_00183";
+import * as benchmark_test_00183 from "./benchmark_test_00183";
 import { BenchmarkTest00184 } from "./benchmark_test_00184";
 import { BenchmarkTest00185 } from "./benchmark_test_00185";
-import { BenchmarkTest00186 } from "./benchmark_test_00186";
-import { BenchmarkTest00187 } from "./benchmark_test_00187";
+import * as benchmark_test_00187 from "./benchmark_test_00187";
 import { BenchmarkTest00188 } from "./benchmark_test_00188";
 import { BenchmarkTest00189 } from "./benchmark_test_00189";
 import { BenchmarkTest00190 } from "./benchmark_test_00190";
 import { BenchmarkTest00191 } from "./benchmark_test_00191";
 import { BenchmarkTest00192 } from "./benchmark_test_00192";
-import { BenchmarkTest00193 } from "./benchmark_test_00193";
-import { BenchmarkTest00194 } from "./benchmark_test_00194";
-import { BenchmarkTest00195 } from "./benchmark_test_00195";
-import { BenchmarkTest00196 } from "./benchmark_test_00196";
+import * as benchmark_test_00193 from "./benchmark_test_00193";
+import * as benchmark_test_00194 from "./benchmark_test_00194";
+import * as benchmark_test_00195 from "./benchmark_test_00195";
 import { BenchmarkTest00197 } from "./benchmark_test_00197";
-import { BenchmarkTest00198 } from "./benchmark_test_00198";
-import { BenchmarkTest00199 } from "./benchmark_test_00199";
-import { BenchmarkTest00200 } from "./benchmark_test_00200";
+import * as benchmark_test_00199 from "./benchmark_test_00199";
+import * as benchmark_test_00200 from "./benchmark_test_00200";
 import { BenchmarkTest00201 } from "./benchmark_test_00201";
-import { BenchmarkTest00202 } from "./benchmark_test_00202";
 import { BenchmarkTest00203 } from "./benchmark_test_00203";
-import { BenchmarkTest00204 } from "./benchmark_test_00204";
+import * as benchmark_test_00204 from "./benchmark_test_00204";
 import { BenchmarkTest00205 } from "./benchmark_test_00205";
-import { BenchmarkTest00206 } from "./benchmark_test_00206";
-import { BenchmarkTest00207 } from "./benchmark_test_00207";
-import { BenchmarkTest00208 } from "./benchmark_test_00208";
+import * as benchmark_test_00207 from "./benchmark_test_00207";
 import { BenchmarkTest00209 } from "./benchmark_test_00209";
-import { BenchmarkTest00210 } from "./benchmark_test_00210";
-import { BenchmarkTest00211 } from "./benchmark_test_00211";
-import { BenchmarkTest00212 } from "./benchmark_test_00212";
-import { BenchmarkTest00213 } from "./benchmark_test_00213";
-import { BenchmarkTest00214 } from "./benchmark_test_00214";
-import { BenchmarkTest00215 } from "./benchmark_test_00215";
-import { BenchmarkTest00216 } from "./benchmark_test_00216";
-import { BenchmarkTest00217 } from "./benchmark_test_00217";
-import { BenchmarkTest00218 } from "./benchmark_test_00218";
-import { BenchmarkTest00219 } from "./benchmark_test_00219";
+import * as benchmark_test_00212 from "./benchmark_test_00212";
+import * as benchmark_test_00213 from "./benchmark_test_00213";
+import * as benchmark_test_00219 from "./benchmark_test_00219";
 import { BenchmarkTest00220 } from "./benchmark_test_00220";
 import { BenchmarkTest00221 } from "./benchmark_test_00221";
 import { BenchmarkTest00222 } from "./benchmark_test_00222";
@@ -225,78 +166,62 @@ import { BenchmarkTest00223 } from "./benchmark_test_00223";
 import { BenchmarkTest00224 } from "./benchmark_test_00224";
 import { BenchmarkTest00225 } from "./benchmark_test_00225";
 import { BenchmarkTest00226 } from "./benchmark_test_00226";
-import { BenchmarkTest00227 } from "./benchmark_test_00227";
 import { BenchmarkTest00228 } from "./benchmark_test_00228";
 import { BenchmarkTest00229 } from "./benchmark_test_00229";
-import { BenchmarkTest00230 } from "./benchmark_test_00230";
+import * as benchmark_test_00230 from "./benchmark_test_00230";
 import { BenchmarkTest00231 } from "./benchmark_test_00231";
-import { BenchmarkTest00232 } from "./benchmark_test_00232";
+import * as benchmark_test_00232 from "./benchmark_test_00232";
 import { BenchmarkTest00233 } from "./benchmark_test_00233";
 import { BenchmarkTest00234 } from "./benchmark_test_00234";
 import { BenchmarkTest00235 } from "./benchmark_test_00235";
-import { BenchmarkTest00236 } from "./benchmark_test_00236";
 import { BenchmarkTest00237 } from "./benchmark_test_00237";
-import { BenchmarkTest00238 } from "./benchmark_test_00238";
+import * as benchmark_test_00238 from "./benchmark_test_00238";
 import { BenchmarkTest00239 } from "./benchmark_test_00239";
-import { BenchmarkTest00240 } from "./benchmark_test_00240";
+import * as benchmark_test_00240 from "./benchmark_test_00240";
 import { BenchmarkTest00241 } from "./benchmark_test_00241";
 import { BenchmarkTest00242 } from "./benchmark_test_00242";
-import { BenchmarkTest00243 } from "./benchmark_test_00243";
-import { BenchmarkTest00244 } from "./benchmark_test_00244";
-import { BenchmarkTest00245 } from "./benchmark_test_00245";
+import * as benchmark_test_00244 from "./benchmark_test_00244";
+import * as benchmark_test_00245 from "./benchmark_test_00245";
 import { BenchmarkTest00246 } from "./benchmark_test_00246";
-import { BenchmarkTest00247 } from "./benchmark_test_00247";
-import { BenchmarkTest00248 } from "./benchmark_test_00248";
-import { BenchmarkTest00249 } from "./benchmark_test_00249";
+import * as benchmark_test_00249 from "./benchmark_test_00249";
 import { BenchmarkTest00250 } from "./benchmark_test_00250";
 import { BenchmarkTest00251 } from "./benchmark_test_00251";
-import { BenchmarkTest00252 } from "./benchmark_test_00252";
-import { BenchmarkTest00253 } from "./benchmark_test_00253";
+import * as benchmark_test_00253 from "./benchmark_test_00253";
 import { BenchmarkTest00254 } from "./benchmark_test_00254";
 import { BenchmarkTest00255 } from "./benchmark_test_00255";
 import { BenchmarkTest00256 } from "./benchmark_test_00256";
 import { BenchmarkTest00257 } from "./benchmark_test_00257";
-import { BenchmarkTest00258 } from "./benchmark_test_00258";
+import * as benchmark_test_00258 from "./benchmark_test_00258";
 import { BenchmarkTest00259 } from "./benchmark_test_00259";
-import { BenchmarkTest00260 } from "./benchmark_test_00260";
+import * as benchmark_test_00260 from "./benchmark_test_00260";
 import { BenchmarkTest00261 } from "./benchmark_test_00261";
 import { BenchmarkTest00262 } from "./benchmark_test_00262";
-import { BenchmarkTest00263 } from "./benchmark_test_00263";
-import { BenchmarkTest00264 } from "./benchmark_test_00264";
-import { BenchmarkTest00265 } from "./benchmark_test_00265";
-import { BenchmarkTest00266 } from "./benchmark_test_00266";
-import { BenchmarkTest00267 } from "./benchmark_test_00267";
-import { BenchmarkTest00268 } from "./benchmark_test_00268";
+import * as benchmark_test_00267 from "./benchmark_test_00267";
 import { BenchmarkTest00269 } from "./benchmark_test_00269";
 import { BenchmarkTest00270 } from "./benchmark_test_00270";
 import { BenchmarkTest00271 } from "./benchmark_test_00271";
 import { BenchmarkTest00272 } from "./benchmark_test_00272";
 import { BenchmarkTest00273 } from "./benchmark_test_00273";
 import { BenchmarkTest00274 } from "./benchmark_test_00274";
-import { BenchmarkTest00275 } from "./benchmark_test_00275";
-import { BenchmarkTest00276 } from "./benchmark_test_00276";
+import * as benchmark_test_00275 from "./benchmark_test_00275";
 import { BenchmarkTest00277 } from "./benchmark_test_00277";
-import { BenchmarkTest00278 } from "./benchmark_test_00278";
-import { BenchmarkTest00279 } from "./benchmark_test_00279";
-import { BenchmarkTest00280 } from "./benchmark_test_00280";
+import * as benchmark_test_00278 from "./benchmark_test_00278";
+import * as benchmark_test_00279 from "./benchmark_test_00279";
 import { BenchmarkTest00281 } from "./benchmark_test_00281";
 import { BenchmarkTest00282 } from "./benchmark_test_00282";
-import { BenchmarkTest00283 } from "./benchmark_test_00283";
-import { BenchmarkTest00284 } from "./benchmark_test_00284";
-import { BenchmarkTest00285 } from "./benchmark_test_00285";
+import * as benchmark_test_00283 from "./benchmark_test_00283";
+import * as benchmark_test_00284 from "./benchmark_test_00284";
+import * as benchmark_test_00285 from "./benchmark_test_00285";
 import { BenchmarkTest00286 } from "./benchmark_test_00286";
-import { BenchmarkTest00287 } from "./benchmark_test_00287";
+import * as benchmark_test_00287 from "./benchmark_test_00287";
 import { BenchmarkTest00288 } from "./benchmark_test_00288";
 import { BenchmarkTest00289 } from "./benchmark_test_00289";
 import { BenchmarkTest00290 } from "./benchmark_test_00290";
-import { BenchmarkTest00291 } from "./benchmark_test_00291";
-import { BenchmarkTest00292 } from "./benchmark_test_00292";
-import { BenchmarkTest00293 } from "./benchmark_test_00293";
-import { BenchmarkTest00294 } from "./benchmark_test_00294";
+import * as benchmark_test_00292 from "./benchmark_test_00292";
 import { BenchmarkTest00295 } from "./benchmark_test_00295";
 import { BenchmarkTest00296 } from "./benchmark_test_00296";
 import { BenchmarkTest00297 } from "./benchmark_test_00297";
-import { BenchmarkTest00298 } from "./benchmark_test_00298";
+import * as benchmark_test_00298 from "./benchmark_test_00298";
 import { BenchmarkTest00299 } from "./benchmark_test_00299";
 import { BenchmarkTest00300 } from "./benchmark_test_00300";
 import { BenchmarkTest00301 } from "./benchmark_test_00301";
@@ -304,61 +229,45 @@ import { BenchmarkTest00302 } from "./benchmark_test_00302";
 import { BenchmarkTest00303 } from "./benchmark_test_00303";
 import { BenchmarkTest00304 } from "./benchmark_test_00304";
 import { BenchmarkTest00305 } from "./benchmark_test_00305";
-import { BenchmarkTest00306 } from "./benchmark_test_00306";
-import { BenchmarkTest00307 } from "./benchmark_test_00307";
 import { BenchmarkTest00308 } from "./benchmark_test_00308";
 import { BenchmarkTest00309 } from "./benchmark_test_00309";
-import { BenchmarkTest00310 } from "./benchmark_test_00310";
+import * as benchmark_test_00310 from "./benchmark_test_00310";
 import { BenchmarkTest00311 } from "./benchmark_test_00311";
-import { BenchmarkTest00312 } from "./benchmark_test_00312";
-import { BenchmarkTest00313 } from "./benchmark_test_00313";
+import * as benchmark_test_00312 from "./benchmark_test_00312";
+import * as benchmark_test_00313 from "./benchmark_test_00313";
 import { BenchmarkTest00314 } from "./benchmark_test_00314";
-import { BenchmarkTest00315 } from "./benchmark_test_00315";
-import { BenchmarkTest00316 } from "./benchmark_test_00316";
-import { BenchmarkTest00317 } from "./benchmark_test_00317";
-import { BenchmarkTest00318 } from "./benchmark_test_00318";
+import * as benchmark_test_00315 from "./benchmark_test_00315";
+import * as benchmark_test_00317 from "./benchmark_test_00317";
 import { BenchmarkTest00319 } from "./benchmark_test_00319";
 import { BenchmarkTest00320 } from "./benchmark_test_00320";
 import { BenchmarkTest00321 } from "./benchmark_test_00321";
-import { BenchmarkTest00322 } from "./benchmark_test_00322";
-import { BenchmarkTest00323 } from "./benchmark_test_00323";
-import { BenchmarkTest00324 } from "./benchmark_test_00324";
-import { BenchmarkTest00325 } from "./benchmark_test_00325";
-import { BenchmarkTest00326 } from "./benchmark_test_00326";
+import * as benchmark_test_00326 from "./benchmark_test_00326";
 import { BenchmarkTest00327 } from "./benchmark_test_00327";
-import { BenchmarkTest00328 } from "./benchmark_test_00328";
-import { BenchmarkTest00329 } from "./benchmark_test_00329";
-import { BenchmarkTest00330 } from "./benchmark_test_00330";
-import { BenchmarkTest00331 } from "./benchmark_test_00331";
-import { BenchmarkTest00332 } from "./benchmark_test_00332";
-import { BenchmarkTest00333 } from "./benchmark_test_00333";
-import { BenchmarkTest00334 } from "./benchmark_test_00334";
+import * as benchmark_test_00329 from "./benchmark_test_00329";
+import * as benchmark_test_00331 from "./benchmark_test_00331";
 import { BenchmarkTest00335 } from "./benchmark_test_00335";
 import { BenchmarkTest00336 } from "./benchmark_test_00336";
 import { BenchmarkTest00337 } from "./benchmark_test_00337";
 import { BenchmarkTest00338 } from "./benchmark_test_00338";
-import { BenchmarkTest00339 } from "./benchmark_test_00339";
-import { BenchmarkTest00340 } from "./benchmark_test_00340";
+import * as benchmark_test_00339 from "./benchmark_test_00339";
+import * as benchmark_test_00340 from "./benchmark_test_00340";
 import { BenchmarkTest00341 } from "./benchmark_test_00341";
 import { BenchmarkTest00342 } from "./benchmark_test_00342";
-import { BenchmarkTest00343 } from "./benchmark_test_00343";
 import { BenchmarkTest00344 } from "./benchmark_test_00344";
 import { BenchmarkTest00345 } from "./benchmark_test_00345";
 import { BenchmarkTest00346 } from "./benchmark_test_00346";
 import { BenchmarkTest00347 } from "./benchmark_test_00347";
 import { BenchmarkTest00348 } from "./benchmark_test_00348";
-import { BenchmarkTest00349 } from "./benchmark_test_00349";
-import { BenchmarkTest00350 } from "./benchmark_test_00350";
-import { BenchmarkTest00351 } from "./benchmark_test_00351";
 import { BenchmarkTest00352 } from "./benchmark_test_00352";
-import { BenchmarkTest00353 } from "./benchmark_test_00353";
 import { BenchmarkTest00354 } from "./benchmark_test_00354";
 import { BenchmarkTest00355 } from "./benchmark_test_00355";
 import { BenchmarkTest00356 } from "./benchmark_test_00356";
 import { BenchmarkTest00357 } from "./benchmark_test_00357";
 import { BenchmarkTest00358 } from "./benchmark_test_00358";
 import { BenchmarkTest00359 } from "./benchmark_test_00359";
-import { BenchmarkTest00360 } from "./benchmark_test_00360";
+import router_1 from "./router_1";
+import router_2 from "./router_2";
+import router_3 from "./router_3";
 import { NextFunction, Request, Response } from "express";
 
 const router = Router();
@@ -368,365 +277,279 @@ const securityHeaders = (req: Request, res: Response, next: NextFunction): void 
 };
 router.use(securityHeaders);
 router.post("/BenchmarkTest00001", BenchmarkTest00001);
-router.post("/BenchmarkTest00002", BenchmarkTest00002);
-router.post("/BenchmarkTest00003", BenchmarkTest00003);
-router.post("/BenchmarkTest00004", BenchmarkTest00004);
-router.post("/BenchmarkTest00005", BenchmarkTest00005);
-router.post("/BenchmarkTest00006", BenchmarkTest00006);
+router.post("/BenchmarkTest00006", benchmark_test_00006.BenchmarkTest00006);
 router.post("/BenchmarkTest00007", BenchmarkTest00007);
-router.post("/BenchmarkTest00008", BenchmarkTest00008);
-router.post("/BenchmarkTest00009", BenchmarkTest00009);
-router.post("/BenchmarkTest00010", BenchmarkTest00010);
-router.post("/BenchmarkTest00011", BenchmarkTest00011);
-router.post("/BenchmarkTest00012", BenchmarkTest00012);
+router.post("/BenchmarkTest00011", benchmark_test_00011.BenchmarkTest00011);
 router.post("/BenchmarkTest00013", BenchmarkTest00013);
-router.post("/BenchmarkTest00014", BenchmarkTest00014);
-router.post("/BenchmarkTest00015/:id", BenchmarkTest00015);
-router.post("/BenchmarkTest00016", BenchmarkTest00016);
-router.post("/BenchmarkTest00017", BenchmarkTest00017);
-router.post("/BenchmarkTest00018", BenchmarkTest00018);
-router.post("/BenchmarkTest00019", BenchmarkTest00019);
-router.post("/BenchmarkTest00020", BenchmarkTest00020);
-router.post("/BenchmarkTest00021", BenchmarkTest00021);
-router.post("/BenchmarkTest00022", BenchmarkTest00022);
-router.post("/BenchmarkTest00023", BenchmarkTest00023);
-router.post("/BenchmarkTest00024", BenchmarkTest00024);
+router.post("/BenchmarkTest00014", benchmark_test_00014.BenchmarkTest00014);
+router.post("/BenchmarkTest00016", benchmark_test_00016.BenchmarkTest00016);
+router.post("/BenchmarkTest00020", benchmark_test_00020.BenchmarkTest00020);
 router.post("/BenchmarkTest00025", BenchmarkTest00025);
-router.post("/BenchmarkTest00026", BenchmarkTest00026);
-router.post("/BenchmarkTest00027", BenchmarkTest00027);
-router.post("/BenchmarkTest00028", BenchmarkTest00028);
-router.post("/BenchmarkTest00029", BenchmarkTest00029);
-router.post("/BenchmarkTest00030", BenchmarkTest00030);
-router.post("/BenchmarkTest00031", BenchmarkTest00031);
-router.post("/BenchmarkTest00032/:id", BenchmarkTest00032);
+router.post("/BenchmarkTest00027", benchmark_test_00027.BenchmarkTest00027);
 router.post("/BenchmarkTest00033", BenchmarkTest00033);
-router.post("/BenchmarkTest00034", BenchmarkTest00034);
-router.post("/BenchmarkTest00035", BenchmarkTest00035);
-router.post("/BenchmarkTest00036", BenchmarkTest00036);
-router.post("/BenchmarkTest00037", BenchmarkTest00037);
-router.post("/BenchmarkTest00038", BenchmarkTest00038);
-router.post("/BenchmarkTest00039", BenchmarkTest00039);
-router.post("/BenchmarkTest00040", BenchmarkTest00040);
+router.post("/BenchmarkTest00036", benchmark_test_00036.BenchmarkTest00036);
+router.post("/BenchmarkTest00039", benchmark_test_00039.BenchmarkTest00039);
 router.post("/BenchmarkTest00041", BenchmarkTest00041);
-router.post("/BenchmarkTest00042", BenchmarkTest00042);
-router.post("/BenchmarkTest00043", BenchmarkTest00043);
-router.post("/BenchmarkTest00044", BenchmarkTest00044);
-router.post("/BenchmarkTest00045", BenchmarkTest00045);
 router.post("/BenchmarkTest00046", BenchmarkTest00046);
-router.post("/BenchmarkTest00047", BenchmarkTest00047);
-router.post("/BenchmarkTest00048", BenchmarkTest00048);
-router.post("/BenchmarkTest00049", BenchmarkTest00049);
-router.post("/BenchmarkTest00050", BenchmarkTest00050);
-router.post("/BenchmarkTest00051", BenchmarkTest00051);
+router.post("/BenchmarkTest00047", benchmark_test_00047.BenchmarkTest00047);
+router.post("/BenchmarkTest00050", benchmark_test_00050.BenchmarkTest00050);
+router.post("/BenchmarkTest00051", benchmark_test_00051.BenchmarkTest00051);
 router.post("/BenchmarkTest00052", BenchmarkTest00052);
-router.post("/BenchmarkTest00053", BenchmarkTest00053);
-router.post("/BenchmarkTest00054", BenchmarkTest00054);
 router.post("/BenchmarkTest00055", BenchmarkTest00055);
-router.post("/BenchmarkTest00056", BenchmarkTest00056);
-router.post("/BenchmarkTest00057", BenchmarkTest00057);
-router.post("/BenchmarkTest00058", BenchmarkTest00058);
+router.post("/BenchmarkTest00057", benchmark_test_00057.BenchmarkTest00057);
 router.post("/BenchmarkTest00059", BenchmarkTest00059);
 router.post("/BenchmarkTest00060", BenchmarkTest00060);
 router.post("/BenchmarkTest00061", BenchmarkTest00061);
-router.post("/BenchmarkTest00062", BenchmarkTest00062);
-router.post("/BenchmarkTest00063", BenchmarkTest00063);
-router.post("/BenchmarkTest00064", BenchmarkTest00064);
+router.post("/BenchmarkTest00063/:id", BenchmarkTest00063);
+router.post("/BenchmarkTest00064", benchmark_test_00064.BenchmarkTest00064);
 router.post("/BenchmarkTest00065", BenchmarkTest00065);
 router.post("/BenchmarkTest00066", BenchmarkTest00066);
-router.post("/BenchmarkTest00067", BenchmarkTest00067);
-router.post("/BenchmarkTest00068", BenchmarkTest00068);
-router.post("/BenchmarkTest00069/:id", BenchmarkTest00069);
-router.post("/BenchmarkTest00070", BenchmarkTest00070);
-router.post("/BenchmarkTest00071", BenchmarkTest00071);
-router.post("/BenchmarkTest00072", BenchmarkTest00072);
-router.post("/BenchmarkTest00073", BenchmarkTest00073);
-router.post("/BenchmarkTest00074", BenchmarkTest00074);
-router.post("/BenchmarkTest00075", BenchmarkTest00075);
+router.post("/BenchmarkTest00067/:id", benchmark_test_00067.BenchmarkTest00067);
+router.post("/BenchmarkTest00070", benchmark_test_00070.BenchmarkTest00070);
+router.post("/BenchmarkTest00072", benchmark_test_00072.BenchmarkTest00072);
+router.post("/BenchmarkTest00075/:id", benchmark_test_00075.BenchmarkTest00075);
 router.post("/BenchmarkTest00076", BenchmarkTest00076);
-router.post("/BenchmarkTest00077", BenchmarkTest00077);
-router.post("/BenchmarkTest00078", BenchmarkTest00078);
-router.post("/BenchmarkTest00079", BenchmarkTest00079);
-router.post("/BenchmarkTest00080", BenchmarkTest00080);
-router.post("/BenchmarkTest00081", BenchmarkTest00081);
-router.post("/BenchmarkTest00082", BenchmarkTest00082);
-router.post("/BenchmarkTest00083", BenchmarkTest00083);
-router.post("/BenchmarkTest00084", BenchmarkTest00084);
-router.post("/BenchmarkTest00085", BenchmarkTest00085);
-router.post("/BenchmarkTest00086", BenchmarkTest00086);
-router.post("/BenchmarkTest00087", BenchmarkTest00087);
-router.post("/BenchmarkTest00088", BenchmarkTest00088);
-router.post("/BenchmarkTest00089", BenchmarkTest00089);
-router.post("/BenchmarkTest00090", BenchmarkTest00090);
+router.post("/BenchmarkTest00079", benchmark_test_00079.BenchmarkTest00079);
+router.post("/BenchmarkTest00082", benchmark_test_00082.BenchmarkTest00082);
+router.post("/BenchmarkTest00088/:id", BenchmarkTest00088);
+router.post("/BenchmarkTest00089", benchmark_test_00089.BenchmarkTest00089);
 router.post("/BenchmarkTest00091", BenchmarkTest00091);
-router.post("/BenchmarkTest00092", BenchmarkTest00092);
-router.post("/BenchmarkTest00093", BenchmarkTest00093);
-router.post("/BenchmarkTest00094", BenchmarkTest00094);
-router.post("/BenchmarkTest00095", BenchmarkTest00095);
-router.post("/BenchmarkTest00096", BenchmarkTest00096);
-router.post("/BenchmarkTest00097", BenchmarkTest00097);
+router.post("/BenchmarkTest00094", benchmark_test_00094.BenchmarkTest00094);
 router.post("/BenchmarkTest00098", BenchmarkTest00098);
-router.post("/BenchmarkTest00099", BenchmarkTest00099);
 router.post("/BenchmarkTest00100", BenchmarkTest00100);
-router.post("/BenchmarkTest00101", BenchmarkTest00101);
-router.post("/BenchmarkTest00102", BenchmarkTest00102);
+router.post("/BenchmarkTest00101", benchmark_test_00101.BenchmarkTest00101);
+router.post("/BenchmarkTest00102", benchmark_test_00102.BenchmarkTest00102);
 router.post("/BenchmarkTest00103", BenchmarkTest00103);
 router.post("/BenchmarkTest00104", BenchmarkTest00104);
 router.post("/BenchmarkTest00105", BenchmarkTest00105);
-router.post("/BenchmarkTest00106", BenchmarkTest00106);
+router.post("/BenchmarkTest00106", benchmark_test_00106.BenchmarkTest00106);
 router.post("/BenchmarkTest00107", BenchmarkTest00107);
-router.post("/BenchmarkTest00108", BenchmarkTest00108);
-router.post("/BenchmarkTest00109", BenchmarkTest00109);
-router.post("/BenchmarkTest00110", BenchmarkTest00110);
-router.post("/BenchmarkTest00111", BenchmarkTest00111);
 router.post("/BenchmarkTest00112", BenchmarkTest00112);
-router.post("/BenchmarkTest00113", BenchmarkTest00113);
-router.post("/BenchmarkTest00114", BenchmarkTest00114);
-router.post("/BenchmarkTest00115", BenchmarkTest00115);
+router.post("/BenchmarkTest00113", benchmark_test_00113.BenchmarkTest00113);
+router.post("/BenchmarkTest00115", benchmark_test_00115.BenchmarkTest00115);
 router.post("/BenchmarkTest00116", BenchmarkTest00116);
-router.post("/BenchmarkTest00117", BenchmarkTest00117);
+router.post("/BenchmarkTest00117", benchmark_test_00117.BenchmarkTest00117);
 router.post("/BenchmarkTest00118", BenchmarkTest00118);
 router.post("/BenchmarkTest00119", BenchmarkTest00119);
 router.post("/BenchmarkTest00120", BenchmarkTest00120);
-router.post("/BenchmarkTest00121", BenchmarkTest00121);
-router.post("/BenchmarkTest00122", BenchmarkTest00122);
-router.post("/BenchmarkTest00123", BenchmarkTest00123);
-router.post("/BenchmarkTest00124", BenchmarkTest00124);
+router.post("/BenchmarkTest00123", benchmark_test_00123.BenchmarkTest00123);
+router.post("/BenchmarkTest00124", benchmark_test_00124.BenchmarkTest00124);
 router.post("/BenchmarkTest00125", BenchmarkTest00125);
-router.post("/BenchmarkTest00126", BenchmarkTest00126);
-router.post("/BenchmarkTest00127", BenchmarkTest00127);
 router.post("/BenchmarkTest00128", BenchmarkTest00128);
 router.post("/BenchmarkTest00129", BenchmarkTest00129);
 router.post("/BenchmarkTest00130", BenchmarkTest00130);
-router.post("/BenchmarkTest00131", BenchmarkTest00131);
-router.post("/BenchmarkTest00132", BenchmarkTest00132);
-router.post("/BenchmarkTest00133/:id", BenchmarkTest00133);
-router.post("/BenchmarkTest00134", BenchmarkTest00134);
-router.post("/BenchmarkTest00135", BenchmarkTest00135);
-router.post("/BenchmarkTest00136", BenchmarkTest00136);
 router.post("/BenchmarkTest00137", BenchmarkTest00137);
 router.post("/BenchmarkTest00138", BenchmarkTest00138);
-router.post("/BenchmarkTest00139", BenchmarkTest00139);
-router.post("/BenchmarkTest00140", BenchmarkTest00140);
+router.post("/BenchmarkTest00139", benchmark_test_00139.BenchmarkTest00139);
 router.post("/BenchmarkTest00141", BenchmarkTest00141);
 router.post("/BenchmarkTest00142", BenchmarkTest00142);
 router.post("/BenchmarkTest00143", BenchmarkTest00143);
-router.post("/BenchmarkTest00144", BenchmarkTest00144);
-router.post("/BenchmarkTest00145", BenchmarkTest00145);
+router.post("/BenchmarkTest00144", benchmark_test_00144.BenchmarkTest00144);
+router.post("/BenchmarkTest00145", benchmark_test_00145.BenchmarkTest00145);
 router.post("/BenchmarkTest00146", BenchmarkTest00146);
-router.post("/BenchmarkTest00147", BenchmarkTest00147);
-router.post("/BenchmarkTest00148", BenchmarkTest00148);
-router.post("/BenchmarkTest00149", BenchmarkTest00149);
-router.post("/BenchmarkTest00150", BenchmarkTest00150);
+router.post("/BenchmarkTest00150", benchmark_test_00150.BenchmarkTest00150);
 router.post("/BenchmarkTest00151", BenchmarkTest00151);
-router.post("/BenchmarkTest00152", BenchmarkTest00152);
-router.post("/BenchmarkTest00153", BenchmarkTest00153);
+router.post("/BenchmarkTest00153/:id", benchmark_test_00153.BenchmarkTest00153);
 router.post("/BenchmarkTest00154", BenchmarkTest00154);
 router.post("/BenchmarkTest00155", BenchmarkTest00155);
-router.post("/BenchmarkTest00156", BenchmarkTest00156);
-router.post("/BenchmarkTest00157/:id", BenchmarkTest00157);
-router.post("/BenchmarkTest00158", BenchmarkTest00158);
-router.post("/BenchmarkTest00159", BenchmarkTest00159);
-router.post("/BenchmarkTest00160", BenchmarkTest00160);
-router.post("/BenchmarkTest00161", BenchmarkTest00161);
-router.post("/BenchmarkTest00162/:id", BenchmarkTest00162);
-router.post("/BenchmarkTest00163", BenchmarkTest00163);
-router.post("/BenchmarkTest00164", BenchmarkTest00164);
-router.post("/BenchmarkTest00165", BenchmarkTest00165);
-router.post("/BenchmarkTest00166", BenchmarkTest00166);
-router.post("/BenchmarkTest00167", BenchmarkTest00167);
-router.post("/BenchmarkTest00168", BenchmarkTest00168);
-router.post("/BenchmarkTest00169", BenchmarkTest00169);
-router.post("/BenchmarkTest00170", BenchmarkTest00170);
+router.post("/BenchmarkTest00156", benchmark_test_00156.BenchmarkTest00156);
+router.post("/BenchmarkTest00161", benchmark_test_00161.BenchmarkTest00161);
+router.post("/BenchmarkTest00162", benchmark_test_00162.BenchmarkTest00162);
+router.post("/BenchmarkTest00164", benchmark_test_00164.BenchmarkTest00164);
+router.post("/BenchmarkTest00165", benchmark_test_00165.BenchmarkTest00165);
+router.post("/BenchmarkTest00167", benchmark_test_00167.BenchmarkTest00167);
 router.post("/BenchmarkTest00171", BenchmarkTest00171);
 router.post("/BenchmarkTest00172", BenchmarkTest00172);
-router.post("/BenchmarkTest00173", BenchmarkTest00173);
-router.post("/BenchmarkTest00174", BenchmarkTest00174);
-router.post("/BenchmarkTest00175", BenchmarkTest00175);
-router.post("/BenchmarkTest00176", BenchmarkTest00176);
-router.post("/BenchmarkTest00177", BenchmarkTest00177);
+router.post("/BenchmarkTest00174", benchmark_test_00174.BenchmarkTest00174);
 router.post("/BenchmarkTest00178", BenchmarkTest00178);
 router.post("/BenchmarkTest00179", BenchmarkTest00179);
-router.post("/BenchmarkTest00180", BenchmarkTest00180);
+router.post("/BenchmarkTest00180", benchmark_test_00180.BenchmarkTest00180);
 router.post("/BenchmarkTest00181", BenchmarkTest00181);
-router.post("/BenchmarkTest00182", BenchmarkTest00182);
-router.post("/BenchmarkTest00183/:id", BenchmarkTest00183);
-router.post("/BenchmarkTest00184", BenchmarkTest00184);
-router.post("/BenchmarkTest00185", BenchmarkTest00185);
-router.post("/BenchmarkTest00186", BenchmarkTest00186);
-router.post("/BenchmarkTest00187", BenchmarkTest00187);
-router.post("/BenchmarkTest00188", BenchmarkTest00188);
-router.post("/BenchmarkTest00189", BenchmarkTest00189);
+router.post("/BenchmarkTest00183", benchmark_test_00183.BenchmarkTest00183);
+router.post("/BenchmarkTest00187", benchmark_test_00187.BenchmarkTest00187);
+router.post("/BenchmarkTest00188/:id", BenchmarkTest00188);
 router.post("/BenchmarkTest00190", BenchmarkTest00190);
-router.post("/BenchmarkTest00191", BenchmarkTest00191);
 router.post("/BenchmarkTest00192", BenchmarkTest00192);
-router.post("/BenchmarkTest00193", BenchmarkTest00193);
-router.post("/BenchmarkTest00194", BenchmarkTest00194);
-router.post("/BenchmarkTest00195", BenchmarkTest00195);
-router.post("/BenchmarkTest00196", BenchmarkTest00196);
+router.post("/BenchmarkTest00193", benchmark_test_00193.BenchmarkTest00193);
+router.post("/BenchmarkTest00194", benchmark_test_00194.BenchmarkTest00194);
+router.post("/BenchmarkTest00195", benchmark_test_00195.BenchmarkTest00195);
 router.post("/BenchmarkTest00197", BenchmarkTest00197);
-router.post("/BenchmarkTest00198", BenchmarkTest00198);
-router.post("/BenchmarkTest00199", BenchmarkTest00199);
-router.post("/BenchmarkTest00200", BenchmarkTest00200);
-router.post("/BenchmarkTest00201", BenchmarkTest00201);
-router.post("/BenchmarkTest00202", BenchmarkTest00202);
-router.post("/BenchmarkTest00203", BenchmarkTest00203);
-router.post("/BenchmarkTest00204/:id", BenchmarkTest00204);
+router.post("/BenchmarkTest00199", benchmark_test_00199.BenchmarkTest00199);
+router.post("/BenchmarkTest00200", benchmark_test_00200.BenchmarkTest00200);
+router.post("/BenchmarkTest00204", benchmark_test_00204.BenchmarkTest00204);
 router.post("/BenchmarkTest00205", BenchmarkTest00205);
-router.post("/BenchmarkTest00206", BenchmarkTest00206);
-router.post("/BenchmarkTest00207", BenchmarkTest00207);
-router.post("/BenchmarkTest00208", BenchmarkTest00208);
+router.post("/BenchmarkTest00207", benchmark_test_00207.BenchmarkTest00207);
 router.post("/BenchmarkTest00209", BenchmarkTest00209);
-router.post("/BenchmarkTest00210", BenchmarkTest00210);
-router.post("/BenchmarkTest00211/:id", BenchmarkTest00211);
-router.post("/BenchmarkTest00212", BenchmarkTest00212);
-router.post("/BenchmarkTest00213", BenchmarkTest00213);
-router.post("/BenchmarkTest00214", BenchmarkTest00214);
-router.post("/BenchmarkTest00215", BenchmarkTest00215);
-router.post("/BenchmarkTest00216", BenchmarkTest00216);
-router.post("/BenchmarkTest00217", BenchmarkTest00217);
-router.post("/BenchmarkTest00218", BenchmarkTest00218);
-router.post("/BenchmarkTest00219", BenchmarkTest00219);
-router.post("/BenchmarkTest00220", BenchmarkTest00220);
-router.post("/BenchmarkTest00221", BenchmarkTest00221);
-router.post("/BenchmarkTest00222", BenchmarkTest00222);
-router.post("/BenchmarkTest00223", BenchmarkTest00223);
-router.post("/BenchmarkTest00224", BenchmarkTest00224);
-router.post("/BenchmarkTest00225", BenchmarkTest00225);
+router.post("/BenchmarkTest00212", benchmark_test_00212.BenchmarkTest00212);
+router.post("/BenchmarkTest00213", benchmark_test_00213.BenchmarkTest00213);
+router.post("/BenchmarkTest00219", benchmark_test_00219.BenchmarkTest00219);
 router.post("/BenchmarkTest00226", BenchmarkTest00226);
-router.post("/BenchmarkTest00227", BenchmarkTest00227);
-router.post("/BenchmarkTest00228", BenchmarkTest00228);
 router.post("/BenchmarkTest00229", BenchmarkTest00229);
-router.post("/BenchmarkTest00230", BenchmarkTest00230);
-router.post("/BenchmarkTest00231", BenchmarkTest00231);
-router.post("/BenchmarkTest00232", BenchmarkTest00232);
+router.post("/BenchmarkTest00230", benchmark_test_00230.BenchmarkTest00230);
+router.post("/BenchmarkTest00232", benchmark_test_00232.BenchmarkTest00232);
 router.post("/BenchmarkTest00233", BenchmarkTest00233);
 router.post("/BenchmarkTest00234", BenchmarkTest00234);
 router.post("/BenchmarkTest00235", BenchmarkTest00235);
-router.post("/BenchmarkTest00236", BenchmarkTest00236);
 router.post("/BenchmarkTest00237", BenchmarkTest00237);
-router.post("/BenchmarkTest00238", BenchmarkTest00238);
+router.post("/BenchmarkTest00238", benchmark_test_00238.BenchmarkTest00238);
 router.post("/BenchmarkTest00239", BenchmarkTest00239);
-router.post("/BenchmarkTest00240", BenchmarkTest00240);
-router.post("/BenchmarkTest00241", BenchmarkTest00241);
-router.post("/BenchmarkTest00242", BenchmarkTest00242);
-router.post("/BenchmarkTest00243", BenchmarkTest00243);
-router.post("/BenchmarkTest00244", BenchmarkTest00244);
-router.post("/BenchmarkTest00245", BenchmarkTest00245);
-router.post("/BenchmarkTest00246", BenchmarkTest00246);
-router.post("/BenchmarkTest00247", BenchmarkTest00247);
-router.post("/BenchmarkTest00248", BenchmarkTest00248);
-router.post("/BenchmarkTest00249", BenchmarkTest00249);
-router.post("/BenchmarkTest00250", BenchmarkTest00250);
+router.post("/BenchmarkTest00240", benchmark_test_00240.BenchmarkTest00240);
+router.post("/BenchmarkTest00244", benchmark_test_00244.BenchmarkTest00244);
+router.post("/BenchmarkTest00245", benchmark_test_00245.BenchmarkTest00245);
+router.post("/BenchmarkTest00249", benchmark_test_00249.BenchmarkTest00249);
 router.post("/BenchmarkTest00251", BenchmarkTest00251);
-router.post("/BenchmarkTest00252", BenchmarkTest00252);
-router.post("/BenchmarkTest00253", BenchmarkTest00253);
-router.post("/BenchmarkTest00254", BenchmarkTest00254);
-router.post("/BenchmarkTest00255/:id", BenchmarkTest00255);
-router.post("/BenchmarkTest00256", BenchmarkTest00256);
+router.post("/BenchmarkTest00253", benchmark_test_00253.BenchmarkTest00253);
 router.post("/BenchmarkTest00257", BenchmarkTest00257);
-router.post("/BenchmarkTest00258", BenchmarkTest00258);
-router.post("/BenchmarkTest00259", BenchmarkTest00259);
-router.post("/BenchmarkTest00260", BenchmarkTest00260);
-router.post("/BenchmarkTest00261", BenchmarkTest00261);
-router.post("/BenchmarkTest00262", BenchmarkTest00262);
-router.post("/BenchmarkTest00263", BenchmarkTest00263);
-router.post("/BenchmarkTest00264", BenchmarkTest00264);
-router.post("/BenchmarkTest00265", BenchmarkTest00265);
-router.post("/BenchmarkTest00266", BenchmarkTest00266);
-router.post("/BenchmarkTest00267", BenchmarkTest00267);
-router.post("/BenchmarkTest00268", BenchmarkTest00268);
-router.post("/BenchmarkTest00269", BenchmarkTest00269);
-router.post("/BenchmarkTest00270", BenchmarkTest00270);
+router.post("/BenchmarkTest00258", benchmark_test_00258.BenchmarkTest00258);
+router.post("/BenchmarkTest00259/:id", BenchmarkTest00259);
+router.post("/BenchmarkTest00260", benchmark_test_00260.BenchmarkTest00260);
+router.post("/BenchmarkTest00267", benchmark_test_00267.BenchmarkTest00267);
+router.post("/BenchmarkTest00270/:id", BenchmarkTest00270);
 router.post("/BenchmarkTest00271", BenchmarkTest00271);
 router.post("/BenchmarkTest00272", BenchmarkTest00272);
-router.post("/BenchmarkTest00273", BenchmarkTest00273);
-router.post("/BenchmarkTest00274", BenchmarkTest00274);
-router.post("/BenchmarkTest00275", BenchmarkTest00275);
-router.post("/BenchmarkTest00276", BenchmarkTest00276);
+router.post("/BenchmarkTest00275", benchmark_test_00275.BenchmarkTest00275);
 router.post("/BenchmarkTest00277", BenchmarkTest00277);
-router.post("/BenchmarkTest00278", BenchmarkTest00278);
-router.post("/BenchmarkTest00279", BenchmarkTest00279);
-router.post("/BenchmarkTest00280", BenchmarkTest00280);
-router.post("/BenchmarkTest00281", BenchmarkTest00281);
+router.post("/BenchmarkTest00278", benchmark_test_00278.BenchmarkTest00278);
+router.post("/BenchmarkTest00279", benchmark_test_00279.BenchmarkTest00279);
 router.post("/BenchmarkTest00282", BenchmarkTest00282);
-router.post("/BenchmarkTest00283", BenchmarkTest00283);
-router.post("/BenchmarkTest00284", BenchmarkTest00284);
-router.post("/BenchmarkTest00285", BenchmarkTest00285);
+router.post("/BenchmarkTest00283", benchmark_test_00283.BenchmarkTest00283);
+router.post("/BenchmarkTest00284", benchmark_test_00284.BenchmarkTest00284);
+router.post("/BenchmarkTest00285", benchmark_test_00285.BenchmarkTest00285);
 router.post("/BenchmarkTest00286", BenchmarkTest00286);
-router.post("/BenchmarkTest00287", BenchmarkTest00287);
-router.post("/BenchmarkTest00288", BenchmarkTest00288);
+router.post("/BenchmarkTest00287", benchmark_test_00287.BenchmarkTest00287);
 router.post("/BenchmarkTest00289", BenchmarkTest00289);
 router.post("/BenchmarkTest00290", BenchmarkTest00290);
-router.post("/BenchmarkTest00291", BenchmarkTest00291);
-router.post("/BenchmarkTest00292", BenchmarkTest00292);
-router.post("/BenchmarkTest00293", BenchmarkTest00293);
-router.post("/BenchmarkTest00294", BenchmarkTest00294);
+router.post("/BenchmarkTest00292", benchmark_test_00292.BenchmarkTest00292);
 router.post("/BenchmarkTest00295", BenchmarkTest00295);
-router.post("/BenchmarkTest00296", BenchmarkTest00296);
 router.post("/BenchmarkTest00297", BenchmarkTest00297);
-router.post("/BenchmarkTest00298", BenchmarkTest00298);
-router.post("/BenchmarkTest00299", BenchmarkTest00299);
-router.post("/BenchmarkTest00300", BenchmarkTest00300);
+router.post("/BenchmarkTest00298", benchmark_test_00298.BenchmarkTest00298);
 router.post("/BenchmarkTest00301", BenchmarkTest00301);
-router.post("/BenchmarkTest00302", BenchmarkTest00302);
 router.post("/BenchmarkTest00303", BenchmarkTest00303);
 router.post("/BenchmarkTest00304", BenchmarkTest00304);
-router.post("/BenchmarkTest00305", BenchmarkTest00305);
-router.post("/BenchmarkTest00306", BenchmarkTest00306);
-router.post("/BenchmarkTest00307", BenchmarkTest00307);
 router.post("/BenchmarkTest00308", BenchmarkTest00308);
-router.post("/BenchmarkTest00309", BenchmarkTest00309);
-router.post("/BenchmarkTest00310", BenchmarkTest00310);
-router.post("/BenchmarkTest00311", BenchmarkTest00311);
-router.post("/BenchmarkTest00312/:id", BenchmarkTest00312);
-router.post("/BenchmarkTest00313", BenchmarkTest00313);
+router.post("/BenchmarkTest00310", benchmark_test_00310.BenchmarkTest00310);
+router.post("/BenchmarkTest00312", benchmark_test_00312.BenchmarkTest00312);
+router.post("/BenchmarkTest00313", benchmark_test_00313.BenchmarkTest00313);
 router.post("/BenchmarkTest00314", BenchmarkTest00314);
-router.post("/BenchmarkTest00315", BenchmarkTest00315);
-router.post("/BenchmarkTest00316", BenchmarkTest00316);
-router.post("/BenchmarkTest00317", BenchmarkTest00317);
-router.post("/BenchmarkTest00318/:id", BenchmarkTest00318);
+router.post("/BenchmarkTest00315", benchmark_test_00315.BenchmarkTest00315);
+router.post("/BenchmarkTest00317", benchmark_test_00317.BenchmarkTest00317);
 router.post("/BenchmarkTest00319", BenchmarkTest00319);
-router.post("/BenchmarkTest00320/:id", BenchmarkTest00320);
 router.post("/BenchmarkTest00321", BenchmarkTest00321);
-router.post("/BenchmarkTest00322", BenchmarkTest00322);
-router.post("/BenchmarkTest00323", BenchmarkTest00323);
-router.post("/BenchmarkTest00324", BenchmarkTest00324);
-router.post("/BenchmarkTest00325", BenchmarkTest00325);
-router.post("/BenchmarkTest00326", BenchmarkTest00326);
-router.post("/BenchmarkTest00327", BenchmarkTest00327);
-router.post("/BenchmarkTest00328/:id", BenchmarkTest00328);
-router.post("/BenchmarkTest00329", BenchmarkTest00329);
-router.post("/BenchmarkTest00330", BenchmarkTest00330);
-router.post("/BenchmarkTest00331", BenchmarkTest00331);
-router.post("/BenchmarkTest00332", BenchmarkTest00332);
-router.post("/BenchmarkTest00333", BenchmarkTest00333);
-router.post("/BenchmarkTest00334", BenchmarkTest00334);
-router.post("/BenchmarkTest00335", BenchmarkTest00335);
-router.post("/BenchmarkTest00336", BenchmarkTest00336);
+router.post("/BenchmarkTest00326", benchmark_test_00326.BenchmarkTest00326);
+router.post("/BenchmarkTest00329/:id", benchmark_test_00329.BenchmarkTest00329);
+router.post("/BenchmarkTest00331", benchmark_test_00331.BenchmarkTest00331);
 router.post("/BenchmarkTest00337", BenchmarkTest00337);
 router.post("/BenchmarkTest00338", BenchmarkTest00338);
-router.post("/BenchmarkTest00339", BenchmarkTest00339);
-router.post("/BenchmarkTest00340", BenchmarkTest00340);
-router.post("/BenchmarkTest00341", BenchmarkTest00341);
-router.post("/BenchmarkTest00342", BenchmarkTest00342);
-router.post("/BenchmarkTest00343", BenchmarkTest00343);
+router.post("/BenchmarkTest00339", benchmark_test_00339.BenchmarkTest00339);
+router.post("/BenchmarkTest00340", benchmark_test_00340.BenchmarkTest00340);
 router.post("/BenchmarkTest00344", BenchmarkTest00344);
-router.post("/BenchmarkTest00345", BenchmarkTest00345);
-router.post("/BenchmarkTest00346", BenchmarkTest00346);
-router.post("/BenchmarkTest00347/:id", BenchmarkTest00347);
-router.post("/BenchmarkTest00348", BenchmarkTest00348);
-router.post("/BenchmarkTest00349", BenchmarkTest00349);
-router.post("/BenchmarkTest00350", BenchmarkTest00350);
-router.post("/BenchmarkTest00351", BenchmarkTest00351);
-router.post("/BenchmarkTest00352", BenchmarkTest00352);
-router.post("/BenchmarkTest00353", BenchmarkTest00353);
-router.post("/BenchmarkTest00354", BenchmarkTest00354);
-router.post("/BenchmarkTest00355", BenchmarkTest00355);
 router.post("/BenchmarkTest00356", BenchmarkTest00356);
 router.post("/BenchmarkTest00357", BenchmarkTest00357);
-router.post("/BenchmarkTest00358", BenchmarkTest00358);
 router.post("/BenchmarkTest00359", BenchmarkTest00359);
-router.post("/BenchmarkTest00360", BenchmarkTest00360);
+const routeTable = [
+  { path: "/BenchmarkTest00012", handler: BenchmarkTest00012 },
+  { path: "/BenchmarkTest00015", handler: BenchmarkTest00015 },
+  { path: "/BenchmarkTest00018/:id", handler: BenchmarkTest00018 },
+  { path: "/BenchmarkTest00022/:id", handler: BenchmarkTest00022 },
+  { path: "/BenchmarkTest00024", handler: BenchmarkTest00024 },
+  { path: "/BenchmarkTest00026", handler: BenchmarkTest00026 },
+  { path: "/BenchmarkTest00030", handler: BenchmarkTest00030 },
+  { path: "/BenchmarkTest00031", handler: BenchmarkTest00031 },
+  { path: "/BenchmarkTest00032", handler: BenchmarkTest00032 },
+  { path: "/BenchmarkTest00034", handler: BenchmarkTest00034 },
+  { path: "/BenchmarkTest00035", handler: BenchmarkTest00035 },
+  { path: "/BenchmarkTest00038/:id", handler: BenchmarkTest00038 },
+  { path: "/BenchmarkTest00042", handler: BenchmarkTest00042 },
+  { path: "/BenchmarkTest00043", handler: BenchmarkTest00043 },
+  { path: "/BenchmarkTest00045", handler: BenchmarkTest00045 },
+  { path: "/BenchmarkTest00048", handler: BenchmarkTest00048 },
+  { path: "/BenchmarkTest00049", handler: BenchmarkTest00049 },
+  { path: "/BenchmarkTest00053", handler: BenchmarkTest00053 },
+  { path: "/BenchmarkTest00054", handler: BenchmarkTest00054 },
+  { path: "/BenchmarkTest00056", handler: BenchmarkTest00056 },
+  { path: "/BenchmarkTest00058", handler: BenchmarkTest00058 },
+  { path: "/BenchmarkTest00069", handler: BenchmarkTest00069 },
+  { path: "/BenchmarkTest00073", handler: BenchmarkTest00073 },
+  { path: "/BenchmarkTest00074", handler: BenchmarkTest00074 },
+  { path: "/BenchmarkTest00081", handler: BenchmarkTest00081 },
+  { path: "/BenchmarkTest00084", handler: BenchmarkTest00084 },
+  { path: "/BenchmarkTest00085", handler: BenchmarkTest00085 },
+  { path: "/BenchmarkTest00086", handler: BenchmarkTest00086 },
+  { path: "/BenchmarkTest00095", handler: BenchmarkTest00095 },
+  { path: "/BenchmarkTest00097", handler: BenchmarkTest00097 },
+  { path: "/BenchmarkTest00099", handler: BenchmarkTest00099 },
+  { path: "/BenchmarkTest00109", handler: BenchmarkTest00109 },
+  { path: "/BenchmarkTest00111", handler: BenchmarkTest00111 },
+  { path: "/BenchmarkTest00121", handler: BenchmarkTest00121 },
+  { path: "/BenchmarkTest00127", handler: BenchmarkTest00127 },
+  { path: "/BenchmarkTest00131", handler: BenchmarkTest00131 },
+  { path: "/BenchmarkTest00132", handler: BenchmarkTest00132 },
+  { path: "/BenchmarkTest00133", handler: BenchmarkTest00133 },
+  { path: "/BenchmarkTest00136", handler: BenchmarkTest00136 },
+  { path: "/BenchmarkTest00140", handler: BenchmarkTest00140 },
+  { path: "/BenchmarkTest00148", handler: BenchmarkTest00148 },
+  { path: "/BenchmarkTest00157", handler: BenchmarkTest00157 },
+  { path: "/BenchmarkTest00160", handler: BenchmarkTest00160 },
+  { path: "/BenchmarkTest00168", handler: BenchmarkTest00168 },
+  { path: "/BenchmarkTest00169", handler: BenchmarkTest00169 },
+  { path: "/BenchmarkTest00170", handler: BenchmarkTest00170 },
+  { path: "/BenchmarkTest00176", handler: BenchmarkTest00176 },
+  { path: "/BenchmarkTest00184", handler: BenchmarkTest00184 },
+  { path: "/BenchmarkTest00185", handler: BenchmarkTest00185 },
+  { path: "/BenchmarkTest00189", handler: BenchmarkTest00189 },
+  { path: "/BenchmarkTest00191", handler: BenchmarkTest00191 },
+  { path: "/BenchmarkTest00201", handler: BenchmarkTest00201 },
+  { path: "/BenchmarkTest00203", handler: BenchmarkTest00203 },
+  { path: "/BenchmarkTest00220", handler: BenchmarkTest00220 },
+  { path: "/BenchmarkTest00221", handler: BenchmarkTest00221 },
+  { path: "/BenchmarkTest00222", handler: BenchmarkTest00222 },
+  { path: "/BenchmarkTest00223", handler: BenchmarkTest00223 },
+  { path: "/BenchmarkTest00224", handler: BenchmarkTest00224 },
+  { path: "/BenchmarkTest00225", handler: BenchmarkTest00225 },
+  { path: "/BenchmarkTest00228", handler: BenchmarkTest00228 },
+  { path: "/BenchmarkTest00231", handler: BenchmarkTest00231 },
+  { path: "/BenchmarkTest00241", handler: BenchmarkTest00241 },
+  { path: "/BenchmarkTest00242", handler: BenchmarkTest00242 },
+  { path: "/BenchmarkTest00246", handler: BenchmarkTest00246 },
+  { path: "/BenchmarkTest00250/:id", handler: BenchmarkTest00250 },
+  { path: "/BenchmarkTest00254", handler: BenchmarkTest00254 },
+  { path: "/BenchmarkTest00255", handler: BenchmarkTest00255 },
+  { path: "/BenchmarkTest00256", handler: BenchmarkTest00256 },
+  { path: "/BenchmarkTest00261", handler: BenchmarkTest00261 },
+  { path: "/BenchmarkTest00262", handler: BenchmarkTest00262 },
+  { path: "/BenchmarkTest00269", handler: BenchmarkTest00269 },
+  { path: "/BenchmarkTest00273/:id", handler: BenchmarkTest00273 },
+  { path: "/BenchmarkTest00274", handler: BenchmarkTest00274 },
+  { path: "/BenchmarkTest00281", handler: BenchmarkTest00281 },
+  { path: "/BenchmarkTest00288/:id", handler: BenchmarkTest00288 },
+  { path: "/BenchmarkTest00296", handler: BenchmarkTest00296 },
+  { path: "/BenchmarkTest00299", handler: BenchmarkTest00299 },
+  { path: "/BenchmarkTest00300", handler: BenchmarkTest00300 },
+  { path: "/BenchmarkTest00302", handler: BenchmarkTest00302 },
+  { path: "/BenchmarkTest00305", handler: BenchmarkTest00305 },
+  { path: "/BenchmarkTest00309", handler: BenchmarkTest00309 },
+  { path: "/BenchmarkTest00311", handler: BenchmarkTest00311 },
+  { path: "/BenchmarkTest00320", handler: BenchmarkTest00320 },
+  { path: "/BenchmarkTest00327", handler: BenchmarkTest00327 },
+  { path: "/BenchmarkTest00335", handler: BenchmarkTest00335 },
+  { path: "/BenchmarkTest00336", handler: BenchmarkTest00336 },
+  { path: "/BenchmarkTest00341", handler: BenchmarkTest00341 },
+  { path: "/BenchmarkTest00342", handler: BenchmarkTest00342 },
+  { path: "/BenchmarkTest00345", handler: BenchmarkTest00345 },
+  { path: "/BenchmarkTest00346", handler: BenchmarkTest00346 },
+  { path: "/BenchmarkTest00347", handler: BenchmarkTest00347 },
+  { path: "/BenchmarkTest00348", handler: BenchmarkTest00348 },
+  { path: "/BenchmarkTest00352/:id", handler: BenchmarkTest00352 },
+  { path: "/BenchmarkTest00354", handler: BenchmarkTest00354 },
+  { path: "/BenchmarkTest00355", handler: BenchmarkTest00355 },
+  { path: "/BenchmarkTest00358", handler: BenchmarkTest00358 },
+];
+for (const route of routeTable) {
+  router.post(route.path, route.handler);
+}
+router.use(router_1);
+router.use(router_2);
+router.use(router_3);
 router.use((err: Error, _req: Request, res: Response, _next: NextFunction): void => {
   res.status(500).json({ error: "internal" });
 });

@@ -1,22 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import urllib.request
 import os
-import redis
+import hashlib
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-redis_client = redis.Redis.from_url(os.environ.get("REDIS_URL", "redis://cache:6379"))
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
-def BenchmarkTest00213(request):
-    redis_value = redis_client.get('user_data')
-    data = RequestPayload(redis_value).value
-    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
-    return JsonResponse({"saved": True})
+def BenchmarkTest00213(request, path_param):
+    path_value = path_param
+    reader = make_reader(path_value)
+    data = reader()
+    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
+    return JsonResponse({'length': len(ciphertext)}, status=200)

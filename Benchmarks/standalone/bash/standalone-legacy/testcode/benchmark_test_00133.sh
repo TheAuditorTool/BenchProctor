@@ -2,9 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00133() {
-  user_input="`mysql -N -e 'SELECT name FROM users LIMIT 1'`"
-  data=`echo "$user_input" | xxd -r -p 2>/dev/null || echo ""`
-  printf '%s' "$data" | xmllint --stream --nonet -
+  user_input="$HTTP_X_CUSTOM_HEADER"
+  printf -v data "%s" "${user_input}"
+  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "not a number" >&2; exit 1; fi
+  requested=$data
+  alloc_size=$((requested + 1))
+  echo "alloc:$alloc_size"
 }
 
 benchmark_test_00133 "$@"

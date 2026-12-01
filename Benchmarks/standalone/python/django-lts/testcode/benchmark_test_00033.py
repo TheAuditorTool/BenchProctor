@@ -2,9 +2,15 @@
 from django.http import JsonResponse
 
 
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
 def BenchmarkTest00033(request):
-    upload_name = request.FILES['upload'].name
-    data = ' '.join(str(upload_name).split())
-    code = compile(str(data), '<rule>', 'exec')
-    exec(code)
+    user_id = request.GET.get('id', '')
+    data = RequestPayload(user_id).value
+    eval(str(data))
     return JsonResponse({"saved": True})

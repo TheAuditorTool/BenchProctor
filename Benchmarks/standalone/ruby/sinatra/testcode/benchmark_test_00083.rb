@@ -3,9 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+require "cgi/escape"
 
 class BenchmarkTest00083 < Sinatra::Base
   before do
@@ -21,12 +19,16 @@ class BenchmarkTest00083 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00083" do
-    user_input = request.body.read
-    payload, _origin = user_input, 'http'
-    data = payload
-    result = DB[:users].where(name: data).first
-    value = result[:name]
+    user_input = params[:id].to_s
+    data = CGI.unescape(user_input)
+    resolved = File.realpath(File.join("/var/app/data", data)) rescue nil
+    unless resolved && (resolved == "/var/app/data" || resolved.start_with?("/var/app/data/"))
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    checked_path = resolved
+    File.write(checked_path, "data")
     content_type :json
-    JSON.generate({ name: value })
+    JSON.generate({ status: "ok" })
   end
 end

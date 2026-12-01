@@ -5,6 +5,9 @@
 #include <cstring>
 #include <unistd.h>
 
+struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
+struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
+
 void benchmark_test_00474(int, char **)
 {
     std::string user_input;
@@ -16,14 +19,10 @@ void benchmark_test_00474(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string _doc = std::string("{\"field\":\"") + user_input + "\"}";
-    std::string::size_type _fs = _doc.find("\"field\":\"") + 9;
-    std::string::size_type _fe = _doc.find('"', _fs);
-    std::string data = _doc.substr(_fs, _fe - _fs);
-    size_t _n = data.size();
-    char *_p = new char[_n + 1];
-    std::memcpy(_p, data.c_str(), _n + 1);
-    std::cout << _p << std::endl;
-    delete[] _p;
-    std::memset(_p, 0, _n + 1);
+    HeldValue _held(user_input);
+    const ValueSource &_vs = _held;
+    std::string data = _vs.get();
+    const char *_sep = std::strstr(data.c_str(), "://");
+    if (_sep) std::putchar(_sep[3]);
+    std::putchar('\n');
 }

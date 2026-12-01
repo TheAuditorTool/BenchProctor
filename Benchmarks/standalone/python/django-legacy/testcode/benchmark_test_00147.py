@@ -1,20 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-import os
-import hashlib
+import yaml
+from dataclasses import dataclass
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 def BenchmarkTest00147(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    reader = make_reader(ua_value)
-    data = reader()
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+    field_value = request.POST.get('field', '')
+    form = FormData(payload=field_value)
+    data = form.payload
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return JsonResponse({"saved": True})

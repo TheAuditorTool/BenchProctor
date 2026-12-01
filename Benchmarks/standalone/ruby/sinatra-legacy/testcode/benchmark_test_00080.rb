@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
 
 class BenchmarkTest00080 < Sinatra::Base
   before do
@@ -19,12 +18,14 @@ class BenchmarkTest00080 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00080" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
-    content_type :json
-    JSON.generate({ found: !account.nil? })
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    data = user_input ? user_input : ''
+    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    processed = data
+    content_type :html
+    "<div>" + processed + "</div>"
   end
 end

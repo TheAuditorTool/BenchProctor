@@ -7,27 +7,28 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_payload { const char *value; };
-
 void benchmark_test_00509(int argc, char **argv)
 {
     (void)argc; (void)argv;
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    long _clen = 0;
+    const char *_cl = getenv("CONTENT_LENGTH");
+    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
+    if (_clen > 0) {
+        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
+        size_t _got = fread(user_input_buf, 1, _rn, stdin);
+        user_input_buf[_got] = '\0';
     }
     const char *user_input = user_input_buf;
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    size_t _n = strlen(data);
-    char *_p = malloc(_n + 1);
+    char data[512];
+    size_t _li = 0;
+    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
+    data[_li] = '\0';
+    char *_p = malloc(strlen(data) + 1);
     if (_p == NULL) return;
-    memcpy(_p, data, _n + 1);
+    strcpy(_p, data);
+    if (strchr(_p, ';') != NULL) { free(_p); return; }
     printf("%s\n", _p);
     free(_p);
-    memset(_p, 0, _n + 1);
 }

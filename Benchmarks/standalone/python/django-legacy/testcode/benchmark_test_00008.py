@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.core.cache import cache
-import re
+from app_runtime import db
 
 
 def BenchmarkTest00008(request):
-    user_id = request.GET.get('id', '')
-    data, _sep, _rest = str(user_id).partition('\x00')
-    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    cache.set('active_tenant', str(processed), None)
-    return JsonResponse({"saved": True})
+    referer_value = request.META.get('HTTP_REFERER', '')
+    kind = 'json' if str(referer_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(referer_value).strip()
+        case _:
+            data = str(referer_value)
+    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    value = result['name']
+    return JsonResponse({'name': str(value)}, status=200)

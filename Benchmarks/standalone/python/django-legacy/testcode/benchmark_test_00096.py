@@ -1,14 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import socket
+import urllib.parse
 
+
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 def BenchmarkTest00096(request):
-    upload_name = request.FILES['upload'].name
-    if upload_name:
-        data = upload_name
-    else:
-        data = ''
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    request.session['data'] = str(processed)
+    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+    data = RequestPayload(auth_header).value
+    s = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
+    s.close()
     return JsonResponse({"saved": True})

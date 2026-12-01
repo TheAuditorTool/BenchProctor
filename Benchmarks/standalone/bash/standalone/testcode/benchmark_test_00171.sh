@@ -2,11 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00171() {
-  user_input="$HTTP_COOKIE"
-  normalize() { local _v="$1"; printf "%s" "$_v" | tr -d "\r\n"; }
-  data=$(normalize "$user_input")
-  checked_path="/var/app/data/$(basename -- "$data")"
-  cat "$checked_path"
+  user_input="$(cat /dev/stdin)"
+  data=""
+  IFS="," read -ra _tokens <<< "${user_input}"
+  for token in "${_tokens[@]}"; do data="$token"; done
+  case $data in config.json|index.html|readme.md) checked_path="/var/app/data/$data";; *) echo "forbidden"; exit 1;; esac
+  echo "data" > "$checked_path"
 }
 
 benchmark_test_00171 "$@"

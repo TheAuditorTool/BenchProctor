@@ -3,8 +3,6 @@ from django.http import JsonResponse
 
 
 def BenchmarkTest00007(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    data = (lambda v: v.strip())(auth_header)
-    resp = JsonResponse({'status': 'ok'})
-    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
-    return resp
+    multipart_value = request.POST.get('multipart_field', '')
+    request.session['data'] = str(multipart_value)
+    return JsonResponse({"saved": True})

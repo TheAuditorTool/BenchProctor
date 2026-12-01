@@ -18,15 +18,15 @@ class BenchmarkTest00333 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00333" do
-    user_input = params[:q].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    unless data =~ /\A[a-zA-Z0-9 _.\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    unless %w[config.json index.html readme.md].include?(data.to_s)
+      halt 403, JSON.generate({ error: "forbidden" })
       return
     end
-    processed = data
-    settings.set(:announcement, processed.to_s)
+    checked_path = data
+    File.write(checked_path, "data")
     content_type :json
     JSON.generate({ status: "ok" })
   end

@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 const BenchmarkTest00328 = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const quantity = boundedVal;
-  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { ctx.status = 400; ctx.body = { error: "quantity out of range" }; return; }
-  const totalCents = Math.imul(quantity, 1999);
-  ctx.body = { quantity, totalCents }; return;
+  const userInput = (ctx.request.body && ctx.request.body.field) || "";
+  const data = userInput != null ? userInput : '';
+  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const plan = planQuotas.get(String(data));
+  if (!plan) { ctx.status = 404; ctx.body = { error: "unknown plan" }; return; }
+  const { quota } = plan;
+  ctx.body = { quota }; return;
 }
 
 module.exports = { BenchmarkTest00328 };

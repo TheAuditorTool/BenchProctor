@@ -2,18 +2,32 @@
 package testcode
 
 import (
-	"net/url"
+	"fmt"
+	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00244(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	data := originValue
-	if _, after, ok := strings.Cut(originValue, ","); ok {
+	authHeader := c.GetHeader("Authorization")
+	data := authHeader
+	if _, after, ok := strings.Cut(authHeader, ","); ok {
 		data = after
 	}
-	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
-	c.JSON(200, gin.H{"code": "OK"})
+	var _num int
+	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
+		c.String(http.StatusBadRequest, "invalid integer")
+		return
+	}
+	if _num < 0 {
+		_num = 0
+	} else if _num > 2147483647 {
+		_num = 2147483647
+	}
+	boundedVal := strconv.Itoa(_num)
+	requested, _ := strconv.Atoi(boundedVal)
+	allocated := requested + 1
+	c.Header("X-Alloc-Size", strconv.Itoa(allocated))
 }

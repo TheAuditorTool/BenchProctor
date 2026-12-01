@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use rand::rngs::SysRng;
+use actix_web::{HttpRequest, HttpResponse};
 
 #[actix_web::post("/benchmark_test_00205")]
-pub async fn benchmark_test_00205() -> HttpResponse {
-    let db_value = crate::shared::db_fetch_one("SELECT name FROM users LIMIT 1");
-    let data = if db_value.len() <= 4096 { db_value.clone() } else { db_value.chars().take(4096).collect() };
-    let _token: u64 = rand::random();
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+pub async fn benchmark_test_00205(req: HttpRequest) -> HttpResponse {
+    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let transform = |v: String| v.trim().to_string();
+    let data = transform(header_value.clone());
+    let rows: u32 = data.parse().unwrap_or(0);
+    let _records: Vec<u8> = Vec::with_capacity((rows * 512) as usize);
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

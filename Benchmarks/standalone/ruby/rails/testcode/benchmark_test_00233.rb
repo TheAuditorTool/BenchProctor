@@ -11,9 +11,12 @@ class BenchmarkTest00233Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00233
-    user_input = request.headers["Authorization"].to_s
-    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
-    system("echo " + data)
-    render json: { status: "ok" }
+    user_input = request.headers["X-Custom-Header"].to_s
+    def _normalize_local(v)
+      v.to_s.strip
+    end
+    data = _normalize_local(user_input)
+    response.set_header("Location", data)
+    head :found
   end
 end

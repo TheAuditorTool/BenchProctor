@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "socket"
 
 class BenchmarkTest00118 < Sinatra::Base
   before do
@@ -20,8 +20,8 @@ class BenchmarkTest00118 < Sinatra::Base
   end
   post "/benchmark_test_00118" do
     user_input = request.body.read
-    data = "#{user_input}"
-    Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
+    data = user_input.split(/[ \t]+/).join(" ")
+    TCPSocket.new(URI.parse(data.to_s).host, 80).close
     content_type :json
     JSON.generate({ status: "ok" })
   end

@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import { parseXmlString } from "libxmljs2";
 
 export const BenchmarkTest00116 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (await db.query("SELECT text FROM comments WHERE post_id = $1", [1])).rows[0].text;
-  const data = String(userInput).replace(/\u0000/g, "");
-  parseXmlString(String(data), { noent: false, dtdload: false, nonet: true });
-  res.json({ accepted: true });
+  const userInput = (req.cookies?.session_token as string) || "";
+  const data = String(userInput).slice(0, 200);
+  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+  const boundedVal = _coerced;
+  const recordCount = boundedVal;
+  if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { res.status(400).json({ error: "too many records" }); return; }
+  const table = new ArrayBuffer(recordCount * 64);
+  res.json({ allocated: table.byteLength }); return;
 }

@@ -2,15 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00209() {
-  user_input="$HTTP_USER_AGENT"
-  if _parsed=`printf "%d" "${user_input}" 2>/dev/null`; then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  checked_path=`realpath -m "/var/app/data/$data"`
-  case "$checked_path" in /var/app/data/*) ;; *) echo "forbidden"; exit 1;; esac
-  echo "data" > "$checked_path"
+  user_input="$HTTP_ORIGIN"
+  normalize() { local _v="$1"; printf "%s" "$_v" | tr -d "\r\n"; }
+  data=`normalize "$user_input"`
+  _rest="${data#*://}"
+  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
 }
 
 benchmark_test_00209 "$@"

@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from Crypto.Hash import MD4
+import ldap3
+import jsonschema
 from starlette.responses import JSONResponse
+import json
+import os
 
 
 app = FastAPI()
@@ -21,7 +24,12 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00114")
 async def BenchmarkTest00114(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    data = raw_body if raw_body else 'default'
-    digest = MD4.new(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    try:
+        jsonschema.validate(str(graphql_var), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+$"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    processed = graphql_var
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(processed) + ')', attributes=['cn'])
+    return {"updated": True}

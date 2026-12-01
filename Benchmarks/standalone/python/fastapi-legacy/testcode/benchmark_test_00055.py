@@ -1,17 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import json
+import ctypes
 from starlette.responses import JSONResponse
-import asyncio
-import os
-import pika
+import json
 
-
-def _amqp_receive(queue):
-    with pika.BlockingConnection(pika.URLParameters(os.environ.get("AMQP_URL", "amqp://guest:guest@broker:5672/%2F"))) as connection:
-        channel = connection.channel()
-        channel.queue_declare(queue=queue, durable=True)
-        return channel.basic_get(queue=queue, auto_ack=True)[2]
 
 app = FastAPI()
 
@@ -30,6 +22,16 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00055")
 async def BenchmarkTest00055(request: Request):
-    msg_value = ((await asyncio.to_thread(_amqp_receive, 'app-events')) or b'').decode()
-    parsed = json.JSONDecoder().decode(str(msg_value))
-    return JSONResponse({'parsed': str(parsed)}, status_code=200)
+    xml_value = (await request.body()).decode('utf-8')
+    try:
+        data = json.loads(xml_value).get('value', xml_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = xml_value
+    try:
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid integer'}, status_code=400)
+    processed = _bounded
+    count = int(processed)
+    records = ctypes.create_string_buffer(min(count, 65536) * 64)
+    return JSONResponse({'allocated': len(records)}, status_code=200)

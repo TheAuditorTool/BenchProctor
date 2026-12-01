@@ -2,25 +2,16 @@
 package testcode
 
 import (
-	"context"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"os/exec"
-	"regexp"
-	"strings"
-	"time"
 )
 
 func BenchmarkTest00149(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	data := func(v string) string { return strings.TrimSpace(v) }(refererValue)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	processed := data
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", processed)
-	output, _ := cmd.CombinedOutput()
-	w.Write(output)
+	forwardedIP := r.Header.Get("X-Forwarded-For")
+	unpack := func(v string) (string, bool) { return v, v != "" }
+	data, _ := unpack(forwardedIP)
+	sum := sha256.Sum256([]byte(data))
+	hashStr := fmt.Sprintf("%x", sum)
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

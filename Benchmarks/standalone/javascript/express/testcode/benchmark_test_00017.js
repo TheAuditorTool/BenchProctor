@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const nunjucks = require("nunjucks");
 
 async function BenchmarkTest00017(req, res) {
-  const userInput = req.body || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data = parts.join(',');
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
-  res.json({ done: true });
+  const userInput = req.cookies.session_token || "";
+  const data = userInput != null ? userInput : '';
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const processed = data;
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
+  res.send(page);
 }
 
 module.exports = { BenchmarkTest00017 };

@@ -8,11 +8,14 @@ class BenchmarkTest00046Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        $_coerced = (float)$userInput;
+        $userInput = $request->header('Authorization', '');
+        $data = hex2bin($userInput);
+        $_coerced = (float)$data;
         $processed = $_coerced;
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $processed . "']");
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $processed . "']/email)");
         return response()->json(['ok' => 1]);
     }
 }

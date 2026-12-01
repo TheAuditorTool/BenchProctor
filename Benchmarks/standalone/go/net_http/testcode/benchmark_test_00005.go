@@ -2,20 +2,13 @@
 package testcode
 
 import (
-	"bytes"
-	"fmt"
-	"html/template"
+	"context"
 	"net/http"
+	"net/url"
 )
 
 func BenchmarkTest00005(w http.ResponseWriter, r *http.Request) {
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	data := fmt.Sprintf("%s", forwardedIP)
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Write(bioPage.Bytes())
+	userID := r.URL.Query().Get("id")
+	data, _ := url.QueryUnescape(userID)
+	r = r.WithContext(context.WithValue(r.Context(), ctxKeyData, data))
 }

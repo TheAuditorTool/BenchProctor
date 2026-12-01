@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import hashlib
+import random
 from starlette.responses import JSONResponse
 from app_runtime import db
 
@@ -20,12 +20,13 @@ async def _handle_unexpected(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"error": "internal"})
 
 
-@app.post("/BenchmarkTest00297")
-async def BenchmarkTest00297(request: Request):
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    if comment_value:
-        data = comment_value
-    else:
-        data = ''
-    digest = hashlib.md5(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+@app.post("/BenchmarkTest00297/{id}")
+async def BenchmarkTest00297(request: Request, id: str):
+    path_value = id
+    parts = []
+    for token in str(path_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    token = '%032x' % random.Random().getrandbits(128)
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

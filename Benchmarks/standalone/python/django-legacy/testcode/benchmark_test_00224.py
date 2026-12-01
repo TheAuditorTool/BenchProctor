@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
+import ctypes
+import json
 
 
 def BenchmarkTest00224(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    xml_value = request.body.decode('utf-8')
     try:
-        _coerced = float(forwarded_ip)
+        data = json.loads(xml_value).get('value', xml_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = xml_value
+    try:
+        _bounded = max(0, min(int(data), 2147483647))
     except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(processed) + '"]')
-    return JsonResponse({"saved": True})
+        return JsonResponse({'error': 'invalid integer'}, status=400)
+    processed = _bounded
+    count = int(processed)
+    records = ctypes.create_string_buffer(min(count, 65536) * 64)
+    return JsonResponse({'allocated': len(records)}, status=200)

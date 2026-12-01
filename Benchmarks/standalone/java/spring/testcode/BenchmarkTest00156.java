@@ -11,11 +11,6 @@ import org.springframework.web.bind.WebDataBinder;
 @RestController
 @Validated
 public class BenchmarkTest00156 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -26,13 +21,13 @@ public class BenchmarkTest00156 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/BenchmarkTest00156", consumes="application/json")
-    public void BenchmarkTest00156(@RequestBody GraphQLRequest req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        String data;
-        try { data = String.valueOf(Integer.parseInt(graphqlVar)); }
-        catch (NumberFormatException e) { data = graphqlVar; }
-        Files.write(Paths.get("/var/uploads/" + data), "data".getBytes());
+    @GetMapping("/BenchmarkTest00156")
+    public void BenchmarkTest00156(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String authHeader = authorization != null ? authorization : "";
+        java.io.StringWriter sw = new java.io.StringWriter();
+        new java.io.PrintWriter(sw).printf("%s", authHeader);
+        String data = sw.toString();
+        Files.delete(Paths.get("/var/app/data/" + data));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

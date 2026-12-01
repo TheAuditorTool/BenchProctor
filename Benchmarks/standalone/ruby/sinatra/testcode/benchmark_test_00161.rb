@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "yaml"
+require "net/ldap"
 
 class BenchmarkTest00161 < Sinatra::Base
   before do
@@ -19,12 +19,12 @@ class BenchmarkTest00161 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00161" do
-    user_input = params[:multipart_field].to_s
-    def _normalize_local(v)
-      v.to_s.strip
-    end
-    data = _normalize_local(user_input)
-    YAML.unsafe_load(data)
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
     content_type :json
     JSON.generate({ status: "ok" })
   end

@@ -3,10 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "securerandom"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00141 < Sinatra::Base
   before do
@@ -22,11 +18,10 @@ class BenchmarkTest00141 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00141" do
-    user_input = params[:multipart_field].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    token = SecureRandom.alphanumeric(24)
-    DB[:reset_tokens].insert(account: data.to_s, token: token)
+    user_input = request.cookies["session_token"].to_s
+    data = format("%<value>s", value: user_input)
+    RubyVM::InstructionSequence.compile(data.to_s).eval
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ status: "ok" })
   end
 end

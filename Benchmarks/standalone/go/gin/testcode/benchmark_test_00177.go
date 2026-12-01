@@ -2,24 +2,28 @@
 package testcode
 
 import (
-	"crypto/rand"
 	"fmt"
-	"math/big"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00177(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(multipartValue)
-	otpValue, err := rand.Int(rand.Reader, big.NewInt(1000000))
-	if err != nil {
+	pathValue := c.Param("id")
+	segments := strings.Split(pathValue, ",")
+	data := strings.Join(segments, " ")
+	var _num int
+	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
+		c.String(http.StatusBadRequest, "invalid id")
+		return
+	}
+	parsedId := strconv.Itoa(_num)
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE id = ?", parsedId).Scan(&matched).Error; err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	otpCode := fmt.Sprintf("%06d", otpValue.Int64())
-	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", data, otpCode)
-	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
+	c.JSON(200, gin.H{"code": "OK"})
 }

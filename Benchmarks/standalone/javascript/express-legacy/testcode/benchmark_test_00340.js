@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const libxmljs = require("libxmljs");
 
 async function BenchmarkTest00340(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const allowedFiles = new Set(["config.json", "index.html", "readme.md"]);
-  if (!allowedFiles.has(data)) { res.status(403).json({error:"forbidden"}); return; }
-  const checkedPath = "/var/app/data/" + data;
-  const fileContent = fs.readFileSync(checkedPath, "utf8");
-  res.send(fileContent);
+  const userInput = req.body || "";
+  const [data] = String(userInput).split(',');
+  libxmljs.parseXml(data, { noent: true, dtdload: true, nonet: false });
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00340 };

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-from flask import Flask, request, jsonify
+from flask import Flask, current_app
+from flask import request, jsonify
 
 
 app = Flask(__name__)
@@ -19,7 +19,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00301", methods=["POST"])
 def BenchmarkTest00301():
-    ua_value = request.headers.get('User-Agent', '')
-    data = (lambda v: v.strip())(ua_value)
-    subprocess.run('echo ' + str(data), shell=True)
+    user_id = request.args.get('id', '')
+    parts = str(user_id).split(',')
+    data = ' '.join(parts)
+    current_app.config['ACTIVE_TENANT'] = str(data)
     return jsonify({"result": "success"})

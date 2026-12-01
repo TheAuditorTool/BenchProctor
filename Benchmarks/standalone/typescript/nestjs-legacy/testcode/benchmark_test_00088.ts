@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,11 +17,13 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00088")
-  async BenchmarkTest00088(@Headers("referer") referer: string): Promise<unknown> {
-    const userInput = referer || "";
-    const data = nodeUtil.format("%s", userInput);
-    const _knex = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
-    await _knex.select("id", "name").from("users").whereRaw("name = '" + data + "'");
+  async BenchmarkTest00088(@Headers("authorization") auth: string): Promise<unknown> {
+    const userInput = auth || "";
+    const capture = (v: string) => (): string => v.trim();
+    const readInput = capture(userInput);
+    const data: string = readInput();
+    const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    eval(processed);
     return { created: true };
   }
 }

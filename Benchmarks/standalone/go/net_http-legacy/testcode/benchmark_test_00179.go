@@ -3,7 +3,7 @@ package testcode
 
 import (
 	"net/http"
-	"os"
+	"strconv"
 	"strings"
 )
 
@@ -12,16 +12,10 @@ func BenchmarkTest00179(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_, header, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
-		return
-	}
-	uploadedName := header.Filename
-	data := uploadedName
-	if _, after, ok := strings.Cut(uploadedName, ","); ok {
-		data = after
-	}
-	os.Remove("/var/app/data/" + data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	forwardedIP := r.Header.Get("X-Forwarded-For")
+	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
+	data := applyPolicy(forwardedIP)
+	requested, _ := strconv.Atoi(data)
+	wrapped := int32(requested + 1)
+	w.Header().Set("X-Wrapped", strconv.Itoa(int(wrapped)))
 }

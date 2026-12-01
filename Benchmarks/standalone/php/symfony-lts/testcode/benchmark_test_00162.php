@@ -11,10 +11,15 @@ class BenchmarkTest00162Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
+        $userInput = $request->getContent();
+        $_prefix = strtolower(substr($userInput, 0, 1));
         $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        json_decode($data, true);
+        switch ($_prefix) {
+            case 'h': $data = strtolower($userInput); break;
+            case 'f': $data = strtoupper($userInput); break;
+            default: $data = trim($userInput); break;
+        }
+        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
         return new JsonResponse(["committed" => true]);
     }
 }

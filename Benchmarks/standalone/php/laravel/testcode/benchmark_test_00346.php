@@ -8,13 +8,12 @@ class BenchmarkTest00346Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $pipes = [];
-        $snippet = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $pipes);
-        $result = stream_get_contents($pipes[1]);
-        proc_close($snippet);
+        $userInput = $request->json('payload', '');
+        $data = sprintf('%s', $userInput);
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
         return response()->json(['ok' => 1]);
     }
 }

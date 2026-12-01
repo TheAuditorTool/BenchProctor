@@ -3,7 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "dry/schema"
+require "net/ldap"
 
 class BenchmarkTest00026 < Sinatra::Base
   before do
@@ -20,10 +21,17 @@ class BenchmarkTest00026 < Sinatra::Base
   end
   post "/benchmark_test_00026" do
     user_input = params[:multipart_field].to_s
-    data = "%s" % user_input
-    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
-    values = reader.map { |node| node.value if node.value? }.compact
+    data = user_input ? user_input : ''
+    schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%\-]+\z/) }
+    unless schema.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    processed = data
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + processed.to_s + ")")
     content_type :json
-    JSON.generate({ values: values })
+    JSON.generate({ status: "ok" })
   end
 end

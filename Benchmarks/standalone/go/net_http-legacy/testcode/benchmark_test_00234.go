@@ -2,11 +2,10 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
 	"strings"
-
-	"golang.org/x/crypto/md4"
 )
 
 func BenchmarkTest00234(w http.ResponseWriter, r *http.Request) {
@@ -15,9 +14,9 @@ func BenchmarkTest00234(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	uaValue := r.Header.Get("User-Agent")
-	data := strings.ReplaceAll(uaValue, "\x00", "")
-	legacyDigest := md4.New()
-	legacyDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
+	trimField := func(v string) string { return strings.TrimSpace(v) }
+	data := trimField(uaValue)
+	sum := sha256.Sum256([]byte(data))
+	hashStr := fmt.Sprintf("%x", sum)
 	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

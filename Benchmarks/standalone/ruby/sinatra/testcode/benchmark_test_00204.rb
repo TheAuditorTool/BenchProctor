@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
 class BenchmarkTest00204 < Sinatra::Base
   before do
@@ -18,16 +19,17 @@ class BenchmarkTest00204 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00204" do
-    user_input = ENV["APP_INPUT"] || ""
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
+    user_input = request.env["HTTP_HOST"].to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    RubyVM::InstructionSequence.compile(parsed_num.to_s).eval
+    processed = data
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + processed.to_s + "']/role")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ roles: roles.map(&:text) })
   end
 end

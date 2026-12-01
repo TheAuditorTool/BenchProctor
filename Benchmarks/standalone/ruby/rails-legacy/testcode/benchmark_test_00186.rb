@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
 class BenchmarkTest00186Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,10 +11,12 @@ class BenchmarkTest00186Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00186
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    user_input = (params[:variables] || {})[:input].to_s
     transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
     data = transform.call(user_input)
-    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + data + "']")
-    render json: { status: "ok" }
+    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+    return render json: { error: "not found" }, status: 404 if match.nil?
+    domain = match[:domain].downcase
+    render json: { domain: domain }
   end
 end

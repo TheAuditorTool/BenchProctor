@@ -2,26 +2,22 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
+	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00278(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	refererValue := c.GetHeader("Referer")
+	trimField := func(v string) string { return strings.TrimSpace(v) }
+	data := trimField(refererValue)
+	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
+	if xmlErr != nil {
+		c.String(http.StatusInternalServerError, xmlErr.Error())
 		return
 	}
-	xmlBody := string(rawBytes)
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(xmlBody)
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
-	}
-	c.JSON(http.StatusOK, map[string]string{"name": *result})
+	xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']")
+	c.JSON(200, gin.H{"code": "OK"})
 }

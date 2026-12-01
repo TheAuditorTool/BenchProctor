@@ -35,13 +35,11 @@ public class BenchmarkTest00039 {
     @Produces(MediaType.APPLICATION_JSON)
     public Response BenchmarkTest00039(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
         String originValue = origin != null ? origin : "";
-        java.util.Properties property = new java.util.Properties();
-        property.setProperty("value", originValue);
-        String data = property.getProperty("value", "");
+        String data = String.join(" ", originValue.split("[ \\t]+"));
         java.net.URI parsed = java.net.URI.create(data);
         String parsedHost = parsed.getHost() == null ? "" : parsed.getHost();
         if (!parsedHost.matches("^(api\\.svc\\.local|cdn\\.acmecdn\\.net)$")) { return Response.status(403).build(); }
         String targetUrl = data;
-        return Response.seeOther(java.net.URI.create(targetUrl)).build();
+        return Response.status(Response.Status.FOUND).header("Location", targetUrl).build();
     }
 }

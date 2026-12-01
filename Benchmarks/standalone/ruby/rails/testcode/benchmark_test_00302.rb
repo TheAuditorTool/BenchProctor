@@ -2,6 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
+require "cgi/escape"
+require "securerandom"
 
 class BenchmarkTest00302Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,10 +13,10 @@ class BenchmarkTest00302Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00302
-    user_input = request.headers["X-Forwarded-For"].to_s
-    hasher = OpenSSL::Digest.new("MD5")
-    hasher.update(user_input.to_s)
-    digest = hasher.hexdigest
-    render json: { digest: digest }
+    user_input = request.referer.to_s
+    data = CGI.unescape(user_input)
+    token = SecureRandom.hex(32)
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO reset_tokens (account, token) VALUES (?, ?)", data.to_s, token]))
+    render json: { reset: "sent" }
   end
 end

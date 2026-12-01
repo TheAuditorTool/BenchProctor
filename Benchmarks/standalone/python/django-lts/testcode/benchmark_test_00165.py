@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import json
+import defusedxml.ElementTree
 
 
 def BenchmarkTest00165(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    data = ' '.join(str(multipart_value).split())
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    value = label.upper()
-    return JsonResponse({'plan': value}, status=200)
+    raw_body = request.body.decode('utf-8')
+    data = json.loads(raw_body).get('value', '')
+    defusedxml.ElementTree.fromstring(str(data))
+    return JsonResponse({"saved": True})

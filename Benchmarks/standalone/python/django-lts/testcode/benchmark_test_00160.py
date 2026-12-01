@@ -1,12 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import random
-from app_runtime import db
+import requests
+from urllib.parse import urlparse
+from urllib.parse import unquote
+import re
 
 
-def BenchmarkTest00160(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    data = '%s' % str(ua_value)
-    token = '%032x' % random.Random().getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JsonResponse({'token': str(token)}, status=200)
+def BenchmarkTest00160(request, path_param):
+    path_value = path_param
+    data = unquote(path_value)
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    target_url = data
+    requests.get(str(target_url), allow_redirects=False)
+    return JsonResponse({"saved": True})

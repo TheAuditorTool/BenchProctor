@@ -11,11 +11,12 @@ class BenchmarkTest00322Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00322
-    user_input = request.query_parameters[:q].to_s
-    data = user_input.gsub("\u0000", "")
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    session[:data] = parsed_num.to_s
-    render json: { status: "ok" }
+    user_input = params[:id].to_s
+    data = ''
+    user_input.split(',').each { |token| data = token }
+    prng = Random.new
+    token = prng.bytes(16).unpack1("H*")
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO reset_tokens (account, token) VALUES (?, ?)", data.to_s, token]))
+    render json: { reset: "sent" }
   end
 end

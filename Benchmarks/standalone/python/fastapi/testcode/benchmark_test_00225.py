@@ -1,24 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import requests
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
-from fastapi.responses import JSONResponse
+from starlette.responses import JSONResponse
+from pydantic import BaseModel
+import urllib.parse
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
+class UserInput(BaseModel):
+    payload: str = ''
 
 app = FastAPI()
 
@@ -36,12 +24,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00225")
-async def BenchmarkTest00225(request: Request):
-    api_value = requests.get('https://api.partner.example.com/v1/profile').text
-    parts = []
-    for token in str(api_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    with Session(_engine) as _session:
-        _session.scalars(select(User).where(User.id == data)).first()
-    return {"updated": True}
+async def BenchmarkTest00225(request: Request, req: UserInput):
+    json_value = req.payload
+    data = '{}'.format(json_value)
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers['set-cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
+    return resp

@@ -1,18 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
-from django.http import HttpResponse
+from django.contrib.auth.models import User
 
 
 def BenchmarkTest00056(request):
-    user_id = request.GET.get('id', '')
-    if user_id:
-        data = user_id
+    ua_value = request.META.get('HTTP_USER_AGENT', '')
+    if ua_value:
+        data = ua_value
     else:
         data = ''
-    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    with open('/var/app/data/' + str(processed), 'r') as fh:
-        content = fh.read()
-    return HttpResponse(content)
+    matches = len(User.objects.raw('SELECT * FROM auth_user WHERE id = %s', [data]))
+    return JsonResponse({'matches': matches}, status=200)

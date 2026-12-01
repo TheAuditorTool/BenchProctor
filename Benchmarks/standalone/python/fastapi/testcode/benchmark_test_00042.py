@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import os
-from pathlib import Path
+import json
+import base64
+import pickle
 from fastapi.responses import JSONResponse
 
 
@@ -22,7 +23,7 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00042")
 async def BenchmarkTest00042(request: Request):
-    env_value = os.environ.get('APP_INPUT', '')
-    data = '%s' % (env_value,)
-    Path('/var/app/data/' + str(data)).write_text('data')
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    data = json.loads(graphql_var).get('value', '')
+    pickle.loads(base64.b64decode(data))
     return {"updated": True}

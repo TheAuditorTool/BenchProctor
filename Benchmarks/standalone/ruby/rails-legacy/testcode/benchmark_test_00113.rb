@@ -11,15 +11,14 @@ class BenchmarkTest00113Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00113
-    user_input = request.host.to_s
-    _prefix = user_input[0,1].downcase
-    data = case _prefix
-           when 'h' then user_input.downcase
-           when 'f' then user_input.upcase
-           else user_input.strip
-           end
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
-    render json: { envelope: envelope.to_pem }
+    user_input = request.headers["Origin"].to_s
+    data = user_input ? user_input : ''
+    unless data =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    File.delete("/var/app/data/" + processed)
+    render json: { status: "ok" }
   end
 end

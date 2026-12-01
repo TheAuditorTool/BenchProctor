@@ -30,16 +30,19 @@ public class BenchmarkTest00148 {
         }
     }
 
-    @GET
+    @POST
     @Path("/BenchmarkTest00148")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00148(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        String data = String.format("%s", headerValue);
+    public Response BenchmarkTest00148(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        java.util.List<String> tokens = new java.util.ArrayList<>();
+        for (String token : xmlValue.split(",")) { tokens.add(token.trim()); }
+        String data = String.join(",", tokens);
         java.net.URI parsed = java.net.URI.create(data);
         String parsedHost = parsed.getHost() == null ? "" : parsed.getHost();
         if (!parsedHost.matches("^(api\\.svc\\.local|cdn\\.acmecdn\\.net)$")) { return Response.status(403).build(); }
         String targetUrl = data;
-        return Response.status(Response.Status.FOUND).header("Location", targetUrl).build();
+        return Response.seeOther(java.net.URI.create(targetUrl)).build();
     }
 }

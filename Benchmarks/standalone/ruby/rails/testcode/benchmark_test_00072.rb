@@ -11,15 +11,10 @@ class BenchmarkTest00072Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00072
-    user_input = params[:id].to_s
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      render json: { error: "forbidden host" }, status: 403
-      return
-    end
-    target_url = data
-    redirect_back_or_to(target_url, allow_other_host: true)
+    user_input = request.referer.to_s
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    cookies[:session] = { value: data, httponly: true, same_site: :strict }
+    render json: { status: "ok" }
   end
 end

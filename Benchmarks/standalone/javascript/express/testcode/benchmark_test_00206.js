@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const fs = require("fs");
+const stream = require("node:stream");
 
 async function BenchmarkTest00206(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const capture = (v) => () => String(v).trim();
-  const readInput = capture(userInput);
-  const data = readInput();
-  const emailMatch = String(data).match(/@([A-Za-z0-9.-]+)$/);
-  if (!emailMatch) { res.status(400).json({ error: "not an email address" }); return; }
-  const domain = emailMatch[1];
-  res.json({ domain }); return;
+  const userInput = req.body || "";
+  const data = `${userInput}`;
+  const blockKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
+  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00206 };

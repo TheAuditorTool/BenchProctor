@@ -11,9 +11,13 @@ class BenchmarkTest00222Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00222
-    user_input = ENV["APP_INPUT"] || ""
-    data = user_input.gsub("\u0000", "")
-    JSON.parse(data, create_additions: true)
-    render json: { status: "ok" }
+    user_input = params[:id].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    unless %w[ls cat date whoami].include?(data.to_s)
+      render json: { error: "forbidden" }, status: 400
+      return
+    end
+    system(data.to_s)
   end
 end

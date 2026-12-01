@@ -11,10 +11,14 @@ class BenchmarkTest00214Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        $data = "{$userInput}";
-        $sealed = base64_decode((string)$data, true) ?: '';
-        $claims = openssl_decrypt(substr($sealed, 28), 'aes-256-gcm', getenv('DATA_ENC_KEY'), OPENSSL_RAW_DATA, substr($sealed, 0, 12), substr($sealed, 12, 16));
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        $data = '';
+        foreach (explode(',', $userInput) as $token) { $data = $token; }
+        $catalog = new \DOMDocument();
+        $catalog->load('/var/app/data/catalog.xml');
+        $item = $catalog->getElementById((string)$data);
+        if ($item === null) { return new JsonResponse(["error" => "not found"], 404); }
+        $price = $item->getAttribute('price');
         return new JsonResponse(["committed" => true]);
     }
 }

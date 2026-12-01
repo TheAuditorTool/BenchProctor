@@ -7,20 +7,12 @@ import (
 )
 
 func BenchmarkTest00180(w http.ResponseWriter, r *http.Request) {
-	originValue := r.Header.Get("Origin")
-	relayPrefix := ""
-	if len(originValue) > 0 {
-		relayPrefix = strings.ToLower(originValue[:1])
+	userID := r.URL.Query().Get("id")
+	data := strings.Join(strings.FieldsFunc(userID, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE id = ?", data).Scan(&matched).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = originValue
-	case "f":
-		data = originValue
-	default:
-		data = originValue
-	}
-	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,18 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ctypes
+import re
 
 
 def BenchmarkTest00066(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(referer_value)
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid integer'}, status=400)
-    processed = _bounded
-    count = int(processed)
-    records = ctypes.create_string_buffer(min(count, 65536) * 64)
-    return JsonResponse({'allocated': len(records)}, status=200)
+    ua_value = request.META.get('HTTP_USER_AGENT', '')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(ua_value)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    processed = ua_value
+    code = compile(str(processed), '<rule>', 'exec')
+    exec(code)
+    return JsonResponse({"saved": True})

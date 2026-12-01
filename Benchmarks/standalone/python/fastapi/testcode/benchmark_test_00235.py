@@ -1,12 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import os
-from pydantic import BaseModel
 from starlette.responses import JSONResponse
+import os
+from sqlalchemy import create_engine
 
 
-class UserInput(BaseModel):
-    payload: str = ''
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 app = FastAPI()
 
@@ -24,14 +23,14 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00235")
-async def BenchmarkTest00235(request: Request, req: UserInput):
-    json_value = req.payload
-    if json_value:
-        data = json_value
-    else:
-        data = ''
-    if data not in ('ls', 'cat', 'date', 'whoami'):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    processed = data
-    os.system('echo ' + str(processed))
+async def BenchmarkTest00235(request: Request):
+    header_value = request.headers.get('x-custom-header', '')
+    data = header_value if header_value else 'default'
+    try:
+        _coerced = int(data)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid integer'}, status_code=400)
+    processed = _coerced
+    with _engine.connect() as conn:
+        conn.exec_driver_sql('SELECT * FROM users WHERE id = ' + str(processed))
     return {"updated": True}

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,12 +16,16 @@ class FailureFilter implements ExceptionFilter {
 @Controller("benchmark")
 @UseFilters(FailureFilter)
 export class BenchmarkController {
-  @Post("BenchmarkTest00107/:id")
-  async BenchmarkTest00107(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const data = userInput != null ? userInput : '';
-    const outbound = { method: "get", url: String(data), timeout: 5000 };
-    await axios.request(outbound);
-    return { created: true };
+  @Post("BenchmarkTest00107")
+  async BenchmarkTest00107(@Headers("user-agent") ua: string): Promise<unknown> {
+    const userInput = ua || "";
+    const _input = String(userInput);
+    let data;
+    switch (_input.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = _input.normalize('NFC'); break;
+      default: data = _input; break;
+    }
+    const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
+    return { token };
   }
 }

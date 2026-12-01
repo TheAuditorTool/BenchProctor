@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, ForbiddenException } from "@nestjs/common";
+import { Controller, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as http from "http";
+import * as vm from "node:vm";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -18,15 +19,13 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00004")
-  async BenchmarkTest00004(@Headers("referer") referer: string): Promise<unknown> {
-    const userInput = referer || "";
-    const payload = { get value() { return userInput; } };
-    const data = payload.value;
-    let _host = "";
-    try { _host = new URL(String(data)).hostname; } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { throw new ForbiddenException({error:"host not allowed"}); }
-    const targetUrl = data;
-    http.get(targetUrl);
+  @UseInterceptors(FileInterceptor("file"))
+  async BenchmarkTest00004(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const userInput = file?.originalname || "";
+    const [data] = String(userInput).split(',');
+    const _coerced = parseFloat(String(data));
+    const parsedNum = _coerced;
+    vm.runInNewContext(String(parsedNum), { Math });
     return { created: true };
   }
 }

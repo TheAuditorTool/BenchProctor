@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const vm = require("node:vm");
 
 async function BenchmarkTest00200(req, res) {
-  const userInput = req.headers.referer || "";
-  const capture = (v) => () => String(v).trim();
-  const readInput = capture(userInput);
-  const data = readInput();
-  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-  res.set("Content-Type", "text/html; charset=utf-8");
-  res.end("<section>" + processed + "</section>"); return;
+  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const parts = [];
+  for (const token of String(userInput).split(',')) { parts.push(token); }
+  const data = parts.join(',');
+  vm.runInNewContext(String(data), { Math });
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00200 };

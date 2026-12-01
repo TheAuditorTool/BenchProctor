@@ -1,8 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import os
+from pydantic import BaseModel
+from lxml import etree
 from fastapi.responses import JSONResponse
 
+
+class UserInput(BaseModel):
+    payload: str = ''
 
 app = FastAPI()
 
@@ -19,11 +23,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"error": "internal"})
 
 
-@app.post("/BenchmarkTest00218/{id}")
-async def BenchmarkTest00218(request: Request, id: str):
-    path_value = id
-    def normalize(value):
-        return value.strip()
-    data = normalize(path_value)
-    os.system('echo ' + str(data))
+@app.post("/BenchmarkTest00218")
+async def BenchmarkTest00218(request: Request, req: UserInput):
+    json_value = req.payload
+    data = f'{json_value!s}'
+    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
+    etree.fromstring(str(data).encode(), _parser)
     return {"updated": True}

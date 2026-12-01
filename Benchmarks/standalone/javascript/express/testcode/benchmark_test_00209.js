@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
 
 async function BenchmarkTest00209(req, res) {
-  const userInput = req.body || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
-  res.json({ done: true });
+  const userInput = req.headers.authorization || "";
+  const parts = [];
+  for (const token of String(userInput).split(',')) { parts.push(token); }
+  const data = parts.join(',');
+  const requested = parseInt(data, 10);
+  const wrapped = (requested + 1) | 0;
+  const buf = Buffer.alloc(wrapped);
+  res.json({ allocated: buf.length }); return;
 }
 
 module.exports = { BenchmarkTest00209 };

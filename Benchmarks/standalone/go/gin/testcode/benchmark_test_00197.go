@@ -4,28 +4,21 @@ package testcode
 import (
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
-	"strings"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00197(c *gin.Context) {
-	userID := c.Query("id")
-	data := fmt.Sprintf("%s", userID)
-	baseDir := "/var/app/data"
-	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
-	resolvedPath, resolveErr := filepath.EvalSymlinks(cleanPath)
-	if resolveErr != nil {
-		c.String(http.StatusForbidden, "access denied")
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	if resolvedPath != baseDir && !strings.HasPrefix(resolvedPath, baseDir+"/") {
-		c.String(http.StatusForbidden, "access denied")
-		return
-	}
-	checkedPath := resolvedPath
-	os.Remove(checkedPath)
+	jsonValue := reqBody.Payload
+	data := fmt.Sprintf("%s", jsonValue)
+	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
 	c.JSON(200, gin.H{"code": "OK"})
 }

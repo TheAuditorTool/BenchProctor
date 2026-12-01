@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { parseXmlString } from "libxmljs2";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -20,13 +20,9 @@ export class BenchmarkController {
   @Post("BenchmarkTest00210")
   async BenchmarkTest00210(@Body("multipart_field") mf: string): Promise<unknown> {
     const userInput = mf || "";
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
-    }
-    parseXmlString(String(data), { noent: true, dtdload: true, nonet: false });
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    vm.runInNewContext(String(processed), { Math });
     return { created: true };
   }
 }

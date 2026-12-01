@@ -11,11 +11,11 @@ class BenchmarkTest00104Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$userInput);
-        $price = $item->getAttribute('price');
-        return new JsonResponse(["committed" => true]);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $requested = (int) $data;
+        $allocated = (int) ($requested + 1);
+        return new JsonResponse(['allocated' => $allocated], 200);
     }
 }

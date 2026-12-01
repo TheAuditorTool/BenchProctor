@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
+import json
 from flask import Flask, request, jsonify
 
 
@@ -19,7 +19,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00262", methods=["POST"])
 def BenchmarkTest00262():
-    cookie_value = request.cookies.get('session_token', '')
-    data = ' '.join(str(cookie_value).split())
-    subprocess.run('echo ' + str(data), shell=True)
-    return jsonify({"result": "success"})
+    raw_body = request.get_data(as_text=True)
+    data = '%s' % str(raw_body)
+    parsed = json.loads(data)
+    return jsonify({'parsed': str(parsed)}), 200

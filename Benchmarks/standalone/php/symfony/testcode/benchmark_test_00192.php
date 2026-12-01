@@ -11,9 +11,11 @@ class BenchmarkTest00192Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $data = sprintf('%s', $userInput);
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        $data = vsprintf('%1$s', [$userInput]);
+        if (!in_array((string)$data, ['ls', 'cat', 'date', 'whoami'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $allowedBin = (string)$data;
+        exec('tar -czf /tmp/backup.tgz -- ' . (string)$allowedBin);
         return new JsonResponse(["committed" => true]);
     }
 }

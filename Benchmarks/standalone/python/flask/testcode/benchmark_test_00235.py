@@ -1,8 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-import ctypes
-import os
-from flask import Flask, jsonify
+import numpy as np
+from flask import Flask, request, jsonify
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = Flask(__name__)
 
@@ -20,8 +24,14 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00235", methods=["POST"])
 def BenchmarkTest00235():
-    env_value = os.environ.get('APP_INPUT', '')
-    data = str(env_value).replace('\x00', '')
-    count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return jsonify({'allocated': len(records)}), 200
+    host_value = request.headers.get('Host', '')
+    reader = make_reader(host_value)
+    data = reader()
+    try:
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    processed = _bounded
+    quantity = int(processed)
+    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
+    return jsonify({'total_cents': int(total_cents)}), 200

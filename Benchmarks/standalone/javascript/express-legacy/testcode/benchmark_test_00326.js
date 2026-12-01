@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const crypto = require("crypto");
 
 async function BenchmarkTest00326(req, res) {
-  const userInput = (await db.query("SELECT text FROM comments WHERE post_id = $1", [1])).rows[0].text;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  req.app.locals.announcement = String(processed);
-  res.json({ done: true });
+  const userInput = req.params.id || "";
+  const formData = Object.freeze({ payload: userInput });
+  const data = formData.payload;
+  const token = crypto.randomInt(2 ** 47).toString(36) + crypto.randomInt(2 ** 47).toString(36) + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
 module.exports = { BenchmarkTest00326 };

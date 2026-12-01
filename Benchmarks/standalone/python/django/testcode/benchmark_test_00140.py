@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import urllib.request
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+import os
+import hashlib
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 def BenchmarkTest00140(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    data = RequestPayload(referer_value).value
-    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
-    return JsonResponse({"saved": True})
+    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(header_value)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    nonce = os.urandom(12)
+    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
+    return JsonResponse({'length': len(ciphertext)}, status=200)

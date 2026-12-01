@@ -2,24 +2,21 @@
 package testcode
 
 import (
+	"crypto/sha512"
+	"encoding/hex"
+	"fmt"
+	"io"
 	"net/http"
-	"os"
 	"strings"
 )
 
 func BenchmarkTest00266(w http.ResponseWriter, r *http.Request) {
-	_, header, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
-		return
-	}
-	uploadName := header.Filename
-	pending := strings.Split(uploadName, ",")
-	var data string
-	for len(pending) > 0 {
-		data = pending[0]
-		pending = pending[1:]
-	}
-	os.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	originValue := r.Header.Get("Origin")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", originValue)
+	data := relayBuilder.String()
+	digest := sha512.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

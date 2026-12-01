@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
+import ctypes
 from flask import Flask, request, jsonify
-import defusedxml.ElementTree
 
 
 app = Flask(__name__)
@@ -19,7 +19,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00146", methods=["POST"])
 def BenchmarkTest00146():
-    field_value = request.form.get('field', '')
-    data, _sep, _rest = str(field_value).partition('\x00')
-    defusedxml.ElementTree.fromstring(str(data))
-    return jsonify({"result": "success"})
+    upload_name = request.files['upload'].filename
+    data = '{}'.format(upload_name)
+    count = int(str(data))
+    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
+    return jsonify({'allocated': len(records)}), 200

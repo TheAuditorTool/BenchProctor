@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Res } from "@nestjs/common";
+import { Controller, Param, Post, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,11 +18,16 @@ class FailureFilter implements ExceptionFilter {
 @Controller("benchmark")
 @UseFilters(FailureFilter)
 export class BenchmarkController {
-  @Post("BenchmarkTest00131")
-  async BenchmarkTest00131(@Body("multipart_field") mf: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = mf || "";
-    const data = String(userInput).replace(/\u0000/g, "");
-    res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
+  @Post("BenchmarkTest00131/:id")
+  async BenchmarkTest00131(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const parts: string[] = [];
+    for (const token of String(userInput).split(',')) { parts.push(token); }
+    const data: string = parts.join(',');
+    const resolved = path.resolve("/var/app/data", data);
+    if (!resolved.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
+    const checkedPath = resolved;
+    fs.unlinkSync(checkedPath);
     return { created: true };
   }
 }

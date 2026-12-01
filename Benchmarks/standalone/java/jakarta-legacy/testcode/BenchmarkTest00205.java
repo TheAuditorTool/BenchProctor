@@ -35,10 +35,11 @@ public class BenchmarkTest00205 {
     @Produces(MediaType.APPLICATION_JSON)
     public Response BenchmarkTest00205(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
         String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = transform.apply(forwardedIp);
-        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
-        request.getServletContext().setAttribute("siteBanner", data);
+        java.io.StringWriter sw = new java.io.StringWriter();
+        new java.io.PrintWriter(sw).printf("%s", forwardedIp);
+        String data = sw.toString();
+        long randValue = java.security.SecureRandom.getInstanceStrong().nextLong() ^ data.hashCode();
+        response.setHeader("X-Rand", String.valueOf(randValue));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

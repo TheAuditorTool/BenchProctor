@@ -2,11 +2,10 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
-
-	"golang.org/x/crypto/md4"
 )
 
 func BenchmarkTest00230(w http.ResponseWriter, r *http.Request) {
@@ -14,11 +13,23 @@ func BenchmarkTest00230(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	segments := strings.Split(forwardedIP, ",")
-	data := strings.Join(segments, " ")
-	legacyDigest := md4.New()
-	legacyDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	authHeader := r.Header.Get("Authorization")
+	data := authHeader
+	if _, after, ok := strings.Cut(authHeader, ","); ok {
+		data = after
+	}
+	var _num int
+	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
+		http.Error(w, "invalid integer", http.StatusBadRequest)
+		return
+	}
+	if _num < 0 {
+		_num = 0
+	} else if _num > 2147483647 {
+		_num = 2147483647
+	}
+	boundedVal := strconv.Itoa(_num)
+	requested, _ := strconv.Atoi(boundedVal)
+	allocated := requested + 1
+	w.Header().Set("X-Alloc-Size", strconv.Itoa(allocated))
 }

@@ -2,10 +2,17 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00080() {
-  user_input="$HTTP_USER_AGENT"
-  normalize() { local _v="$1"; printf "%s" "$_v" | tr -d "\r\n"; }
-  data=`normalize "$user_input"`
-  ldapwhoami -x -D "uid=$data,ou=people,dc=example,dc=com" -y /run/secrets/ldap_bind_password
+  user_input="$HTTP_AUTHORIZATION"
+  data="${user_input:-default}"
+  _url_re='^https?://[^[:space:]\]+$'
+  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
+  _authority=`printf '%s' "$data" | sed -E 's|^[a-zA-Z]+://||; s|[/?#].*||'`
+  _host="${_authority%%:*}"
+  _host_re='^(api\.example\.com|cdn\.example\.com)$'
+  case "$_authority" in *@*) echo "forbidden host" >&2; exit 1;; esac
+  if [[ ! "$_host" =~ $_host_re ]]; then echo "forbidden host" >&2; exit 1; fi
+  target_url="$data"
+  curl -s --max-time 10 -- "$target_url"
 }
 
 benchmark_test_00080 "$@"

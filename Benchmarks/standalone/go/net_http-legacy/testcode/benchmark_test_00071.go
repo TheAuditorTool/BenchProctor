@@ -2,9 +2,10 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
+	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/go-ldap/ldap/v3"
 )
@@ -14,15 +15,21 @@ func BenchmarkTest00071(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	data := fmt.Sprintf("%s", userID)
+	refererValue := r.Header.Get("Referer")
+	capture := func() string { return strings.TrimSpace(refererValue) }
+	data := capture()
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	processed := data
 	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if ldapErr != nil {
 		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
 		return
 	}
 	defer ldapConn.Close()
-	isAdmin, cmpErr := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	isAdmin, cmpErr := ldapConn.Compare("uid="+processed+",ou=people,dc=example,dc=com", "employeeType", "admin")
 	if cmpErr != nil {
 		http.Error(w, cmpErr.Error(), http.StatusInternalServerError)
 		return

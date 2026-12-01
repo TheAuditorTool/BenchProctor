@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
-import importlib
+from urllib.parse import urlparse
+import socket
+import urllib.parse
+import re
 
 
-def _revive_typed(fields):
-    type_name = fields.pop('__type__', None)
-    if type_name is None:
-        return fields
-    module_name, _, class_name = type_name.rpartition('.')
-    return getattr(importlib.import_module(module_name), class_name)(**fields)
-
-def BenchmarkTest00058(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    data, _sep, _rest = str(multipart_value).partition('\x00')
-    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
-    return JsonResponse({'parsed': str(parsed)}, status=200)
+def BenchmarkTest00058(request, path_param):
+    path_value = path_param
+    data = f'{path_value!s}'
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    target_url = data
+    s = socket.create_connection((urllib.parse.urlparse(str(target_url)).hostname, 80))
+    s.close()
+    return JsonResponse({"saved": True})

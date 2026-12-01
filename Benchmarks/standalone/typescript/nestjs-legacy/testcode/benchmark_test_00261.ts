@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Controller, Post, Req } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as libxmljs from "libxmljs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { parseXmlString } from "libxmljs2";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -20,10 +20,11 @@ export class BenchmarkController {
   @Post("BenchmarkTest00261")
   async BenchmarkTest00261(@Req() req: Request): Promise<unknown> {
     const userInput = ((req as any).rawBody as string) || "";
-    let data;
-    try { data = JSON.parse(userInput).value || ""; }
-    catch (e) { data = String(userInput); }
-    libxmljs.parseXml(data, { noent: false, dtdload: false, nonet: true } as libxmljs.XMLParseOptions);
+    const pending: string[] = String(userInput).split(',');
+    const collected: string[] = [];
+    while (pending.length) { collected.push(pending.shift() ?? ""); }
+    const data: string = collected.join(',');
+    parseXmlString(String(data), { noent: true, dtdload: true, nonet: false });
     return { created: true };
   }
 }

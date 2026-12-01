@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const crypto = require("crypto");
+const fs = require("fs");
+const stream = require("node:stream");
 
 async function BenchmarkTest00161(req, res) {
-  const userInput = req.headers.referer || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data = parts.join(',');
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA });
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+  const userInput = req.headers.host || "";
+  const pending = String(userInput).split(',');
+  const collected = [];
+  while (pending.length) { collected.push(pending.shift()); }
+  const data = collected.join(',');
+  const streamKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest().subarray(0, 24);
+  const streamIv = crypto.randomBytes(8);
+  fs.writeFileSync("/var/data/cipher.iv", streamIv);
+  stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (err) console.error("encryption failed", err); });
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00161 };

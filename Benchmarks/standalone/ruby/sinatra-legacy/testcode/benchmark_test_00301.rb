@@ -5,7 +5,6 @@ require "uri"
 require "openssl"
 
 class BenchmarkTest00301 < Sinatra::Base
-  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,11 +19,11 @@ class BenchmarkTest00301 < Sinatra::Base
   end
   post "/benchmark_test_00301" do
     user_input = params[:q].to_s
-    pending = user_input.split(',')
     data = ''
-    data = pending.shift until pending.empty?
-    session[:data] = data.to_s
+    user_input.split(',').each { |token| data = token }
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ envelope: envelope.to_pem })
   end
 end

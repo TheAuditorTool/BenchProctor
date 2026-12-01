@@ -1,14 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
 from flask import Flask, request, jsonify
+from lxml import etree
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
 
@@ -26,13 +19,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00045", methods=["POST"])
 def BenchmarkTest00045():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    data = RequestPayload(graphql_var).value
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    processed = _bounded
-    quantity = int(processed)
-    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
-    return jsonify({'total_cents': int(total_cents)}), 200
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    data = f'{json_value!s}'
+    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
+    etree.fromstring(str(data).encode(), _parser)
+    return jsonify({"result": "success"})

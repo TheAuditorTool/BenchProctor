@@ -3,16 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class BenchmarkTest00210Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        return response('<div>' . $processed . '</div>')->header('Content-Type', 'text/html');
+        $userInput = $request->header('User-Agent', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        $rows = DB::table('users')->whereRaw('id = ?', [$data])->get();
+        return response()->json(['ok' => 1]);
     }
 }

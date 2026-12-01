@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "shellwords"
+require "nokogiri"
 
 class BenchmarkTest00220Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,11 +12,17 @@ class BenchmarkTest00220Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00220
-    user_input = request.query_parameters[:q].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    processed = Shellwords.escape(data)
-    system("echo " + processed)
-    render json: { status: "ok" }
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      attr_reader :text
+      def characters(string)
+        (@text ||= +"") << string
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse(data) { |ctx| ctx.replace_entities = false }
+    render json: { text: handler.text }
   end
 end

@@ -11,13 +11,10 @@ class BenchmarkTest00295Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00295
-    user_input = Profile.first&.bio.to_s
-    unless user_input =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = user_input
-    ActiveRecord::Base.connection.exec_query("SELECT * FROM users ORDER BY #{processed}", "SQL", [], prepare: true)
+    user_input = params[:id].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    User.find_by_sql("SELECT * FROM users WHERE id = '" + data + "'")
     render json: { status: "ok" }
   end
 end

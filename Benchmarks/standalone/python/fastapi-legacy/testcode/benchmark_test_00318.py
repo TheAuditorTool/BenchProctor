@@ -1,11 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from jinja2 import Environment
-from starlette.responses import HTMLResponse
-from urllib.parse import unquote
-from fastapi import Form
-from fastapi.responses import JSONResponse
+from starlette.responses import JSONResponse
+import os
+import hashlib
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = FastAPI()
 
@@ -22,9 +27,11 @@ async def _handle_unexpected(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"error": "internal"})
 
 
-@app.post("/BenchmarkTest00318")
-async def BenchmarkTest00318(request: Request, field: str = Form('')):
-    field_value = field
-    data = unquote(field_value)
-    page = Environment(autoescape=True).from_string('<div>{{ value }}</div>').render(value=str(data))
-    return HTMLResponse(page)
+@app.post("/BenchmarkTest00318/{id}")
+async def BenchmarkTest00318(request: Request, id: str):
+    path_value = id
+    reader = make_reader(path_value)
+    data = reader()
+    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

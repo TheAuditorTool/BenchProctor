@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
+from lxml import etree
 from starlette.responses import JSONResponse
 import re
 
@@ -21,10 +22,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00172")
 async def BenchmarkTest00172(request: Request):
-    user_id = request.query_params.get('id', '')
-    data = '{}'.format(user_id)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+    ua_value = request.headers.get('user-agent', '')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(ua_value)):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    exec(str(processed))
+    processed = ua_value
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    tree.xpath('/users/user[@name="' + str(processed) + '"]')
     return {"updated": True}

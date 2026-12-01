@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "open-uri"
 
 class BenchmarkTest00050 < Sinatra::Base
   before do
@@ -18,9 +19,10 @@ class BenchmarkTest00050 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00050" do
-    user_input = request.body.read
-    data = sprintf("%s", user_input)
-    IO.popen(["sh", "-c", "echo " + data], &:read)
+    user_input = params[:multipart_field].to_s
+    payload, _origin = user_input, 'http'
+    data = payload
+    URI.open(data, redirect: false).read
     content_type :json
     JSON.generate({ status: "ok" })
   end

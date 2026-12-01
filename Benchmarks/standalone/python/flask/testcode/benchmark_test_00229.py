@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
+import ldap
+import re
 from flask import Flask, jsonify
-from app_runtime import db
+import os
 
 
 app = Flask(__name__)
@@ -17,10 +19,13 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00229", methods=["POST"])
-def BenchmarkTest00229():
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    data = (lambda v: v.strip())(comment_value)
-    code = compile(str(data), '<rule>', 'exec')
-    exec(code)
+@app.route("/BenchmarkTest00229/<path_param>", methods=["POST"])
+def BenchmarkTest00229(path_param):
+    path_value = path_param
+    data = ' '.join(str(path_value).split())
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
     return jsonify({"result": "success"})

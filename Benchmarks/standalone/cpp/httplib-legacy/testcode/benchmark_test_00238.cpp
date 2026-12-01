@@ -15,6 +15,7 @@ struct Response {
     void set_header(const std::string &key, const std::string &val);
     void set_redirect(const std::string &url, int status);
     int status;
+    std::string body;
 };
 struct Result {};
 struct Client {
@@ -32,24 +33,19 @@ extern "C" xmlXPathObjectPtr xmlXPathEvalExpression(const unsigned char *, xmlXP
 extern "C" void xmlXPathFreeObject(xmlXPathObjectPtr);
 extern "C" void xmlXPathFreeContext(xmlXPathContextPtr);
 enum { XML_PARSE_NOENT = 2, XML_PARSE_DTDLOAD = 4, XML_PARSE_DTDVALID = 16, XML_PARSE_NONET = 2048, XML_PARSE_HUGE = 524288 };
-typedef struct _xmlXPathCompExpr xmlXPathCompExpr; typedef xmlXPathCompExpr *xmlXPathCompExprPtr;
-extern "C" xmlXPathCompExprPtr xmlXPathCompile(const unsigned char *);
-extern "C" xmlXPathObjectPtr xmlXPathCompiledEval(xmlXPathCompExprPtr, xmlXPathContextPtr);
-extern "C" void xmlXPathFreeCompExpr(xmlXPathCompExprPtr);
 
 void benchmark_test_00238(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) data.push_back(_c);
+    std::string user_input = req.body;
+    std::string _doc = std::string("{\"field\":\"") + user_input + "\"}";
+    std::string::size_type _fs = _doc.find("\"field\":\"") + 9;
+    std::string::size_type _fe = _doc.find('"', _fs);
+    std::string data = _doc.substr(_fs, _fe - _fs);
     std::string _xsrc = "<users><user name=\"admin\" role=\"root\"/></users>";
     xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
     xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
     std::string _xexpr = std::string("/users/user[@name='") + data + "']";
-    xmlXPathCompExprPtr _xcomp = xmlXPathCompile(reinterpret_cast<const unsigned char *>(_xexpr.c_str()));
-    xmlXPathObjectPtr _xobj = _xcomp ? xmlXPathCompiledEval(_xcomp, _xctx) : nullptr;
-    if (_xcomp) xmlXPathFreeCompExpr(_xcomp);
+    xmlXPathObjectPtr _xobj = xmlXPathEvalExpression(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
     if (_xobj) xmlXPathFreeObject(_xobj);
     xmlXPathFreeContext(_xctx);
     xmlFreeDoc(_xdoc);

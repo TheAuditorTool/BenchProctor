@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "cgi"
 
 class BenchmarkTest00273Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,9 +12,12 @@ class BenchmarkTest00273Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00273
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    data = "%s" % user_input
-    ActiveRecord::Base.connection.execute("SELECT * FROM users WHERE id = '" + data + "'")
-    render json: { status: "ok" }
+    user_input = request.query_parameters[:q].to_s
+    data = CGI.unescape(user_input)
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans[data.to_s]
+    return render json: { error: "not found" }, status: 404 if plan.nil?
+    limit = plan.fetch(:requests)
+    render json: { requests: limit }
   end
 end

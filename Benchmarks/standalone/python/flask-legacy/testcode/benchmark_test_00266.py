@@ -1,14 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-from dataclasses import dataclass
-from flask import Flask, request, jsonify
+import os
+from flask import Flask, session
+from flask import request, jsonify
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -24,8 +21,13 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00266", methods=["POST"])
 def BenchmarkTest00266():
-    ua_value = request.headers.get('User-Agent', '')
-    form = FormData(payload=ua_value)
-    data = form.payload
-    exec(str(data))
+    referer_value = request.headers.get('Referer', '')
+    parts = str(referer_value).split(',')
+    data = ' '.join(parts)
+    try:
+        _coerced = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    processed = _coerced
+    session['data'] = str(processed)
     return jsonify({"result": "success"})

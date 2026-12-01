@@ -4,7 +4,6 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
 
 #[Route('/BenchmarkTest00246', methods: ['POST'])]
@@ -12,13 +11,11 @@ class BenchmarkTest00246Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        $scheme = strtolower((string) parse_url($data, PHP_URL_SCHEME));
-        $host = parse_url($data, PHP_URL_HOST) ?: '';
-        if (!in_array($scheme, ['http', 'https'], true) || preg_match('/[\x00-\x20\\\\]/', (string) $data) || !preg_match('#^(api\\.corp\\.lan|cdn\\.shopcdn\\.io)$#', $host)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $targetUrl = $data;
-        return new Response('', 302, ['Location' => (string)$targetUrl]);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $thunk = function () use ($userInput) { return trim($userInput); };
+        $data = $thunk();
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('session', (string)$data, 0, '/', null, false, true, false, 'Strict'));
+        return $resp;
     }
 }

@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
 const fs = require("fs");
 const xpath = require("xpath");
 const xmldom = require("@xmldom/xmldom");
 
 const BenchmarkTest00099 = async (ctx) => {
-  const userInput = (await db.query("SELECT name FROM users WHERE id = $1", [1])).rows[0].name;
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
+  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = data;
   const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.evaluate("//user[name='" + parsedNum + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
+  xpath.parse("//user[name='" + processed + "']").select({ node: usersDoc });
   ctx.body = { ack: true };
 }
 

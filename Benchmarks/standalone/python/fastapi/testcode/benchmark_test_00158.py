@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from lxml import etree
+import os
 from dataclasses import dataclass
+from pathlib import Path
 from fastapi.responses import JSONResponse
 
 
@@ -27,9 +28,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00158")
 async def BenchmarkTest00158(request: Request):
-    user_id = request.query_params.get('id', '')
-    form = FormData(payload=user_id)
+    raw_body = (await request.body()).decode('utf-8')
+    form = FormData(payload=raw_body)
     data = form.payload
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(data) + '"]')
+    checked_path = os.path.join('/var/app/data', os.path.basename(data))
+    Path(checked_path).write_text('data')
     return {"updated": True}

@@ -18,13 +18,10 @@ class BenchmarkTest00273 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00273" do
-    user_input = request.env["HTTP_HOST"].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    eval(data)
+    user_input = request.env["HTTP_REFERER"].to_s
+    data = ''
+    user_input.split(',').each { |token| data = token }
+    system("echo " + data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

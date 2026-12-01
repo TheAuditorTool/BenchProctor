@@ -8,10 +8,10 @@ class BenchmarkTest00292Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        $outbound = new \GuzzleHttp\Psr7\Request('GET', (string)$userInput);
-        $http = new \GuzzleHttp\Client(['timeout' => 5]);
-        $upstream = $http->send($outbound);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->json('variables.input', '');
+        $data = json_decode($userInput, true)['value'] ?? '';
+        $response = response()->json(['ok' => 1]);
+        $response->header('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
+        return $response;
     }
 }

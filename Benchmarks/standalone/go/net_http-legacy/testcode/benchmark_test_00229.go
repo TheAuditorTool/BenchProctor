@@ -2,12 +2,9 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
-	"math/rand"
+	"bytes"
+	"html/template"
 	"net/http"
-	"strings"
-	"time"
 )
 
 func BenchmarkTest00229(w http.ResponseWriter, r *http.Request) {
@@ -15,20 +12,16 @@ func BenchmarkTest00229(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
+	uaValue := r.Header.Get("User-Agent")
+	var data string
+	if uaValue != "" {
+		data = uaValue
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	jsonValue := reqBody.Payload
-	var data string
-	for _, token := range strings.Split(jsonValue, ",") {
-		data = token
-	}
-	tokenRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
-	apiToken := fmt.Sprintf("%016x", tokenRNG.Uint64())
-	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
-	RespondJSON(w, http.StatusOK, map[string]string{"token": apiToken})
+	w.Write(bioPage.Bytes())
 }

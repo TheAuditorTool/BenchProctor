@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, current_app
-from flask import jsonify
-from marshmallow import Schema, fields, validate, ValidationError
-from app_runtime import db
+import numpy as np
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
@@ -21,12 +19,16 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00035", methods=["POST"])
 def BenchmarkTest00035():
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = (lambda v: v.strip())(db_value)
+    forwarded_ip = request.headers.get('X-Forwarded-For', '')
+    parts = []
+    for token in str(forwarded_ip).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
     try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.\\-]+$"))})().load({'value': str(data)})
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    processed = data
-    current_app.config['ACTIVE_TENANT'] = str(processed)
-    return jsonify({"result": "success"})
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    processed = _bounded
+    quantity = int(processed)
+    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
+    return jsonify({'total_cents': int(total_cents)}), 200

@@ -1,10 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import re
-from starlette.responses import JSONResponse
-from starlette.responses import HTMLResponse
-from jinja2 import Environment
-from app_runtime import db
+from fastapi import Form
+import json
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -23,11 +21,13 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00338")
-async def BenchmarkTest00338(request: Request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = ' '.join(str(db_value).split())
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(processed))
-    return HTMLResponse(page)
+async def BenchmarkTest00338(request: Request, field: str = Form('')):
+    field_value = field
+    try:
+        data = json.loads(field_value).get('value', field_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = field_value
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    eval(str(processed))
+    return {"updated": True}

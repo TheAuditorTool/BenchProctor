@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "nokogiri"
 
 class BenchmarkTest00188Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,11 +12,10 @@ class BenchmarkTest00188Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00188
-    user_input = request.headers["X-Forwarded-For"].to_s
-    data = format("%<value>s", value: user_input)
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: ENV.fetch("LDAP_BIND_DN"), password: ENV.fetch("LDAP_BIND_PASSWORD") })
-    ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
-    render json: { status: "ok" }
+    user_input = request.body.read
+    data = sprintf("%s", user_input)
+    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
+    values = reader.map { |node| node.value if node.value? }.compact
+    render json: { values: values }
   end
 end

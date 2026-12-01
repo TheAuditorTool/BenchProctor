@@ -8,8 +8,10 @@ class BenchmarkTest00136Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
+        $userInput = $request->header('Origin', '');
         [$data] = [$userInput, 'http'];
-        return response('<div>' . $data . '</div>')->header('Content-Type', 'text/html');
+        $records = (int) $data;
+        $frame = str_repeat("\0", (int) ($records * 16));
+        return response()->json(['frame_bytes' => strlen($frame)], 200);
     }
 }

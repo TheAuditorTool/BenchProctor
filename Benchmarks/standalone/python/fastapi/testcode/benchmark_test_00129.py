@@ -1,8 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from Crypto.Hash import SHA256
+import json
+from pydantic import BaseModel
 from starlette.responses import JSONResponse
 
+
+class UserInput(BaseModel):
+    payload: str = ''
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = FastAPI()
 
@@ -20,8 +28,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00129")
-async def BenchmarkTest00129(request: Request):
-    user_id = request.query_params.get('id', '')
-    data = bytes.fromhex(user_id).decode('utf-8', 'ignore')
-    digest = SHA256.new(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+async def BenchmarkTest00129(request: Request, req: UserInput):
+    json_value = req.payload
+    reader = make_reader(json_value)
+    data = reader()
+    parsed = json.JSONDecoder().decode(str(data))
+    return JSONResponse({'parsed': str(parsed)}, status_code=200)

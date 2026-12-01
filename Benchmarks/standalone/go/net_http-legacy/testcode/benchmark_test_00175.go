@@ -2,10 +2,9 @@
 package testcode
 
 import (
+	"bytes"
+	"io/ioutil"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strings"
 )
 
 func BenchmarkTest00175(w http.ResponseWriter, r *http.Request) {
@@ -13,15 +12,12 @@ func BenchmarkTest00175(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(authHeader)
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	targetUrl := data
-	w.Header().Set("Location", targetUrl)
-	w.WriteHeader(http.StatusSeeOther)
+	rawBody := string(rawBytes)
+	data := string(bytes.TrimSpace([]byte(rawBody)))
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
 }

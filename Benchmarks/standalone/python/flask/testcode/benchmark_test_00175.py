@@ -1,11 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, session
-from flask import request, jsonify
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -21,11 +18,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00175", methods=["POST"])
 def BenchmarkTest00175():
-    field_value = request.form.get('field', '')
-    pending = list(str(field_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    session['data'] = str(data)
-    return jsonify({"result": "success"})
+    origin_value = request.headers.get('Origin', '')
+    data = origin_value if origin_value else 'default'
+    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    label = plan_labels.get(str(data))
+    if label is None:
+        return jsonify({'error': 'unknown plan'}), 404
+    value = label.upper()
+    return jsonify({'plan': value}), 200

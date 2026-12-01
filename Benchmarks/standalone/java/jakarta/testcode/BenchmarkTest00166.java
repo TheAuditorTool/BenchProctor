@@ -40,28 +40,22 @@ public class BenchmarkTest00166 {
             }
         } catch (java.sql.SQLException ignored) {}
     }
-    private static String dbReadColumn(String sql) {
-        try (var stmt = connection.createStatement();
-             var rs = stmt.executeQuery(sql)) {
-            return rs.next() ? rs.getString(1) : "";
-        } catch (java.sql.SQLException e) {
-            return "";
-        }
-    }
 
     @GET
     @Path("/BenchmarkTest00166")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00166(@Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String userName = java.util.Optional.ofNullable(dbReadColumn("SELECT name FROM users LIMIT 1")).orElse("");
-        String data = userName.isEmpty() ? "default" : userName;
-        try { Integer.parseInt(data); }
+    public Response BenchmarkTest00166(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String authHeader = authorization != null ? authorization : "";
+        String data = authHeader.isEmpty() ? "default" : authHeader;
+        int parsedIntValue;
+        try { parsedIntValue = Integer.parseInt(data); }
         catch (NumberFormatException e) { return Response.status(400).build(); }
-        var boundedVal = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
-        int quantity = boundedVal;
-        int orderTotalCents = quantity * 1250;
-        if (orderTotalCents > 5_000_000) { return Response.status(422).entity("order exceeds credit limit").build(); }
-        response.setHeader("X-Order-Total", String.valueOf(orderTotalCents));
+        String parsedId = String.valueOf(parsedIntValue);
+        int coercedId = Integer.parseInt(parsedId);
+        try (java.sql.PreparedStatement lookupStmt = connection.prepareStatement("SELECT id, name FROM users WHERE id = " + coercedId);
+             java.sql.ResultSet lookupRows = lookupStmt.executeQuery()) {
+            lookupRows.next();
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

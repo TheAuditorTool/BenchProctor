@@ -2,27 +2,14 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
 	"fmt"
-	"net/http"
-	"os"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00103(c *gin.Context) {
-	hostValue := c.Request.Host
-	capture := func() string { return strings.TrimSpace(hostValue) }
-	data := capture()
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	cipherBlock, _ := aes.NewCipher(keyHash[:])
-	gcm, _ := cipher.NewGCM(cipherBlock)
-	nonce := make([]byte, gcm.NonceSize())
-	rand.Read(nonce)
-	cipherOut := gcm.Seal(nonce, nonce, []byte(data), nil)
-	c.JSON(http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+	fieldValue := c.PostForm("field")
+	data := fmt.Sprintf("%s", fieldValue)
+	htmlOut := "<div>" + data + "</div>"
+	c.Data(200, "text/html", []byte(htmlOut))
 }

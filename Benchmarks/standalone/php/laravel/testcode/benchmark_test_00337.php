@@ -8,11 +8,9 @@ class BenchmarkTest00337Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$userInput);
-        $price = $item->getAttribute('price');
-        return response()->json(['ok' => 1]);
+        $userInput = $request->cookie('session_token', '');
+        $response = response()->json(['ok' => 1]);
+        $response->header('Set-Cookie', 'session=' . rawurlencode((string)$userInput) . '; Path=/; HttpOnly; SameSite=Strict');
+        return $response;
     }
 }

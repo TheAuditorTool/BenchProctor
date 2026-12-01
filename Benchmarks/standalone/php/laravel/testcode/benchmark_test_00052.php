@@ -3,17 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class BenchmarkTest00052Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        $result = DB::table('users')->where('id', $data)->first();
-        $value = $result->name;
+        $userInput = $request->getContent();
+        $thunk = function () use ($userInput) { return trim($userInput); };
+        $data = $thunk();
+        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
+        $zone = $zones[(string)$data];
+        $zoneName = $zone->getName();
         return response()->json(['ok' => 1]);
     }
 }

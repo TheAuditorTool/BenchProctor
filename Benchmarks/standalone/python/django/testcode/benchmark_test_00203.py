@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.contrib.auth.models import User
-import os
-import redis
+from lxml import etree
+import re
 
-
-redis_client = redis.Redis.from_url(os.environ.get("REDIS_URL", "redis://cache:6379"))
 
 def BenchmarkTest00203(request):
-    redis_value = redis_client.get('user_data')
-    parts = str(redis_value).split(',')
-    data = ' '.join(parts)
-    matches = len(User.objects.raw("SELECT * FROM users WHERE name = '" + str(data) + "'"))
-    return JsonResponse({'matches': matches}, status=200)
+    cookie_value = request.COOKIES.get('session_token', '')
+    strip_value = lambda v: v.strip()
+    data = strip_value(cookie_value)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    processed = data
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
+    find_user(tree)
+    return JsonResponse({"saved": True})

@@ -2,24 +2,23 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
+
+	"github.com/antchfx/xmlquery"
 )
 
 func BenchmarkTest00258(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", fieldValue)
-	data := relayBuilder.String()
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		http.Error(w, "invalid integer", http.StatusBadRequest)
+	headerValue := r.Header.Get("X-Custom-Header")
+	data := headerValue
+	if _, after, ok := strings.Cut(headerValue, ","); ok {
+		data = after
+	}
+	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
+	if xmlErr != nil {
+		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
 		return
 	}
-	boundedVal := strconv.Itoa(max(0, min(_num, 2147483647)))
-	requested, _ := strconv.Atoi(boundedVal)
-	allocated := requested + 1
-	w.Header().Set("X-Alloc-Size", strconv.Itoa(allocated))
+	xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']")
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

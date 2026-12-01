@@ -11,11 +11,8 @@ class BenchmarkTest00114Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$data);
+        $userInput = $request->headers->get('Origin', '');
+        $digest = md5((string)$userInput);
         return new JsonResponse(["committed" => true]);
     }
 }

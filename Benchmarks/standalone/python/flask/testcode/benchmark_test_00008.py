@@ -1,7 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
 from flask import Flask, request, jsonify
+from app_runtime import db
 
+
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
 
@@ -19,7 +26,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00008", methods=["POST"])
 def BenchmarkTest00008():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    data = (lambda v: v.strip())(graphql_var)
-    digest = hashlib.md5(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+    referer_value = request.headers.get('Referer', '')
+    data = RequestPayload(referer_value).value
+    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    if result is None:
+        return jsonify({'error': 'not found'}), 404
+    value = result['name']
+    return jsonify({'name': str(value)}), 200

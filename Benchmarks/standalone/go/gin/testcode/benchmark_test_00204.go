@@ -2,19 +2,17 @@
 package testcode
 
 import (
+	"html"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00204(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	pending := strings.Split(authHeader, ",")
-	var data string
-	for len(pending) > 0 {
-		data = pending[0]
-		pending = pending[1:]
-	}
-	trustedSettings.Store("partner_callback_host", data)
-	c.JSON(200, gin.H{"code": "OK"})
+	headerValue := c.GetHeader("X-Custom-Header")
+	trimField := func(v string) string { return strings.TrimSpace(v) }
+	data := trimField(headerValue)
+	processed := html.EscapeString(data)
+	htmlOut := "<div>" + processed + "</div>"
+	c.Data(200, "text/html", []byte(htmlOut))
 }

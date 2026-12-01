@@ -11,10 +11,11 @@ class BenchmarkTest00237Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $userInput = $request->getContent();
         $data = '';
         foreach (explode(',', $userInput) as $token) { $data = $token; }
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
+        $pipes = [];
+        proc_open(['echo', (string)$data], [], $pipes);
         return new JsonResponse(["committed" => true]);
     }
 }

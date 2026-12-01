@@ -8,12 +8,11 @@ class BenchmarkTest00334Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        if (!in_array((string)$data, ['ls', 'cat', 'date', 'whoami'], true)) { return response()->json(['error' => 'forbidden'], 403); }
-        $allowedBin = (string)$data;
-        shell_exec('bash -c "grep -r ' . $allowedBin . ' /var/app/logs"');
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Authorization', '');
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $processed = $data;
+        return response('<div>' . $processed . '</div>')->header('Content-Type', 'text/html');
     }
 }

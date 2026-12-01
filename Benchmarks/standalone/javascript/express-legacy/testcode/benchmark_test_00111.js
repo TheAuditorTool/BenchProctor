@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const path = require("path");
 
 async function BenchmarkTest00111(req, res) {
   const userInput = req.body || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  res.redirect(targetUrl);
+  const data = userInput != null ? userInput : '';
+  const checkedPath = "/var/app/data/" + path.basename(data);
+  const fileContent = fs.readFileSync(checkedPath, "utf8");
+  res.send(fileContent);
 }
 
 module.exports = { BenchmarkTest00111 };

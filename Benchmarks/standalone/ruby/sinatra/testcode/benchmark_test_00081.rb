@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
 class BenchmarkTest00081 < Sinatra::Base
   before do
@@ -19,15 +18,17 @@ class BenchmarkTest00081 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00081" do
-    user_input = params[:field].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+    user_input = params[:q].to_s
+    payload, _origin = user_input, 'http'
+    data = payload
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    _doc = Nokogiri::XML(data) { |config| config.nonet.nodtdload }
-    _ = _doc
-    content_type :json
-    JSON.generate({ status: "ok" })
+    processed = data
+    content_type :html
+    stream do |out|
+      out << "<div>" + processed + "</div>"
+    end
   end
 end

@@ -1,9 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-import re
+import secrets
+from dataclasses import dataclass
 from flask import Flask, request, jsonify
-import os
+from app_runtime import db
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = Flask(__name__)
 
@@ -21,11 +26,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00128", methods=["POST"])
 def BenchmarkTest00128():
-    raw_body = request.get_data(as_text=True)
-    data = (lambda v: v.strip())(raw_body)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return jsonify({"result": "success"})
+    upload_name = request.files['upload'].filename
+    form = FormData(payload=upload_name)
+    data = form.payload
+    token = secrets.token_hex(32)
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return jsonify({'reset': 'sent'}), 200

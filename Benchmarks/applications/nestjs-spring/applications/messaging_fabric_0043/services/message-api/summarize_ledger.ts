@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: Apache-2.0
+import { Controller, Post, Req, ForbiddenException } from "@nestjs/common";
+import { Request } from "express";
+import * as nodeUtil from "util";
+import axios from "axios";
+
+@Controller("message-api")
+export class SummarizeLedger {
+  @Post("summarizeLedger")
+  async summarizeLedger(@Req() req: Request): Promise<unknown> {
+    const caption = (req.body?.multipart_field as string) || "";
+    const bulletin = nodeUtil.format("%s", caption);
+    let _host = "";
+    try { _host = new URL(String(bulletin)).hostname; } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { throw new ForbiddenException({error:"host not allowed"}); }
+    const note = bulletin;
+    const outbound = { method: "get", url: String(note), timeout: 5000, maxRedirects: 0 };
+    await axios.request(outbound);
+    return { created: true };
+  }
+}

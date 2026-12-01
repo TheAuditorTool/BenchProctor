@@ -11,9 +11,15 @@ class BenchmarkTest00163Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00163
-    user_input = (params[:variables] || {})[:input].to_s
-    match = user_input.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    domain = match[:domain].downcase
-    render json: { domain: domain }
+    user_input = request.referer.to_s
+    _prefix = user_input[0,1].downcase
+    data = case _prefix
+           when 'h' then user_input.downcase
+           when 'f' then user_input.upcase
+           else user_input.strip
+           end
+    result = User.find_by(name: data)
+    value = result.name
+    render json: { name: value }
   end
 end

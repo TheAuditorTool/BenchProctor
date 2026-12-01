@@ -1,13 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from starlette.middleware.sessions import SessionMiddleware
 from fastapi import FastAPI, Request
-from fastapi import Form
+import io
+import defusedxml.ElementTree
 from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
-app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
 
 
 @app.middleware("http")
@@ -23,12 +21,14 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00159")
-async def BenchmarkTest00159(request: Request, field: str = Form('')):
-    field_value = field
-    pending = list(str(field_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    request.session['data'] = str(data)
+async def BenchmarkTest00159(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    kind = 'json' if str(raw_body).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(raw_body).strip()
+        case _:
+            data = str(raw_body)
+    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
+        element.clear()
     return {"updated": True}

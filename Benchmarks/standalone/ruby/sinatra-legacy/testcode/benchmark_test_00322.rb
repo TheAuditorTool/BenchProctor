@@ -18,8 +18,15 @@ class BenchmarkTest00322 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00322" do
-    user_input = params[:id].to_s
-    RubyVM::InstructionSequence.compile(user_input.to_s).eval
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    processed = data
+    system("echo " + processed)
     content_type :json
     JSON.generate({ status: "ok" })
   end

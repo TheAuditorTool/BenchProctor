@@ -1,13 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import ctypes
-from dataclasses import dataclass
 from flask import Flask, request, jsonify
+from app_runtime import db
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 app = Flask(__name__)
 
@@ -25,14 +19,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00221", methods=["POST"])
 def BenchmarkTest00221():
-    field_value = request.form.get('field', '')
-    form = FormData(payload=field_value)
-    data = form.payload
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    processed = _bounded
-    count = int(processed)
-    records = ctypes.create_string_buffer(min(count, 65536) * 64)
-    return jsonify({'allocated': len(records)}), 200
+    referer_value = request.headers.get('Referer', '')
+    data = str(referer_value).replace('\x00', '')
+    db.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+    return jsonify({"result": "success"})

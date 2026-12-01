@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import { Controller, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import lodash from "lodash";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,11 +18,9 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00326")
-  async BenchmarkTest00326(): Promise<unknown> {
-    const userInput = process.env.APP_INPUT || "";
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    stream.Readable.from([String(data)]).pipe(crypto.createHash("sha256")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
-    return { created: true };
+  async BenchmarkTest00326(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(userInput).slice(0, 8);
+    return { token };
   }
 }

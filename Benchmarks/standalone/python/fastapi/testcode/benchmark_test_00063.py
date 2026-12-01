@@ -24,10 +24,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00063")
 async def BenchmarkTest00063(request: Request):
-    referer_value = request.headers.get('referer', '')
-    data = ' '.join(str(referer_value).split())
+    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
+    data = '{}'.format(upload_name)
     if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
     processed = data
-    request.session['data'] = str(processed)
+    request.session.update({'data': str(processed)})
     return {"updated": True}

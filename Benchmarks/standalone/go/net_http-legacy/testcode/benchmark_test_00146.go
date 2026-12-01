@@ -2,10 +2,11 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/hex"
+	"io/ioutil"
 	"net/http"
-	"strconv"
-	"strings"
+
+	"golang.org/x/crypto/md4"
 )
 
 func BenchmarkTest00146(w http.ResponseWriter, r *http.Request) {
@@ -13,27 +14,16 @@ func BenchmarkTest00146(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	data := func(v string) string { return strings.TrimSpace(v) }(headerValue)
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		http.Error(w, "invalid integer", http.StatusBadRequest)
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	if _num < 0 {
-		_num = 0
-	} else if _num > 2147483647 {
-		_num = 2147483647
-	}
-	boundedVal := strconv.Itoa(_num)
-	const exportRecordSize = 512
-	const maxExportRecords = 10000
-	recordCount, err := strconv.ParseInt(boundedVal, 10, 64)
-	if err != nil || recordCount < 1 || recordCount > maxExportRecords {
-		http.Error(w, "invalid record count", http.StatusBadRequest)
-		return
-	}
-	exportBuf := make([]byte, 0, recordCount*exportRecordSize)
-	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	rawBody := string(rawBytes)
+	unpack := func(v string) (string, bool) { return v, v != "" }
+	data, _ := unpack(rawBody)
+	legacyDigest := md4.New()
+	legacyDigest.Write([]byte(data))
+	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

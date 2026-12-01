@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import base64
-import pickle
-from fastapi.responses import JSONResponse
+from starlette.responses import JSONResponse
+import json
+from app_runtime import db
 
 
 app = FastAPI()
@@ -22,10 +22,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00055")
 async def BenchmarkTest00055(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    parts = []
-    for token in str(ua_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    pickle.loads(base64.b64decode(data))
-    return {"updated": True}
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    data, _sep, _rest = str(graphql_var).partition('\x00')
+    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    value = result['name']
+    return JSONResponse({'name': str(value)}, status_code=200)

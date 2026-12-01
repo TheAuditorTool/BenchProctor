@@ -8,11 +8,13 @@ class BenchmarkTest00007Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#~\\-]+$#', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $content = file_get_contents('/var/app/data/' . (string)$processed);
+        $userInput = $request->header('Origin', '');
+        $thunk = function () use ($userInput) { return trim($userInput); };
+        $data = $thunk();
+        $salt = random_bytes(16);
+        $rc4 = new \phpseclib3\Crypt\RC4();
+        $rc4->setKey(hash_hmac('sha256', $salt, (string) getenv('DATA_ENC_KEY'), true));
+        $ciphertext = $salt . $rc4->encrypt((string)$data);
         return response()->json(['ok' => 1]);
     }
 }

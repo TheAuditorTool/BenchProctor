@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
 from flask import Flask, request, jsonify
+from app_runtime import db
 
 
 app = Flask(__name__)
@@ -19,9 +19,13 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00053", methods=["POST"])
 def BenchmarkTest00053():
-    user_id = request.args.get('id', '')
-    data = bytes.fromhex(user_id).decode('utf-8', 'ignore')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    return '<div>' + str(processed) + '</div>'
+    referer_value = request.headers.get('Referer', '')
+    kind = 'json' if str(referer_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(referer_value).strip()
+        case _:
+            data = str(referer_value)
+    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    value = result['name']
+    return jsonify({'name': str(value)}), 200

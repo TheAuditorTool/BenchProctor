@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 const BenchmarkTest00317 = async (ctx) => {
-  const userInput = process.env.APP_INPUT || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  Object.assign(ctx.session, { data: String(processed), expiresAt: Date.now() + 900000 });
+  const userInput = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  eval(data);
   ctx.body = { ack: true };
 }
 

@@ -18,16 +18,15 @@ class BenchmarkTest00204 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00204" do
-    user_input = ENV["APP_INPUT"] || ""
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    unless data =~ /\A(asc|desc|name|created)\z/
+    user_input = request.env["HTTP_HOST"].to_s
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    unless data =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
     processed = data
-    eval(processed)
+    File.write("/var/uploads/" + processed, "data")
     content_type :json
     JSON.generate({ status: "ok" })
   end

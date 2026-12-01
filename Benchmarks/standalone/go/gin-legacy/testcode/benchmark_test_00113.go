@@ -2,28 +2,23 @@
 package testcode
 
 import (
-	"encoding/json"
+	"fmt"
 	"net/http"
-	"os"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00113(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	data := func(v string) string { return strings.TrimSpace(v) }(graphqlVar)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+	headerValue := c.GetHeader("X-Custom-Header")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", headerValue)
+	data := relayBuilder.String()
+	rows, err := DB.Query("SELECT * FROM users WHERE id = $1", data)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	processed := data
-	os.Remove("/var/app/data/" + processed)
+	defer rows.Close()
 	c.JSON(200, gin.H{"code": "OK"})
 }

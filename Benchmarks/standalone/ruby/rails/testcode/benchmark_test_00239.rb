@@ -11,11 +11,12 @@ class BenchmarkTest00239Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00239
-    user_input = request.headers["Authorization"].to_s
-    data = sprintf("%s", user_input)
-    hasher = OpenSSL::Digest.new("SHA256")
-    hasher.update(data.to_s)
-    digest = hasher.hexdigest
-    render json: { digest: digest }
+    user_input = request.referer.to_s
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    result = User.find_by(name: data)
+    return render json: { error: "not found" }, status: 404 if result.nil?
+    value = result.name
+    render json: { name: value }
   end
 end

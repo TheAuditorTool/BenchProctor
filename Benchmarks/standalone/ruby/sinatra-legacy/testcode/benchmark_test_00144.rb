@@ -3,10 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "securerandom"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00144 < Sinatra::Base
   before do
@@ -23,15 +19,15 @@ class BenchmarkTest00144 < Sinatra::Base
   end
   post "/benchmark_test_00144" do
     user_input = request.body.read
-    _prefix = user_input[0,1].downcase
-    data = case _prefix
-           when 'h' then user_input.downcase
-           when 'f' then user_input.upcase
-           else user_input.strip
-           end
-    token = SecureRandom.alphanumeric(24)
-    DB[:reset_tokens].insert(account: data.to_s, token: token)
-    content_type :json
-    JSON.generate({ reset: "sent" })
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    host = URI.parse(data).host rescue ""
+    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
+      halt 403, JSON.generate({ error: "forbidden host" })
+      return
+    end
+    target_url = data
+    headers["Location"] = target_url
+    halt 302
   end
 end

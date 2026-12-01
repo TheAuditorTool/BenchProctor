@@ -4,10 +4,7 @@
 benchmark_test_00194() {
   user_input="$PATH_INFO"
   data=`printf "%s" "${user_input}" | tr -s " "`
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  record_count=$data
-  (( buffer_bytes = record_count * 4096 ))
-  truncate -s "$buffer_bytes" /var/app/spool/batch.buf
+  ldapsearch -x -b "dc=example,dc=com" "uid=$data"
 }
 
 benchmark_test_00194 "$@"

@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
 class BenchmarkTest00250Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,8 +13,9 @@ class BenchmarkTest00250Controller < ApplicationController
   end
   def benchmark_test_00250
     user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    data = format("%<value>s", value: user_input)
-    JSON::Parser.new(data, create_additions: false).parse
-    render json: { status: "ok" }
+    data = user_input ? user_input : ''
+    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
+    values = reader.map { |node| node.value if node.value? }.compact
+    render json: { values: values }
   end
 end

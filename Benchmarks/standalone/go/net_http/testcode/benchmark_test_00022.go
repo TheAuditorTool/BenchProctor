@@ -2,28 +2,19 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
+	"crypto/sha3"
+	"encoding/hex"
 	"net/http"
-	"strings"
 )
 
 func BenchmarkTest00022(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+	originValue := r.Header.Get("Origin")
+	var data string
+	if originValue != "" {
+		data = originValue
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	jsonValue := reqBody.Payload
-	data := func(v string) string { return strings.TrimSpace(v) }(jsonValue)
-	query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
-	rows, err := DB.Query(query)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer rows.Close()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	strongDigest := sha3.New256()
+	strongDigest.Write([]byte(data))
+	hashStr := hex.EncodeToString(strongDigest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

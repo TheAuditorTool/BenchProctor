@@ -5,7 +5,6 @@ require "uri"
 require "openssl"
 
 class BenchmarkTest00067 < Sinatra::Base
-  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,19 +18,10 @@ class BenchmarkTest00067 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00067" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    _prefix = user_input[0,1].downcase
-    data = case _prefix
-           when 'h' then user_input.downcase
-           when 'f' then user_input.upcase
-           else user_input.strip
-           end
-    unless data =~ /\A[a-zA-Z0-9 _.\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    session.update(display_name: processed.to_s, updated_at: Time.now.to_i)
+    user_input = request.body.read
+    data = ''
+    user_input.split(',').each { |token| data = token }
+    system("echo", data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

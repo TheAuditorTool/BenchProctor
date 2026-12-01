@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Path;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use base64::Engine;
-use base64::engine::general_purpose;
 
-pub async fn benchmark_test_00261(headers: HeaderMap) -> impl IntoResponse {
-    let cookie_value = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
-    let data = String::from_utf8_lossy(&general_purpose::STANDARD.decode(&cookie_value).unwrap_or_default()).to_string();
-    reqwest::get(&data).await.ok();
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn benchmark_test_00261(Path(path_id): Path<String>) -> impl IntoResponse {
+    let path_value = path_id.clone();
+    let data = path_value.to_string();
+    return (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, format!("session={}; Secure; HttpOnly; SameSite=Strict", urlencoding::encode(&data)))]), Json(serde_json::json!({"count": 0}))).into_response();
 }

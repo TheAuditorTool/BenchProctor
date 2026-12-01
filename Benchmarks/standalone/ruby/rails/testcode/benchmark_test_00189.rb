@@ -11,11 +11,14 @@ class BenchmarkTest00189Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00189
-    user_input = File.read("/var/app/data.txt")
-    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
-    _coerced = Integer(data, exception: false).to_s
-    parsed_id = _coerced
-    ActiveRecord::Base.connection.exec_query("SELECT * FROM users WHERE id = '" + parsed_id + "'", "SQL", [], prepare: true)
-    render json: { status: "ok" }
+    user_input = request.query_parameters[:q].to_s
+    payload, _origin = user_input, 'http'
+    data = payload
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    send_data("<div>" + processed + "</div>", type: "text/html", disposition: "inline")
   end
 end

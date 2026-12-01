@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "net/http"
 
 class BenchmarkTest00161Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,17 +12,20 @@ class BenchmarkTest00161Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00161
-    user_input = request.user_agent.to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+    user_input = request.body.read
+    payload, _origin = user_input, 'http'
+    data = payload
+    host = URI.parse(data).host rescue ""
+    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
+      render json: { error: "forbidden host" }, status: 403
+      return
     end
-    aes = OpenSSL::Cipher::AES.new(256, :GCM)
-    aes.encrypt
-    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
-    nonce = aes.random_iv
-    ciphertext = nonce + aes.update(data.to_s) + aes.final + aes.auth_tag
-    render json: { ciphertext: Base64.strict_encode64(ciphertext) }
+    target_url = data
+    uri = URI.parse(target_url.to_s)
+    outbound = Net::HTTP::Get.new(uri)
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = uri.scheme == "https"
+    reply = http.request(outbound)
+    render json: { upstream_status: reply.code.to_i }
   end
 end

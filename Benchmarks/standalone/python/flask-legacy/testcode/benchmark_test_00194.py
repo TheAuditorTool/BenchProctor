@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.fernet import Fernet
+import hashlib
 from flask import Flask, request, jsonify
-import json
-import os
 
 
 app = Flask(__name__)
@@ -21,10 +19,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00194", methods=["POST"])
 def BenchmarkTest00194():
-    multipart_value = request.form.get('multipart_field', '')
-    try:
-        data = json.loads(multipart_value).get('value', multipart_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = multipart_value
-    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
-    return jsonify({'length': len(ciphertext)}), 200
+    upload_name = request.files['upload'].filename
+    data = '%s' % (upload_name,)
+    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

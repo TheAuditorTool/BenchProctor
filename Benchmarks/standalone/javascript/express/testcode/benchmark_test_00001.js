@@ -2,14 +2,14 @@
 
 async function BenchmarkTest00001(req, res) {
   const userInput = req.body?.payload || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  req.app.locals.announcement = String(processed);
-  res.json({ done: true });
+  const payload = { get value() { return userInput; } };
+  const data = payload.value;
+  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+  const boundedVal = _coerced;
+  const requested = boundedVal;
+  if (!Number.isFinite(requested) || requested < 0 || requested > 1048576) { res.status(400).json({ error: "out of range" }); return; }
+  const buf = Buffer.alloc(requested + 1);
+  res.json({ allocated: buf.length }); return;
 }
 
 module.exports = { BenchmarkTest00001 };

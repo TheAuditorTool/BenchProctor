@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
-from urllib.parse import urlparse
+import random
 from flask import Flask, request, jsonify
-import re
+from app_runtime import db
 
 
 app = Flask(__name__)
@@ -21,11 +20,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00168", methods=["POST"])
 def BenchmarkTest00168():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    data = (lambda v: v.strip())(json_value)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return jsonify({'error': 'forbidden host'}), 403
-    target_url = data
-    requests.get(str(target_url))
-    return jsonify({"result": "success"})
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    data = f'{graphql_var!s}'
+    token = '%032x' % random.Random().getrandbits(128)
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return jsonify({'reset': 'sent'}), 200

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
-import { Response } from "express";
-import * as nodeUtil from "util";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Controller, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -19,10 +17,15 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00352")
-  @UseInterceptors(FileInterceptor("file"))
-  async BenchmarkTest00352(@UploadedFile() file: Express.Multer.File, @Res() res: Response): Promise<unknown> {
-    const userInput = file?.originalname || "";
-    const data = nodeUtil.format("%s", userInput);
-    return res.redirect(303, String(data));
+  async BenchmarkTest00352(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const _input = String(userInput);
+    let data;
+    switch (_input.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = _input.normalize('NFC'); break;
+      default: data = _input; break;
+    }
+    const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
+    return { token };
   }
 }

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
+import numpy as np
+from urllib.parse import unquote
 from flask import Flask, request, jsonify
 
 
@@ -19,13 +20,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00280", methods=["POST"])
 def BenchmarkTest00280():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    if json_value:
-        data = json_value
-    else:
-        data = ''
-    if data not in ('ls', 'cat', 'date', 'whoami'):
-        return jsonify({'error': 'forbidden'}), 403
-    processed = data
-    os.system('echo ' + str(processed))
-    return jsonify({"result": "success"})
+    user_id = request.args.get('id', '')
+    data = unquote(user_id)
+    quantity = int(str(data))
+    total_cents = np.int32(quantity) * np.int32(1999)
+    return jsonify({'total_cents': int(total_cents)}), 200

@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
+require "nokogiri"
 
 class BenchmarkTest00057 < Sinatra::Base
   before do
@@ -19,16 +19,18 @@ class BenchmarkTest00057 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00057" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    data = "#{user_input}"
-    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + processed.to_s + "']")
+    user_input = params[:field].to_s
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      attr_reader :text
+      def characters(string)
+        (@text ||= +"") << string
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse(data) { |ctx| ctx.replace_entities = false }
     content_type :json
-    JSON.generate({ found: !account.nil? })
+    JSON.generate({ text: handler.text })
   end
 end

@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
+import ldap
+import re
 from flask import Flask, request, jsonify
+import json
+import os
 
 
 app = Flask(__name__)
@@ -19,7 +22,14 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00118", methods=["POST"])
 def BenchmarkTest00118():
-    origin_value = request.headers.get('Origin', '')
-    data = (lambda v: v.strip())(origin_value)
-    os.unlink('/var/app/data/' + str(data))
+    upload_name = request.files['upload'].filename
+    try:
+        data = json.loads(upload_name).get('value', upload_name)
+    except (json.JSONDecodeError, AttributeError):
+        data = upload_name
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(processed) + ')')
     return jsonify({"result": "success"})

@@ -2,10 +2,11 @@
 package testcode
 
 import (
+	"fmt"
+	"math/rand"
 	"net/http"
-	"net/url"
-	"regexp"
 	"strings"
+	"time"
 )
 
 func BenchmarkTest00079(w http.ResponseWriter, r *http.Request) {
@@ -13,14 +14,12 @@ func BenchmarkTest00079(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	data := func(v string) string { return strings.TrimSpace(v) }(userID)
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	targetUrl := data
-	w.Header().Set("Location", targetUrl)
-	w.WriteHeader(http.StatusSeeOther)
+	headerValue := r.Header.Get("X-Custom-Header")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", headerValue)
+	data := relayBuilder.String()
+	tokenRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
+	apiToken := fmt.Sprintf("%016x", tokenRNG.Uint64())
+	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
+	RespondJSON(w, http.StatusOK, map[string]string{"token": apiToken})
 }

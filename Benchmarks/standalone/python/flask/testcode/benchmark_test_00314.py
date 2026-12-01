@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
-from cryptography.hazmat.primitives.ciphers import Cipher
+from urllib.parse import urlparse
 from flask import Flask, request, jsonify
-import os
-import hashlib
+import socket
+import urllib.parse
+import re
 
 
 app = Flask(__name__)
@@ -22,13 +22,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00314", methods=["POST"])
 def BenchmarkTest00314():
-    xml_value = request.get_data(as_text=True)
-    if xml_value:
-        data = xml_value
-    else:
-        data = ''
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    algorithm = ARC4(key)
-    encryptor = Cipher(algorithm, mode=None).encryptor()
-    ciphertext = encryptor.update(str(data).encode()) + encryptor.finalize()
-    return jsonify({'length': len(ciphertext)}), 200
+    referer_value = request.headers.get('Referer', '')
+    data = '%s' % str(referer_value)
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return jsonify({'error': 'forbidden host'}), 403
+    target_url = data
+    s = socket.create_connection((urllib.parse.urlparse(str(target_url)).hostname, 80))
+    s.close()
+    return jsonify({"result": "success"})

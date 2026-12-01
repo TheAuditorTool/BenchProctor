@@ -1,18 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <climits>
+#include <cstdlib>
+#include <unistd.h>
 
 void benchmark_test_00031(int, char **)
 {
     std::string user_input;
-    std::getline(std::cin, user_input);
-    std::string data = !user_input.empty() ? user_input : std::string();
-    std::string _joined = std::string("/var/app/data/") + data;
-    char _resolved[PATH_MAX];
-    if (!realpath(_joined.c_str(), _resolved)) return;
-    if (std::string(_resolved).rfind("/var/app/data/", 0) != 0) return;
-    std::string arg = _resolved;
-    std::remove(arg.c_str());
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data;
+    std::string::size_type _w = 0;
+    while (_w < user_input.size()) { data.push_back(user_input[_w]); ++_w; }
+    std::string _loc = data;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    const std::string _refresh = "Refresh: 0; url=" + _loc + "\r\n\r\n";
+    std::cout.write(_refresh.data(), static_cast<std::streamsize>(_refresh.size()));
 }

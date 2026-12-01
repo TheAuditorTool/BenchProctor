@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "net/ldap"
 
 class BenchmarkTest00291 < Sinatra::Base
-  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,15 +19,11 @@ class BenchmarkTest00291 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00291" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    session[:data] = parsed_bool.to_s
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    data = user_input.split(/[ \t]+/).join(" ")
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: ENV.fetch("LDAP_BIND_DN"), password: ENV.fetch("LDAP_BIND_PASSWORD") })
+    ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
     content_type :json
     JSON.generate({ status: "ok" })
   end

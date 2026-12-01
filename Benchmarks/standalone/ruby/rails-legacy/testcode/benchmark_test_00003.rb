@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "digest"
 
 class BenchmarkTest00003Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,7 +13,9 @@ class BenchmarkTest00003Controller < ApplicationController
   end
   def benchmark_test_00003
     user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    data = sprintf("%s", user_input)
-    redirect_to data, allow_other_host: true
+    payload, _origin = user_input, 'http'
+    data = payload
+    digest = Digest::SHA1.base64digest(data.to_s)
+    render json: { digest: digest }
   end
 end

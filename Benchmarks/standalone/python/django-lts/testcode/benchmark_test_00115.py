@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from urllib.parse import unquote
-from app_runtime import db
+import defusedxml.ElementTree
 
 
-def BenchmarkTest00115(request, path_param):
-    path_value = path_param
-    data = unquote(path_value)
-    db.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+def BenchmarkTest00115(request):
+    raw_body = request.body.decode('utf-8')
+    if raw_body:
+        data = raw_body
+    else:
+        data = ''
+    defusedxml.ElementTree.fromstring(str(data))
     return JsonResponse({"saved": True})

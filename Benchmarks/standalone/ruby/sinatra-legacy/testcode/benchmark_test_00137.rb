@@ -18,10 +18,19 @@ class BenchmarkTest00137 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00137" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    Rack::Utils.set_cookie_header!(response.headers, "session", { value: data, secure: true, httponly: true, same_site: :strict })
+    user_input = request.env["HTTP_HOST"].to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    host = URI.parse(data).host rescue ""
+    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
+      halt 403, JSON.generate({ error: "forbidden host" })
+      return
+    end
+    target_url = data
+    redirect target_url
     content_type :json
     JSON.generate({ status: "ok" })
   end

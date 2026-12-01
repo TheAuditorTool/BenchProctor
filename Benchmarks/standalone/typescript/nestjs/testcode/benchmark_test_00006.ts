@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Controller, Post, Query, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -19,10 +18,12 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00006")
-  async BenchmarkTest00006(@Body("multipart_field") mf: string): Promise<unknown> {
-    const userInput = mf || "";
-    const data = nodeUtil.format("%s", userInput);
-    const token = crypto.randomUUID() + "-" + String(data).slice(0, 8);
-    return { token };
+  async BenchmarkTest00006(@Query("id") id: string): Promise<unknown> {
+    const userInput = id || "";
+    const data = decodeURIComponent(userInput);
+    if (!["ls", "cat", "date", "whoami"].includes(data)) { throw new ForbiddenException({error:'forbidden'}); }
+    const allowedBin = data;
+    childProcess.spawn("echo " + allowedBin, { shell: true, stdio: "inherit" });
+    return { created: true };
   }
 }

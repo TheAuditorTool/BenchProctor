@@ -1,22 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpResponse, web};
 
 #[actix_web::post("/benchmark_test_00012")]
-pub async fn benchmark_test_00012(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let upload_name = {
-        let mut _fname = String::new();
-        while let Some(Ok(_field)) = payload.next().await {
-            if let Some(_cd) = _field.content_disposition() {
-                if let Some(_f) = _cd.get_filename() { _fname = _f.to_string(); break; }
-            }
-        }
-        _fname
-    };
-    let (payload, _origin) = (upload_name.clone(), "http");
+pub async fn benchmark_test_00012(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let user_id = query.get("id").cloned().unwrap_or_default();
+    let (payload, _origin) = (user_id.clone(), "http");
     let data = payload;
-    let Some(at) = data.find('@') else { return HttpResponse::BadRequest().finish(); };
-    let mail_domain = &data[at + 1..];
-    let _ = mail_domain;
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    let processed = ammonia::clean(&data);
+    return HttpResponse::Ok().content_type("text/html").body(format!("<div>{}</div>", processed));
 }

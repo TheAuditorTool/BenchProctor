@@ -5,6 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import java.sql.*;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
@@ -41,18 +42,16 @@ public class BenchmarkTest00040 {
         } catch (java.sql.SQLException ignored) {}
     }
 
-    @POST
+    @GET
     @Path("/BenchmarkTest00040")
-    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00040(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        java.util.Map.Entry<String,String> pair = java.util.Map.entry(rawData, "http");
-        String data = pair.getKey();
-        try (java.sql.PreparedStatement lookupStmt =
-                connection.prepareStatement("SELECT id, name FROM users WHERE name = ?")) {
-            lookupStmt.setString(1, data);
-            try (java.sql.ResultSet lookupRows = lookupStmt.executeQuery()) { lookupRows.next(); }
+    public Response BenchmarkTest00040(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String uaValue = userAgent != null ? userAgent : "";
+        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = transform.apply(uaValue);
+        if (!data.matches("^[a-zA-Z0-9_.#\\-]+$")) { return Response.status(400).build(); }
+        try (Statement stmt = connection.createStatement()) {
+            stmt.executeQuery("SELECT * FROM users WHERE id = '" + data + "'");
         }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }

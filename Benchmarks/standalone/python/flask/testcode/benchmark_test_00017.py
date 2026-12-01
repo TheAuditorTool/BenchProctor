@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Flask, jsonify
+import secrets
+from urllib.parse import unquote
+from flask import Flask, request, jsonify
+from app_runtime import db
 
 
 app = Flask(__name__)
@@ -17,9 +19,10 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00017/<path_param>", methods=["POST"])
-def BenchmarkTest00017(path_param):
-    path_value = path_param
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(path_value) + '"]')
-    return jsonify({"result": "success"})
+@app.route("/BenchmarkTest00017", methods=["POST"])
+def BenchmarkTest00017():
+    referer_value = request.headers.get('Referer', '')
+    data = unquote(referer_value)
+    token = secrets.token_hex(32)
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return jsonify({'reset': 'sent'}), 200

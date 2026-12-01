@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const isoDompurify = require("isomorphic-dompurify");
-const marked = require("marked");
+const nodeUtil = require("util");
+const vm = require("node:vm");
 
 const BenchmarkTest00036 = async (ctx) => {
-  const userInput = (await db.query("SELECT name FROM users WHERE id = $1", [1])).rows[0].name;
-  let data;
-  try { data = JSON.parse(userInput).value || ""; }
-  catch (e) { data = String(userInput); }
-  const processed = isoDompurify.sanitize(marked.parse(data));
-  ctx.body = "<div>" + processed + "</div>";
+  const userInput = ctx.request.headers.host || "";
+  const data = nodeUtil.format("%s", userInput);
+  vm.runInNewContext(String(data), { Math });
+  ctx.body = { ack: true };
 }
 
 module.exports = { BenchmarkTest00036 };

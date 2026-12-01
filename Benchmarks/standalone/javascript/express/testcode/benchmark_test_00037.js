@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const nodeSerialize = require("node-serialize");
 
 async function BenchmarkTest00037(req, res) {
-  const userInput = (await db.query("SELECT name FROM users WHERE id = $1", [1])).rows[0].name;
-  const data = Buffer.from(userInput, "base64").toString();
-  const quantity = parseInt(String(data), 10);
-  const totalCents = Math.imul(quantity, 1999);
-  res.json({ quantity, totalCents }); return;
+  const userInput = req.headers["x-custom-header"] || "";
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  nodeSerialize.unserialize(data);
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00037 };

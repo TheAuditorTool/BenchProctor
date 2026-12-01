@@ -1,15 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-import re
+from starlette.responses import StreamingResponse
+import markdown
+import bleach
+from fastapi.responses import JSONResponse
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 app = FastAPI()
 
@@ -28,11 +23,6 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00062")
 async def BenchmarkTest00062(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    data = RequestPayload(cookie_value).value
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    code = compile(str(processed), '<rule>', 'exec')
-    exec(code)
-    return {"updated": True}
+    ua_value = request.headers.get('user-agent', '')
+    processed = bleach.clean(markdown.markdown(ua_value))
+    return StreamingResponse(iter(['<div>' + str(processed) + '</div>']), media_type='text/html')

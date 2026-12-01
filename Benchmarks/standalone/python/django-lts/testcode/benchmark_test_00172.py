@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.http import HttpResponse
+import json
+import urllib.parse
 
 
 def BenchmarkTest00172(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    data = header_value if header_value else 'default'
-    allowed = {'config.json', 'index.html', 'readme.md'}
-    if data not in allowed:
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    checked_path = '/var/app/data/' + data
-    with open(checked_path, 'r') as fh:
-        content = fh.read()
-    return HttpResponse(content)
+    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    try:
+        data = json.loads(forwarded_ip).get('value', forwarded_ip)
+    except (json.JSONDecodeError, AttributeError):
+        data = forwarded_ip
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JsonResponse({'status': 'ok'})
+    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
+    return resp

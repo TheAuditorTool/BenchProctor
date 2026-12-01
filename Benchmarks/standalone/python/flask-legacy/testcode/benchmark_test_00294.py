@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, abort
-from flask import redirect
-from flask import request
-from flask import jsonify
+from dataclasses import dataclass
+from flask import Flask, request, jsonify
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = Flask(__name__)
 
@@ -21,6 +24,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00294", methods=["POST"])
 def BenchmarkTest00294():
-    user_id = request.args.get('id', '')
-    data = f'{user_id!s}'
-    abort(redirect(str(data)))
+    cookie_value = request.cookies.get('session_token', '')
+    form = FormData(payload=cookie_value)
+    data = form.payload
+    eval(str(data))
+    return jsonify({"result": "success"})

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
+import yaml
 from flask import Flask, request, jsonify
 
 
@@ -19,7 +19,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00316", methods=["POST"])
 def BenchmarkTest00316():
-    multipart_value = request.form.get('multipart_field', '')
-    data = f'{multipart_value!s}'
-    parsed = json.JSONDecoder().decode(str(data))
-    return jsonify({'parsed': str(parsed)}), 200
+    referer_value = request.headers.get('Referer', '')
+    data = '%s' % str(referer_value)
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return jsonify({"result": "success"})

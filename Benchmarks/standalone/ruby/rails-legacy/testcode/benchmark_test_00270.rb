@@ -11,14 +11,14 @@ class BenchmarkTest00270Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00270
-    user_input = Comment.first&.text.to_s
-    data = "#{user_input}"
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
+    user_input = params[:id].to_s
+    def _normalize_local(v)
+      v.to_s.strip
     end
-    processed = data
-    Object.new.instance_eval(processed.to_s)
-    render json: { status: "ok" }
+    data = _normalize_local(user_input)
+    hasher = OpenSSL::Digest.new("SHA256")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
+    render json: { digest: digest }
   end
 end

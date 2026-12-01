@@ -8,10 +8,11 @@ class BenchmarkTest00269Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        $pending = explode(',', $userInput);
-        $data = '';
-        while (count($pending)) { $data = array_shift($pending); }
-        return response()->json(['ok' => 1])->cookie('session', (string)$data, 0, '/', null, true, true, false, 'Strict');
+        $userInput = $request->getContent();
+        $macKey = (string) getenv('PAYLOAD_MAC_KEY');
+        [$mac, $serialized] = array_pad(explode('.', (string)$userInput, 2), 2, '');
+        if ($macKey === '' || !hash_equals(hash_hmac('sha256', $serialized, $macKey), $mac)) { return response()->json(['error' => 'payload signature mismatch'], 403); }
+        unserialize($serialized);
+        return response()->json(['ok' => 1]);
     }
 }

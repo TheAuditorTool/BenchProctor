@@ -1,11 +1,12 @@
-# BenchProctor 2026.11.22.1 -- java (curated tier)
+# BenchProctor 2026.12.01 -- java (curated tier)
 
 SAST benchmark bundle. Frameworks: jakarta, jakarta-legacy, jakarta-lts, spring, spring-legacy, spring-lts.
 
 `<framework>/testcode/` holds labeled vulnerable/safe test cases; each
-`<framework>/expectedresults-2026.11.22.csv` is the ground truth (test name, category, vulnerable,
-CWE). The bundled `score_sarif.py` (stdlib only, no install) scores a tool's
-SARIF output against that CSV.
+`<framework>/expectedresults-2026.12.01.csv` is the ground truth (test name, category, vulnerable,
+CWE, and how the case is wired into its folder's router, its mount form). The
+bundled `score_sarif.py` (stdlib only, no install) scores a tool's SARIF output
+against that CSV.
 
 ## Generations
 
@@ -32,12 +33,21 @@ hold different cases.
    SARIF 2.1.0.
 2. Score it against that framework's ground truth:
 
-       python score_sarif.py your_results.sarif jakarta/expectedresults-2026.11.22.csv
+       python score_sarif.py your_results.sarif jakarta/expectedresults-2026.12.01.csv
 
 The scorer prints category-averaged and flat TPR/FPR and a Youden-style score
 (TPR - FPR); +100% is perfect, and 0% means no measured discrimination (flagging
-every case and flagging none both score 0%). `--categories` or `--skip-categories`
-scores only the categories a tool declares in scope.
+every case and flagging none both score 0%). A case counts as detected when a
+finding on its file names its CWE or a narrower form of it; naming precision,
+reported beside the score, says how precisely the detections named their class,
+and where a folder wires its cases more than one way the rates per mount form
+are printed beside it too.
+`--categories` or `--skip-categories` scores only the categories a tool declares
+in scope. Scan one framework folder per SARIF: test names restart in every folder,
+so a SARIF that reaches the cases under two folders is refused, and a SARIF whose
+findings land on none of the key's cases is refused rather than scored 0, so a
+mis-scan is visible. Verify the bundled scorer with `python score_sarif.py
+--selftest`. The rules are in `SCORING.md` in the repository root.
 
 ## Contents and integrity
 

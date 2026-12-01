@@ -18,11 +18,11 @@ class BenchmarkTest00087 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00087" do
-    user_input = request.body.read
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    Marshal.load(data)
-    content_type :json
-    JSON.generate({ status: "ok" })
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    data = "%s" % user_input
+    content_type :html
+    stream do |out|
+      out << "<div>" + data + "</div>"
+    end
   end
 end

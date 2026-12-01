@@ -8,13 +8,12 @@ class BenchmarkTest00147Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $resolved = realpath('/var/app/data/' . $data);
-        if ($resolved === false || strpos($resolved, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
-        $checkedPath = $resolved;
-        file_put_contents((string)$checkedPath, 'data');
+        $userInput = $request->header('X-Custom-Header', '');
+        $data = '';
+        foreach (explode(',', $userInput) as $token) { $data = $token; }
+        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $processed = $data;
+        session(['data' => (string) $processed]);
         return response()->json(['ok' => 1]);
     }
 }

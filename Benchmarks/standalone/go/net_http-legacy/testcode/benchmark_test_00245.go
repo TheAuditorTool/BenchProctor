@@ -2,10 +2,11 @@
 package testcode
 
 import (
-	"net"
 	"net/http"
-	"net/url"
+	"strconv"
 	"strings"
+
+	"github.com/go-ldap/ldap/v3"
 )
 
 func BenchmarkTest00245(w http.ResponseWriter, r *http.Request) {
@@ -13,19 +14,19 @@ func BenchmarkTest00245(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	data := headerValue
-	if _, after, ok := strings.Cut(headerValue, ","); ok {
-		data = after
-	}
-	dialURL, dialErr := url.Parse(data)
-	if dialErr != nil {
-		http.Error(w, "invalid url", http.StatusBadRequest)
+	forwardedIP := r.Header.Get("X-Forwarded-For")
+	segments := strings.Split(forwardedIP, ",")
+	data := strings.Join(segments, " ")
+	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if ldapErr != nil {
+		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
 		return
 	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
+	defer ldapConn.Close()
+	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
+	sr, _ := ldapConn.Search(searchReq)
+	if sr != nil {
+		w.Header().Set("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

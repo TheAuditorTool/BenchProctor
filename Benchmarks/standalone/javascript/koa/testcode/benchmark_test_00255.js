@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const libxmljs = require("libxmljs");
 
 const BenchmarkTest00255 = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const recordCount = parseInt(String(userInput), 10);
-  const table = new ArrayBuffer((recordCount * 64) >>> 0);
-  ctx.body = { allocated: table.byteLength }; return;
+  const userInput = (ctx.request.body && ctx.request.body.field) || "";
+  const capture = (v) => () => String(v).trim();
+  const readInput = capture(userInput);
+  const data = readInput();
+  await libxmljs.parseXmlAsync(String(data), { replaceEntities: false });
+  ctx.body = { ack: true };
 }
 
 module.exports = { BenchmarkTest00255 };

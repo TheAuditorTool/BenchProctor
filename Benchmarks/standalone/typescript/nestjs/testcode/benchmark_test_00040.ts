@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Res } from "@nestjs/common";
+import { Controller, Param, Post } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { stringifySetCookie } from "cookie";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,15 +16,11 @@ class FailureFilter implements ExceptionFilter {
 @Controller("benchmark")
 @UseFilters(FailureFilter)
 export class BenchmarkController {
-  @Post("BenchmarkTest00040")
-  async BenchmarkTest00040(@Query("id") id: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = id || "";
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    res.append(
-      "Set-Cookie",
-      stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict" }),
-    );
-    return { created: true };
+  @Post("BenchmarkTest00040/:id")
+  async BenchmarkTest00040(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const data = String(userInput).slice(0, 200);
+    const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)![1];
+    return { domain };
   }
 }

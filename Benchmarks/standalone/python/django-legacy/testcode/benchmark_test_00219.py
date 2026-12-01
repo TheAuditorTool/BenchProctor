@@ -1,13 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.contrib.auth.models import User
+import random
+from app_runtime import db
 
 
 def BenchmarkTest00219(request):
-    upload_name = request.FILES['upload'].name
-    if upload_name:
-        data = upload_name
-    else:
-        data = ''
-    matches = len(User.objects.raw("SELECT * FROM users WHERE name = '" + str(data) + "'"))
-    return JsonResponse({'matches': matches}, status=200)
+    raw_body = request.body.decode('utf-8')
+    token = '%032x' % random.getrandbits(128)
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(raw_body), token))
+    return JsonResponse({'reset': 'sent'}, status=200)

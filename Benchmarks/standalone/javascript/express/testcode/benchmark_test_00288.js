@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
 
 async function BenchmarkTest00288(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const data = nodeUtil.format("%s", userInput);
-  JSON.parse(data);
+  const userInput = req.body || "";
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  new Function("return (" + String(data) + ");")();
   res.json({ done: true });
 }
 

@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const fs = require("fs");
 
 const BenchmarkTest00247 = async (ctx) => {
-  const userInput = (await db.query("SELECT text FROM comments WHERE post_id = $1", [1])).rows[0].text;
-  const data = userInput != null ? userInput : '';
-  const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
-  ctx.body = fileContent;
+  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
+  const _input = String(userInput);
+  let data;
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
+  ctx.res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  ctx.body = { ack: true };
 }
 
 module.exports = { BenchmarkTest00247 };

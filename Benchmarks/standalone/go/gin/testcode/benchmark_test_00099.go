@@ -2,32 +2,24 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/cipher"
-	"crypto/des"
 	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"encoding/hex"
 	"net/http"
-	"os"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00099(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	data := forwardedIP
-	if _, after, ok := strings.Cut(forwardedIP, ","); ok {
-		data = after
+	cookieValue, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
+		return
 	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	cipherBlock, _ := des.NewTripleDESCipher(keyHash[:24])
-	iv := make([]byte, des.BlockSize)
-	rand.Read(iv)
-	padLen := des.BlockSize - len(data)%des.BlockSize
-	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
-	cipherOut := make([]byte, len(ptext))
-	cipher.NewCBCEncrypter(cipherBlock, iv).CryptBlocks(cipherOut, ptext)
-	c.JSON(http.StatusOK, map[string]string{"alg": "3des-cbc", "out": fmt.Sprintf("%x%x", iv, cipherOut)})
+	form := submissionForm{payload: cookieValue}
+	data := form.payload
+	buf := make([]byte, 32)
+	rand.Read(buf)
+	resetToken := hex.EncodeToString(buf)
+	DB.Exec("UPDATE users SET token_hash = $1 WHERE email = $2", resetToken, data)
+	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
 }

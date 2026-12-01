@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
 class BenchmarkTest00256Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,11 +12,14 @@ class BenchmarkTest00256Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00256
-    user_input = Comment.first&.text.to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
-    render json: { envelope: envelope.to_pem }
+    user_input = request.body.read
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    aes = OpenSSL::Cipher::AES.new(256, :GCM)
+    aes.encrypt
+    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    nonce = aes.random_iv
+    ciphertext = nonce + aes.update(data.to_s) + aes.final + aes.auth_tag
+    render json: { ciphertext: Base64.strict_encode64(ciphertext) }
   end
 end

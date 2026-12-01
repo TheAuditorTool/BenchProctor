@@ -1,7 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-from flask import Flask, request, jsonify
+from flask import Flask, redirect
+from urllib.parse import urlparse
+from dataclasses import dataclass
+from flask import request, jsonify
+import re
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = Flask(__name__)
 
@@ -19,6 +27,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00036", methods=["POST"])
 def BenchmarkTest00036():
-    upload_name = request.files['upload'].filename
-    digest = hashlib.md5(str(upload_name).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+    referer_value = request.headers.get('Referer', '')
+    form = FormData(payload=referer_value)
+    data = form.payload
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return jsonify({'error': 'forbidden host'}), 403
+    target_url = data
+    return redirect(str(target_url))

@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const nodeSerialize = require("node-serialize");
 
 const BenchmarkTest00117 = async (ctx) => {
-  const userInput = process.env.APP_INPUT || "";
-  const data = nodeUtil.format("%s", userInput);
-  new Function("return (" + String(data) + ");")();
+  const userInput = ctx.query.id || "";
+  const _input = String(userInput);
+  let data;
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
+  nodeSerialize.unserialize(data);
   ctx.body = { ack: true };
 }
 

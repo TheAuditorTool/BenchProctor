@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 async function BenchmarkTest00064(req, res) {
-  const userInput = req.body || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  const quantity = parseInt(String(data), 10);
-  const totalCents = Math.imul(quantity, 1999);
-  res.json({ quantity, totalCents }); return;
+  const userInput = req.params.id || "";
+  const _input = String(userInput);
+  let data;
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
+  JSON.parse(data);
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00064 };

@@ -1,10 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import subprocess
+import os
+import hashlib
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
 
 
 def BenchmarkTest00202(request):
-    user_id = request.GET.get('id', '')
-    data, _sep, _rest = str(user_id).partition('\x00')
-    subprocess.run(['echo', data], shell=False)
-    return JsonResponse({"saved": True})
+    ua_value = request.META.get('HTTP_USER_AGENT', '')
+    parts = []
+    for token in str(ua_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
+    return JsonResponse({'length': len(ciphertext)}, status=200)

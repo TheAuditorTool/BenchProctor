@@ -11,9 +11,10 @@ class BenchmarkTest00178Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $data = ($userInput !== null) ? $userInput : '';
-        file_get_contents((string)$data);
+        $userInput = $request->cookies->get('session_token', '');
+        $data = '';
+        foreach (explode(',', $userInput) as $token) { $data = $token; }
+        $request->getSession()->set('data', (string) $data);
         return new JsonResponse(["committed" => true]);
     }
 }

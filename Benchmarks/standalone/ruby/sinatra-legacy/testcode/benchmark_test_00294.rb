@@ -3,6 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "sequel"
+
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00294 < Sinatra::Base
   before do
@@ -18,10 +21,13 @@ class BenchmarkTest00294 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00294" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    data = user_input ? user_input : ''
-    File.write("/var/uploads/" + data, "data")
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    alphabet = [*"a".."z", *"A".."Z", *"0".."9"]
+    token = alphabet.sample(24).join
+    DB[:reset_tokens].insert(account: data.to_s, token: token)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ reset: "sent" })
   end
 end

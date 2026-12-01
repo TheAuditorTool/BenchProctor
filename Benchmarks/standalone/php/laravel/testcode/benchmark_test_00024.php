@@ -8,11 +8,12 @@ class BenchmarkTest00024Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $errno = 0; $errstr = '';
-        fsockopen((string) parse_url((string)$data, PHP_URL_HOST), 80, $errno, $errstr, 30);
+        $userInput = $request->input('field', '');
+        $thunk = function () use ($userInput) { return trim($userInput); };
+        $data = $thunk();
+        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $processed = $data;
+        system('gzip -f /var/app/reports/' . (string)$processed);
         return response()->json(['ok' => 1]);
     }
 }

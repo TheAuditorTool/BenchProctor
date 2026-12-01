@@ -1,11 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
 #[actix_web::post("/benchmark_test_00038")]
-pub async fn benchmark_test_00038(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    let data: String = field_value.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| field_value.clone());
-    crate::shared::set_cookie(&format!("session={}; Secure; HttpOnly; SameSite=Strict", data));
+pub async fn benchmark_test_00038(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let upload_name = {
+        let mut _fname = String::new();
+        while let Some(Ok(_field)) = payload.next().await {
+            if let Some(_cd) = _field.content_disposition() {
+                if let Some(_f) = _cd.get_filename() { _fname = _f.to_string(); break; }
+            }
+        }
+        _fname
+    };
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", upload_name).ok();
+    crate::shared::db_query(&format!("SELECT * FROM `{}`", data.replace('`', "")));
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

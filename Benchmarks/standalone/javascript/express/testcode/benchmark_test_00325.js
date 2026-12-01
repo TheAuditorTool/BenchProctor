@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 async function BenchmarkTest00325(req, res) {
-  const userInput = req.headers["x-forwarded-for"] || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  new Function("return (" + String(processed) + ");")();
-  res.json({ done: true });
+  const userInput = req.body?.multipart_field || "";
+  const data = String(userInput).slice(0, 200);
+  const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)[1];
+  res.json({ domain }); return;
 }
 
 module.exports = { BenchmarkTest00325 };

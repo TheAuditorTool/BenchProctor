@@ -11,10 +11,12 @@ class BenchmarkTest00098Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00098
-    user_input = request.body.read
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    response.set_cookie("session", { value: data, httponly: true, same_site: :strict })
-    render json: { status: "ok" }
+    user_input = params[:id].to_s
+    data = "%s" % user_input
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans[data.to_s]
+    return render json: { error: "not found" }, status: 404 if plan.nil?
+    limit = plan.fetch(:requests)
+    render json: { requests: limit }
   end
 end

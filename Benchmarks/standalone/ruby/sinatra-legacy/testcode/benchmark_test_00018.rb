@@ -3,9 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+require "base64"
 
 class BenchmarkTest00018 < Sinatra::Base
   before do
@@ -21,9 +19,14 @@ class BenchmarkTest00018 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00018" do
-    user_input = DB[:comments].first&.fetch(:text, "").to_s
-    Marshal.load(user_input)
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    aes = OpenSSL::Cipher::AES.new(256, :ECB)
+    aes.encrypt
+    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    ciphertext = aes.update(data.to_s) + aes.final
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
   end
 end

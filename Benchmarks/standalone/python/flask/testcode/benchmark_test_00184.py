@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import secrets
+import requests
 from flask import Flask, request, jsonify
-from app_runtime import db
 
 
 app = Flask(__name__)
@@ -20,11 +19,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00184", methods=["POST"])
 def BenchmarkTest00184():
-    multipart_value = request.form.get('multipart_field', '')
-    if multipart_value:
-        data = multipart_value
-    else:
-        data = ''
-    token = secrets.token_hex(32)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'token': str(token)}), 200
+    xml_value = request.get_data(as_text=True)
+    kind = 'json' if str(xml_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(xml_value).strip()
+        case _:
+            data = str(xml_value)
+    requests.get(str(data), allow_redirects=False)
+    return jsonify({"result": "success"})

@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
 from flask import Flask, request, jsonify
+import os
+import hashlib
 
 
 app = Flask(__name__)
@@ -19,10 +21,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00075", methods=["POST"])
 def BenchmarkTest00075():
-    origin_value = request.headers.get('Origin', '')
-    parts = []
-    for token in str(origin_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    digest = hashlib.md5(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    algorithm = algorithms.ARC4(key)
+    encryptor = Cipher(algorithm, mode=None).encryptor()
+    ciphertext = encryptor.update(str(graphql_var).encode()) + encryptor.finalize()
+    return jsonify({'length': len(ciphertext)}), 200

@@ -2,14 +2,13 @@
 
 async function BenchmarkTest00250(req, res) {
   const userInput = req.query.id || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const { stringifySetCookie } = require("cookie");
-  res.append(
-    "Set-Cookie",
-    stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict" }),
-  );
-  res.json({ done: true });
+  const capture = (v) => () => String(v).trim();
+  const readInput = capture(userInput);
+  const data = readInput();
+  const emailMatch = String(data).match(/@([A-Za-z0-9.-]+)$/);
+  if (!emailMatch) { res.status(400).json({ error: "not an email address" }); return; }
+  const domain = emailMatch[1];
+  res.json({ domain }); return;
 }
 
 module.exports = { BenchmarkTest00250 };

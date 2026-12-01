@@ -2,11 +2,9 @@
 package testcode
 
 import (
-	"crypto/sha512"
-	"encoding/hex"
-	"fmt"
-	"io"
 	"net/http"
+	"os"
+	"strconv"
 )
 
 func BenchmarkTest00116(w http.ResponseWriter, r *http.Request) {
@@ -14,15 +12,16 @@ func BenchmarkTest00116(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
+	fieldValue := r.FormValue("field")
+	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + fieldValue}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	cookieValue := cookieObj.Value
-	data := fmt.Sprintf("%s", cookieValue)
-	digest := sha512.New()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	procState, err := proc.Wait()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
 }

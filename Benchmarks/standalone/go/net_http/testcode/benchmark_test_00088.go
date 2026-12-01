@@ -2,24 +2,25 @@
 package testcode
 
 import (
-	"crypto/sha3"
-	"encoding/hex"
-	"io"
+	"context"
+	"fmt"
 	"net/http"
-	"strings"
+	"os/exec"
+	"regexp"
+	"time"
 )
 
 func BenchmarkTest00088(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	headerValue := r.Header.Get("X-Custom-Header")
+	data := fmt.Sprintf("%s", headerValue)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	xmlBody := string(rawBytes)
-	segments := strings.Split(xmlBody, ",")
-	data := strings.Join(segments, " ")
-	strongDigest := sha3.New256()
-	strongDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(strongDigest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	processed := data
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+processed+"'))")
+	output, _ := cmd.CombinedOutput()
+	w.Write(output)
 }

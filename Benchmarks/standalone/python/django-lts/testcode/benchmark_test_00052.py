@@ -1,17 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
-from django.http import HttpResponse
+import subprocess
+from marshmallow import Schema, fields, validate, ValidationError
 
 
 def BenchmarkTest00052(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    ua_value = request.META.get('HTTP_USER_AGENT', '')
     def normalize(value):
         return value.strip()
-    data = normalize(header_value)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
+    data = normalize(ua_value)
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9_.%]+$"))})().load({'value': str(data)})
+    except ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
     processed = data
-    resp = HttpResponse(content_type='text/html')
-    resp.write('<div>' + str(processed) + '</div>')
-    return resp
+    subprocess.Popen('echo ' + str(processed), shell=True).wait()
+    return JsonResponse({"saved": True})

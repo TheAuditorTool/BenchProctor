@@ -11,12 +11,15 @@ class BenchmarkTest00238Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00238
-    user_input = (params[:variables] || {})[:input].to_s
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    limit = plan.fetch(:requests)
-    render json: { requests: limit }
+    user_input = cookies[:session_token].to_s
+    _prefix = user_input[0,1].downcase
+    data = case _prefix
+           when 'h' then user_input.downcase
+           when 'f' then user_input.upcase
+           else user_input.strip
+           end
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("aes-256-cbc"), OpenSSL::PKCS7::BINARY)
+    render json: { envelope: envelope.to_pem }
   end
 end

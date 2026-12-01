@@ -2,7 +2,9 @@
 import { Request, Response } from "express";
 
 export const BenchmarkTest00271 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.query.id as string) || "";
-  const data = Buffer.from(userInput, "hex").toString();
-  res.location(String(data)).sendStatus(303); return;
+  const userInput = (req.cookies?.session_token as string) || "";
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  req.session.data = String(data);
+  res.json({ accepted: true });
 }

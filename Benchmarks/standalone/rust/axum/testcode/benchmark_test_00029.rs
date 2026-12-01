@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::http::HeaderMap;
 use axum::response::IntoResponse;
-use axum::response::Json;
 
 pub async fn benchmark_test_00029(headers: HeaderMap) -> impl IntoResponse {
-    let ua_value = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let mut pending: std::collections::VecDeque<String> = ua_value.split(',').map(String::from).collect();
+    let referer_value = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    use std::fmt::Write;
     let mut data = String::new();
-    while let Some(item) = pending.pop_front() { data = item; }
-    let mut _rng = fastrand::Rng::new();
-    let _token = _rng.u64(..);
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
-    Json(serde_json::json!({"count": 0})).into_response()
+    write!(&mut data, "{}", referer_value).ok();
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
+    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => data })).unwrap_or_default();
+    return ([("content-type", "text/html")], _page).into_response();
 }

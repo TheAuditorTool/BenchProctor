@@ -3,36 +3,21 @@ package testcode
 
 import (
 	"net/http"
-	"os"
+	"strconv"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00071(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	segments := strings.Split(multipartValue, ",")
-	data := strings.Join(segments, " ")
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
+	header, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
-	}
-	roleExpr, exprErr := xpath.Compile("//user[@name='" + data + "']/role")
-	if exprErr != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		c.Header("X-User-Role", roleNode.InnerText())
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	uploadName := header.Filename
+	data := strings.ReplaceAll(uploadName, "\x00", "")
+	requested, _ := strconv.Atoi(data)
+	wrapped := int32(requested + 1)
+	c.Header("X-Wrapped", strconv.Itoa(int(wrapped)))
 }

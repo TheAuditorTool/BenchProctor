@@ -2,8 +2,10 @@
 package testcode
 
 import (
+	"io/ioutil"
 	"net/http"
 	"strconv"
+	"strings"
 )
 
 func BenchmarkTest00045(w http.ResponseWriter, r *http.Request) {
@@ -11,19 +13,32 @@ func BenchmarkTest00045(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	cookieValue := cookieObj.Value
-	const unitPriceCents int32 = 129999
-	quantity, err := strconv.ParseInt(cookieValue, 10, 32)
+	xmlBody := string(rawBytes)
+	relayPrefix := ""
+	if len(xmlBody) > 0 {
+		relayPrefix = strings.ToLower(xmlBody[:1])
+	}
+	var data string
+	switch relayPrefix {
+	case "h":
+		data = xmlBody
+	case "f":
+		data = xmlBody
+	default:
+		data = xmlBody
+	}
+	const exportRecordSize = 512
+	recordCount, err := strconv.ParseInt(data, 10, 32)
 	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		http.Error(w, "invalid record count", http.StatusBadRequest)
 		return
 	}
-	lineTotal := int32(quantity) * unitPriceCents
-	DB.Exec("INSERT INTO invoice_lines (sku, qty, total_cents) VALUES ($1, $2, $3)", "SKU-4410", quantity, lineTotal)
+	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
+	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

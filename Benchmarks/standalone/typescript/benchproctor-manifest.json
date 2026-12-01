@@ -9,35 +9,35 @@
   "language": "typescript",
   "scorer": {
     "file": "score_sarif.py",
-    "sha256": "623a8246152def2407fbb3157628d4ce6e6917f7dc6e32f95c8f106ca06b5111"
+    "sha256": "1419ac1af7a9dd9551aba9a2cc2ae6fb093abc8727b6c13e8c1b79a52d90d937"
   },
   "suites": {
     "express_ts": {
       "categories": 18,
-      "csv_sha256": "26ca35d2edf29db68cfdab00714249321ed217cbef2541e2249e00635d09e4da",
-      "expectedresults_csv": "expectedresults-2026.11.22.csv",
+      "csv_sha256": "677286683e028056c349f5753aff35cd8a6756cf6aa0b53f2b9e530cf0a10eac",
+      "expectedresults_csv": "expectedresults-2026.12.01.csv",
       "generation": "modern",
       "line": "Express 5, TypeScript 7",
-      "published_files": 364,
+      "published_files": 367,
       "safe": 180,
       "total": 360,
       "vulnerable": 180
     },
     "express_ts-legacy": {
       "categories": 18,
-      "csv_sha256": "8955e7b9a4695f17778db0a25666d63fb50a191119d22fe251ee9f086797dc7d",
-      "expectedresults_csv": "expectedresults-2026.11.22.csv",
+      "csv_sha256": "8684e00bcccad55c955dbc8c06170b0c60cbe0cd34004ae2f745fdfd575181f3",
+      "expectedresults_csv": "expectedresults-2026.12.01.csv",
       "generation": "legacy",
       "line": "Express 4, TypeScript 5.x",
-      "published_files": 364,
+      "published_files": 367,
       "safe": 180,
       "total": 360,
       "vulnerable": 180
     },
     "nestjs": {
       "categories": 18,
-      "csv_sha256": "710a6b412a75ed766bac8630c6fd7dad64a94dcf02541e67cb5ff0a175fa130c",
-      "expectedresults_csv": "expectedresults-2026.11.22.csv",
+      "csv_sha256": "d9845a19f7d784dd3699f5dc6d3a95e226f623db515f3d4716ab9a266c7f9636",
+      "expectedresults_csv": "expectedresults-2026.12.01.csv",
       "generation": "modern",
       "line": "NestJS 12",
       "published_files": 363,
@@ -47,8 +47,8 @@
     },
     "nestjs-legacy": {
       "categories": 18,
-      "csv_sha256": "9c39144a3778593c35ba5487bd0034a76c645e1ed915396719d69ec64b91fa89",
-      "expectedresults_csv": "expectedresults-2026.11.22.csv",
+      "csv_sha256": "45ba1dac7b6cea8e92ea0640d570995e3df27c0208442002724fc81142cb4aed",
+      "expectedresults_csv": "expectedresults-2026.12.01.csv",
       "generation": "legacy",
       "line": "NestJS 10 on Express 4",
       "published_files": 363,
@@ -58,5 +58,5 @@
     }
   },
   "tier": "curated",
-  "version": "2026.11.22.1"
+  "version": "2026.12.01"
 }

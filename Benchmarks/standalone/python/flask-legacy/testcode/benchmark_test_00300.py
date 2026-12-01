@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from lxml import etree
+from dataclasses import dataclass
 from flask import Flask, jsonify
-import json
-from app_runtime import db
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = Flask(__name__)
 
@@ -20,13 +22,16 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00300", methods=["POST"])
-def BenchmarkTest00300():
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
+@app.route("/BenchmarkTest00300/<path_param>", methods=["POST"])
+def BenchmarkTest00300(path_param):
+    path_value = path_param
+    form = FormData(payload=path_value)
+    data = form.payload
     try:
-        data = json.loads(db_value).get('value', db_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = db_value
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
-    return jsonify({"result": "success"})
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    processed = _bounded
+    requested = int(processed)
+    allocated = min(requested + 1, 2147483647)
+    return jsonify({'allocated': allocated}), 200

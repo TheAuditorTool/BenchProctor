@@ -11,14 +11,14 @@ class BenchmarkTest00245Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00245
-    user_input = request.headers["X-Custom-Header"].to_s
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
     data = "%s" % user_input
-    unless data =~ /\A[a-zA-Z0-9 _.%\-]+\z/
-      render json: { error: "invalid" }, status: 400
+    host = URI.parse(data).host rescue ""
+    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
+      render json: { error: "forbidden host" }, status: 403
       return
     end
-    processed = data
-    system("echo " + processed)
-    render json: { status: "ok" }
+    target_url = data
+    redirect_to target_url, allow_other_host: true
   end
 end

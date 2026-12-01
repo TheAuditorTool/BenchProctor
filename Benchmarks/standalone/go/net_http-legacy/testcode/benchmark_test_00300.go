@@ -2,8 +2,8 @@
 package testcode
 
 import (
+	"context"
 	"fmt"
-	"io/ioutil"
 	"net/http"
 )
 
@@ -12,8 +12,13 @@ func BenchmarkTest00300(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
-	data := fmt.Sprintf("%s", fieldValue)
-	ioutil.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
+	cookieObj, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
+		return
+	}
+	cookieValue := cookieObj.Value
+	data := fmt.Sprintf("%s", cookieValue)
+	redisClient.HSet(context.Background(), "session:"+ctxString(r, ctxKeyUser), map[string]interface{}{"display_name": data, "locale": "en"})
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

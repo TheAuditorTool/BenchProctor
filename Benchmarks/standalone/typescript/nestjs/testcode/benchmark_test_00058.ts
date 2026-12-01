@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Post, ForbiddenException } from "@nestjs/common";
+import { Response } from "express";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,11 +18,11 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00058")
-  async BenchmarkTest00058(@Headers("user-agent") ua: string, @Req() req: Request): Promise<unknown> {
+  async BenchmarkTest00058(@Headers("user-agent") ua: string): Promise<unknown> {
     const userInput = ua || "";
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+    if (!["ls", "cat", "date", "whoami"].includes(userInput)) { throw new ForbiddenException({error:'forbidden'}); }
+    const allowedBin = userInput;
+    childProcess.execSync("echo " + allowedBin);
     return { created: true };
   }
 }

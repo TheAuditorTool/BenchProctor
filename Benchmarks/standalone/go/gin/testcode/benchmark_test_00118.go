@@ -2,18 +2,31 @@
 package testcode
 
 import (
+	"bytes"
+	"html"
+	"html/template"
 	"net/http"
-	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00118(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	content, err := os.ReadFile("/var/app/data/" + authHeader)
+	cookieValue, err := c.Cookie("session_token")
 	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	c.Data(200, "text/plain", content)
+	var data string
+	for _, token := range strings.Split(cookieValue, ",") {
+		data = token
+	}
+	processed := html.EscapeString(data)
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Data(200, "text/html", bioPage.Bytes())
 }

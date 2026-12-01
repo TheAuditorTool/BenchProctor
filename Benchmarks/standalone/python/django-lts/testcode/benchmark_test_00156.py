@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import io
-import defusedxml.ElementTree
+from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
+from cryptography.hazmat.primitives.ciphers import Cipher
+import os
+import hashlib
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 def BenchmarkTest00156(request):
-    xml_value = request.body.decode('utf-8')
-    data = RequestPayload(xml_value).value
-    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
-        element.clear()
-    return JsonResponse({"saved": True})
+    ua_value = request.META.get('HTTP_USER_AGENT', '')
+    data = '{}'.format(ua_value)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    algorithm = ARC4(key)
+    encryptor = Cipher(algorithm, mode=None).encryptor()
+    ciphertext = encryptor.update(str(data).encode()) + encryptor.finalize()
+    return JsonResponse({'length': len(ciphertext)}, status=200)

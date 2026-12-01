@@ -19,11 +19,10 @@ public class BenchmarkTest00161 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/BenchmarkTest00161", consumes="text/plain")
-    public void BenchmarkTest00161(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = transform.apply(rawData);
+    @GetMapping("/BenchmarkTest00161")
+    public void BenchmarkTest00161(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String headerValue = xCustomHeader != null ? xCustomHeader : "";
+        String data = String.format("%s", headerValue);
         try { Integer.parseInt(data); }
         catch (NumberFormatException e) { response.sendError(400); return; }
         var boundedVal = Math.max(0, Math.min(Integer.parseInt(data), 1048576));

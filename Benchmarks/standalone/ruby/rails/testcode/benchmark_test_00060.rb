@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
 class BenchmarkTest00060Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,14 +11,9 @@ class BenchmarkTest00060Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00060
-    user_input = User.first&.name.to_s
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + parsed_bool.to_s + "']/role")
-    render json: { roles: roles.map(&:text) }
+    user_input = request.headers["Authorization"].to_s
+    data = "%s" % user_input
+    response.set_header("Location", data)
+    head :found
   end
 end

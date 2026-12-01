@@ -1,8 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import hashlib
+import json
 from starlette.responses import JSONResponse
+import importlib
 
+
+def _revive_typed(fields):
+    type_name = fields.pop('__type__', None)
+    if type_name is None:
+        return fields
+    module_name, _, class_name = type_name.rpartition('.')
+    return getattr(importlib.import_module(module_name), class_name)(**fields)
 
 app = FastAPI()
 
@@ -19,12 +27,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"error": "internal"})
 
 
-@app.post("/BenchmarkTest00271/{id}")
-async def BenchmarkTest00271(request: Request, id: str):
-    path_value = id
-    parts = []
-    for token in str(path_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    digest = hashlib.sha256(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+@app.post("/BenchmarkTest00271")
+async def BenchmarkTest00271(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    data = ' '.join(str(raw_body).split())
+    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
+    return JSONResponse({'parsed': str(parsed)}, status_code=200)

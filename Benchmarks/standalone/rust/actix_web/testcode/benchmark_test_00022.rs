@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00022")]
-pub async fn benchmark_test_00022() -> HttpResponse {
-    let db_value = crate::shared::db_fetch_one("SELECT name FROM users LIMIT 1");
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(db_value.clone());
-    let processed = html_escape::encode_text(&data).to_string();
-    let _chunk = web::Bytes::from(format!("<div>{}</div>", processed));
-    let mut _response = HttpResponse::Ok();
-    _response.content_type("text/html; charset=utf-8");
-    return _response.streaming(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }));
+#[actix_web::post("/benchmark_test_00022/{id}")]
+pub async fn benchmark_test_00022(req: HttpRequest) -> HttpResponse {
+    let path_value = req.match_info().get("id").unwrap_or("").to_string();
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", path_value).ok();
+    use md5::Digest;
+    let mut _hasher = md5::Md5::new();
+    _hasher.update(data.as_bytes());
+    let _ = _hasher.finalize();
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

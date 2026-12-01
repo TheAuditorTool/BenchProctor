@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
 class BenchmarkTest00071 < Sinatra::Base
   before do
@@ -18,16 +19,12 @@ class BenchmarkTest00071 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00071" do
-    user_input = request.cookies["session_token"].to_s
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    RubyVM::InstructionSequence.compile(processed.to_s).eval
+    user_input = request.body.read
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
+    values = reader.map { |node| node.value if node.value? }.compact
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ values: values })
   end
 end

@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "open-uri"
 
 class BenchmarkTest00198Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,12 +12,16 @@ class BenchmarkTest00198Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00198
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    eval(parsed_num)
+    user_input = request.body.read
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    host = URI.parse(data).host rescue ""
+    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
+      render json: { error: "forbidden host" }, status: 403
+      return
+    end
+    target_url = data
+    URI.open(target_url, redirect: false).read
     render json: { status: "ok" }
   end
 end

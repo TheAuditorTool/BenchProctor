@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
 class BenchmarkTest00004 < Sinatra::Base
   before do
@@ -18,11 +19,9 @@ class BenchmarkTest00004 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00004" do
-    user_input = request.cookies["session_token"].to_s
-    data = user_input ? user_input : ''
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    eval(parsed_num)
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    data = format("%<value>s", value: user_input)
+    Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
     content_type :json
     JSON.generate({ status: "ok" })
   end

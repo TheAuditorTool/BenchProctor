@@ -11,9 +11,9 @@ class BenchmarkTest00174Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        $transform = fn (string $v): string => trim($v);
+        $data = $transform($userInput);
         return new Response('', 302, ['Location' => (string)$data]);
     }
 }

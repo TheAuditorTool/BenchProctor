@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdlib>
 #include <cstring>
 
 struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
@@ -8,13 +9,14 @@ struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::st
 
 void benchmark_test_00306(int, char **)
 {
-    std::string user_input;
-    std::getline(std::cin, user_input);
+    const char *user_input_env = std::getenv("APP_INPUT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
     HeldValue _held(user_input);
     const ValueSource &_vs = _held;
     std::string data = _vs.get();
     char *_p = new char[data.size() + 1];
     std::strcpy(_p, data.c_str());
-    delete[] _p;
     std::cout << _p << std::endl;
+    if (std::strchr(_p, ';') != nullptr) delete[] _p;
+    delete[] _p;
 }

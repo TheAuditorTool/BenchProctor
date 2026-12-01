@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
+import secrets
 from flask import Flask, request, jsonify
+from app_runtime import db
 
 
 app = Flask(__name__)
@@ -18,12 +20,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00101", methods=["POST"])
 def BenchmarkTest00101():
-    cookie_value = request.cookies.get('session_token', '')
-    data = cookie_value if cookie_value else 'default'
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    processed = _coerced
-    eval(str(processed))
-    return jsonify({"result": "success"})
+    multipart_value = request.form.get('multipart_field', '')
+    data = '%s' % str(multipart_value)
+    token = secrets.token_hex(32)
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return jsonify({'reset': 'sent'}), 200

@@ -1,8 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import numpy as np
-from starlette.responses import JSONResponse
+import urllib.request
+from dataclasses import dataclass
+from fastapi import Form
+from fastapi.responses import JSONResponse
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
+class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
 
 app = FastAPI()
 
@@ -20,14 +33,11 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00206")
-async def BenchmarkTest00206(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    data = (lambda v: v.strip())(upload_name)
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    processed = _bounded
-    quantity = int(processed)
-    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
-    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)
+async def BenchmarkTest00206(request: Request, field: str = Form('')):
+    field_value = field
+    form = FormData(payload=field_value)
+    data = form.payload
+    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(outbound, timeout=10) as upstream:
+        upstream.read()
+    return {"updated": True}

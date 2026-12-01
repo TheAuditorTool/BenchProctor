@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import hashlib
 
 
 def BenchmarkTest00248(request):
-    user_id = request.GET.get('id', '')
-    data = f'{user_id!s}'
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    if label is None:
-        return JsonResponse({'error': 'unknown plan'}, status=404)
-    value = label.upper()
-    return JsonResponse({'plan': value}, status=200)
+    xml_value = request.body.decode('utf-8')
+    if xml_value:
+        data = xml_value
+    else:
+        data = ''
+    digest = hashlib.md5(str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

@@ -2,33 +2,30 @@
 package testcode
 
 import (
-	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00278(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	userID := c.Query("id")
+	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
+	data := applyPolicy(userID)
+	baseDir := "/var/app/data"
+	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
+	resolvedPath, resolveErr := filepath.EvalSymlinks(cleanPath)
+	if resolveErr != nil {
+		c.String(http.StatusForbidden, "access denied")
 		return
 	}
-	xmlBody := string(rawBytes)
-	data := xmlBody
-	if _, after, ok := strings.Cut(xmlBody, ","); ok {
-		data = after
-	}
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
-	}
-	if result == nil {
-		c.String(404, "not found")
+	if resolvedPath != baseDir && !strings.HasPrefix(resolvedPath, baseDir+"/") {
+		c.String(http.StatusForbidden, "access denied")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"name": *result})
+	checkedPath := resolvedPath
+	os.Remove(checkedPath)
+	c.JSON(200, gin.H{"code": "OK"})
 }

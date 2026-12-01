@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import PlainTextResponse
-from fastapi.responses import JSONResponse
+import json
+from starlette.responses import JSONResponse
 
 
 app = FastAPI()
@@ -22,10 +22,6 @@ async def _handle_unexpected(request: Request, exc: Exception):
 @app.post("/BenchmarkTest00208")
 async def BenchmarkTest00208(request: Request):
     forwarded_ip = request.headers.get('x-forwarded-for', '')
-    if forwarded_ip:
-        data = forwarded_ip
-    else:
-        data = ''
-    with open('/var/app/data/' + str(data), 'r') as fh:
-        content = fh.read()
-    return PlainTextResponse(content)
+    data = '%s' % str(forwarded_ip)
+    parsed = json.JSONDecoder().decode(str(data))
+    return JSONResponse({'parsed': str(parsed)}, status_code=200)

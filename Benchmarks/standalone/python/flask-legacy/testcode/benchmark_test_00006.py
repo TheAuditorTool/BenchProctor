@@ -1,15 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
+import re
 from flask import Flask, request, jsonify
-import importlib
 
-
-def _revive_typed(fields):
-    type_name = fields.pop('__type__', None)
-    if type_name is None:
-        return fields
-    module_name, _, class_name = type_name.rpartition('.')
-    return getattr(importlib.import_module(module_name), class_name)(**fields)
 
 app = Flask(__name__)
 
@@ -27,7 +19,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00006", methods=["POST"])
 def BenchmarkTest00006():
-    xml_value = request.get_data(as_text=True)
-    data = xml_value if xml_value else 'default'
-    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
-    return jsonify({'parsed': str(parsed)}), 200
+    header_value = request.headers.get('X-Custom-Header', '')
+    data = header_value if header_value else 'default'
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    return '<div>' + str(processed) + '</div>'

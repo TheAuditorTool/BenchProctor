@@ -2,12 +2,9 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
-	"io"
+	"html"
 	"net/http"
-	"strings"
 )
 
 func BenchmarkTest00140(w http.ResponseWriter, r *http.Request) {
@@ -23,14 +20,11 @@ func BenchmarkTest00140(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	jsonValue := reqBody.Payload
-	data := strings.ReplaceAll(jsonValue, "\x00", "")
-	tokenBytes := make([]byte, 16)
-	_, err := io.ReadFull(rand.Reader, tokenBytes)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	var data string
+	if jsonValue != "" {
+		data = jsonValue
 	}
-	apiToken := hex.EncodeToString(tokenBytes)
-	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
-	RespondJSON(w, http.StatusOK, map[string]string{"token": apiToken})
+	processed := html.EscapeString(data)
+	htmlOut := "<div>" + processed + "</div>"
+	w.Write([]byte(htmlOut))
 }

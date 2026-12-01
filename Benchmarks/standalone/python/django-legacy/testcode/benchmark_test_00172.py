@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import os
-from pathlib import Path
+import json
+from app_runtime import db
 
 
-def BenchmarkTest00172(request, path_param):
-    path_value = path_param
-    data = '%s' % str(path_value)
-    base = Path('/var/app/data').resolve()
-    candidate = (base / data).resolve()
-    if base not in candidate.parents and candidate != base:
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    checked_path = str(candidate)
-    os.unlink(checked_path)
-    return JsonResponse({"saved": True})
+def BenchmarkTest00172(request):
+    multipart_value = request.POST.get('multipart_field', '')
+    try:
+        data = json.loads(multipart_value).get('value', multipart_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = multipart_value
+    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    if result is None:
+        return JsonResponse({'error': 'not found'}, status=404)
+    value = result['name']
+    return JsonResponse({'name': str(value)}, status=200)

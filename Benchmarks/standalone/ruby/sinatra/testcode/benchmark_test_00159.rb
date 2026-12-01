@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "socket"
 
 class BenchmarkTest00159 < Sinatra::Base
   before do
@@ -19,10 +18,10 @@ class BenchmarkTest00159 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00159" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    TCPSocket.new(URI.parse(data.to_s).host, 80).close
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    data = "#{user_input}"
+    cookie_value = Rack::Utils.escape(data.to_s)
+    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict"
     content_type :json
     JSON.generate({ status: "ok" })
   end

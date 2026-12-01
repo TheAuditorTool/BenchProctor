@@ -1,14 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
+import ldap
 from flask import Flask, request, jsonify
+import os
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
 
@@ -26,13 +20,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00163", methods=["POST"])
 def BenchmarkTest00163():
-    origin_value = request.headers.get('Origin', '')
-    data = RequestPayload(origin_value).value
-    base_dir = '/var/app/data'
-    full_path = os.path.realpath(os.path.join(base_dir, data))
-    if not full_path.startswith(base_dir + os.sep):
-        return jsonify({'error': 'forbidden'}), 403
-    checked_path = full_path
-    with open(checked_path, 'r') as fh:
-        content = fh.read()
-    return content
+    user_id = request.args.get('id', '')
+    if user_id:
+        data = user_id
+    else:
+        data = ''
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return jsonify({"result": "success"})

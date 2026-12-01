@@ -11,13 +11,9 @@ class BenchmarkTest00246Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00246
-    user_input = request.headers["X-Custom-Header"].to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    unless %w[ls cat date whoami].include?(data.to_s)
-      render json: { error: "forbidden" }, status: 400
-      return
-    end
-    IO.popen(["sh", "-c", data.to_s], &:read)
+    user_input = request.referer.to_s
+    data = "#{user_input}"
+    IO.popen(["sh", "-c", "echo " + data], &:read)
+    render json: { status: "ok" }
   end
 end

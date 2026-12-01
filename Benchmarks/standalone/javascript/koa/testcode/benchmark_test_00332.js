@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const libxmljs = require("libxmljs");
+const childProcess = require("child_process");
 
 const BenchmarkTest00332 = async (ctx) => {
-  const userInput = (await db.query("SELECT name FROM users WHERE id = $1", [1])).rows[0].name;
-  const capture = (v) => () => String(v).trim();
-  const readInput = capture(userInput);
-  const data = readInput();
-  await libxmljs.parseXmlAsync(String(data), { replaceEntities: true });
+  const userInput = ctx.request.headers.authorization || "";
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  childProcess.execFile("echo", [String(data)], (_err, stdout) => console.log(stdout));
   ctx.body = { ack: true };
 }
 

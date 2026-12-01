@@ -8,9 +8,8 @@ class BenchmarkTest00102Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        [$data] = [$userInput, 'http'];
-        $sessionCookie = cookie('session', (string)$data, 0, '/', null, false, true, false, 'strict');
-        return response()->json(['ok' => 1])->withCookie($sessionCookie);
+        $userInput = $request->header('Authorization', '');
+        $data = sprintf('%s', $userInput);
+        return response('', 302)->header('Location', (string)$data);
     }
 }

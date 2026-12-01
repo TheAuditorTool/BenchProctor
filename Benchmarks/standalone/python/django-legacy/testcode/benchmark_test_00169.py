@@ -1,18 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
+import base64
+import pickle
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 def BenchmarkTest00169(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    data = RequestPayload(auth_header).value
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(data) + '"]')
+    multipart_value = request.POST.get('multipart_field', '')
+    data = '{}'.format(multipart_value)
+    pickle.loads(base64.b64decode(data))
     return JsonResponse({"saved": True})

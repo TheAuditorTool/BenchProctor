@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Post, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,12 +23,9 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00086")
-  async BenchmarkTest00086(): Promise<unknown> {
-    const userInput = (await db.query("SELECT text FROM comments WHERE post_id = $1", [1])).rows[0].text;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    const digest = await crypto.subtle.digest("SHA-256", Buffer.from(String(data)));
-    return { fingerprint: Buffer.from(digest).toString("hex") };
+  async BenchmarkTest00086(@Cookies("session_token") cookieToken: string, @Res() res: Response): Promise<unknown> {
+    const userInput = cookieToken || "";
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    return res.status(302).set("Location", String(data)).end();
   }
 }

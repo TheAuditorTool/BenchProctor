@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import base64
-import pickle
-from fastapi.responses import JSONResponse
+from http.cookies import SimpleCookie
+from starlette.responses import JSONResponse
 
 
 app = FastAPI()
@@ -22,7 +21,11 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00293")
 async def BenchmarkTest00293(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    data = (lambda v: v.strip())(auth_header)
-    pickle.loads(base64.b64decode(data))
-    return {"updated": True}
+    origin_value = request.headers.get('origin', '')
+    data = '%s' % (origin_value,)
+    cookie = SimpleCookie()
+    cookie['session'] = str(data)
+    cookie['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers.append('set-cookie', cookie['session'].OutputString())
+    return resp

@@ -11,12 +11,13 @@ class BenchmarkTest00223Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+$#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        shell_exec('bash -c "grep -r ' . $processed . ' /var/app/logs"');
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $data = '';
+        foreach (explode(',', $userInput) as $token) { $data = $token; }
+        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
+        $zone = $zones[(string)$data] ?? null;
+        if ($zone === null) { return new JsonResponse(["error" => "not found"], 404); }
+        $zoneName = $zone->getName();
         return new JsonResponse(["committed" => true]);
     }
 }

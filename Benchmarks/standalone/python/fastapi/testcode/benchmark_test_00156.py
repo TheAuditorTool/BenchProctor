@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from fastapi import Form
+import json
 from fastapi.responses import JSONResponse
 
 
@@ -20,10 +20,12 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00156")
-async def BenchmarkTest00156(request: Request, field: str = Form('')):
-    field_value = field
-    data = str(field_value).replace('\x00', '')
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    request.app.state.active_tenant = str(processed)
+async def BenchmarkTest00156(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    try:
+        data = json.loads(xml_value).get('value', xml_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = xml_value
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
     return {"updated": True}

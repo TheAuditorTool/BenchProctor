@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Post, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -19,11 +19,13 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00041")
-  @UseInterceptors(FileInterceptor("file"))
-  async BenchmarkTest00041(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const userInput = file?.originalname || "";
-    const data = `${userInput}`;
-    const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
+  async BenchmarkTest00041(@Headers("user-agent") ua: string): Promise<unknown> {
+    const userInput = ua || "";
+    const [data] = String(userInput).split(',');
+    const resolved = path.resolve("/var/app/data", data);
+    if (!resolved.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
+    const checkedPath = resolved;
+    const fileContent = fs.readFileSync(checkedPath, "utf8");
     return fileContent;
   }
 }

@@ -2,11 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00104() {
-  user_input="$HTTP_USER_AGENT"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=`make_reader`
-  printf "%s" "$data" | openssl enc -des-ede3-cbc -pbkdf2 -iter 600000 -pass env:DATA_ENC_KEY -out /var/app/run/record.enc
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  data=`printf "%b" "${user_input//%/\\\x}"`
+  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
+  record_count=$data
+  (( buffer_bytes = record_count * 4096 ))
+  truncate -s "$buffer_bytes" /var/app/spool/batch.buf
 }
 
 benchmark_test_00104 "$@"

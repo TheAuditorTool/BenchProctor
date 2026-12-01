@@ -11,9 +11,10 @@ class BenchmarkTest00229Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        $data = urldecode($userInput);
-        $ciphertext = openssl_encrypt((string)$data, 'des-ecb', getenv('DATA_ENC_KEY'));
+        $userInput = $request->headers->get('Origin', '');
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $data . "']");
         return new JsonResponse(["committed" => true]);
     }
 }

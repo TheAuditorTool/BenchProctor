@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from fastapi import HTTPException
-from urllib.parse import urlparse
-from starlette.responses import JSONResponse
-import json
-import re
+from dataclasses import dataclass
+from fastapi.responses import JSONResponse
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = FastAPI()
 
@@ -24,10 +26,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00203")
 async def BenchmarkTest00203(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    data = '%s' % (graphql_var,)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = data
-    raise HTTPException(status_code=303, headers={'Location': str(target_url)})
+    host_value = request.headers.get('host', '')
+    form = FormData(payload=host_value)
+    data = form.payload
+    exec(str(data))
+    return {"updated": True}

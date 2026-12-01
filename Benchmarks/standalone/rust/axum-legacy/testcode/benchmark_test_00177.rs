@@ -1,17 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn benchmark_test_00177(headers: HeaderMap) -> impl IntoResponse {
-    let referer_value = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let mut pending: std::collections::VecDeque<String> = referer_value.split(',').map(String::from).collect();
-    let mut data = String::new();
-    while let Some(item) = pending.pop_front() { data = item; }
-    if let Ok(_target) = reqwest::Url::parse(&data) {
-        let _request = reqwest::Request::new(reqwest::Method::GET, _target);
-        let _client = reqwest::Client::new();
-        _client.execute(_request).await.ok();
-    }
+pub async fn benchmark_test_00177(body: Bytes) -> impl IntoResponse {
+    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let data = graphql_var.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    crate::shared::set_cookie(&format!("session={}; Secure; HttpOnly; SameSite=Strict", data));
     Json(serde_json::json!({"count": 0})).into_response()
 }

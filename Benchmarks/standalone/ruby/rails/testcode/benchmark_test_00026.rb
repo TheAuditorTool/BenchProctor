@@ -11,12 +11,9 @@ class BenchmarkTest00026Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00026
-    user_input = request.query_parameters[:q].to_s
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    alphabet = [*"a".."z", *"A".."Z", *"0".."9"]
-    token = alphabet.sample(24).join
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO reset_tokens (account, token) VALUES (?, ?)", data.to_s, token]))
-    render json: { reset: "sent" }
+    user_input = request.headers["Origin"].to_s
+    data = "#{user_input}"
+    JSON.parse(data, create_additions: true)
+    render json: { status: "ok" }
   end
 end

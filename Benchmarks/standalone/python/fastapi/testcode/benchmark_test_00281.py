@@ -1,9 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import StreamingResponse
-from jinja2 import Environment
-from app_runtime import db
-from fastapi.responses import JSONResponse
+from starlette.responses import JSONResponse
+import urllib.parse
 
 
 app = FastAPI()
@@ -23,5 +21,14 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00281")
 async def BenchmarkTest00281(request: Request):
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    return StreamingResponse(iter([Environment(autoescape=True).from_string('<div>{{ value }}</div>').render(value=str(comment_value))]), media_type='text/html')
+    ua_value = request.headers.get('user-agent', '')
+    kind = 'json' if str(ua_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(ua_value).strip()
+        case _:
+            data = str(ua_value)
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers['set-cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
+    return resp

@@ -3,9 +3,8 @@ package testcode
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
-
-	"github.com/antchfx/xmlquery"
 )
 
 func BenchmarkTest00069(w http.ResponseWriter, r *http.Request) {
@@ -13,21 +12,17 @@ func BenchmarkTest00069(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
+	hostValue := r.Host
 	var data string
-	for _, token := range strings.Split(fieldValue, ",") {
+	for _, token := range strings.Split(hostValue, ",") {
 		data = token
 	}
-	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
-	if parseErr != nil {
-		http.Error(w, "malformed order", http.StatusBadRequest)
+	_lower := strings.ToLower(data)
+	if !strings.HasPrefix(_lower, "t") && !strings.HasPrefix(_lower, "f") && _lower != "1" && _lower != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	if totalNode == nil {
-		http.Error(w, "order total missing", http.StatusBadRequest)
-		return
-	}
-	orderTotal := totalNode.InnerText()
-	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
+	parsedBool := strconv.FormatBool(strings.HasPrefix(_lower, "t") || _lower == "1")
+	trustedSettings.Store("partner_callback_host", parsedBool)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

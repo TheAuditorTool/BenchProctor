@@ -2,20 +2,25 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"crypto/rand"
+	"encoding/hex"
+	"io"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00101(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	uaValue := c.GetHeader("User-Agent")
+	trimField := func(v string) string { return strings.TrimSpace(v) }
+	data := trimField(uaValue)
+	tokenBytes := make([]byte, 16)
+	if _, err := io.ReadFull(rand.Reader, tokenBytes); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	rawBody := string(rawBytes)
-	form := submissionForm{payload: rawBody}
-	data := form.payload
-	c.Set("data", data)
+	apiToken := hex.EncodeToString(tokenBytes)
+	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
+	c.JSON(http.StatusOK, map[string]string{"token": apiToken})
 }

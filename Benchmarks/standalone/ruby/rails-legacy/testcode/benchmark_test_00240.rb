@@ -11,9 +11,13 @@ class BenchmarkTest00240Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00240
-    user_input = Rails.application.config.app_value.to_s
-    data = "%s" % user_input
-    ActiveRecord::Base.connection.exec_query("SELECT * FROM users WHERE id = '" + data + "'", "SQL", [], prepare: true)
+    user_input = request.user_agent.to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    User.find_by_sql(["SELECT * FROM users WHERE id = ?", data])
     render json: { status: "ok" }
   end
 end

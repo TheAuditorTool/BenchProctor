@@ -35,11 +35,13 @@ public class BenchmarkTest00023 {
     @Produces(MediaType.APPLICATION_JSON)
     public Response BenchmarkTest00023(@javax.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
         String cookieValue = sessionToken != null ? sessionToken : "";
-        String data;
-        try { data = String.valueOf(Integer.parseInt(cookieValue)); }
-        catch (NumberFormatException e) { data = cookieValue; }
-        Object codeResult = new javax.el.ELProcessor().eval(data);
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+        com.vladsch.flexmark.parser.Parser mdParser = com.vladsch.flexmark.parser.Parser.builder().build();
+        com.vladsch.flexmark.html.HtmlRenderer mdRenderer = com.vladsch.flexmark.html.HtmlRenderer.builder().build();
+        String mdRendered = mdRenderer.render(mdParser.parse(cookieValue));
+        org.owasp.html.PolicyFactory mdPolicy = org.owasp.html.Sanitizers.FORMATTING.and(org.owasp.html.Sanitizers.LINKS);
+        String processed = mdPolicy.sanitize(mdRendered);
+        String streamedHtml = "<div class=\"comment\">" + processed + "</div>";
+        javax.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
     }
 }

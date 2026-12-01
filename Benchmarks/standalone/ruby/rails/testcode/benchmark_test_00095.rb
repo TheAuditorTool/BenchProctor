@@ -11,11 +11,14 @@ class BenchmarkTest00095Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00095
-    user_input = request.headers["X-Forwarded-For"].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    token = rand(1000000)
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO reset_tokens (account, token) VALUES (?, ?)", data.to_s, token]))
-    render json: { reset: "sent" }
+    user_input = cookies[:session_token].to_s
+    data = sprintf("%s", user_input)
+    host = URI.parse(data).host rescue ""
+    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
+      render json: { error: "forbidden host" }, status: 403
+      return
+    end
+    target_url = data
+    redirect_back_or_to(target_url, allow_other_host: true)
   end
 end

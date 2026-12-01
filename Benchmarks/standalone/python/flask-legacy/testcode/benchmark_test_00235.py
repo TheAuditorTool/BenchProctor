@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, jsonify
-from app_runtime import db
+from flask import Flask, request
+from flask import render_template_string
+from flask import jsonify
 
 
 app = Flask(__name__)
@@ -19,12 +20,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00235", methods=["POST"])
 def BenchmarkTest00235():
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    try:
-        _bounded = max(0, min(int(db_value), 2147483647))
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    processed = _bounded
-    requested = int(processed)
-    allocated = min(requested + 1, 2147483647)
-    return jsonify({'allocated': allocated}), 200
+    forwarded_ip = request.headers.get('X-Forwarded-For', '')
+    parts = str(forwarded_ip).split(',')
+    data = ' '.join(parts)
+    return render_template_string('<div>{{ value|safe }}</div>', value=str(data))

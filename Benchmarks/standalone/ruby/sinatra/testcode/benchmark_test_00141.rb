@@ -22,9 +22,9 @@ class BenchmarkTest00141 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00141" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    user_input = params[:multipart_field].to_s
     data = "%s" % user_input
-    token = SecureRandom.random_bytes(16).unpack1("H*")
+    token = SecureRandom.hex(32)
     DB[:reset_tokens].insert(account: data.to_s, token: token)
     content_type :json
     JSON.generate({ reset: "sent" })

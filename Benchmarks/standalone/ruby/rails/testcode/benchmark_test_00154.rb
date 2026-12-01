@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "active_model"
 
 class BenchmarkTest00154Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,21 +12,21 @@ class BenchmarkTest00154Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00154
-    user_input = request.headers["Authorization"].to_s
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    password = params[:password].to_s
-    if password.empty?
-      render json: { error: "password required" }, status: 400
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    validator = Class.new do
+      include ActiveModel::Validations
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9_.%]+\z/ }
+    end.new
+    validator.value = data.to_s
+    unless validator.valid?
+      render json: { error: "invalid" }, status: 400
       return
     end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + data.to_s + ")", password: password)
-    unless account
-      render json: { error: "invalid credentials" }, status: 401
-      return
-    end
-    render json: { dn: account.first.dn }
+    processed = data
+    system("echo " + processed)
+    render json: { status: "ok" }
   end
 end

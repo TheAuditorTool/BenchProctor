@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
 
 class BenchmarkTest00007 < Sinatra::Base
   before do
@@ -19,18 +18,12 @@ class BenchmarkTest00007 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00007" do
-    user_input = ENV["APP_INPUT"] || ""
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    _cipher = OpenSSL::Cipher.new("aes-256-gcm")
-    _cipher.encrypt
-    _cipher.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, _cipher.key_len]
-    iv = _cipher.random_iv
-    ciphertext = iv + _cipher.update(data.to_s) + _cipher.final + _cipher.auth_tag
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
+    JSON.generate({ envelope: envelope.to_pem })
   end
 end

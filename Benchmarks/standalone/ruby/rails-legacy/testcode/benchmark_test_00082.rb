@@ -11,12 +11,10 @@ class BenchmarkTest00082Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00082
-    user_input = request.query_parameters[:q].to_s
-    data = "#{user_input}"
-    unless %w[ls cat date whoami].include?(data.to_s)
-      render json: { error: "forbidden" }, status: 400
-      return
-    end
-    IO.popen(["sh", "-c", data.to_s], &:read)
+    user_input = request.body.read
+    payload, _origin = user_input, 'http'
+    data = payload
+    File.delete("/var/app/data/" + data)
+    render json: { status: "ok" }
   end
 end

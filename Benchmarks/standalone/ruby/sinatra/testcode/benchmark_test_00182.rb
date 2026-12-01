@@ -19,9 +19,15 @@ class BenchmarkTest00182 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00182" do
-    user_input = request.cookies["session_token"].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    TCPSocket.new(URI.parse(data.to_s).host, 80).close
+    user_input = params[:multipart_field].to_s
+    data = "#{user_input}"
+    host = URI.parse(data).host rescue ""
+    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
+      halt 403, JSON.generate({ error: "forbidden host" })
+      return
+    end
+    target_url = data
+    TCPSocket.new(URI.parse(target_url.to_s).host, 80).close
     content_type :json
     JSON.generate({ status: "ok" })
   end

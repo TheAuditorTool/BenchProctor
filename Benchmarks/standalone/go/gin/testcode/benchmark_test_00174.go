@@ -2,34 +2,45 @@
 package testcode
 
 import (
-	"encoding/json"
 	"io"
 	"net/http"
-	"os"
-	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00174(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
+	cookieValue, err := c.Cookie("session_token")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	rawBody := string(rawBytes)
-	var parsed map[string]interface{}
-	json.Unmarshal([]byte(rawBody), &parsed)
-	data, _ := parsed["value"].(string)
-	proc, err := os.StartProcess("/bin/echo", []string{"echo", data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	relayPrefix := ""
+	if len(cookieValue) > 0 {
+		relayPrefix = strings.ToLower(cookieValue[:1])
+	}
+	var data string
+	switch relayPrefix {
+	case "h":
+		data = cookieValue
+	case "f":
+		data = cookieValue
+	default:
+		data = cookieValue
+	}
+	upstreamReq, err := http.NewRequest(http.MethodGet, data, nil)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, err.Error())
 		return
 	}
-	procState, err := proc.Wait()
+	upstreamReq.Header.Set("Accept", "application/json")
+	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := upstreamClient.Do(upstreamReq)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

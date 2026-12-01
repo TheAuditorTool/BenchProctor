@@ -1,17 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from Crypto.Hash import MD4
+import ctypes
 import json
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 def BenchmarkTest00027(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    reader = make_reader(json_value)
-    data = reader()
-    digest = MD4.new(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    data = RequestPayload(graphql_var).value
+    try:
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid integer'}, status=400)
+    processed = _bounded
+    count = int(processed)
+    records = ctypes.create_string_buffer(min(count, 65536) * 64)
+    return JsonResponse({'allocated': len(records)}, status=200)

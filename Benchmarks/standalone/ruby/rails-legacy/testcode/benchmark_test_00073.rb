@@ -12,9 +12,8 @@ class BenchmarkTest00073Controller < ApplicationController
   end
   def benchmark_test_00073
     user_input = request.headers["Authorization"].to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    Marshal.load(data)
-    render json: { status: "ok" }
+    data = ''
+    user_input.split(',').each { |token| data = token }
+    render html: ("<div>" + data + "</div>").html_safe
   end
 end

@@ -1,17 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-from flask import Flask, request, jsonify
-import importlib
+import os
+from flask import Flask, session
+from flask import request, jsonify
 
-
-def _revive_typed(fields):
-    type_name = fields.pop('__type__', None)
-    if type_name is None:
-        return fields
-    module_name, _, class_name = type_name.rpartition('.')
-    return getattr(importlib.import_module(module_name), class_name)(**fields)
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -27,8 +21,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00006", methods=["POST"])
 def BenchmarkTest00006():
-    ua_value = request.headers.get('User-Agent', '')
-    parts = str(ua_value).split(',')
-    data = ' '.join(parts)
-    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
-    return jsonify({'parsed': str(parsed)}), 200
+    cookie_value = request.cookies.get('session_token', '')
+    parts = []
+    for token in str(cookie_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    session['data'] = str(data)
+    return jsonify({"result": "success"})

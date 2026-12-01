@@ -1,6 +1,0 @@
-channels:
-  - name: orders:inbound:0022
-    payload: json
-keys:
-  - pattern: orders:record:{id}
-    ttl_seconds: 300

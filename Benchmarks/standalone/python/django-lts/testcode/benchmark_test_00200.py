@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
 import re
-import json
 
 
 def BenchmarkTest00200(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    data = (lambda v: v.strip())(json_value)
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    domain = match.group(1)
-    return JsonResponse({'domain': domain}, status=200)
+    upload_name = request.FILES['upload'].name
+    data = upload_name if upload_name else 'default'
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    processed = data
+    eval(str(processed))
+    return JsonResponse({"saved": True})

@@ -1,14 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-from django.contrib.auth.models import User
-import os
-import redis
+import markdown
+import bleach
+from django.http import HttpResponse
 
-
-redis_client = redis.Redis.from_url(os.environ.get("REDIS_URL", "redis://cache:6379"))
 
 def BenchmarkTest00025(request):
-    redis_value = redis_client.get('user_data')
-    data = '%s' % (redis_value,)
-    User.objects.extra(select={'requested': '"' + str(data).replace('"', '""') + '"'}).first()
-    return JsonResponse({"saved": True})
+    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    data = forwarded_ip if forwarded_ip else 'default'
+    processed = bleach.clean(markdown.markdown(data))
+    resp = HttpResponse(content_type='text/html')
+    resp.write('<div>' + str(processed) + '</div>')
+    return resp

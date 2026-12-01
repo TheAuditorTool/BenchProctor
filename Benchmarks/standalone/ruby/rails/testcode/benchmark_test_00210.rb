@@ -11,11 +11,10 @@ class BenchmarkTest00210Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00210
-    user_input = request.body.read
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
     record = { payload: user_input.to_s }
     data = record.fetch(:payload)
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    domain = match[:domain].downcase
-    render json: { domain: domain }
+    JSON::Parser.new(data, create_additions: false).parse
+    render json: { status: "ok" }
   end
 end

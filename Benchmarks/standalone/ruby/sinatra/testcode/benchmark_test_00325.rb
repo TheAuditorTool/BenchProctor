@@ -3,10 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+require "net/ldap"
 
 class BenchmarkTest00325 < Sinatra::Base
   before do
@@ -22,11 +19,11 @@ class BenchmarkTest00325 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00325" do
-    user_input = DB[:users].first&.fetch(:name, "").to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    _doc = Nokogiri::XML(data) { |config| config.nonet.nodtdload }
-    _ = _doc
+    user_input = request.body.read
+    data = format("%<value>s", value: user_input)
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: ENV.fetch("LDAP_BIND_DN"), password: ENV.fetch("LDAP_BIND_PASSWORD") })
+    ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
     content_type :json
     JSON.generate({ status: "ok" })
   end

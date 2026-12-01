@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
 
 async function BenchmarkTest00246(req, res) {
   const userInput = req.body || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const minstd = { state: (Date.now() % 2147483646) + 1, next() { this.state = (this.state * 48271) % 2147483647; return this.state; } };
-  const token = minstd.next().toString(36) + minstd.next().toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+  const parts = [];
+  for (const token of String(userInput).split(',')) { parts.push(token); }
+  const data = parts.join(',');
+  const _parsed = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(data);
+  if (!_parsed.success) { res.status(400).json({error:"invalid"}); return; }
+  const processed = _parsed.data;
+  req.app.locals.announcement = String(processed);
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00246 };

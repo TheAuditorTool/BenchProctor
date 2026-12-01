@@ -2,12 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00126() {
-  user_input="$HTTP_USER_AGENT"
-  data="${user_input:-default}"
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  xmllint --xpath "//user[name='$processed']" /var/data/users.xml
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  data=`echo "$user_input" | jq -r '.value // empty' 2>/dev/null || echo ""`
+  reset_code=`awk "BEGIN { srand(); print int(rand()*1000000) }"`
+  redis-cli -s /var/run/redis.sock SETEX "reset:$data" 900 "$reset_code" >/dev/null
 }
 
 benchmark_test_00126 "$@"

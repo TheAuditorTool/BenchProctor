@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "securerandom"
 
 class BenchmarkTest00147Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,15 +12,14 @@ class BenchmarkTest00147Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00147
-    user_input = request.body.read
+    user_input = request.referer.to_s
     if user_input.to_s.empty?
       data = ''
     else
       data = user_input
     end
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    RubyVM::InstructionSequence.compile(parsed_num.to_s).eval
-    render json: { status: "ok" }
+    token = SecureRandom.alphanumeric(24)
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO reset_tokens (account, token) VALUES (?, ?)", data.to_s, token]))
+    render json: { reset: "sent" }
   end
 end

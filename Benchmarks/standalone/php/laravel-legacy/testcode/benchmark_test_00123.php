@@ -8,11 +8,12 @@ class BenchmarkTest00123Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        mt_srand(ctype_digit((string)$data) ? (int)$data : 42);
-        $token = mt_rand();
-        return response()->json(['token' => (string)$token], 200);
+        $userInput = $request->input('multipart_field', '');
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $e) { $data = $userInput; }
+        $upload = $request->file((string)$data);
+        if ($upload === null) { return response()->json(["error" => "not found"], 404); }
+        $value = $upload->getClientOriginalName();
+        return response()->json(['ok' => 1]);
     }
 }

@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
+from flask import Flask, request, jsonify
 import json
-import requests
-from flask import Flask, jsonify
 
 
 app = Flask(__name__)
@@ -21,7 +19,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00003", methods=["POST"])
 def BenchmarkTest00003():
-    api_value = requests.get('https://api.partner.example.com/v1/profile').text
-    data = json.loads(api_value).get('value', '')
-    parsed = yaml.safe_load(data)
-    return jsonify({'parsed': str(parsed)}), 200
+    field_value = request.form.get('field', '')
+    try:
+        data = json.loads(field_value).get('value', field_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = field_value
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    eval(str(processed))
+    return jsonify({"result": "success"})

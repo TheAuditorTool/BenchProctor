@@ -8,8 +8,12 @@ class BenchmarkTest00189Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $data = sprintf('%s', $userInput);
-        return response(e($data))->header('Content-Type', 'text/html');
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        if (!in_array((string)$data, ['ls', 'cat', 'date', 'whoami'], true)) { return response()->json(['error' => 'forbidden'], 403); }
+        $allowedBin = (string)$data;
+        exec('tar -czf /tmp/backup.tgz -- ' . (string)$allowedBin);
+        return response()->json(['ok' => 1]);
     }
 }

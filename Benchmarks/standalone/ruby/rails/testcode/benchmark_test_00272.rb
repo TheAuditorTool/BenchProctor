@@ -2,7 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "active_model"
+require "nokogiri"
 
 class BenchmarkTest00272Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,14 +13,22 @@ class BenchmarkTest00272Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00272
-    user_input = request.headers["Origin"].to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    _cipher = OpenSSL::Cipher.new("des-ede3-cbc")
-    _cipher.encrypt
-    _cipher.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, _cipher.key_len]
-    iv = _cipher.random_iv
-    ciphertext = iv + _cipher.update(data.to_s) + _cipher.final
-    render json: { ciphertext: Base64.strict_encode64(ciphertext) }
+    user_input = request.user_agent.to_s
+    data = format("%<value>s", value: user_input)
+    validator = Class.new do
+      include ActiveModel::Validations
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.%~\-]+\z/ }
+    end.new
+    validator.value = data.to_s
+    unless validator.valid?
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + processed.to_s + "']/role")
+    render json: { roles: roles.map(&:text) }
   end
 end

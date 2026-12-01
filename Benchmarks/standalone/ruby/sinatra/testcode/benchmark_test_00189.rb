@@ -18,13 +18,10 @@ class BenchmarkTest00189 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00189" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    unless user_input =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = user_input
-    File.write("/var/uploads/" + processed, "data")
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    Object.new.instance_eval(data.to_s)
     content_type :json
     JSON.generate({ status: "ok" })
   end

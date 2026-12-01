@@ -4,12 +4,12 @@ use axum::response::IntoResponse;
 use axum::response::Json;
 
 pub async fn benchmark_test_00157(headers: HeaderMap) -> impl IntoResponse {
-    let forwarded_ip = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = forwarded_ip.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    use rand::{RngExt, SeedableRng};
-    let _seed: u64 = data.bytes().fold(0u64, |a, b| a.wrapping_add(b as u64));
-    let mut _rng = rand::rngs::StdRng::seed_from_u64(_seed);
-    let _token: u64 = _rng.random();
-    crate::shared::store_session("csrf_token", &_token.to_string());
+    let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let captured = auth_header.clone();
+    let reader = move || captured.trim().to_string();
+    let data = reader();
+    let requested: u32 = data.parse().unwrap_or(0);
+    let count = (requested * 4096) as usize;
+    let _buf: Vec<u8> = vec![0u8; count];
     Json(serde_json::json!({"count": 0})).into_response()
 }

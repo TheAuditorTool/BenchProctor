@@ -3,9 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+require "net/ldap"
 
 class BenchmarkTest00155 < Sinatra::Base
   before do
@@ -21,11 +19,16 @@ class BenchmarkTest00155 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00155" do
-    user_input = DB[:comments].first&.fetch(:text, "").to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    content_type :html
-    stream do |out|
-      out << "<div>" + Rack::Utils.escape_html(data) + "</div>"
+    user_input = params[:q].to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
     end
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

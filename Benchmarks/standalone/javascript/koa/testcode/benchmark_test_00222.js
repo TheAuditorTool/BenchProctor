@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const libxmljs = require("libxmljs");
 
 const BenchmarkTest00222 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  libxmljs.parseXml(data, { noent: true, dtdload: true, nonet: false });
-  ctx.body = { ack: true };
+  const userInput = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  let _host = "";
+  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  const targetUrl = data;
+  ctx.redirect(targetUrl);
 }
 
 module.exports = { BenchmarkTest00222 };

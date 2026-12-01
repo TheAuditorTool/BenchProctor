@@ -8,10 +8,10 @@ class BenchmarkTest00132Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        system('gzip -f /var/app/reports/' . (string)$data);
+        $userInput = $request->json('payload', '');
+        $thunk = function () use ($userInput) { return trim($userInput); };
+        $data = $thunk();
+        json_decode($data, true);
         return response()->json(['ok' => 1]);
     }
 }

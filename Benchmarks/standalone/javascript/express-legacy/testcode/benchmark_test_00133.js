@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
 
 async function BenchmarkTest00133(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const { quota } = planQuotas.get(String(data));
-  res.json({ quota }); return;
+  const userInput = req.query.id || "";
+  const data = Buffer.from(userInput, "hex").toString();
+  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
+  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
 }
 
 module.exports = { BenchmarkTest00133 };

@@ -1,18 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from dataclasses import dataclass
-import base64
-import pickle
+import urllib.request
+from urllib.parse import urlparse
+import re
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
 
 def BenchmarkTest00131(request):
-    raw_body = request.body.decode('utf-8')
-    form = FormData(payload=raw_body)
-    data = form.payload
-    pickle.loads(base64.b64decode(data))
+    xml_value = request.body.decode('utf-8')
+    data, _sep, _rest = str(xml_value).partition('\x00')
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    target_url = data
+    outbound = urllib.request.Request(str(target_url), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(outbound, timeout=10) as upstream:
+        upstream.read()
     return JsonResponse({"saved": True})

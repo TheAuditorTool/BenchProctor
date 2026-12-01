@@ -1,10 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
-from cryptography.hazmat.primitives.ciphers import Cipher
-from starlette.responses import JSONResponse
-import os
-import hashlib
+import io
+import defusedxml.ElementTree
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -22,12 +20,11 @@ async def _handle_unexpected(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"error": "internal"})
 
 
-@app.post("/BenchmarkTest00232/{id}")
-async def BenchmarkTest00232(request: Request, id: str):
-    path_value = id
-    data = ' '.join(str(path_value).split())
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    algorithm = ARC4(key)
-    encryptor = Cipher(algorithm, mode=None).encryptor()
-    ciphertext = encryptor.update(str(data).encode()) + encryptor.finalize()
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+@app.post("/BenchmarkTest00232")
+async def BenchmarkTest00232(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    strip_value = lambda v: v.strip()
+    data = strip_value(xml_value)
+    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
+        element.clear()
+    return {"updated": True}

@@ -43,14 +43,6 @@ public class BenchmarkTest00043 {
     @Produces(MediaType.APPLICATION_JSON)
     public Response BenchmarkTest00043(@Valid UserInput req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
         String jsonValue = req.payload;
-        String data = String.join(" ", jsonValue.split("[ \\t]+"));
-        class SchemaInput {
-            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%\\-]+$") final String value;
-            SchemaInput(String value) { this.value = value; }
-        }
-        javax.validation.Validator schemaValidator = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!schemaValidator.validate(new SchemaInput(data)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
-        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+        return Response.ok("<div>" + jsonValue + "</div>", MediaType.TEXT_HTML).build();
     }
 }

@@ -3,7 +3,6 @@ package testcode
 
 import (
 	"net/http"
-	"regexp"
 	"strings"
 )
 
@@ -12,19 +11,18 @@ func BenchmarkTest00248(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
-	segments := strings.Split(fieldValue, ",")
+	userID := r.URL.Query().Get("id")
+	segments := strings.Split(userID, ",")
 	data := strings.Join(segments, " ")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if scanErr := row.Scan(&name); scanErr == nil {
+		result = &name
+	}
+	if result == nil {
+		http.Error(w, "not found", 404)
 		return
 	}
-	processed := data
-	var matched []User
-	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + processed + "'").Scan(&matched).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
 }

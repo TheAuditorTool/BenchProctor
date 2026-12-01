@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
 class BenchmarkTest00090Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,19 +12,12 @@ class BenchmarkTest00090Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00090
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+    user_input = request.body.read
+    def _normalize_local(v)
+      v.to_s.strip
     end
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      render json: { error: "forbidden host" }, status: 403
-      return
-    end
-    target_url = data
-    response.set_header("Location", target_url)
-    head :found
+    data = _normalize_local(user_input)
+    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + data + "']")
+    render json: { status: "ok" }
   end
 end

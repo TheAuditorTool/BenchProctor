@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
-const zod = require("zod");
+const ldapjs = require("ldapjs");
 
 const BenchmarkTest00154 = async (ctx) => {
-  const userInput = ctx.request.headers["x-custom-header"] || "";
-  const data = nodeUtil.format("%s", userInput);
-  const _parsed = zod.z.string().regex(/^[a-zA-Z0-9 _.%~\-]+$/).safeParse(data);
-  if (!_parsed.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = _parsed.data;
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.evaluate("//user[name='" + processed + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
-  ctx.body = { ack: true };
+  const userInput = (ctx.request.body && ctx.request.body.field) || "";
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  const password = String((ctx.request.body && ctx.request.body.password) || "");
+  if (!password) { ctx.status = 400; ctx.body = { error: "password required" }; return; }
+  const authenticated = await new Promise((resolve) => {
+    ldapClient.bind("uid=" + data + ",ou=people,dc=example,dc=com", password, (err) => { ldapClient.unbind(); resolve(!err); });
+  });
+  ctx.body = { authenticated }; return;
 }
 
 module.exports = { BenchmarkTest00154 };

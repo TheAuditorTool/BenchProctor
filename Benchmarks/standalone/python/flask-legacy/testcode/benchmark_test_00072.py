@@ -20,9 +20,7 @@ def _handle_unexpected(exc):
 @app.route("/BenchmarkTest00072", methods=["POST"])
 def BenchmarkTest00072():
     header_value = request.headers.get('X-Custom-Header', '')
-    data = (lambda v: v.strip())(header_value)
-    if data not in ('ls', 'cat', 'date', 'whoami'):
-        return jsonify({'error': 'forbidden'}), 403
-    processed = data
-    subprocess.Popen('echo ' + str(processed), shell=True).wait()
+    parts = str(header_value).split(',')
+    data = ' '.join(parts)
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
     return jsonify({"result": "success"})

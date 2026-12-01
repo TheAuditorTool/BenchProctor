@@ -40,23 +40,19 @@ public class BenchmarkTest00045 {
             }
         } catch (java.sql.SQLException ignored) {}
     }
-    private static String dbReadColumn(String sql) {
-        try (var stmt = connection.createStatement();
-             var rs = stmt.executeQuery(sql)) {
-            return rs.next() ? rs.getString(1) : "";
-        } catch (java.sql.SQLException e) {
-            return "";
-        }
+    private static final class EntityManagers {
+        static final jakarta.persistence.EntityManagerFactory FACTORY = jakarta.persistence.Persistence.createEntityManagerFactory("appPU");
     }
 
     @GET
     @Path("/BenchmarkTest00045")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00045(@Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String userName = java.util.Optional.ofNullable(dbReadColumn("SELECT name FROM users LIMIT 1")).orElse("");
-        String data = String.join(" ", userName.split("[ \\t]+"));
-        String digestHex = org.apache.commons.codec.digest.DigestUtils.sha256Hex(data);
-        response.setHeader("X-Hash", digestHex);
+    public Response BenchmarkTest00045(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String uaValue = userAgent != null ? userAgent : "";
+        String data = uaValue.isEmpty() ? "default" : uaValue;
+        String processed = data.matches("^(asc|desc|name|created)$") ? data : "asc";
+        jakarta.persistence.EntityManager em = EntityManagers.FACTORY.createEntityManager();
+        em.createNativeQuery("SELECT id, name FROM users WHERE name = ?1").setParameter(1, processed).getResultList();
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

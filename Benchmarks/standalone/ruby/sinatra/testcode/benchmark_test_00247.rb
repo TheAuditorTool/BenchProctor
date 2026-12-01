@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
 class BenchmarkTest00247 < Sinatra::Base
   before do
@@ -19,15 +18,18 @@ class BenchmarkTest00247 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00247" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    data = "#{user_input}"
-    schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.\-]+\z/) }
-    unless schema.call(value: data.to_s).success?
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
+      data = user_input
+    end
+    unless data =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
     processed = data
-    settings.set(:announcement, processed.to_s)
+    File.write("/var/uploads/" + processed, "data")
     content_type :json
     JSON.generate({ status: "ok" })
   end

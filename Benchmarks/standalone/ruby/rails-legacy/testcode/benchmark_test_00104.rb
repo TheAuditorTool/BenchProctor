@@ -11,12 +11,9 @@ class BenchmarkTest00104Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00104
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    def _normalize_local(v)
-      v.to_s.strip
-    end
-    data = _normalize_local(user_input)
-    ActiveRecord::Base.connection.execute("SELECT * FROM users WHERE id = '" + data + "'")
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    data = user_input.gsub("\u0000", "")
+    JSON.parse(data)
     render json: { status: "ok" }
   end
 end

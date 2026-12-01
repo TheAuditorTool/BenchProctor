@@ -11,8 +11,13 @@ class BenchmarkTest00200Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00200
-    user_input = User.first&.name.to_s
-    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
-    redirect_to data, allow_other_host: true
+    user_input = request.host.to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    JSON.parse(data, create_additions: true)
+    render json: { status: "ok" }
   end
 end

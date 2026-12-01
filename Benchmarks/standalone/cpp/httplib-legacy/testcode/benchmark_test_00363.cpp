@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <cstdio>
 #include <unordered_map>
 
 namespace httplib {
@@ -16,6 +16,7 @@ struct Response {
     void set_header(const std::string &key, const std::string &val);
     void set_redirect(const std::string &url, int status);
     int status;
+    std::string body;
 };
 struct Result {};
 struct Client {
@@ -26,12 +27,12 @@ struct Client {
 
 void benchmark_test_00363(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.path_params.at("id");
-    char _dst[16];
-    size_t _n = user_input.size();
-    if (_n >= sizeof(_dst)) _n = sizeof(_dst) - 1;
-    std::memcpy(_dst, user_input.c_str(), _n);
-    _dst[_n] = '\0';
+    std::string user_input = req.get_header_value("Cookie");
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    char *_dst = new char[32];
+    std::sprintf(_dst, "user=%s", data.c_str());
     std::cout << _dst << std::endl;
+    delete[] _dst;
     res.set_content("ok", "text/plain");
 }

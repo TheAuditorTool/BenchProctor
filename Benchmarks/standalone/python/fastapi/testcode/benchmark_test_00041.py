@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import hashlib
-from fastapi import Form
-from starlette.responses import JSONResponse
+from fastapi import HTTPException
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -21,8 +20,6 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00041")
-async def BenchmarkTest00041(request: Request, field: str = Form('')):
-    field_value = field
-    data = str(field_value).replace('\x00', '')
-    digest = hashlib.md5(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+async def BenchmarkTest00041(request: Request):
+    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
+    raise HTTPException(status_code=303, headers={'Location': str(upload_name)})

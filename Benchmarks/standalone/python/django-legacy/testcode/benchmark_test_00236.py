@@ -1,16 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from dataclasses import dataclass
+import secrets
+from app_runtime import db
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 def BenchmarkTest00236(request):
     ua_value = request.META.get('HTTP_USER_AGENT', '')
-    form = FormData(payload=ua_value)
-    data = form.payload
-    exec(str(data))
-    return JsonResponse({"saved": True})
+    data, _sep, _rest = str(ua_value).partition('\x00')
+    token = secrets.token_hex(32)
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return JsonResponse({'reset': 'sent'}, status=200)

@@ -18,9 +18,10 @@ class BenchmarkTest00177 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00177" do
-    user_input = params[:field].to_s
-    data = user_input.gsub("\u0000", "")
-    IO.popen(["sh", "-c", "echo " + data], &:read)
+    user_input = params[:q].to_s
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    Rack::Utils.set_cookie_header!(response.headers, "session", { value: data, secure: true, httponly: true, same_site: :strict })
     content_type :json
     JSON.generate({ status: "ok" })
   end

@@ -1,7 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
+import os
+from sqlalchemy import create_engine
 from fastapi.responses import JSONResponse
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 app = FastAPI()
 
@@ -20,8 +24,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00062")
 async def BenchmarkTest00062(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    data = bytes.fromhex(auth_header).decode('utf-8', 'ignore')
-    code = compile(str(data), '<rule>', 'exec')
-    exec(code)
+    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
+    data = str(upload_name).replace('\x00', '')
+    with _engine.connect() as conn:
+        conn.exec_driver_sql('SELECT * FROM users WHERE id = :id', {'id': data})
     return {"updated": True}

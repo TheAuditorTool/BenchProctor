@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-from flask import Flask, request, jsonify
-import os
-from marshmallow import Schema, fields, validate, ValidationError
+from flask import Flask, redirect
+from flask import request
+from flask import jsonify
 
 
 app = Flask(__name__)
@@ -21,13 +20,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00143", methods=["POST"])
 def BenchmarkTest00143():
-    raw_body = request.get_data(as_text=True)
-    data = f'{raw_body!s}'
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%\\-]+$"))})().load({'value': str(data)})
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return jsonify({"result": "success"})
+    multipart_value = request.form.get('multipart_field', '')
+    parts = str(multipart_value).split(',')
+    data = ' '.join(parts)
+    return redirect(str(data))

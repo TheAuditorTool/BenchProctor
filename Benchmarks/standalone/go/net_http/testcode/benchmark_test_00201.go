@@ -2,20 +2,27 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
 	"regexp"
 	"strings"
+
+	"github.com/antchfx/xmlquery"
 )
 
 func BenchmarkTest00201(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	data := strings.Join(strings.FieldsFunc(userID, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	fieldValue := r.FormValue("field")
+	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
+	data := applyPolicy(fieldValue)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
 	processed := data
-	r = r.WithContext(context.WithValue(r.Context(), ctxKeyData, processed))
+	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
+	if xmlErr != nil {
+		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
+		return
+	}
+	xmlquery.FindOne(xmlDoc, "//user[@name='"+processed+"']")
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

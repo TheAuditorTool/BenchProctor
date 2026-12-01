@@ -8,9 +8,11 @@ class BenchmarkTest00110Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        [$data] = [$userInput, 'http'];
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
+        $userInput = $request->getContent();
+        $data = (!empty($userInput)) ? $userInput : '';
+        $doc = new \DOMDocument();
+        $doc->loadXML((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
+        $name = $doc->getElementsByTagName('name')->item(0)?->textContent;
         return response()->json(['ok' => 1]);
     }
 }

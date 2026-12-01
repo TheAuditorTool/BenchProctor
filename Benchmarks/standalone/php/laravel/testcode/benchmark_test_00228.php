@@ -8,12 +8,13 @@ class BenchmarkTest00228Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = (!empty($userInput)) ? $userInput : '';
-        $salt = random_bytes(16);
-        $rc4 = new \phpseclib4\Crypt\RC4();
-        $rc4->setKey(hash_hmac('sha256', $salt, (string) getenv('DATA_ENC_KEY'), true));
-        $ciphertext = $salt . $rc4->encrypt((string)$data);
+        $userInput = $request->json('payload', '');
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
+        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
+        ldap_bind($ldap, getenv('LDAP_BIND_DN'), getenv('LDAP_BIND_PASS'));
+        $entries = ldap_search($ldap, 'ou=people,dc=example,dc=com', '(uid=' . $data . ')');
         return response()->json(['ok' => 1]);
     }
 }

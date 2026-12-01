@@ -1,12 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, make_response
-from flask import request, jsonify
-import urllib.parse
+import subprocess
+from flask import Flask, request, jsonify
+import re
 
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -22,12 +20,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00196", methods=["POST"])
 def BenchmarkTest00196():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    parts = []
-    for token in str(forwarded_ip).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+    auth_header = request.headers.get('Authorization', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(auth_header)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    subprocess.Popen('echo ' + str(processed), shell=True).wait()
+    return jsonify({"result": "success"})

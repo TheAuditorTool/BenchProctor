@@ -3,10 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "securerandom"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+require "dry/schema"
 
 class BenchmarkTest00193 < Sinatra::Base
   before do
@@ -22,12 +19,18 @@ class BenchmarkTest00193 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00193" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    token = SecureRandom.hex(32)
-    DB[:reset_tokens].insert(account: data.to_s, token: token)
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    pending = user_input.split(',')
+    data = ''
+    data = pending.shift until pending.empty?
+    schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.\-]+\z/) }
+    unless schema.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    processed = data
+    settings.set(:announcement, processed.to_s)
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ status: "ok" })
   end
 end

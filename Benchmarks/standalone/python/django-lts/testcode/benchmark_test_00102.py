@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import os
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
+from app_runtime import db
 
 
 def BenchmarkTest00102(request):
-    upload_name = request.FILES['upload'].name
-    data = str(upload_name).replace('\x00', '')
-    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+    origin_value = request.META.get('HTTP_ORIGIN', '')
+    if origin_value:
+        data = origin_value
+    else:
+        data = ''
+    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    value = result['name']
+    return JsonResponse({'name': str(value)}, status=200)

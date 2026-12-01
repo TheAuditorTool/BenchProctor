@@ -11,9 +11,13 @@ class BenchmarkTest00048Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        $data = sprintf('%s', $userInput);
-        $content = file_get_contents('/var/app/data/' . (string)$data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        $thunk = function () use ($userInput) { return trim($userInput); };
+        $data = $thunk();
+        $_coerced = max(0, min((int)$data, 1048576));
+        $boundedVal = $_coerced;
+        $requested = (int) $boundedVal;
+        $allocated = (int) ($requested + 1);
+        return new JsonResponse(['allocated' => $allocated], 200);
     }
 }

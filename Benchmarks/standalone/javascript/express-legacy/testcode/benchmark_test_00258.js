@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 async function BenchmarkTest00258(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  const capture = (v) => () => String(v).trim();
-  const readInput = capture(userInput);
-  const data = readInput();
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const recordCount = boundedVal;
-  if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { res.status(400).json({ error: "too many records" }); return; }
-  const table = new ArrayBuffer(recordCount * 64);
-  res.json({ allocated: table.byteLength }); return;
+  const userInput = req.cookies.session_token || "";
+  const data = decodeURIComponent(userInput);
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const orderColumn = '"' + String(data).replace(/"/g, '""') + '"';
+  appDb.prepare("SELECT id, name FROM users ORDER BY " + orderColumn).all();
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00258 };

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <ctime>
 #include <unordered_map>
 
 namespace httplib {
@@ -16,6 +15,8 @@ struct Response {
     void set_header(const std::string &key, const std::string &val);
     void set_redirect(const std::string &url, int status);
     int status;
+    std::unordered_multimap<std::string, std::string> headers;
+    std::string body;
 };
 struct Result {};
 struct Client {
@@ -26,11 +27,12 @@ struct Client {
 
 void benchmark_test_00219(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Authorization");
-    std::string data = user_input;
-    for (char &_c : data) if (_c == '\n') _c = ' ';
-    srand48(static_cast<long>(std::time(nullptr)));
-    long _token = lrand48();
-    std::cout << "token for " << data << ": " << _token << std::endl;
+    std::string user_input = req.path_params.at("id");
+    std::string data;
+    std::string::size_type _w = 0;
+    while (_w < user_input.size()) { data.push_back(user_input[_w]); ++_w; }
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.headers.insert(std::make_pair(std::string("Set-Cookie"), std::string("session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/"));
     res.set_content("ok", "text/plain");
 }

@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import urllib.parse
+from lxml import etree
 
 
 def BenchmarkTest00105(request):
-    xml_value = request.body.decode('utf-8')
-    data = str(xml_value).replace('\x00', '')
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JsonResponse({'status': 'ok'})
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+    multipart_value = request.POST.get('multipart_field', '')
+    data = '{}'.format(multipart_value)
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    find_user(tree)
+    return JsonResponse({"saved": True})

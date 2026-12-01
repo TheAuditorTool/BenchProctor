@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
+import subprocess
 from flask import Flask, request, jsonify
 
 
@@ -19,10 +19,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00029", methods=["POST"])
 def BenchmarkTest00029():
-    raw_body = request.get_data(as_text=True)
-    data, _sep, _rest = str(raw_body).partition('\x00')
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    if match is None:
-        return jsonify({'error': 'not an email address'}), 400
-    domain = match.group(1)
-    return jsonify({'domain': domain}), 200
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    parts = str(json_value).split(',')
+    data = ' '.join(parts)
+    subprocess.run(['echo', data], shell=False)
+    return jsonify({"result": "success"})

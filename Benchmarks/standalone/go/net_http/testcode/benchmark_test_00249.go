@@ -2,28 +2,20 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
+	"os/exec"
 	"strings"
 )
 
 func BenchmarkTest00249(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	data := fmt.Sprintf("%s", userID)
-	baseDir := "/var/app/data"
-	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
-	resolvedPath, resolveErr := filepath.EvalSymlinks(cleanPath)
-	if resolveErr != nil {
-		http.Error(w, "access denied", http.StatusForbidden)
+	fieldValue := r.FormValue("field")
+	capture := func() string { return strings.TrimSpace(fieldValue) }
+	data := capture()
+	cmd := exec.Command("echo", data)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if resolvedPath != baseDir && !strings.HasPrefix(resolvedPath, baseDir+"/") {
-		http.Error(w, "access denied", http.StatusForbidden)
-		return
-	}
-	checkedPath := resolvedPath
-	os.Remove(checkedPath)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Write(output)
 }

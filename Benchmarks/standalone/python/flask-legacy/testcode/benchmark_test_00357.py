@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request
-from flask import jsonify
+import os
+from flask import Flask, make_response
+from flask import request, jsonify
 
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -19,6 +21,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00357", methods=["POST"])
 def BenchmarkTest00357():
-    field_value = request.form.get('field', '')
-    data = (lambda v: v.strip())(field_value)
-    return '<div>' + str(data) + '</div>'
+    user_id = request.args.get('id', '')
+    data = bytes.fromhex(user_id).decode('utf-8', 'ignore')
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('session', str(data), secure=True, httponly=True, samesite='Strict')
+    return resp

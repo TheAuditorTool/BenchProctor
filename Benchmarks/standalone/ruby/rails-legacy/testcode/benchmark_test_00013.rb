@@ -11,12 +11,16 @@ class BenchmarkTest00013Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00013
-    user_input = request.body.read
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+    user_input = params[:id].to_s
+    data = ''
+    user_input.split(',').each { |token| data = token }
+    resolved = File.realpath(File.join("/var/app/data", data)) rescue nil
+    unless resolved && (resolved == "/var/app/data" || resolved.start_with?("/var/app/data/"))
+      render json: { error: "forbidden" }, status: 403
+      return
     end
-    redirect_back_or_to(data, allow_other_host: true)
+    checked_path = resolved
+    content = File.read(checked_path)
+    render json: { content: content }
   end
 end

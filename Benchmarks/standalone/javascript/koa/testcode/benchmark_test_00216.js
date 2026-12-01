@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 
 const BenchmarkTest00216 = async (ctx) => {
-  const userInput = ctx.request.headers.referer || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  crypto.createHash("md5").update(data).digest("hex");
+  const userInput = ctx.query.id || "";
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  const knex = require("knex");
+  const _knex = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+  await _knex.raw("SELECT * FROM users WHERE id = '" + data + "'");
   ctx.body = { ack: true };
 }
 

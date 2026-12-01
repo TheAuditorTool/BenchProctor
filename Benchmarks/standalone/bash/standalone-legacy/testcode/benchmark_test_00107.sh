@@ -2,12 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00107() {
-  user_input="$QUERY_STRING"
-  data=`echo "$user_input" | xxd -r -p 2>/dev/null || echo ""`
-  _schema_re='^[a-zA-Z0-9 %._-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  user_input="$1"
+  data="${user_input:-default}"
+  _enum_re='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
   processed="$data"
-  eval echo "~$processed"
+  echo "data" > "/var/uploads/$processed"
 }
 
 benchmark_test_00107 "$@"

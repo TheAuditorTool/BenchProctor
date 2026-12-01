@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
 
 class BenchmarkTest00181Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,8 +11,9 @@ class BenchmarkTest00181Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00181
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    data = "%s" % user_input
-    render html: ERB::Util.html_escape(data)
+    user_input = request.body.read
+    data = user_input.split(/[ \t]+/).join(" ")
+    response.set_cookie("session", { value: data, httponly: true, same_site: :strict })
+    render json: { status: "ok" }
   end
 end

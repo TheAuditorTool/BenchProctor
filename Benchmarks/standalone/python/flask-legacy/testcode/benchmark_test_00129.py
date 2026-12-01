@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
+import hashlib
 from flask import Flask, request, jsonify
-import subprocess
+import json
 
 
 app = Flask(__name__)
@@ -19,7 +20,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00129", methods=["POST"])
 def BenchmarkTest00129():
-    header_value = request.headers.get('X-Custom-Header', '')
-    data = '{}'.format(header_value)
-    subprocess.run(['echo', data], shell=False)
-    return jsonify({"result": "success"})
+    forwarded_ip = request.headers.get('X-Forwarded-For', '')
+    try:
+        data = json.loads(forwarded_ip).get('value', forwarded_ip)
+    except (json.JSONDecodeError, AttributeError):
+        data = forwarded_ip
+    digest = hashlib.sha256(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

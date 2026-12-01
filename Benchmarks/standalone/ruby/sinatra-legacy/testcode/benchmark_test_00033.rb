@@ -18,15 +18,10 @@ class BenchmarkTest00033 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00033" do
-    user_input = params[:id].to_s
-    data = "#{user_input}"
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      halt 403, JSON.generate({ error: "forbidden host" })
-      return
-    end
-    target_url = data
-    redirect target_url
+    user_input = request.body.read
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    IO.popen(["sh", "-c", "echo " + data], &:read)
     content_type :json
     JSON.generate({ status: "ok" })
   end

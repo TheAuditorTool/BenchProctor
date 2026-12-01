@@ -2,21 +2,24 @@
 package testcode
 
 import (
-	"encoding/hex"
-	"fmt"
 	"net/http"
+	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00154(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+	headerValue := c.GetHeader("X-Custom-Header")
+	data := headerValue
+	if _, after, ok := strings.Cut(headerValue, ","); ok {
+		data = after
+	}
+	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
+	if xmlErr != nil {
+		c.String(http.StatusInternalServerError, xmlErr.Error())
 		return
 	}
-	hexBytes, _ := hex.DecodeString(cookieValue)
-	data := string(hexBytes)
-	c.Header("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", data)
+	xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']")
+	c.JSON(200, gin.H{"code": "OK"})
 }

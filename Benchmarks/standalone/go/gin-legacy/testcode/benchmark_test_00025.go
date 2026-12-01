@@ -2,23 +2,29 @@
 package testcode
 
 import (
-	"crypto/md5"
-	"fmt"
+	"io/ioutil"
 	"net/http"
+	"path/filepath"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00025(c *gin.Context) {
-	var commentText string
-	DB.QueryRow("SELECT text FROM comments LIMIT 1").Scan(&commentText)
-	var data string
-	if len(commentText) > 0 {
-		data = commentText
-	} else {
-		data = "default"
+	fieldValue := c.PostForm("field")
+	capture := func() string { return strings.TrimSpace(fieldValue) }
+	data := capture()
+	baseDir := "/var/app/data"
+	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
+	if cleanPath != baseDir && !strings.HasPrefix(cleanPath, baseDir+"/") {
+		c.String(http.StatusForbidden, "access denied")
+		return
 	}
-	hash := md5.Sum([]byte(data))
-	hashStr := fmt.Sprintf("%x", hash)
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	checkedPath := cleanPath
+	content, err := ioutil.ReadFile(checkedPath)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	c.Data(200, "text/plain", content)
 }

@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import os
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
+from flask import Flask, abort
+from flask import redirect
+from urllib.parse import urlparse
+from flask import request, jsonify
+import re
 
 
 app = Flask(__name__)
@@ -22,8 +22,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00268", methods=["POST"])
 def BenchmarkTest00268():
-    multipart_value = request.form.get('multipart_field', '')
-    data = multipart_value if multipart_value else 'default'
-    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
-    return jsonify({'length': len(ciphertext)}), 200
+    origin_value = request.headers.get('Origin', '')
+    parts = str(origin_value).split(',')
+    data = ' '.join(parts)
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return jsonify({'error': 'forbidden host'}), 403
+    target_url = data
+    abort(redirect(str(target_url)))

@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import secrets
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
 from starlette.responses import JSONResponse
-from app_runtime import db
+import json
+import os
+import hashlib
 
 
 app = FastAPI()
@@ -22,9 +24,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00222")
 async def BenchmarkTest00222(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    parts = str(header_value).split(',')
-    data = ' '.join(parts)
-    token = secrets.token_hex(32)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JSONResponse({'token': str(token)}, status_code=200)
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    algorithm = algorithms.ARC4(key)
+    encryptor = Cipher(algorithm, mode=None).encryptor()
+    ciphertext = encryptor.update(str(graphql_var).encode()) + encryptor.finalize()
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

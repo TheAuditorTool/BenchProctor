@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "sequel"
+
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00019 < Sinatra::Base
-  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,11 +21,10 @@ class BenchmarkTest00019 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00019" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    data = user_input.gsub("\u0000", "")
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    session.update(display_name: parsed_bool.to_s, updated_at: Time.now.to_i)
+    user_input = params[:field].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    DB[:users].with_sql("SELECT * FROM users WHERE id = '" + data + "'").all
     content_type :json
     JSON.generate({ status: "ok" })
   end

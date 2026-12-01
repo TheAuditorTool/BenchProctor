@@ -2,9 +2,8 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
-	"strings"
+	"net/url"
 )
 
 func BenchmarkTest00151(w http.ResponseWriter, r *http.Request) {
@@ -12,18 +11,9 @@ func BenchmarkTest00151(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	pending := strings.Split(graphqlVar, ",")
-	var data string
-	for len(pending) > 0 {
-		data = pending[0]
-		pending = pending[1:]
-	}
-	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	w.Header().Add("Set-Cookie", sessionCookie.String())
+	originValue := r.Header.Get("Origin")
+	form := submissionForm{payload: originValue}
+	data := form.payload
+	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

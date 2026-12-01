@@ -18,12 +18,12 @@ class BenchmarkTest00276 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00276" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    def _normalize_local(v)
-      v.to_s.strip
-    end
-    data = _normalize_local(user_input)
+    user_input = request.cookies["session_token"].to_s
+    payload, _origin = user_input, 'http'
+    data = payload
     content_type :html
-    erb "<p><%= comment %></p>", locals: { comment: data }
+    stream do |out|
+      out << "<div>" + data + "</div>"
+    end
   end
 end

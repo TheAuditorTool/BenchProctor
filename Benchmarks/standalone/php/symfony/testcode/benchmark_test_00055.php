@@ -11,10 +11,9 @@ class BenchmarkTest00055Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
+        $userInput = $request->getContent();
         $data = ($userInput !== null) ? $userInput : '';
-        $pipes = [];
-        proc_open(['echo', (string)$data], [], $pipes);
+        file_get_contents((string)$data, false, stream_context_create(['http' => ['follow_location' => 0]]));
         return new JsonResponse(["committed" => true]);
     }
 }

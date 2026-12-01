@@ -1,7 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, Response
-from flask import request
-from flask import jsonify
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
@@ -20,8 +18,13 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00094", methods=["POST"])
 def BenchmarkTest00094():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    data = '{}'.format(json_value)
-    resp = Response(mimetype='text/html')
-    resp.stream.write('<div>' + str(data) + '</div>')
-    return resp
+    auth_header = request.headers.get('Authorization', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(auth_header)
+    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    label = plan_labels.get(str(data))
+    if label is None:
+        return jsonify({'error': 'unknown plan'}), 404
+    value = label.upper()
+    return jsonify({'plan': value}), 200

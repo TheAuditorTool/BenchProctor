@@ -11,10 +11,10 @@ class BenchmarkTest00276Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00276
-    user_input = cookies[:session_token].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    cookies[:session] = { value: data, httponly: true, same_site: :strict }
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    data = ''
+    user_input.split(',').each { |token| data = token }
+    User.find_by_sql(["SELECT * FROM users WHERE id = ?", data])
     render json: { status: "ok" }
   end
 end

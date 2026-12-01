@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00199() {
-  user_input="$PATH_INFO"
+  user_input="$HTTP_COOKIE"
   mapfile -t _mapped < <(printf "%s\n" "${user_input}")
   data="${_mapped[0]}"
-  timeout 10 sh -c "getent passwd $data"
+  xmlstarlet sel -t -v "//user[name='$data']/email" /var/data/users.xml
 }
 
 benchmark_test_00199 "$@"

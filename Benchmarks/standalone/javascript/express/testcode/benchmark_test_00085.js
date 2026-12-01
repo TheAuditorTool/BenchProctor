@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
 
 async function BenchmarkTest00085(req, res) {
-  const userInput = (await db.query("SELECT name FROM users WHERE id = $1", [1])).rows[0].name;
-  const formData = Object.freeze({ payload: userInput });
-  const data = formData.payload;
-  crypto.createHash("sha256").update(data).digest("hex");
-  res.json({ done: true });
+  const userInput = req.body?.multipart_field || "";
+  const parts = [];
+  for (const token of String(userInput).split(',')) { parts.push(token); }
+  const data = parts.join(',');
+  const recordCount = parseInt(String(data), 10);
+  const table = new ArrayBuffer((recordCount * 64) >>> 0);
+  res.json({ allocated: table.byteLength }); return;
 }
 
 module.exports = { BenchmarkTest00085 };

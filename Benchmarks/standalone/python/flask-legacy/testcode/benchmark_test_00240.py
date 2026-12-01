@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, abort
-from flask import redirect
-from flask import request
-from flask import jsonify
+from flask import Flask, request, jsonify
+from lxml import etree
 
 
 app = Flask(__name__)
@@ -21,6 +19,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00240", methods=["POST"])
 def BenchmarkTest00240():
-    header_value = request.headers.get('X-Custom-Header', '')
-    data = ' '.join(str(header_value).split())
-    abort(redirect(str(data)))
+    xml_value = request.get_data(as_text=True)
+    data = '%s' % str(xml_value)
+    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
+    etree.fromstring(str(data).encode(), _parser)
+    return jsonify({"result": "success"})

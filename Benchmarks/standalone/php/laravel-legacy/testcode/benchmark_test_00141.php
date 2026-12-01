@@ -8,8 +8,10 @@ class BenchmarkTest00141Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        [$data] = [$userInput, 'http'];
-        return response()->json(['ok' => 1])->cookie('session', (string)$data, 0, '/', null, true, true, false, 'Strict');
+        $userInput = $request->header('Origin', '');
+        $data = "{$userInput}";
+        ini_set('yaml.decode_php', '1');
+        $document = yaml_parse((string)$data);
+        return response()->json(['ok' => 1]);
     }
 }

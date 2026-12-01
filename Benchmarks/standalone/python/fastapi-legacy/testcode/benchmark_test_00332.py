@@ -1,9 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import ldap
+from pydantic import BaseModel
 import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 from fastapi.responses import JSONResponse
 
+
+class UserInput(BaseModel):
+    payload: str = ''
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
 
 app = FastAPI()
 
@@ -21,9 +37,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00332")
-async def BenchmarkTest00332(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    data = '%s' % str(forwarded_ip)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+async def BenchmarkTest00332(request: Request, req: UserInput):
+    json_value = req.payload
+    data = '%s' % str(json_value)
+    with Session(_engine) as _session:
+        _session.query(User).filter(User.id == data).first()
     return {"updated": True}

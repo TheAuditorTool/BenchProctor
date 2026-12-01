@@ -8,9 +8,8 @@ class BenchmarkTest00139Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        [$data] = [$userInput, 'http'];
-        $digest = hash('sha256', (string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Custom-Header', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        return redirect($data);
     }
 }

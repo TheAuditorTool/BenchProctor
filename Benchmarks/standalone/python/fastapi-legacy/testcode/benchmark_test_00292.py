@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import urllib.request
-import os
-import redis
+import socket
+import urllib.parse
 from fastapi.responses import JSONResponse
 
 
@@ -12,7 +11,6 @@ class RequestPayload:
     @property
     def value(self):
         return self._raw if self._raw is not None else ''
-redis_client = redis.Redis.from_url(os.environ.get("REDIS_URL", "redis://cache:6379"))
 
 app = FastAPI()
 
@@ -31,9 +29,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00292")
 async def BenchmarkTest00292(request: Request):
-    redis_value = redis_client.get('user_data')
-    data = RequestPayload(redis_value).value
-    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
+    auth_header = request.headers.get('authorization', '')
+    data = RequestPayload(auth_header).value
+    s = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
+    s.close()
     return {"updated": True}

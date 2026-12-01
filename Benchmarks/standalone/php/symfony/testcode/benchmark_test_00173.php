@@ -5,16 +5,16 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\ORM\EntityManagerInterface;
 
 #[Route('/BenchmarkTest00173', methods: ['POST'])]
 class BenchmarkTest00173Controller
 {
-    public function __invoke(Request $request, EntityManagerInterface $em)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $em->getRepository(\App\Entity\User::class)->find((int)$data);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $thunk = function () use ($userInput) { return trim($userInput); };
+        $data = $thunk();
+        json_decode($data, true);
         return new JsonResponse(["committed" => true]);
     }
 }

@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "securerandom"
 
 class BenchmarkTest00015Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,9 +12,11 @@ class BenchmarkTest00015Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00015
-    user_input = request.user_agent.to_s
-    data = "#{user_input}"
-    Rails.application.config.x.announcement = data.to_s
-    render json: { status: "ok" }
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    token = SecureRandom.random_bytes(16).unpack1("H*")
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO reset_tokens (account, token) VALUES (?, ?)", data.to_s, token]))
+    render json: { reset: "sent" }
   end
 end

@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "rexml/document"
 
 class BenchmarkTest00252Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,9 +12,16 @@ class BenchmarkTest00252Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00252
-    user_input = User.first&.name.to_s
-    _doc = Nokogiri::XML(user_input) { |config| config.nonet.nodtdload }
-    _ = _doc
-    render json: { status: "ok" }
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + processed.to_s + "']")
+    render json: { found: !account.nil? }
   end
 end

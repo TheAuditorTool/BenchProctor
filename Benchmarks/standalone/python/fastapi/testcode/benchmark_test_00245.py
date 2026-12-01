@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from pathlib import Path
+from starlette.responses import StreamingResponse
 from starlette.responses import JSONResponse
+import re
 
 
 app = FastAPI()
@@ -19,14 +20,11 @@ async def _handle_unexpected(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"error": "internal"})
 
 
-@app.post("/BenchmarkTest00245/{id}")
-async def BenchmarkTest00245(request: Request, id: str):
-    path_value = id
-    data, _sep, _rest = str(path_value).partition('\x00')
-    base = Path('/var/app/data').resolve()
-    candidate = (base / data).resolve()
-    if base not in candidate.parents and candidate != base:
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    checked_path = str(candidate)
-    Path(checked_path).write_text('data')
-    return {"updated": True}
+@app.post("/BenchmarkTest00245")
+async def BenchmarkTest00245(request: Request):
+    user_id = request.query_params.get('id', '')
+    data, _sep, _rest = str(user_id).partition('\x00')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    return StreamingResponse(iter(['<div>' + str(processed) + '</div>']), media_type='text/html')

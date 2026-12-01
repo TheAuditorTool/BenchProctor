@@ -11,9 +11,12 @@ class BenchmarkTest00093Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00093
-    user_input = request.referer.to_s
-    data = user_input.gsub("\u0000", "")
-    User.find_by_sql("SELECT * FROM users WHERE id = '" + data + "'")
-    render json: { status: "ok" }
+    user_input = params[:id].to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans[data.to_s]
+    return render json: { error: "not found" }, status: 404 if plan.nil?
+    limit = plan.fetch(:requests)
+    render json: { requests: limit }
   end
 end

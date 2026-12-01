@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import RedirectResponse
-import os
-from fastapi.responses import JSONResponse
+import numpy as np
+from starlette.responses import JSONResponse
 
 
 app = FastAPI()
@@ -22,5 +21,18 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00019")
 async def BenchmarkTest00019(request: Request):
-    env_value = os.environ.get('APP_INPUT', '')
-    return RedirectResponse(url=str(env_value))
+    user_id = request.query_params.get('id', '')
+    kind = 'json' if str(user_id).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(user_id).strip()
+        case _:
+            data = str(user_id)
+    try:
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid integer'}, status_code=400)
+    processed = _bounded
+    quantity = int(processed)
+    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
+    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)

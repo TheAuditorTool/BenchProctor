@@ -12,13 +12,12 @@ class BenchmarkTest00061Controller
 {
     public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $_coerced = (int)$data;
-        $parsedId = $_coerced;
-        $stmt = $conn->prepare('SELECT * FROM users WHERE id = \'' . $parsedId . '\'');
-        $rows = $stmt->executeQuery()->fetchAllAssociative();
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->request->get('multipart_field', '');
+        $data = '';
+        foreach (explode(',', $userInput) as $token) { $data = $token; }
+        mt_srand(ctype_digit((string)$data) ? (int)$data : 42);
+        $token = mt_rand();
+        $conn->executeStatement('UPDATE users SET token_hash = ? WHERE email = ?', [(string)$token, (string)$data]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

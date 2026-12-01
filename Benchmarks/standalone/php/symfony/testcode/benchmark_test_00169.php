@@ -11,9 +11,13 @@ class BenchmarkTest00169Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        $data = str_replace("\0", '', $userInput);
-        $digest = hash('sha256', (string)$data);
+        $userInput = $request->headers->get('User-Agent', '');
+        $transform = fn (string $v): string => trim($v);
+        $data = $transform($userInput);
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
         return new JsonResponse(["committed" => true]);
     }
 }

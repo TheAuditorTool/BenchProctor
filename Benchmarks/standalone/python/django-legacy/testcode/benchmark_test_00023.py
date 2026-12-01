@@ -1,19 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import random
-from dataclasses import dataclass
-from app_runtime import db
+import bleach
+from django.http import HttpResponse
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 def BenchmarkTest00023(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    form = FormData(payload=cookie_value)
-    data = form.payload
-    token = '%032x' % random.getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JsonResponse({'token': str(token)}, status=200)
+    user_id = request.GET.get('id', '')
+    data, _sep, _rest = str(user_id).partition('\x00')
+    processed = bleach.clean(data)
+    resp = HttpResponse(content_type='text/html')
+    resp.write('<div>' + str(processed) + '</div>')
+    return resp

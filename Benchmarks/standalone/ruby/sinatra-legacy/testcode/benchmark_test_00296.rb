@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "open3"
 
 class BenchmarkTest00296 < Sinatra::Base
   before do
@@ -18,15 +19,15 @@ class BenchmarkTest00296 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00296" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    unless %w[config.json index.html readme.md].include?(data.to_s)
-      halt 403, JSON.generate({ error: "forbidden" })
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    checked_path = data
-    File.write(checked_path, "data")
+    processed = data
+    Open3.capture2e("echo " + processed)
     content_type :json
     JSON.generate({ status: "ok" })
   end

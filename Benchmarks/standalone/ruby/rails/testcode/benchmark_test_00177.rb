@@ -11,9 +11,10 @@ class BenchmarkTest00177Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00177
-    user_input = User.first&.name.to_s
-    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
-    Object.new.instance_eval(data.to_s)
+    user_input = request.user_agent.to_s
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    cookies[:session] = { value: data, secure: true, httponly: true, same_site: :strict }
     render json: { status: "ok" }
   end
 end

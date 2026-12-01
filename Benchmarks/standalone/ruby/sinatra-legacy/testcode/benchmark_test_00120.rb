@@ -18,19 +18,12 @@ class BenchmarkTest00120 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00120" do
-    user_input = params[:q].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+    user_input = request.body.read
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    content_type :html
+    stream do |out|
+      out << "<div>" + data + "</div>"
     end
-    unless data =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    content = File.read("/var/app/data/" + processed)
-    content_type :json
-    JSON.generate({ content: content })
   end
 end

@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
 
 const BenchmarkTest00188 = async (ctx) => {
-  const userInput = (await db.query("SELECT name FROM users WHERE id = $1", [1])).rows[0].name;
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const plan = planQuotas.get(String(data));
-  if (!plan) { ctx.status = 404; ctx.body = { error: "unknown plan" }; return; }
-  const { quota } = plan;
-  ctx.body = { quota }; return;
+  const userInput = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const data = String(userInput).slice(0, 200);
+  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+  const boundedVal = _coerced;
+  const recordCount = boundedVal;
+  if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { ctx.status = 400; ctx.body = { error: "too many records" }; return; }
+  const table = new ArrayBuffer(recordCount * 64);
+  ctx.body = { allocated: table.byteLength }; return;
 }
 
 module.exports = { BenchmarkTest00188 };

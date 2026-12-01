@@ -1,16 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ldap
-import re
-import os
+import numpy as np
+from urllib.parse import unquote
 
 
 def BenchmarkTest00119(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    data = f'{cookie_value!s}'
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(processed) + ')')
-    return JsonResponse({"saved": True})
+    field_value = request.POST.get('field', '')
+    data = unquote(field_value)
+    quantity = int(str(data))
+    total_cents = np.int32(quantity) * np.int32(1999)
+    return JsonResponse({'total_cents': int(total_cents)}, status=200)

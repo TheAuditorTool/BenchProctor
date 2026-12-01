@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import Flask, jsonify
-from app_runtime import db
+import os
+from flask import Flask, request, jsonify
+from pathlib import Path
 
 
 app = Flask(__name__)
@@ -20,8 +20,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00325", methods=["POST"])
 def BenchmarkTest00325():
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    data = '%s' % (comment_value,)
-    token = random.randbytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'token': str(token)}), 200
+    xml_value = request.get_data(as_text=True)
+    data = ' '.join(str(xml_value).split())
+    base_dir = '/var/app/data'
+    full_path = os.path.realpath(os.path.join(base_dir, data))
+    if not full_path.startswith(base_dir + os.sep):
+        return jsonify({'error': 'forbidden'}), 403
+    checked_path = full_path
+    Path(checked_path).write_text('data')
+    return jsonify({"result": "success"})

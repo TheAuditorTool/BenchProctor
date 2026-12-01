@@ -2,9 +2,9 @@
 package testcode
 
 import (
-	"context"
-	"io/ioutil"
+	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 )
 
@@ -13,13 +13,19 @@ func BenchmarkTest00109(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	uaValue := r.Header.Get("User-Agent")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", uaValue)
+	data := relayBuilder.String()
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
+	}
+	upstream := upstreams[data]
+	if upstream == nil {
+		http.Error(w, "unknown service", http.StatusNotFound)
 		return
 	}
-	xmlBody := string(rawBytes)
-	segments := strings.Split(xmlBody, ",")
-	data := strings.Join(segments, " ")
-	r = r.WithContext(context.WithValue(r.Context(), ctxKeyData, data))
+	upstreamHost := upstream.Host
+	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
 }

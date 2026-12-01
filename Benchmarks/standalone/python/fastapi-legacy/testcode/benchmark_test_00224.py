@@ -1,13 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from dataclasses import dataclass
 from fastapi.responses import JSONResponse
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 app = FastAPI()
 
@@ -26,10 +20,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00224")
 async def BenchmarkTest00224(request: Request):
-    referer_value = request.headers.get('referer', '')
-    form = FormData(payload=referer_value)
-    data = form.payload
+    multipart_value = (await request.form()).get('multipart_field', '')
+    data = '%s' % (multipart_value,)
     _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
     processed = _coerced
-    exec(str(processed))
+    request.app.state.active_tenant = str(processed)
     return {"updated": True}

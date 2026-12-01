@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import subprocess
-from starlette.responses import JSONResponse
+from starlette.responses import HTMLResponse
+from jinja2 import Environment
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -19,12 +20,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"error": "internal"})
 
 
-@app.post("/BenchmarkTest00134")
-async def BenchmarkTest00134(request: Request):
-    user_id = request.query_params.get('id', '')
-    data = '%s' % str(user_id)
-    if data not in ('ls', 'cat', 'date', 'whoami'):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    processed = data
-    subprocess.Popen('echo ' + str(processed), shell=True).wait()
-    return {"updated": True}
+@app.post("/BenchmarkTest00134/{id}")
+async def BenchmarkTest00134(request: Request, id: str):
+    path_value = id
+    data = ' '.join(str(path_value).split())
+    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(data))
+    return HTMLResponse(page)

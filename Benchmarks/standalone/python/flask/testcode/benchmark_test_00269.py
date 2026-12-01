@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
+from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
+from cryptography.hazmat.primitives.ciphers import Cipher
 from flask import Flask, request, jsonify
+import os
+import hashlib
 
 
 app = Flask(__name__)
@@ -19,9 +22,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00269", methods=["POST"])
 def BenchmarkTest00269():
-    referer_value = request.headers.get('Referer', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(referer_value)
-    os.system('echo ' + str(data))
-    return jsonify({"result": "success"})
+    xml_value = request.get_data(as_text=True)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    algorithm = ARC4(key)
+    encryptor = Cipher(algorithm, mode=None).encryptor()
+    ciphertext = encryptor.update(str(xml_value).encode()) + encryptor.finalize()
+    return jsonify({'length': len(ciphertext)}), 200

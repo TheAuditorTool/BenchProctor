@@ -20,8 +20,9 @@ export class BenchmarkController {
   @Post("BenchmarkTest00318")
   async BenchmarkTest00318(@Headers("authorization") auth: string): Promise<unknown> {
     const userInput = auth || "";
-    const data = String(userInput).replace(/\u0000/g, "");
-    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+    function normalize(value: string): string { return value.normalize("NFC"); }
+    const data: string = normalize(userInput);
+    childProcess.execFile("echo", [String(data)], (_err: Error | null, stdout: string) => console.log(stdout));
     return { created: true };
   }
 }

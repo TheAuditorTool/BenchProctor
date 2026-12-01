@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "open3"
+require "nokogiri"
 
 class BenchmarkTest00221Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,14 +12,17 @@ class BenchmarkTest00221Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00221
-    user_input = request.user_agent.to_s
-    data = "%s" % user_input
-    unless data =~ /\A[a-zA-Z0-9 _.%\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    Open3.capture2e("echo " + processed)
-    render json: { status: "ok" }
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    payload, _origin = user_input, 'http'
+    data = payload
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      attr_reader :text
+      def characters(string)
+        (@text ||= +"") << string
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse(data) { |ctx| ctx.replace_entities = true }
+    render json: { text: handler.text }
   end
 end

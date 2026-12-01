@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const stream = require("node:stream");
+const nodeUtil = require("util");
 
 async function BenchmarkTest00352(req, res) {
-  const userInput = req.headers.host || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const blockKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
-  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
-  res.json({ done: true });
+  const userInput = req.headers["x-forwarded-for"] || "";
+  const data = nodeUtil.format("%s", userInput);
+  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const plan = planQuotas.get(String(data));
+  if (!plan) { res.status(404).json({ error: "unknown plan" }); return; }
+  const { quota } = plan;
+  res.json({ quota }); return;
 }
 
 module.exports = { BenchmarkTest00352 };

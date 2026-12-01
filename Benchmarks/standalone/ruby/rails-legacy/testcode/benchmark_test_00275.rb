@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "cgi"
 
 class BenchmarkTest00275Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,8 +11,15 @@ class BenchmarkTest00275Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00275
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    data = CGI.unescape(user_input)
-    render inline: "<p><%= comment %></p>", locals: { comment: data }
+    user_input = request.referer.to_s
+    payload, _origin = user_input, 'http'
+    data = payload
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    ActiveRecord::Base.connection.execute("SELECT * FROM users ORDER BY #{processed}")
+    render json: { status: "ok" }
   end
 end

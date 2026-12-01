@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from lxml import etree
 from app_runtime import db
 from fastapi.responses import JSONResponse
 
@@ -22,8 +21,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00201")
 async def BenchmarkTest00201(request: Request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = bytes.fromhex(db_value).decode('utf-8', 'ignore')
-    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(data).encode(), _parser)
+    header_value = request.headers.get('x-custom-header', '')
+    if header_value:
+        data = header_value
+    else:
+        data = ''
+    db.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
     return {"updated": True}

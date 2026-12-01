@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import secrets
 from starlette.responses import JSONResponse
-from app_runtime import db
+import os
+from sqlalchemy import create_engine
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 app = FastAPI()
 
@@ -20,10 +22,17 @@ async def _handle_unexpected(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"error": "internal"})
 
 
-@app.post("/BenchmarkTest00188")
-async def BenchmarkTest00188(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    data = (lambda v: v.strip())(cookie_value)
-    token = secrets.token_hex(32)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JSONResponse({'token': str(token)}, status_code=200)
+@app.post("/BenchmarkTest00188/{id}")
+async def BenchmarkTest00188(request: Request, id: str):
+    path_value = id
+    def normalize(value):
+        return value.strip()
+    data = normalize(path_value)
+    try:
+        _coerced = int(data)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid integer'}, status_code=400)
+    processed = _coerced
+    with _engine.connect() as conn:
+        conn.exec_driver_sql('SELECT * FROM users WHERE id = ' + str(processed))
+    return {"updated": True}

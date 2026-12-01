@@ -2,32 +2,29 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
-	"os"
-	"strconv"
+	"os/exec"
+	"regexp"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00020(c *gin.Context) {
 	authHeader := c.GetHeader("Authorization")
-	data := strings.ReplaceAll(authHeader, "\x00", "")
-	allowedBins := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
-	if !allowedBins[data] {
-		c.String(http.StatusForbidden, "forbidden")
+	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
+	data := applyPolicy(authHeader)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	allowedBin := data
-	proc, err := os.StartProcess("/bin/echo", []string{"echo", allowedBin}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	procState, err := proc.Wait()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	processed := data
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+processed+"'))")
+	output, _ := cmd.CombinedOutput()
+	c.Data(200, "text/plain", output)
 }

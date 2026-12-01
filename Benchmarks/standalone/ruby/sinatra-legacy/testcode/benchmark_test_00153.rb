@@ -18,15 +18,14 @@ class BenchmarkTest00153 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00153" do
-    user_input = params[:q].to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    cookie_value = Rack::Utils.escape(data.to_s)
-    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict"
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans[data.to_s]
+    return halt 404, JSON.generate({ error: "not found" }) if plan.nil?
+    limit = plan.fetch(:requests)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ requests: limit })
   end
 end

@@ -11,9 +11,8 @@ class BenchmarkTest00017Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00017
-    user_input = request.body.read
-    data = user_input.force_encoding("UTF-8")
-    File.write("/var/uploads/" + data, "data")
-    render json: { status: "ok" }
+    user_input = request.query_parameters[:q].to_s
+    data = user_input.gsub("\u0000", "")
+    render html: ("<div>" + data + "</div>").html_safe
   end
 end

@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
+from cryptography.fernet import Fernet
 from dataclasses import dataclass
-import base64
-import pickle
-from fastapi.responses import JSONResponse
+from fastapi import Form
+from starlette.responses import JSONResponse
+import os
 
 
 @dataclass
@@ -27,9 +28,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00157")
-async def BenchmarkTest00157(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    form = FormData(payload=raw_body)
+async def BenchmarkTest00157(request: Request, field: str = Form('')):
+    field_value = field
+    form = FormData(payload=field_value)
     data = form.payload
-    pickle.loads(base64.b64decode(data))
-    return {"updated": True}
+    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

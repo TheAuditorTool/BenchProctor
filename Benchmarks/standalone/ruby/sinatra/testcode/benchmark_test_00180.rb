@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
 
 class BenchmarkTest00180 < Sinatra::Base
   before do
@@ -19,17 +18,12 @@ class BenchmarkTest00180 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00180" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      halt 403, JSON.generate({ error: "forbidden host" })
-      return
-    end
-    target_url = data
-    URI.open(target_url).read
+    user_input = request.cookies["session_token"].to_s
+    data = "#{user_input}"
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans[data.to_s]
+    limit = plan.fetch(:requests)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ requests: limit })
   end
 end

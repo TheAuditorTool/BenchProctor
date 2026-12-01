@@ -8,12 +8,10 @@ class BenchmarkTest00033Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $processed);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->cookie('session_token', '');
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $data]);
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

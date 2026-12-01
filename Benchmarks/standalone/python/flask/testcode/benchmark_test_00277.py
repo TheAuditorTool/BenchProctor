@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
-from flask import Flask, request, jsonify
+import os
+from flask import Flask, jsonify
 
 
 app = Flask(__name__)
@@ -17,9 +17,13 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00277", methods=["POST"])
-def BenchmarkTest00277():
-    referer_value = request.headers.get('Referer', '')
-    data = str(referer_value).replace('\x00', '')
-    yaml.load(data, Loader=yaml.UnsafeLoader)
+@app.route("/BenchmarkTest00277/<path_param>", methods=["POST"])
+def BenchmarkTest00277(path_param):
+    path_value = path_param
+    parts = str(path_value).split(',')
+    data = ' '.join(parts)
+    if data not in ('ls', 'cat', 'date', 'whoami'):
+        return jsonify({'error': 'forbidden'}), 403
+    processed = data
+    os.system('echo ' + str(processed))
     return jsonify({"result": "success"})

@@ -11,11 +11,10 @@ class BenchmarkTest00093Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $errno = 0; $errstr = '';
-        fsockopen((string) parse_url((string)$data, PHP_URL_HOST), 80, $errno, $errstr, 30);
+        $userInput = $request->headers->get('User-Agent', '');
+        $data = str_replace("\0", '', $userInput);
+        $digestBytes = sodium_crypto_generichash((string)$data);
+        $digest = sodium_bin2hex($digestBytes);
         return new JsonResponse(["committed" => true]);
     }
 }

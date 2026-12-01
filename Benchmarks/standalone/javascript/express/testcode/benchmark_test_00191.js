@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 async function BenchmarkTest00191(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
-  res.json({ token });
+  const userInput = req.headers.origin || "";
+  const _input = String(userInput);
+  let data;
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
+  res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00191 };

@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+import urllib.request
+from urllib.parse import urlparse
+from flask import Blueprint, request, jsonify
+import re
+
+
+class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
+
+bp = Blueprint("send_dunning_notice", __name__)
+
+
+@bp.route("/send_dunning_notice", methods=["POST"])
+def send_dunning_notice():
+    arrears = (request.get_json(silent=True) or {}).get("billing_payload", "")
+    parsed = urlparse(arrears)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", arrears) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return jsonify({'error': 'forbidden host'}), 403
+    dunning = arrears
+    outbound = urllib.request.Request(str(dunning), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(outbound, timeout=10) as upstream:
+        upstream.read()
+    return jsonify({"result": "success"})

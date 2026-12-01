@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Controller, Post, Req } from "@nestjs/common";
 import { Request, Response } from "express";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { DataTypes, Sequelize } from "sequelize";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -20,12 +22,10 @@ export class BenchmarkController {
   @Post("BenchmarkTest00087")
   async BenchmarkTest00087(@Req() req: Request): Promise<unknown> {
     const userInput = ((req as any).rawBody as string) || "";
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const _sequelize = new Sequelize("sqlite::memory:", { logging: false });
-    const User = _sequelize.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
-    const orderColumn = '"' + String(data).replace(/"/g, '""') + '"';
-    await User.findAll({ order: _sequelize.literal(orderColumn) });
+    const formData = Object.freeze({ payload: userInput });
+    const data = formData.payload;
+    const blockKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
+    stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
     return { created: true };
   }
 }

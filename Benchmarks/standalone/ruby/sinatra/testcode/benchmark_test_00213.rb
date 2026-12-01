@@ -19,11 +19,11 @@ class BenchmarkTest00213 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00213" do
-    user_input = params[:field].to_s
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    session[:data] = data.to_s
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    data = user_input.gsub("\u0000", "")
+    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    parsed_bool = _coerced
+    session[:data] = parsed_bool.to_s
     content_type :json
     JSON.generate({ status: "ok" })
   end

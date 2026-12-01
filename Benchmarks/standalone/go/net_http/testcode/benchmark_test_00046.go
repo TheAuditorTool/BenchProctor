@@ -3,27 +3,18 @@ package testcode
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
-	"regexp"
-	"strings"
-
-	"github.com/go-playground/validator/v10"
 )
 
 func BenchmarkTest00046(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	var data string
-	for _, token := range strings.Split(authHeader, ",") {
-		data = token
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	processed := data
-	r = r.WithContext(context.WithValue(r.Context(), ctxKeyData, processed))
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	unpack := func(v string) (string, bool) { return v, v != "" }
+	data, _ := unpack(graphqlVar)
+	redisClient.HSet(context.Background(), "session:"+ctxString(r, ctxKeyUser), map[string]any{"display_name": data, "locale": "en"})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

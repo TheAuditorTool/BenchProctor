@@ -2,32 +2,26 @@
 package testcode
 
 import (
-	"fmt"
+	"context"
 	"net/http"
-	"strconv"
+	"regexp"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
 func BenchmarkTest00042(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	var data string
-	for _, token := range strings.Split(refererValue, ",") {
-		data = token
-	}
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		http.Error(w, "invalid integer", http.StatusBadRequest)
+	originValue := r.Header.Get("Origin")
+	capture := func() string { return strings.TrimSpace(originValue) }
+	data := capture()
+	validate := validator.New()
+	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(fl.Field().String())
+	})
+	if err := validate.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	boundedVal := strconv.Itoa(max(0, min(_num, 2147483647)))
-	const exportRecordSize = 512
-	const maxExportRecords = 10000
-	recordCount, err := strconv.ParseInt(boundedVal, 10, 64)
-	if err != nil || recordCount < 1 || recordCount > maxExportRecords {
-		http.Error(w, "invalid record count", http.StatusBadRequest)
-		return
-	}
-	exportBuf := make([]byte, 0, recordCount*exportRecordSize)
-	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	processed := data
+	r = r.WithContext(context.WithValue(r.Context(), ctxKeyData, processed))
 }

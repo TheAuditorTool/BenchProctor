@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, current_app
 import re
-from flask import request, jsonify
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
@@ -20,13 +19,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00309", methods=["POST"])
 def BenchmarkTest00309():
-    ua_value = request.headers.get('User-Agent', '')
-    if ua_value:
-        data = ua_value
-    else:
-        data = ''
-    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    current_app.config['ACTIVE_TENANT'] = str(processed)
-    return jsonify({"result": "success"})
+    multipart_value = request.form.get('multipart_field', '')
+    data = multipart_value if multipart_value else 'default'
+    match = re.match(r'^[^@]+@([^@]+)$', str(data))
+    domain = match.group(1)
+    return jsonify({'domain': domain}), 200

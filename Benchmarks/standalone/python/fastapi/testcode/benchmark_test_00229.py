@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import re
-from starlette.responses import JSONResponse
+import socket
+import urllib.parse
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -21,13 +22,11 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00229")
 async def BenchmarkTest00229(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    if ua_value:
-        data = ua_value
-    else:
-        data = ''
-    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    request.app.state.active_tenant = str(processed)
+    cookie_value = request.cookies.get('session_token', '')
+    parts = []
+    for token in str(cookie_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    s = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
+    s.close()
     return {"updated": True}

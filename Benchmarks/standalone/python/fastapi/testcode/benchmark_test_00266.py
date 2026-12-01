@@ -1,8 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import HTMLResponse
-from fastapi.responses import JSONResponse
+import re
+from fastapi import Form
+from starlette.responses import JSONResponse
+import os
+from sqlalchemy import create_engine
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 app = FastAPI()
 
@@ -20,7 +25,12 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00266")
-async def BenchmarkTest00266(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    data, _sep, _rest = str(forwarded_ip).partition('\x00')
-    return HTMLResponse('<div>' + str(data) + '</div>')
+async def BenchmarkTest00266(request: Request, field: str = Form('')):
+    field_value = field
+    data = ' '.join(str(field_value).split())
+    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    with _engine.connect() as conn:
+        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(processed) + "'")
+    return {"updated": True}

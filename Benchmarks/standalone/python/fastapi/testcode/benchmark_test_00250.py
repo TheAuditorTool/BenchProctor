@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
+import os
+from starlette.middleware.sessions import SessionMiddleware
 from fastapi import FastAPI, Request
-import subprocess
-from fastapi.responses import JSONResponse
+from starlette.responses import JSONResponse
+from pydantic import Field, ValidationError, create_model
 
 
 app = FastAPI()
+app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
 
 
 @app.middleware("http")
@@ -21,7 +24,16 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00250")
 async def BenchmarkTest00250(request: Request):
-    user_id = request.query_params.get('id', '')
-    data, _sep, _rest = str(user_id).partition('\x00')
-    subprocess.run(['echo', data], shell=False)
+    host_value = request.headers.get('host', '')
+    pending = list(str(host_value).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    try:
+        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.\\-]+$")))(value=str(data))
+    except ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    processed = data
+    request.session.update({'data': str(processed)})
     return {"updated": True}

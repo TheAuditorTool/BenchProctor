@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-import secrets
-from flask import Flask, jsonify
-from app_runtime import db
+from flask import Flask, request, jsonify
+import os
+import hashlib
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
 
 
 app = Flask(__name__)
@@ -20,10 +22,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00359", methods=["POST"])
 def BenchmarkTest00359():
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    def normalize(value):
-        return value.strip()
-    data = normalize(db_value)
-    token = secrets.token_bytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'token': str(token)}), 200
+    ua_value = request.headers.get('User-Agent', '')
+    parts = []
+    for token in str(ua_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
+    return jsonify({'length': len(ciphertext)}), 200

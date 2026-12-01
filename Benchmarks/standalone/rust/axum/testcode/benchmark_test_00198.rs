@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::http::HeaderMap;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
 pub async fn benchmark_test_00198(headers: HeaderMap) -> impl IntoResponse {
     let referer_value = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = referer_value.to_string();
-    let _chunk = format!("<div>{}</div>", data);
-    return ([("content-type", "text/html; charset=utf-8")], axum::body::Body::from_stream(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }))).into_response();
+    crate::shared::xpath_eval(&format!("//user[@id='{}']", referer_value));
+    Json(serde_json::json!({"count": 0})).into_response()
 }

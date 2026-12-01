@@ -2,11 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00106() {
-  user_input="$QUERY_STRING"
-  normalize() { local _v="$1"; printf "%s" "$_v" | tr -d "\r\n"; }
-  data=`normalize "$user_input"`
-  _rest="${data#*://}"
-  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
+  user_input="`cat /dev/stdin`"
+  data=`printf "%b" "$user_input"`
+  echo "$data" | xmllint --noent --nonet - > /dev/null 2>&1
 }
 
 benchmark_test_00106 "$@"

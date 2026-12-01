@@ -3,16 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class BenchmarkTest00310Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $processed);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->input('multipart_field', '');
+        $data = sprintf('%s', $userInput);
+        $token = bin2hex(random_bytes(32));
+        DB::statement('UPDATE users SET token_hash = ? WHERE email = ?', [(string)$token, (string)$data]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

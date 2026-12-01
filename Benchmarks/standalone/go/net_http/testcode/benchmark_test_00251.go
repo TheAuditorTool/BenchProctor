@@ -2,24 +2,33 @@
 package testcode
 
 import (
-	"io"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/rc4"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
+	"os"
+	"strings"
 )
 
 func BenchmarkTest00251(w http.ResponseWriter, r *http.Request) {
 	refererValue := r.Header.Get("Referer")
-	upstreamReq, err := http.NewRequest(http.MethodGet, refererValue, nil)
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", refererValue)
+	data := relayBuilder.String()
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	messageKey := hmac.New(sha256.New, keyHash[:])
+	messageKey.Write(salt)
+	streamCipher, err := rc4.NewCipher(messageKey.Sum(nil)[:16])
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	upstreamReq.Header.Set("Accept", "application/json")
-	resp, err := http.DefaultClient.Do(upstreamReq)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	cipherOut := make([]byte, len(data))
+	streamCipher.XORKeyStream(cipherOut, []byte(data))
+	cipherOut = append(salt, cipherOut...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
 }

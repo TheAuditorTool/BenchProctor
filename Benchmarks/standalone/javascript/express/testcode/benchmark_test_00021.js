@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const jsYaml = require("js-yaml");
 
 async function BenchmarkTest00021(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  const data = String(userInput).slice(0, 200);
-  const token = crypto.randomInt(2 ** 47).toString(36) + crypto.randomInt(2 ** 47).toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const _input = String(userInput);
+  let data;
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA });
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }
 
 module.exports = { BenchmarkTest00021 };

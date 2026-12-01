@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 async function BenchmarkTest00170(req, res) {
-  const userInput = req.body.payload || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  new Function("return (" + String(parsedNum) + ");")();
+  const userInput = req.params.id || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  req.session.data = String(data);
   res.json({ done: true });
 }
 

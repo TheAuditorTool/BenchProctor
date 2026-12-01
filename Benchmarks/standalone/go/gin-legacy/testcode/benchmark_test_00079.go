@@ -6,23 +6,21 @@ import (
 	"crypto/cipher"
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00079(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
+	forwardedIP := c.GetHeader("X-Forwarded-For")
+	pending := strings.Split(forwardedIP, ",")
 	var data string
-	if graphqlVar != "" {
-		data = graphqlVar
+	for len(pending) > 0 {
+		data = pending[0]
+		pending = pending[1:]
 	}
 	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
 	blockCipher, err := aes.NewCipher(keyHash[:])

@@ -2,19 +2,29 @@
 package testcode
 
 import (
+	"io"
 	"net/http"
 	"strings"
+
+	"github.com/antchfx/xmlquery"
 )
 
 func BenchmarkTest00085(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	segments := strings.Split(headerValue, ",")
-	data := strings.Join(segments, " ")
-	rows, err := DB.Query("SELECT * FROM users WHERE id = $1", data)
+	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer rows.Close()
+	rawBody := string(rawBytes)
+	var data string
+	if rawBody != "" {
+		data = rawBody
+	}
+	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
+	if xmlErr != nil {
+		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
+		return
+	}
+	xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']")
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

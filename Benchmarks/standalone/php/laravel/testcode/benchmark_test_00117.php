@@ -8,11 +8,11 @@ class BenchmarkTest00117Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        eval((string)$processed);
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $parsedBool = $_coerced;
+        session(['data' => (string) $parsedBool]);
         return response()->json(['ok' => 1]);
     }
 }

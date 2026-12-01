@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "net/http"
 
 class BenchmarkTest00130 < Sinatra::Base
   before do
@@ -19,12 +20,13 @@ class BenchmarkTest00130 < Sinatra::Base
   end
   post "/benchmark_test_00130" do
     user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    unless %w[ls cat date whoami].include?(data.to_s)
-      halt 400, JSON.generate({ error: "forbidden" })
-      return
-    end
-    IO.popen(["sh", "-c", data.to_s], &:read)
+    data = format("%<value>s", value: user_input)
+    uri = URI.parse(data.to_s)
+    outbound = Net::HTTP::Get.new(uri)
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = uri.scheme == "https"
+    reply = http.request(outbound)
+    content_type :json
+    JSON.generate({ upstream_status: reply.code.to_i })
   end
 end

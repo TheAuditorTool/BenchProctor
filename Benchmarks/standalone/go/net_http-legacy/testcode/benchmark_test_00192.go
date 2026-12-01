@@ -2,7 +2,6 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
 )
 
@@ -11,24 +10,13 @@ func BenchmarkTest00192(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	redisValue, _ := redisClient.Get(context.Background(), "user_data").Result()
+	userID := r.URL.Query().Get("id")
 	var data string
-	if len(redisValue) > 0 {
-		data = redisValue
+	if len(userID) > 0 {
+		data = userID
 	} else {
 		data = "default"
 	}
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE id = $1")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query(data)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer rows.Close()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	htmlOut := "<div>" + data + "</div>"
+	w.Write([]byte(htmlOut))
 }

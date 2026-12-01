@@ -1,22 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-from sqlalchemy import text
+import yaml
+import json
 from flask import Flask, request, jsonify
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
 
 app = Flask(__name__)
 
@@ -34,11 +20,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00245", methods=["POST"])
 def BenchmarkTest00245():
-    upload_name = request.files['upload'].filename
-    if upload_name:
-        data = upload_name
-    else:
-        data = ''
-    with Session(_engine) as _session:
-        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
-    return jsonify({"result": "success"})
+    raw_body = request.get_data(as_text=True)
+    try:
+        data = json.loads(raw_body).get('value', raw_body)
+    except (json.JSONDecodeError, AttributeError):
+        data = raw_body
+    parsed = yaml.safe_load(data)
+    return jsonify({'parsed': str(parsed)}), 200

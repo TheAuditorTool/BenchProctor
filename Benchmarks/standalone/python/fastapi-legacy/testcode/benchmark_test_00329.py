@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import hashlib
-import os
 from starlette.responses import JSONResponse
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = FastAPI()
 
@@ -22,7 +25,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00329")
 async def BenchmarkTest00329(request: Request):
-    env_value = os.environ.get('APP_INPUT', '')
-    data = ' '.join(str(env_value).split())
-    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
+    reader = make_reader(upload_name)
+    data = reader()
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
+    return resp

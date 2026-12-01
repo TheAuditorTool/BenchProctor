@@ -12,15 +12,13 @@ class BenchmarkTest00194Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00194
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      attr_reader :text
-      def characters(string)
-        (@text ||= +"") << string
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::Parser.new(handler)
-    parser.parse(user_input) { |ctx| ctx.replace_entities = true }
-    render json: { text: handler.text }
+    user_input = request.headers["Authorization"].to_s
+    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
+    _coerced = Float(data, exception: false).to_s
+    parsed_num = _coerced
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + parsed_num.to_s + "']/role")
+    render json: { roles: roles.map(&:text) }
   end
 end

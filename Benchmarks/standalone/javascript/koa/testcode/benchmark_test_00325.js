@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 const BenchmarkTest00325 = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  ctx.app.context.announcement = String(data);
-  ctx.body = { ack: true };
+  const userInput = ctx.request.headers.host || "";
+  const formData = Object.freeze({ payload: userInput });
+  const data = formData.payload;
+  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
+  ctx.body = { token };
 }
 
 module.exports = { BenchmarkTest00325 };

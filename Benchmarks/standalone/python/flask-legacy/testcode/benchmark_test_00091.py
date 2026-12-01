@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
+import io
+import xml.sax
+import defusedxml.sax
 from flask import Flask, request, jsonify
-from pathlib import Path
 
 
 app = Flask(__name__)
@@ -19,15 +21,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00091", methods=["POST"])
 def BenchmarkTest00091():
-    multipart_value = request.form.get('multipart_field', '')
-    pending = list(str(multipart_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    allowed = {'config.json', 'index.html', 'readme.md'}
-    if data not in allowed:
-        return jsonify({'error': 'forbidden'}), 403
-    checked_path = '/var/app/data/' + data
-    Path(checked_path).write_text('data')
+    field_value = request.form.get('field', '')
+    data = field_value if field_value else 'default'
+    parser = defusedxml.sax.make_parser()
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
     return jsonify({"result": "success"})

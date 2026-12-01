@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import random
-from app_runtime import db
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+import os
+import hashlib
 
 
 def BenchmarkTest00068(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    token = '%032x' % random.SystemRandom().getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(multipart_value), token))
-    return JsonResponse({'token': str(token)}, status=200)
+    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    data = bytes.fromhex(header_value).decode('utf-8', 'ignore')
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    nonce = os.urandom(12)
+    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
+    return JsonResponse({'length': len(ciphertext)}, status=200)

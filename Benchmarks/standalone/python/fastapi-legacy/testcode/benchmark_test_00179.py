@@ -1,10 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
 import secrets
-from fastapi import Form
+from dataclasses import dataclass
 from starlette.responses import JSONResponse
 from app_runtime import db
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = FastAPI()
 
@@ -22,9 +27,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00179")
-async def BenchmarkTest00179(request: Request, field: str = Form('')):
-    field_value = field
-    data = '%s' % str(field_value)
-    token = secrets.token_bytes(16).hex()
+async def BenchmarkTest00179(request: Request):
+    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
+    form = FormData(payload=upload_name)
+    data = form.payload
+    token = secrets.token_hex(32)
     db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JSONResponse({'token': str(token)}, status_code=200)
+    return JSONResponse({'reset': 'sent'}, status_code=200)

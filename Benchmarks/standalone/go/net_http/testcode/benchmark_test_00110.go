@@ -2,20 +2,22 @@
 package testcode
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
-	"strings"
+	"os"
 )
 
 func BenchmarkTest00110(w http.ResponseWriter, r *http.Request) {
-	pathValue := strings.TrimPrefix(r.URL.Path, "/api/")
-	data := strings.ReplaceAll(pathValue, "\x00", "")
-	query := fmt.Sprintf(`SELECT * FROM "%s"`, strings.ReplaceAll(data, `"`, `""`))
-	rows, err := DB.Query(query)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer rows.Close()
+	jsonValue := reqBody.Payload
+	data := fmt.Sprintf("%s", jsonValue)
+	os.Remove("/var/app/data/" + data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

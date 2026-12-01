@@ -2,31 +2,33 @@
 package testcode
 
 import (
-	"fmt"
-	"io/ioutil"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00052(c *gin.Context) {
-	_apiResp, _apiErr := http.Get("https://api.svc.cluster/data")
-	if _apiErr != nil {
-		return
+	authHeader := c.GetHeader("Authorization")
+	relayPrefix := ""
+	if len(authHeader) > 0 {
+		relayPrefix = strings.ToLower(authHeader[:1])
 	}
-	defer _apiResp.Body.Close()
-	_apiBytes, _ := ioutil.ReadAll(_apiResp.Body)
-	apiValue := string(_apiBytes)
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", apiValue)
-	data := relayBuilder.String()
-	query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
-	rows, err := DB.Query(query)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+	var data string
+	switch relayPrefix {
+	case "h":
+		data = authHeader
+	case "f":
+		data = authHeader
+	default:
+		data = authHeader
 	}
-	defer rows.Close()
-	c.JSON(200, gin.H{"code": "OK"})
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
+	}
+	upstream := upstreams[data]
+	upstreamHost := upstream.Host
+	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
 }

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, jsonify
-import json
+from flask import Flask, request
+from flask import jsonify
 
 
 app = Flask(__name__)
@@ -17,15 +17,8 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00056/<path_param>", methods=["POST"])
-def BenchmarkTest00056(path_param):
-    path_value = path_param
-    try:
-        data = json.loads(path_value).get('value', path_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = path_value
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    code = compile(str(processed), '<rule>', 'exec')
-    exec(code)
-    return jsonify({"result": "success"})
+@app.route("/BenchmarkTest00056", methods=["POST"])
+def BenchmarkTest00056():
+    header_value = request.headers.get('X-Custom-Header', '')
+    data = '{}'.format(header_value)
+    return '', 302, {'Location': str(data)}

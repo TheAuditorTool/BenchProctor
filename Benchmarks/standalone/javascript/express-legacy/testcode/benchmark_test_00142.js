@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const nunjucks = require("nunjucks");
 
 async function BenchmarkTest00142(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  crypto.createHash("sha256").update(data).digest("hex");
-  res.json({ done: true });
+  const userInput = req.cookies.session_token || "";
+  const [data] = String(userInput).split(',');
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+  res.send(page);
 }
 
 module.exports = { BenchmarkTest00142 };

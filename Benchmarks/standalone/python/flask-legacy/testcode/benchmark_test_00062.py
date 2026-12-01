@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
-import os
-from flask import Flask, jsonify
-import json
+from flask import Flask, Response
+import re
+from flask import request, jsonify
 
 
 app = Flask(__name__)
@@ -21,11 +20,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00062", methods=["POST"])
 def BenchmarkTest00062():
-    env_value = os.environ.get('APP_INPUT', '')
-    try:
-        data = json.loads(env_value).get('value', env_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = env_value
-    quantity = int(str(data))
-    total_cents = np.int32(quantity) * np.int32(1999)
-    return jsonify({'total_cents': int(total_cents)}), 200
+    referer_value = request.headers.get('Referer', '')
+    data = referer_value if referer_value else 'default'
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    resp = Response(mimetype='text/html')
+    resp.stream.write('<div>' + str(processed) + '</div>')
+    return resp

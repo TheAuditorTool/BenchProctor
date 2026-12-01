@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from cryptography.fernet import Fernet
-import os
-from starlette.responses import JSONResponse
-import json
+from pydantic import BaseModel
+from lxml import etree
+from fastapi.responses import JSONResponse
 
+
+class UserInput(BaseModel):
+    payload: str = ''
 
 app = FastAPI()
 
@@ -22,11 +24,13 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00348")
-async def BenchmarkTest00348(request: Request):
-    env_value = os.environ.get('APP_INPUT', '')
-    try:
-        data = json.loads(env_value).get('value', env_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = env_value
-    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+async def BenchmarkTest00348(request: Request, req: UserInput):
+    json_value = req.payload
+    pending = list(str(json_value).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
+    etree.fromstring(str(data).encode(), _parser)
+    return {"updated": True}

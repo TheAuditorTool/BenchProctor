@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import HTMLResponse
-from fastapi import Form
-from fastapi.responses import JSONResponse
+import yaml
+from starlette.responses import JSONResponse
 
 
 app = FastAPI()
@@ -21,7 +20,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00161")
-async def BenchmarkTest00161(request: Request, field: str = Form('')):
-    field_value = field
-    data = (lambda v: v.strip())(field_value)
-    return HTMLResponse('<div>' + str(data) + '</div>')
+async def BenchmarkTest00161(request: Request):
+    host_value = request.headers.get('host', '')
+    data = '%s' % (host_value,)
+    parsed = yaml.safe_load(data)
+    return JSONResponse({'parsed': str(parsed)}, status_code=200)

@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+import re
+from urllib.parse import unquote
 from flask import Flask, request, jsonify
-import os
-import hashlib
+from app_runtime import db
 
 
 app = Flask(__name__)
@@ -21,9 +21,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00352", methods=["POST"])
 def BenchmarkTest00352():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    data = ' '.join(str(forwarded_ip).split())
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
-    return jsonify({'length': len(ciphertext)}), 200
+    field_value = request.form.get('field', '')
+    data = unquote(field_value)
+    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    db.execute("SELECT * FROM users WHERE id = '" + str(processed) + "'")
+    return jsonify({"result": "success"})

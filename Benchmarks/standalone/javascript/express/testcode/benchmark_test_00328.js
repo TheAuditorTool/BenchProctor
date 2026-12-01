@@ -2,12 +2,10 @@
 
 async function BenchmarkTest00328(req, res) {
   const userInput = req.cookies.session_token || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  req.session.data = String(data);
-  res.json({ done: true });
+  const data = String(userInput).replace(/\u0000/g, "");
+  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const { quota } = planQuotas.get(String(data));
+  res.json({ quota }); return;
 }
 
 module.exports = { BenchmarkTest00328 };

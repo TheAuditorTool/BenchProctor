@@ -20,8 +20,14 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00312")
 async def BenchmarkTest00312(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    data = (lambda v: v.strip())(auth_header)
-    resp = JSONResponse({'status': 'ok'})
-    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
-    return resp
+    xml_value = (await request.body()).decode('utf-8')
+    def normalize(value):
+        return value.strip()
+    data = normalize(xml_value)
+    try:
+        _coerced = float(data)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    processed = _coerced
+    eval(str(processed))
+    return {"updated": True}

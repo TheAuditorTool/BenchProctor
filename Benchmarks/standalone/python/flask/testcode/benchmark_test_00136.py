@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
+import os
 from flask import Flask, request, jsonify
 
 
@@ -19,8 +19,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00136", methods=["POST"])
 def BenchmarkTest00136():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    data = '%s' % (json_value,)
-    quantity = int(str(data))
-    total_cents = np.int32(quantity) * np.int32(1999)
-    return jsonify({'total_cents': int(total_cents)}), 200
+    cookie_value = request.cookies.get('session_token', '')
+    kind = 'json' if str(cookie_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(cookie_value).strip()
+        case _:
+            data = str(cookie_value)
+    os.unlink('/var/app/data/' + str(data))
+    return jsonify({"result": "success"})

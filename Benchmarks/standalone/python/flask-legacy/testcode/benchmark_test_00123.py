@@ -1,8 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.request
-from urllib.parse import urlparse
 from flask import Flask, request, jsonify
-import re
 
 
 app = Flask(__name__)
@@ -21,13 +18,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00123", methods=["POST"])
 def BenchmarkTest00123():
-    referer_value = request.headers.get('Referer', '')
-    data = '%s' % str(referer_value)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return jsonify({'error': 'forbidden host'}), 403
-    target_url = data
-    outbound = urllib.request.Request(str(target_url), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
+    cookie_value = request.cookies.get('session_token', '')
+    data = f'{cookie_value!s}'
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
     return jsonify({"result": "success"})

@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import base64
-import pickle
+import json
+import re
 
 
 def BenchmarkTest00206(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    data = (lambda v: v.strip())(auth_header)
-    pickle.loads(base64.b64decode(data))
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    data = f'{json_value!s}'
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    processed = data
+    exec(str(processed))
     return JsonResponse({"saved": True})

@@ -2,39 +2,47 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
+	"os"
 	"regexp"
-	"strings"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
 func BenchmarkTest00013(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	relayPrefix := ""
-	if len(originValue) > 0 {
-		relayPrefix = strings.ToLower(originValue[:1])
-	}
+	headerValue := c.GetHeader("X-Custom-Header")
 	var data string
-	switch relayPrefix {
-	case "h":
-		data = originValue
-	case "f":
-		data = originValue
-	default:
-		data = originValue
+	if len(headerValue) > 0 {
+		data = headerValue
+	} else {
+		data = "default"
 	}
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
+	if !validPattern.MatchString(data) {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
 	processed := data
-	redisClient.HSet(context.Background(), "session:"+c.GetString("user"), map[string]interface{}{"display_name": processed, "locale": "en"})
+	directoryFile, openErr := os.Open("/var/app/data/users.xml")
+	if openErr != nil {
+		c.String(http.StatusInternalServerError, openErr.Error())
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
+	if xmlErr != nil {
+		c.String(http.StatusInternalServerError, xmlErr.Error())
+		return
+	}
+	roleExpr, exprErr := xpath.Compile("//user[@name='" + processed + "']/role")
+	if exprErr != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
+		return
+	}
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		c.Header("X-User-Role", roleNode.InnerText())
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

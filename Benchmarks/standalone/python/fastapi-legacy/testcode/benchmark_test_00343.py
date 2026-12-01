@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import numpy as np
+from lxml import etree
 from starlette.responses import JSONResponse
-from app_runtime import db
 
 
 app = FastAPI()
@@ -22,15 +21,13 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00343")
 async def BenchmarkTest00343(request: Request):
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    def normalize(value):
-        return value.strip()
-    data = normalize(comment_value)
+    header_value = request.headers.get('x-custom-header', '')
+    data = '%s' % (header_value,)
     try:
-        _bounded = max(0, min(int(data), 2147483647))
+        _coerced = float(data)
     except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    processed = _bounded
-    quantity = int(processed)
-    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
-    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    processed = _coerced
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    tree.xpath('/users/user[@name="' + str(processed) + '"]')
+    return {"updated": True}

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
 
 const BenchmarkTest00283 = async (ctx) => {
-  const userInput = (await db.query("SELECT text FROM comments WHERE post_id = $1", [1])).rows[0].text;
-  const data = userInput != null ? userInput : '';
-  ctx.body = "<div>" + data + "</div>";
+  const userInput = ctx.request.headers["x-custom-header"] || "";
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const lodash = require("lodash");
+  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
 module.exports = { BenchmarkTest00283 };

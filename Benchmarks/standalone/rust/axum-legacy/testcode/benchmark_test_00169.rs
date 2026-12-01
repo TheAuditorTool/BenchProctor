@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Path;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
-use axum::response::Json;
 
-pub async fn benchmark_test_00169(Path(path_id): Path<String>) -> impl IntoResponse {
-    let path_value = path_id.clone();
-    let data = urlencoding::decode(&path_value).unwrap_or_default().to_string();
-    use sha2::Digest;
-    let mut _hasher = sha2::Sha256::new();
-    _hasher.update(data.as_bytes());
-    let _ = _hasher.finalize();
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn benchmark_test_00169(headers: HeaderMap) -> impl IntoResponse {
+    let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    fn normalize(value: String) -> String { value.trim().to_string() }
+    let data = normalize(auth_header.clone());
+    return ([("content-type", "text/html")], format!("<div>{}</div>", data)).into_response();
 }

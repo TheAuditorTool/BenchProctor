@@ -2,16 +2,21 @@
 package testcode
 
 import (
-	"net/url"
+	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00291(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	segments := strings.Split(headerValue, ",")
-	data := strings.Join(segments, " ")
-	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+	multipartValue := c.PostForm("multipart_field")
+	pending := strings.Split(multipartValue, ",")
+	var data string
+	for len(pending) > 0 {
+		data = pending[0]
+		pending = pending[1:]
+	}
+	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
 	c.JSON(200, gin.H{"code": "OK"})
 }

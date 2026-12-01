@@ -2,10 +2,8 @@
 package testcode
 
 import (
-	"crypto/md5"
-	"fmt"
+	"io/ioutil"
 	"net/http"
-	"strings"
 )
 
 func BenchmarkTest00017(w http.ResponseWriter, r *http.Request) {
@@ -13,15 +11,18 @@ func BenchmarkTest00017(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var dbValue string
-	DB.QueryRow("SELECT name FROM users LIMIT 1").Scan(&dbValue)
-	pending := strings.Split(dbValue, ",")
-	var data string
-	for len(pending) > 0 {
-		data = pending[0]
-		pending = pending[1:]
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	hash := md5.Sum([]byte(data))
-	hashStr := fmt.Sprintf("%x", hash)
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	rawBody := string(rawBytes)
+	var data string
+	if len(rawBody) > 0 {
+		data = rawBody
+	} else {
+		data = "default"
+	}
+	trustedSettings.Store("partner_callback_host", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

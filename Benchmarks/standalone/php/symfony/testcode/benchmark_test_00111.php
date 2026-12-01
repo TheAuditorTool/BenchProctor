@@ -11,13 +11,11 @@ class BenchmarkTest00111Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
-        $_coerced = in_array(strtolower((string)$userInput), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $parsedBool . "']");
+        $userInput = $request->getContent();
+        $data = ($userInput !== null) ? $userInput : '';
+        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $processed = $data;
+        shell_exec('bash -c "grep -r -- ' . $processed . ' /var/app/logs"');
         return new JsonResponse(["committed" => true]);
     }
 }

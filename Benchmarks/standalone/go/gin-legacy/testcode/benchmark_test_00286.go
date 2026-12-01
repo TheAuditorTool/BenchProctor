@@ -2,30 +2,18 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"regexp"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00286(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	capture := func() string { return strings.TrimSpace(forwardedIP) }
-	data := capture()
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	processed := data
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Data(200, "text/html", bioPage.Bytes())
+	uaValue := c.GetHeader("User-Agent")
+	unpack := func(v string) (string, bool) { return v, v != "" }
+	data, _ := unpack(uaValue)
+	sum := sha256.Sum256([]byte(data))
+	hashStr := fmt.Sprintf("%x", sum)
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

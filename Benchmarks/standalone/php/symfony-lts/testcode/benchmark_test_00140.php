@@ -2,19 +2,22 @@
 // SPDX-License-Identifier: Apache-2.0
 namespace App\Controller;
 
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
 #[Route('/BenchmarkTest00140', methods: ['POST'])]
 class BenchmarkTest00140Controller
 {
-    public function __invoke(Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = file_get_contents('http://api.corp.lan/data');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $rows = $conn->createQueryBuilder()->select('*')->from('users')->where('id = \'' . $data . '\'')->executeQuery()->fetchAllAssociative();
+        $userInput = $request->headers->get('Host', '');
+        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $form->payload;
+        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $processed = $data;
+        $session = $request->getSession();
+        $session->replace(array_merge($session->all(), ['data' => (string) $processed, 'data_updated_at' => time()]));
         return new JsonResponse(["committed" => true]);
     }
 }

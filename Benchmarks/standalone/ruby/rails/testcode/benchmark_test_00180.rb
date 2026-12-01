@@ -11,11 +11,12 @@ class BenchmarkTest00180Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00180
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    data = user_input.gsub("\u0000", "")
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    session.update(display_name: parsed_bool.to_s, updated_at: Time.now.to_i)
-    render json: { status: "ok" }
+    user_input = request.headers["X-Custom-Header"].to_s
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
+      data = user_input
+    end
+    redirect_to data, allow_other_host: true
   end
 end

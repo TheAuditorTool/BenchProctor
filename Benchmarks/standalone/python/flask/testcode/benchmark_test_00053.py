@@ -1,7 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
+from Crypto.Hash import SHA256
 from flask import Flask, request, jsonify
-import re
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = Flask(__name__)
 
@@ -19,12 +24,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00053", methods=["POST"])
 def BenchmarkTest00053():
-    ua_value = request.headers.get('User-Agent', '')
-    if ua_value:
-        data = ua_value
-    else:
-        data = ''
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    return '<div>' + str(processed) + '</div>'
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    reader = make_reader(graphql_var)
+    data = reader()
+    digest = SHA256.new(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

@@ -1,12 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import StreamingResponse
-from pydantic import BaseModel
-from fastapi.responses import JSONResponse
+import random
+from starlette.responses import JSONResponse
+from app_runtime import db
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 app = FastAPI()
 
@@ -24,7 +21,14 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00088")
-async def BenchmarkTest00088(request: Request, req: UserInput):
-    json_value = req.payload
-    data = '{}'.format(json_value)
-    return StreamingResponse(iter(['<div>' + str(data) + '</div>']), media_type='text/html')
+async def BenchmarkTest00088(request: Request):
+    ua_value = request.headers.get('user-agent', '')
+    kind = 'json' if str(ua_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(ua_value).strip()
+        case _:
+            data = str(ua_value)
+    token = '%032x' % random.getrandbits(128)
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

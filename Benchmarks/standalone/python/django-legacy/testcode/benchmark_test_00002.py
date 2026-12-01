@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import yaml
 import json
-import requests
+import defusedxml.ElementTree
 
 
 def BenchmarkTest00002(request):
-    api_value = requests.get('https://api.partner.example.com/v1/profile').text
-    data = json.loads(api_value).get('value', '')
-    parsed = yaml.safe_load(data)
-    return JsonResponse({'parsed': str(parsed)}, status=200)
+    raw_body = request.body.decode('utf-8')
+    try:
+        data = json.loads(raw_body).get('value', raw_body)
+    except (json.JSONDecodeError, AttributeError):
+        data = raw_body
+    defusedxml.ElementTree.fromstring(str(data))
+    return JsonResponse({"saved": True})

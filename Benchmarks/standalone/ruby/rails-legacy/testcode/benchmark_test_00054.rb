@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
 class BenchmarkTest00054Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,15 +12,9 @@ class BenchmarkTest00054Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00054
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    session[:data] = parsed_bool.to_s
+    user_input = request.body.read
+    data = user_input.split(/[ \t]+/).join(" ")
+    Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
     render json: { status: "ok" }
   end
 end

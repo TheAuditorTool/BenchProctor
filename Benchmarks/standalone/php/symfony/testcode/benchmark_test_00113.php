@@ -12,15 +12,14 @@ class BenchmarkTest00113Controller
     public function __invoke(Request $request)
     {
         $userInput = $request->cookies->get('session_token', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $scheme = strtolower((string) parse_url($data, PHP_URL_SCHEME));
-        $host = parse_url($data, PHP_URL_HOST) ?: '';
-        if (!in_array($scheme, ['http', 'https'], true) || preg_match('/[\x00-\x20\\\\]/', (string) $data) || !preg_match('#^(api\\.corp\\.lan|cdn\\.shopcdn\\.io)$#', $host)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $targetUrl = $data;
-        $outbound = new \GuzzleHttp\Psr7\Request('GET', (string)$targetUrl);
-        $http = new \GuzzleHttp\Client(['timeout' => 5]);
-        $upstream = $http->send($outbound);
+        $transform = fn (string $v): string => trim($v);
+        $data = $transform($userInput);
+        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $processed = $data;
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $processed . "']/email)");
         return new JsonResponse(["committed" => true]);
     }
 }

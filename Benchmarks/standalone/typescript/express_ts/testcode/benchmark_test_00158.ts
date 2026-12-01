@@ -1,13 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as nodeUtil from "util";
+import * as nodeSerialize from "node-serialize";
 
 export const BenchmarkTest00158 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const data = nodeUtil.format("%s", userInput);
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  const value = (row as any).name;
+  const userInput = (req.headers["user-agent"] as string) || "";
+  nodeSerialize.unserialize(userInput);
   res.json({ accepted: true });
 }

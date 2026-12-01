@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, ForbiddenException } from "@nestjs/common";
+import { Body, Controller, Post, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import * as net from "net";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -18,12 +18,15 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00097")
-  async BenchmarkTest00097(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    const data = `${userInput}`;
-    if (!["ls", "cat", "date", "whoami"].includes(data)) { throw new ForbiddenException({error:'forbidden'}); }
-    const allowedBin = data;
-    childProcess.exec("echo " + allowedBin, (_err: Error | null, stdout: string) => console.log(stdout));
+  async BenchmarkTest00097(@Body("field") field: string): Promise<unknown> {
+    const userInput = field || "";
+    const transform = (v: string): string => v.trim();
+    const data: string = transform(userInput);
+    let _host = "";
+    try { _host = new URL(String(data)).hostname; } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { throw new ForbiddenException({error:"host not allowed"}); }
+    const targetUrl = data;
+    net.connect(80, new URL(String(targetUrl)).hostname);
     return { created: true };
   }
 }

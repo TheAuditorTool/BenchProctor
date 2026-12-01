@@ -8,10 +8,13 @@ class BenchmarkTest00347Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        unserialize($data);
+        $userInput = $request->getContent();
+        $transform = fn (string $v): string => trim($v);
+        $data = $transform($userInput);
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
         return response()->json(['ok' => 1]);
     }
 }

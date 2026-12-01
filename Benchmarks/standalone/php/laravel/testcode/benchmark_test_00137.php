@@ -10,9 +10,10 @@ class BenchmarkTest00137Controller
     {
         $userInput = $request->json('payload', '');
         $data = json_decode($userInput, true)['value'] ?? '';
-        $stream = function () use ($data) {
-            echo '<div class="comment">' . $data . '</div>';
-        };
-        return response()->stream($stream, 200, ['Content-Type' => 'text/html']);
+        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $processed = $data;
+        $actions = ['asc' => 'sort_asc', 'desc' => 'sort_desc', 'name' => 'by_name', 'created' => 'by_date'];
+        $result = $actions[(string)$processed] ?? 'noop';
+        return response()->json(['ok' => 1]);
     }
 }

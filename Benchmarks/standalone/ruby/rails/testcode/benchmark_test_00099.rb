@@ -11,14 +11,9 @@ class BenchmarkTest00099Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00099
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    user_input = params.require(:user).permit(:name)[:name].to_s
     data = user_input ? user_input : ''
-    unless data =~ /\A[a-zA-Z0-9 _.%\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    IO.popen(["sh", "-c", "echo " + processed], &:read)
+    Rails.application.config.x.announcement = data.to_s
     render json: { status: "ok" }
   end
 end

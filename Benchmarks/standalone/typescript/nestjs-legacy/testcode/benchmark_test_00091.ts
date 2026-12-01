@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, Post, NotFoundException } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -18,11 +18,13 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00091")
-  async BenchmarkTest00091(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
-    return { created: true };
+  async BenchmarkTest00091(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const userInput = xff || "";
+    const data = nodeUtil.format("%s", userInput);
+    const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+    const plan = planQuotas.get(String(data));
+    if (!plan) { throw new NotFoundException({ error: "unknown plan" }); }
+    const { quota } = plan;
+    return { quota };
   }
 }

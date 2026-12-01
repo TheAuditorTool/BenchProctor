@@ -11,14 +11,12 @@ class BenchmarkTest00156Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NONET);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
+        $userInput = $request->request->get('field', '');
+        $transform = fn (string $v): string => trim($v);
+        $data = $transform($userInput);
+        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $processed = $data;
+        file_put_contents('/var/uploads/' . $processed, 'data');
         return new JsonResponse(["committed" => true]);
     }
 }

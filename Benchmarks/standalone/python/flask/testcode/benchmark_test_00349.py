@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request
-from flask import jsonify
+import random
+from flask import Flask, request, jsonify
+from app_runtime import db
 
 
 app = Flask(__name__)
@@ -19,11 +20,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00349", methods=["POST"])
 def BenchmarkTest00349():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    if forwarded_ip:
-        data = forwarded_ip
-    else:
-        data = ''
-    with open('/var/app/data/' + str(data), 'r') as fh:
-        content = fh.read()
-    return content
+    field_value = request.form.get('field', '')
+    parts = str(field_value).split(',')
+    data = ' '.join(parts)
+    token = '%032x' % random.SystemRandom().getrandbits(128)
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return jsonify({'reset': 'sent'}), 200

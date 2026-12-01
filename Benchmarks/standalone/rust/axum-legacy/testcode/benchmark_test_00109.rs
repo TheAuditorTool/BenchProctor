@@ -4,13 +4,10 @@ use axum::response::IntoResponse;
 use axum::response::Json;
 
 pub async fn benchmark_test_00109(headers: HeaderMap) -> impl IntoResponse {
-    let header_value = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data: String = header_value.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| header_value.clone());
-    let _coerced = data.parse::<f64>().unwrap_or(0.0);
-    let processed = _coerced.to_string();
-    if let Ok(_pkg) = sxd_document::parser::parse("<users><user id='1' role='admin'/><user id='2' role='member'/></users>") {
-        let _ = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", processed));
-    }
+    let cookie_value = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
+    let data = match cookie_value.chars().next() { Some(_) => cookie_value.clone(), None => "default".to_string() };
+    let result: Option<String> = std::env::var(data.as_str()).ok();
+    let value = result.unwrap();
+    let _ = value;
     Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -2,8 +2,9 @@
 package testcode
 
 import (
+	"crypto/md5"
 	"fmt"
-	"math/rand"
+	"io/ioutil"
 	"net/http"
 	"strings"
 
@@ -11,11 +12,14 @@ import (
 )
 
 func BenchmarkTest00180(c *gin.Context) {
-	userID := c.Query("id")
-	segments := strings.Split(userID, ",")
-	data := strings.Join(segments, " ")
-	otpValue := rand.Int31n(1000000)
-	otpCode := fmt.Sprintf("%06d", otpValue)
-	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", data, otpCode)
-	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	xmlBody := string(rawBytes)
+	data := strings.Join(strings.FieldsFunc(xmlBody, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	hash := md5.Sum([]byte(data))
+	hashStr := fmt.Sprintf("%x", hash)
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
 
 const BenchmarkTest00144 = async (ctx) => {
-  const userInput = (await db.query("SELECT text FROM comments WHERE post_id = $1", [1])).rows[0].text;
-  if (!/^[a-zA-Z0-9 _.\-]+$/.test(userInput)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = userInput;
-  Object.assign(ctx.session, { data: String(processed), expiresAt: Date.now() + 900000 });
-  ctx.body = { ack: true };
+  const userInput = (ctx.request.body && ctx.request.body.field) || "";
+  const formData = Object.freeze({ payload: userInput });
+  const data = formData.payload;
+  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+  const boundedVal = _coerced;
+  const quantity = boundedVal;
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { ctx.status = 400; ctx.body = { error: "quantity out of range" }; return; }
+  const totalCents = Math.imul(quantity, 1999);
+  ctx.body = { quantity, totalCents }; return;
 }
 
 module.exports = { BenchmarkTest00144 };

@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
 
 class BenchmarkTest00333Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,16 +11,14 @@ class BenchmarkTest00333Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00333
-    user_input = ENV["APP_INPUT"] || ""
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + processed.to_s + "']")
-    render json: { found: !account.nil? }
+    user_input = request.headers["Origin"].to_s
+    _prefix = user_input[0,1].downcase
+    data = case _prefix
+           when 'h' then user_input.downcase
+           when 'f' then user_input.upcase
+           else user_input.strip
+           end
+    response.set_cookie("session", { value: data, httponly: true, same_site: :strict })
+    render json: { status: "ok" }
   end
 end

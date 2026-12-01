@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
 class BenchmarkTest00290 < Sinatra::Base
   before do
@@ -18,12 +19,13 @@ class BenchmarkTest00290 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00290" do
-    user_input = ENV["APP_INPUT"] || ""
-    data = user_input.gsub("\u0000", "")
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    Object.new.instance_eval(parsed_bool.to_s)
+    user_input = params[:upload][:filename].to_s rescue ""
+    data = "%s" % user_input
+    aes = OpenSSL::Cipher::AES.new(256, :ECB)
+    aes.encrypt
+    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    ciphertext = aes.update(data.to_s) + aes.final
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
   end
 end

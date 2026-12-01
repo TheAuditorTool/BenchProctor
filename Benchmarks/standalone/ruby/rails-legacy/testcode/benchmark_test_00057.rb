@@ -11,11 +11,10 @@ class BenchmarkTest00057Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00057
-    user_input = params[:id].to_s
-    data = "#{user_input}"
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    return render json: { error: "not found" }, status: 404 if match.nil?
-    domain = match[:domain].downcase
-    render json: { domain: domain }
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    cookies[:session] = { value: data, httponly: true, same_site: :strict }
+    render json: { status: "ok" }
   end
 end

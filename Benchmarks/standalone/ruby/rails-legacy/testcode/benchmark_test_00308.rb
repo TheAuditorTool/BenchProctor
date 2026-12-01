@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
 class BenchmarkTest00308Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,16 +12,14 @@ class BenchmarkTest00308Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00308
-    user_input = ENV["APP_INPUT"] || ""
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    eval(processed)
-    render json: { status: "ok" }
+    user_input = request.user_agent.to_s
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    _coerced = Float(data, exception: false).to_s
+    parsed_num = _coerced
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + parsed_num.to_s + "']/role")
+    render json: { roles: roles.map(&:text) }
   end
 end

@@ -2,11 +2,9 @@
 package testcode
 
 import (
+	"crypto/md5"
 	"fmt"
-	"io/ioutil"
 	"net/http"
-	"net/url"
-	"regexp"
 	"strings"
 )
 
@@ -15,20 +13,12 @@ func BenchmarkTest00293(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	data := fmt.Sprintf("%s", headerValue)
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
+	uaValue := r.Header.Get("User-Agent")
+	data := uaValue
+	if _, after, ok := strings.Cut(uaValue, ","); ok {
+		data = after
 	}
-	targetUrl := data
-	resp, err := http.Get(targetUrl)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
+	hash := md5.Sum([]byte(data))
+	hashStr := fmt.Sprintf("%x", hash)
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

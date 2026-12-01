@@ -2,25 +2,24 @@
 package testcode
 
 import (
-	"io/ioutil"
-	"net/http"
-	"regexp"
+	"context"
+	"os/exec"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00225(c *gin.Context) {
-	header, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
-		return
+	uaValue := c.GetHeader("User-Agent")
+	var data string
+	if len(uaValue) > 0 {
+		data = uaValue
+	} else {
+		data = "default"
 	}
-	uploadedName := header.Filename
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(uploadedName) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	processed := uploadedName
-	ioutil.WriteFile("/var/app/data/"+processed, []byte("data"), 0644)
-	c.JSON(200, gin.H{"code": "OK"})
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
+	output, _ := cmd.CombinedOutput()
+	c.Data(200, "text/plain", output)
 }

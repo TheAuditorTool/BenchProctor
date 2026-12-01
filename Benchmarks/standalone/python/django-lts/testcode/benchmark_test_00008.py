@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
+from django.http import HttpResponse
+from django.template import Template, Context
 
 
 def BenchmarkTest00008(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    data = (lambda v: v.strip())(header_value)
-    request.session.update({'data': str(data)})
-    return JsonResponse({"saved": True})
+    raw_body = request.body.decode('utf-8')
+    data = '{}'.format(raw_body)
+    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
+    return HttpResponse(page)

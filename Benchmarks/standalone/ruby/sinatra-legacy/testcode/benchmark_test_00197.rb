@@ -18,9 +18,10 @@ class BenchmarkTest00197 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00197" do
-    user_input = request.body.read
-    data = user_input.force_encoding("UTF-8")
-    File.write("/var/uploads/" + data, "data")
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    data = ''
+    user_input.split(',').each { |token| data = token }
+    system("echo " + data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

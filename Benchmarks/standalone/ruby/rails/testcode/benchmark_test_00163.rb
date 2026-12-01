@@ -11,11 +11,14 @@ class BenchmarkTest00163Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00163
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    data = "%s" % user_input
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    return render json: { error: "not found" }, status: 404 if match.nil?
-    domain = match[:domain].downcase
-    render json: { domain: domain }
+    user_input = params[:id].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    send_data("<div>" + processed + "</div>", type: "text/html", disposition: "inline")
   end
 end

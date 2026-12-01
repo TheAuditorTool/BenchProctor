@@ -1,11 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import os
 from starlette.responses import JSONResponse
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
+from dataclasses import dataclass
+from fastapi import Form
+import urllib.parse
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = FastAPI()
 
@@ -23,9 +27,11 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00004")
-async def BenchmarkTest00004(request: Request):
-    env_value = os.environ.get('APP_INPUT', '')
-    data = '%s' % (env_value,)
-    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+async def BenchmarkTest00004(request: Request, field: str = Form('')):
+    field_value = field
+    form = FormData(payload=field_value)
+    data = form.payload
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers['set-cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
+    return resp

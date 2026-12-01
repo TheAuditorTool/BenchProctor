@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const childProcess = require("child_process");
 
 async function BenchmarkTest00061(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const data = nodeUtil.format("%s", userInput);
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  res.redirect(targetUrl);
+  const userInput = req.body?.field || "";
+  childProcess.spawn("echo " + userInput, { shell: true, stdio: "inherit" });
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00061 };

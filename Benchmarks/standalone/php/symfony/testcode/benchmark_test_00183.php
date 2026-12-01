@@ -5,16 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
 #[Route('/BenchmarkTest00183', methods: ['POST'])]
 class BenchmarkTest00183Controller
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $data = str_replace("\0", '', $userInput);
-        $rows = $conn->createQueryBuilder()->select('*')->from('users')->where('id = \'' . $data . '\'')->executeQuery()->fetchAllAssociative();
+        $userInput = $request->headers->get('User-Agent', '');
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $processed = $data;
+        shell_exec('bash -c "grep -r -- ' . $processed . ' /var/app/logs"');
         return new JsonResponse(["committed" => true]);
     }
 }

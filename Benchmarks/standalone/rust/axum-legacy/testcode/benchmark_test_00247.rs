@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn benchmark_test_00247(headers: HeaderMap) -> impl IntoResponse {
-    let cookie_value = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", cookie_value).ok();
-    let Some(at) = data.find('@') else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let mail_domain = &data[at + 1..];
-    let _ = mail_domain;
+pub async fn benchmark_test_00247(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let upload_name = {
+        let mut _fname = String::new();
+        while let Ok(Some(_field)) = multipart.next_field().await {
+            if let Some(_f) = _field.file_name() { _fname = _f.to_string(); break; }
+        }
+        _fname
+    };
+    let captured = upload_name.clone();
+    let reader = move || captured.trim().to_string();
+    let data = reader();
+    use rand::{Rng, SeedableRng};
+    let _seed: u64 = data.bytes().fold(0u64, |a, b| a.wrapping_add(b as u64));
+    let mut _rng = rand::rngs::StdRng::seed_from_u64(_seed);
+    let _token: u64 = _rng.gen();
+    crate::shared::store_session("csrf_token", &_token.to_string());
     Json(serde_json::json!({"count": 0})).into_response()
 }

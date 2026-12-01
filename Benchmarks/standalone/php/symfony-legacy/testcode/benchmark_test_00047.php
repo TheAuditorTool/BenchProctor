@@ -11,8 +11,11 @@ class BenchmarkTest00047Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        json_decode($userInput, true);
+        $userInput = $request->getContent();
+        $data = "{$userInput}";
+        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
+        $zone = $zones[(string)$data];
+        $zoneName = $zone->getName();
         return new JsonResponse(["committed" => true]);
     }
 }

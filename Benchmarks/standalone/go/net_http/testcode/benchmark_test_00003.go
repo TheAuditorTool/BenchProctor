@@ -2,34 +2,33 @@
 package testcode
 
 import (
-	"context"
-	"encoding/json"
 	"net/http"
-	"strings"
+	"net/url"
+	"os"
+	"strconv"
+
+	"github.com/antchfx/xmlquery"
 )
 
 func BenchmarkTest00003(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	fieldValue := r.FormValue("field")
+	data, _ := url.QueryUnescape(fieldValue)
+	directoryFile, openErr := os.Open("/var/app/data/users.xml")
+	if openErr != nil {
+		http.Error(w, openErr.Error(), http.StatusInternalServerError)
 		return
 	}
-	jsonValue := reqBody.Payload
-	relayPrefix := ""
-	if len(jsonValue) > 0 {
-		relayPrefix = strings.ToLower(jsonValue[:1])
+	defer directoryFile.Close()
+	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
+	if xmlErr != nil {
+		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
+		return
 	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = jsonValue
-	case "f":
-		data = jsonValue
-	default:
-		data = jsonValue
+	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
+	if queryErr != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
 	}
-	redisClient.HSet(context.Background(), "session:"+ctxString(r, ctxKeyUser), map[string]any{"display_name": data, "locale": "en"})
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

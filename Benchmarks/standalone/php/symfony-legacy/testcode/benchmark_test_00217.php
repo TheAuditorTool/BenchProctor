@@ -11,10 +11,11 @@ class BenchmarkTest00217Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        system('gzip -f /var/app/reports/' . (string)$data);
+        $userInput = $request->getContent();
+        $data = (!empty($userInput)) ? $userInput : '';
+        $doc = new \DOMDocument();
+        $doc->loadXML((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
+        $name = $doc->getElementsByTagName('name')->item(0)?->textContent;
         return new JsonResponse(["committed" => true]);
     }
 }

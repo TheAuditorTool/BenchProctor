@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import hashlib
+from lxml import etree
+import re
 from starlette.responses import JSONResponse
 
 
@@ -21,6 +22,13 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00286")
 async def BenchmarkTest00286(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    digest = hashlib.sha3_256(str(ua_value).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+    origin_value = request.headers.get('origin', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(origin_value)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
+    return {"updated": True}

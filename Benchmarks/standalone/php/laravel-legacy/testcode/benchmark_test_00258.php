@@ -8,10 +8,11 @@ class BenchmarkTest00258Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $records = (int) $data;
-        $frame = str_repeat("\0", (int) ($records * 16));
-        return response()->json(['frame_bytes' => strlen($frame)], 200);
+        $userInput = $request->getContent();
+        $data = sprintf('%s', $userInput);
+        $hashCtx = hash_init('md4');
+        hash_update($hashCtx, (string)$data);
+        $digest = hash_final($hashCtx);
+        return response()->json(['ok' => 1]);
     }
 }

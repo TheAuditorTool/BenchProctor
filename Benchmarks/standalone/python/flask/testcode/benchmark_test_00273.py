@@ -1,16 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, abort
-from flask import redirect
-from urllib.parse import urlparse
-from dataclasses import dataclass
-from flask import jsonify
-import re
+import yaml
+from flask import Flask, request, jsonify
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 app = Flask(__name__)
 
@@ -26,13 +17,12 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00273/<path_param>", methods=["POST"])
-def BenchmarkTest00273(path_param):
-    path_value = path_param
-    form = FormData(payload=path_value)
-    data = form.payload
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return jsonify({'error': 'forbidden host'}), 403
-    target_url = data
-    abort(redirect(str(target_url)))
+@app.route("/BenchmarkTest00273", methods=["POST"])
+def BenchmarkTest00273():
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    parts = []
+    for token in str(graphql_var).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    parsed = yaml.safe_load(data)
+    return jsonify({'parsed': str(parsed)}), 200

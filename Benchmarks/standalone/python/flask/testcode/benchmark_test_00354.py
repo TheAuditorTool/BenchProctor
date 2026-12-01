@@ -1,13 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, make_response
-from flask import request, jsonify
-import json
-import urllib.parse
+from Crypto.Hash import SHA256
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -23,12 +19,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00354", methods=["POST"])
 def BenchmarkTest00354():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    try:
-        data = json.loads(forwarded_ip).get('value', forwarded_ip)
-    except (json.JSONDecodeError, AttributeError):
-        data = forwarded_ip
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+    multipart_value = request.form.get('multipart_field', '')
+    pending = list(str(multipart_value).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    digest = SHA256.new(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

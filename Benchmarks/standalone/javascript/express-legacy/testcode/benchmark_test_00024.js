@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const crypto = require("crypto");
+const fs = require("fs");
+const stream = require("node:stream");
 
 async function BenchmarkTest00024(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const capture = (v) => () => String(v).trim();
-  const readInput = capture(userInput);
-  const data = readInput();
-  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
+  const userInput = req.headers["x-custom-header"] || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  const blockKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
+  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
   res.json({ done: true });
 }
 

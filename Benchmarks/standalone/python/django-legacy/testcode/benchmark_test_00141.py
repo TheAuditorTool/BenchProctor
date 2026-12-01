@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
-from app_runtime import db
+from django.http import HttpResponse
+from django.template import Template, Context
+import re
 
 
 def BenchmarkTest00141(request):
-    raw_body = request.body.decode('utf-8')
-    try:
-        data = json.loads(raw_body).get('value', raw_body)
-    except (json.JSONDecodeError, AttributeError):
-        data = raw_body
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    value = result['name']
-    return JsonResponse({'name': str(value)}, status=200)
+    referer_value = request.META.get('HTTP_REFERER', '')
+    data = '{}'.format(referer_value)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    processed = data
+    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(processed)}))
+    return HttpResponse(page)

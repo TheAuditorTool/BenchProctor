@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.shortcuts import redirect
-import requests
+from django.http import JsonResponse
+from urllib.parse import unquote
 
 
 def BenchmarkTest00150(request):
-    api_value = requests.get('https://api.partner.example.com/v1/profile').text
-    return redirect(str(api_value))
+    field_value = request.POST.get('field', '')
+    data = unquote(field_value)
+    exec(str(data))
+    return JsonResponse({"saved": True})

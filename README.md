@@ -8,19 +8,22 @@ in benchmark code and how often it flags safe code.
 
 > ## Release status
 >
-> **The current release is 2026.11.22.1:** the cases and answer keys of 2026.11.22 with both
-> scorers fixed (see [changelog.md](changelog.md)). It is a curated release:
+> **The current release is 2026.12.01:** a fresh draw, scored by scorer 2.0 (see
+> [changelog.md](changelog.md) and [SCORING.md](SCORING.md)). It is a curated release:
 >
 > - **15,372 standalone cases** in 11 languages across 21 framework targets, exactly 7,686
 >   vulnerable and 7,686 safe;
-> - **368 multi-service applications** in five languages, holding 5,284 labeled flows.
+> - **368 multi-service applications** in five languages, holding 5,294 labeled flows.
 >
-> New in 2026.11.22: every framework is drawn in its **API generations**, an older line that is
-> still widely deployed beside the current one, and the long-term-support line where the project
-> has one (Spring Boot 2.7, 3.5 and 4.1, for example), each in its own folder. Every dependency
-> is an exact version with its lockfile, and every container image is pinned by digest. Every
-> weakness class draws from at least three distinct sink forms per side, apart from a few
-> documented exceptions. See [changelog.md](changelog.md).
+> New in 2026.12.01: scorer 2.0 (CWE families from MITRE's hierarchy, naming precision beside the
+> score, each application flow judged once, by a finding inside its sink statement); every
+> standalone web case reads the request it handles; no case repeats a case of 2026.11.22; the
+> JavaScript and TypeScript cases are wired into their routers in several idiomatic ways, recorded
+> in a fifth answer-key column; the applications' vulnerable and safe flows of a class use their
+> sink APIs in the same shares; label fixes in command injection, SSRF, SQL injection, integer
+> overflow, null dereference, path traversal and weak randomness; and the answer key of a C++
+> template page points at the write that serves the page. Every framework is drawn in its **API
+> generations**, each in its own folder. See [changelog.md](changelog.md).
 >
 > It is published as plain files in `Benchmarks/`, so every case and answer key can be read here
 > without unpacking anything. Earlier releases are kept under [`archive/`](archive/), one zip per
@@ -49,19 +52,21 @@ your-tool scan Benchmarks/standalone/java/spring/testcode --format sarif -o resu
 
 # 3. score against its answer key (standard-library Python, zero dependencies)
 python Benchmarks/standalone/java/score_sarif.py results.sarif \
-  Benchmarks/standalone/java/spring/expectedresults-2026.11.22.csv
+  Benchmarks/standalone/java/spring/expectedresults-2026.12.01.csv
 
 # 4. read category-averaged and flat-aggregate TPR, FPR, and Youden's J
 ```
 
 `spring` is the modern generation; `spring-lts` and `spring-legacy` beside it are scanned and
-scored the same way, each against its own answer key. The scorer recovers each finding's CWE from
-the SARIF `ruleId`, the result or rule `properties` or `tags` (for example
-`external/cwe/cwe-089`), or CWE `taxa`. This supports many common SARIF encodings without
-configuration. If your tool emits no CWE, add `--match-mode filename` (any finding on a vulnerable
+scored the same way, each against its own answer key, one SARIF file per folder. A case counts as
+detected when a finding on its file names its CWE or a narrower form of it; the scorer reads each
+finding's CWEs from the SARIF `ruleId`, the result or rule `properties` or `tags` (for example
+`external/cwe/cwe-089`), or the CWE taxonomy, so many common SARIF encodings work without
+configuration. Naming precision, reported beside the score, says how precisely the detections named
+their class. If your tool emits no CWE, add `--match-mode filename` (any finding on a vulnerable
 file counts; this rewards over-flagging, so prefer the default). The same `score_sarif.py` ships in
 every standalone language folder. The applications have their own scorer; see
-[Applications](#applications).
+[Applications](#applications). Every rule and the CWE families are in [SCORING.md](SCORING.md).
 
 ## Why another benchmark
 
@@ -86,7 +91,7 @@ a process boundary.
 
 | | |
 |---|---|
-| **Release** | `2026.11.22.1` (the cases and answer keys of `2026.11.22`, with fixed scorers) |
+| **Release** | `2026.12.01` |
 | **Standalone cases** | 15,372: 7,686 vulnerable and 7,686 safe |
 | **Languages** | 11: Java, Python, Go, Rust, TypeScript, JavaScript, PHP, Ruby, Bash, C, C++ |
 | **Framework targets** | 21 (see the table below) |
@@ -94,7 +99,7 @@ a process boundary.
 | **Weakness classes** | 25, mapped to 25 distinct CWE IDs |
 | **Sampling** | 20 vulnerable + 20 safe cases for every framework and class pair (30 + 30 in C, 24 + 24 in C++), split across the framework's generations: 366 pairs |
 | **Applications** | 368 two-service applications over 6 service graphs, in TypeScript, JavaScript, Python, Java and C++, each written in one generation of both services |
-| **Application flows** | 5,284 labeled flows: 1,460 vulnerable and 3,824 safe |
+| **Application flows** | 5,294 labeled flows: 1,464 vulnerable and 3,830 safe |
 | **Difficulty** | easy and medium |
 
 Every framework and class pair is balanced exactly, and so is every generation folder. Under
@@ -203,14 +208,14 @@ Each language folder's README lists the line of every folder it holds.
 
 ### C and C++ prerequisites
 
-"Standalone" means one file per case, not free of dependencies. The C and C++ standard libraries
-have no SQL, HTTP, cryptography or message-queue API, so some cases call a library: 239 of the 1,140
-C cases include SQLite, libcurl or OpenSSL headers, and 18 of the 2,112 C++ cases include the
-hiredis or RabbitMQ C client headers. A tool that compiles the cases, or resolves their `#include` lines, needs those
-libraries' development headers:
+"Standalone" means one file per case, not free of dependencies. The C standard library has no SQL,
+HTTP or cryptography API, so some C cases call a library: 240 of the 1,140 C cases include SQLite,
+libcurl or OpenSSL headers. The C++ cases in this release include only standard and POSIX headers.
+A tool that compiles the C cases, or resolves their `#include` lines, needs those libraries'
+development headers:
 
-- Fedora / RHEL: `dnf install openssl-devel sqlite-devel libcurl-devel hiredis-devel librabbitmq-devel`
-- Debian / Ubuntu: `apt install libssl-dev libsqlite3-dev libcurl4-openssl-dev libhiredis-dev librabbitmq-dev`
+- Fedora / RHEL: `dnf install openssl-devel sqlite-devel libcurl-devel`
+- Debian / Ubuntu: `apt install libssl-dev libsqlite3-dev libcurl4-openssl-dev`
 
 Each standalone language folder's README and `benchproctor-manifest.json` list exactly which
 libraries its cases include. No label depends on a header version.
@@ -246,13 +251,13 @@ releases it targets.
 
 | Service graph | Applications | Flows | Vulnerable | Safe |
 |---|---:|---:|---:|---:|
-| Express (TypeScript) to Flask | 64 | 920 | 255 | 665 |
-| NestJS to Spring | 64 | 917 | 252 | 665 |
-| Express (JavaScript) to Django | 64 | 920 | 255 | 665 |
-| Express (TypeScript) to cpp-httplib | 48 | 691 | 192 | 499 |
-| FastAPI to Spring | 64 | 918 | 253 | 665 |
-| Jakarta EE to NestJS | 64 | 918 | 253 | 665 |
-| **Total** | **368** | **5,284** | **1,460** | **3,824** |
+| Express (TypeScript) to Flask | 64 | 920 | 254 | 666 |
+| NestJS to Spring | 64 | 922 | 256 | 666 |
+| Express (JavaScript) to Django | 64 | 919 | 253 | 666 |
+| Express (TypeScript) to cpp-httplib | 48 | 692 | 192 | 500 |
+| FastAPI to Spring | 64 | 921 | 255 | 666 |
+| Jakarta EE to NestJS | 64 | 920 | 254 | 666 |
+| **Total** | **368** | **5,294** | **1,464** | **3,830** |
 
 Applications are built around six classes (SQL injection, cross-site scripting, OS command
 injection, server-side request forgery, path traversal, deserialization) and two two-stage chains
@@ -265,15 +270,25 @@ other half a control on the path holds.
 ```bash
 your-tool scan Benchmarks/applications/nestjs-spring/applications --format sarif -o results.sarif
 python Benchmarks/applications/score_apps.py \
-  --flows  Benchmarks/applications/nestjs-spring/expectedresults-2026.11.22.csv \
-  --chains Benchmarks/applications/nestjs-spring/expectedresults-chains-2026.11.22.csv \
+  --flows  Benchmarks/applications/nestjs-spring/expectedresults-2026.12.01.csv \
+  --chains Benchmarks/applications/nestjs-spring/expectedresults-chains-2026.12.01.csv \
   --tool-sarif results.sarif
 ```
 
 `score_apps.py` reports three numbers side by side and never averages them: whether each flow was
-judged correctly (Youden's J), whether the right CWE was named for the flows judged correctly, and
-how much of the service graph the tool reconstructed. It reads each finding's CWE the same way as
-`score_sarif.py`: from the `ruleId`, the result or rule `properties` or `tags`, or CWE `taxa`.
+judged correctly (Youden's J, each declared flow judged once, by a finding inside its sink
+statement: the answer key's `line` to `line_end`), whether the right CWE was named for the flows
+judged correctly, and how much of the service graph the tool reconstructed, a perfect answer scoring
+1.0 on every application. Beside them it reports naming precision, planted-CWE recall, chain J and
+front-door J (completed chains and weak front doors claimed, against blocked chains and controlled
+front doors left alone), chain precision, and the findings it did not score (duplicates, and
+findings on no declared flow), which are never counted as false positives. Within each class the
+vulnerable and the safe flows use their sink APIs in the same shares, so the sink call alone says
+little about a flow's label: a rule that reads nothing else scores 0 or below on every single-flow
+injection class, and above 0 only on deserialization, whose safe parser is its control, and
+slightly on the unvalidated-URL chain (see [changelog.md](changelog.md)). `score_apps.py` reads
+each finding's CWEs the same way as `score_sarif.py`;
+[SCORING.md](SCORING.md) has every rule.
 
 ## Scoring
 
@@ -307,7 +322,13 @@ single standard-library Python files with no dependencies.
 A tool that does not attempt some classes can declare its scope. `--skip-categories ldapi,sqli`
 leaves those classes out of the score, and `--categories null_deref,use_after_free` scores only
 the listed ones; the summary names every class left out, so a scoped score is never mistaken for
-a full one. These options are in `scripts/score_sarif.py` and in the copy bundled in every language
+a full one.
+
+The answer key's fifth column names each case's **mount form**: how the case is wired into its
+folder's router (`express.router_module`, `koa.route_table`, `express_ts.namespace_import`, and so
+on; `fixed` where a framework wires every case one way). Where a folder uses more than one form,
+`score_sarif.py` prints the detection and false-positive rates per form beside the score, so a tool
+that does not follow one way of wiring shows it there rather than inside the score. These options are in `scripts/score_sarif.py` and in the copy bundled in every language
 folder.
 
 ## How the labels are verified
@@ -327,6 +348,8 @@ language and generation. Nothing was sampled:
   C++ files at their generation's standard (C99 or C17, C++14 or C++20). The C and C++ files were
   checked with their libraries' development headers installed (see
   [C and C++ prerequisites](#c-and-c-prerequisites)).
+- **Routes:** every JavaScript and TypeScript folder's routers were loaded with every package
+  stubbed, proving that each case is mounted exactly once on its own route.
 - **Applications, whole projects:** on every service graph, 24 applications (at least one of every
   application type and an even sample of the rest, 144 in all), built the way the project builds:
   each service's own `Makefile` for C++, `mvn compile` for Java, a byte-compile of the Python
@@ -347,16 +370,13 @@ service-graph edge is recovered.
 The applications were also run. On every service graph and in both generations, applications were
 built from their own Dockerfiles, started with their own `docker-compose.yml`, and sent one request
 at the entry service carrying a marker in every input the entry reads. A run counts only when the
-marker shows up at the far end of the chain: in the backend service's own log, or, when the scored
-sink is a database query, in the database's own statement log. The applications tried first are
-those whose primary flow carries the request to the backend unchanged, and one that does not build
-or start, or whose entry refuses or fails the request, fails its graph at once. Eleven of the twelve
-graph and generation pairs passed. On the legacy generation of Express (TypeScript) to cpp-httplib,
-no candidate backend's sink writes anything a log can show (a socket connect, a file open, an HTML
-write), so no run there can pass; a copy of one of those applications with a single print added at
-the sink showed the marker arriving at the backend. Every TypeScript service of the applications was
-also installed from its own lockfile and type-checked with its own compiler against the installed
-type packages.
+marker shows up at the far end of the chain: in the backend service's own log; when the scored sink
+is a database query, in the database's own statement log; or in what the backend itself sends,
+read from inside its network namespace: its own answer (a page its sink rendered, a redirect), a
+name it looks up, or a connection it opens. The request that delivered the marker, and an error
+page, never count. The applications tried first are those whose primary flow carries the request to
+the backend unchanged, and one that does not build or start, or whose entry refuses or fails the
+request, fails its graph at once. All twelve graph and generation pairs passed.
 
 Published bundles contain test code, required support artifacts, CSV answer keys, the scorers,
 manifests, checksums, and documentation. Internal per-case proof metadata and the perfect-score
@@ -367,9 +387,8 @@ labels can be inferred.
 ## Layout and integrity
 
 The current release is published as plain files under `Benchmarks/`: one folder per language under
-`Benchmarks/standalone/` and one for the applications under `Benchmarks/applications/`, 27,529
-files in all (76.1 MiB), every folder release 2026.11.22.1 (its answer keys keep their 2026.11.22
-names). `Benchmarks/SHASUMS256.txt` lists the
+`Benchmarks/standalone/` and one for the applications under `Benchmarks/applications/`, 27,777
+files in all (78.7 MiB), every folder release 2026.12.01. `Benchmarks/SHASUMS256.txt` lists the
 SHA-256 of every file; from `Benchmarks/`, `sha256sum -c SHASUMS256.txt` checks them all.
 
 Each standalone language folder holds one folder per framework and generation, each with a
@@ -428,7 +447,7 @@ with scores on any later release.
 
 ## Releases
 
-Release 2026.11.22.1 is the current release, in `Benchmarks/`; earlier releases are under
+Release 2026.12.01 is the current release, in `Benchmarks/`; earlier releases are under
 [`archive/`](archive/). The scorers in `scripts/` use only the Python standard library: clone the repository, point a scorer at a corpus and your SARIF, and read the resulting
 metrics. The release history is in [changelog.md](changelog.md), and a step-by-step guide is in
 [usage.md](usage.md).

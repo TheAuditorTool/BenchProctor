@@ -1,17 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
-from urllib.parse import urlparse
 from flask import Flask, jsonify
-import re
-import os
-import pika
+import ctypes
 
-
-def _amqp_receive(queue):
-    with pika.BlockingConnection(pika.URLParameters(os.environ.get("AMQP_URL", "amqp://guest:guest@broker:5672/%2F"))) as connection:
-        channel = connection.channel()
-        channel.queue_declare(queue=queue, durable=True)
-        return channel.basic_get(queue=queue, auto_ack=True)[2]
 
 app = Flask(__name__)
 
@@ -27,13 +17,12 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00038", methods=["POST"])
-def BenchmarkTest00038():
-    msg_value = (_amqp_receive('app-events') or b'').decode()
-    data = '{}'.format(msg_value)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return jsonify({'error': 'forbidden host'}), 403
-    target_url = data
-    requests.get(str(target_url))
-    return jsonify({"result": "success"})
+@app.route("/BenchmarkTest00038/<path_param>", methods=["POST"])
+def BenchmarkTest00038(path_param):
+    path_value = path_param
+    def normalize(value):
+        return value.strip()
+    data = normalize(path_value)
+    requested = int(str(data))
+    wrapped = ctypes.c_int32(requested + 1).value
+    return jsonify({'wrapped': wrapped}), 200

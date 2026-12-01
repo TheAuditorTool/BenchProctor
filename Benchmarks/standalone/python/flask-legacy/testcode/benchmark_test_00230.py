@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-import os
-from flask import Flask, jsonify
+from lxml import etree
+from flask import Flask, request, jsonify
 import re
 
 
@@ -21,10 +20,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00230", methods=["POST"])
 def BenchmarkTest00230():
-    env_value = os.environ.get('APP_INPUT', '')
-    data = ' '.join(str(env_value).split())
+    upload_name = request.files['upload'].filename
+    data, _sep, _rest = str(upload_name).partition('\x00')
     if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
         return jsonify({'error': 'forbidden'}), 400
     processed = data
-    subprocess.run('echo ' + str(processed), shell=True)
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    tree.xpath('/users/user[@name="' + str(processed) + '"]')
     return jsonify({"result": "success"})

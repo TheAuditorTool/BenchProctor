@@ -4,12 +4,23 @@ package testcode
 import (
 	"context"
 	"net/http"
-	"strings"
+	"net/url"
+	"os/exec"
+	"time"
 )
 
 func BenchmarkTest00188(w http.ResponseWriter, r *http.Request) {
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	data := strings.Join(strings.FieldsFunc(forwardedIP, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	redisClient.HSet(context.Background(), "session:"+ctxString(r, ctxKeyUser), map[string]any{"display_name": data, "locale": "en"})
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	userID := r.URL.Query().Get("id")
+	data, _ := url.QueryUnescape(userID)
+	allowedBins := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
+	if !allowedBins[data] {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	allowedBin := data
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, allowedBin)
+	output, _ := cmd.CombinedOutput()
+	w.Write(output)
 }

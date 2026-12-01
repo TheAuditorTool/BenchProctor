@@ -1,8 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import HTMLResponse
-from fastapi.responses import JSONResponse
+from Crypto.Hash import SHA256
+from pydantic import BaseModel
+from starlette.responses import JSONResponse
 
+
+class UserInput(BaseModel):
+    payload: str = ''
 
 app = FastAPI()
 
@@ -19,8 +23,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"error": "internal"})
 
 
-@app.post("/BenchmarkTest00180/{id}")
-async def BenchmarkTest00180(request: Request, id: str):
-    path_value = id
-    data = ' '.join(str(path_value).split())
-    return HTMLResponse('<div>' + str(data) + '</div>')
+@app.post("/BenchmarkTest00180")
+async def BenchmarkTest00180(request: Request, req: UserInput):
+    json_value = req.payload
+    data = str(json_value).replace('\x00', '')
+    digest = SHA256.new(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

@@ -8,8 +8,11 @@ class BenchmarkTest00246Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = sprintf('%s', $userInput);
-        return \Illuminate\Support\Facades\Redirect::away((string)$data);
+        $userInput = $request->json('payload', '');
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        $upload = $request->file((string)$data);
+        $value = $upload->getClientOriginalName();
+        return response()->json(['ok' => 1]);
     }
 }

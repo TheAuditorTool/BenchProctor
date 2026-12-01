@@ -19,11 +19,15 @@ public class BenchmarkTest00198 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/BenchmarkTest00198", consumes="text/plain")
-    public void BenchmarkTest00198(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        String data = rawData.isEmpty() ? "default" : rawData;
-        if (!data.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
-        response.getWriter().print("<div>" + data + "</div>");
+    @GetMapping("/BenchmarkTest00198")
+    public void BenchmarkTest00198(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String hostValue = host != null ? host : "";
+        String data;
+        if (hostValue.length() > 256) { data = hostValue.substring(0, 256); }
+        else { data = hostValue; }
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

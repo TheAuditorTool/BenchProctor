@@ -1,14 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
-from app_runtime import db
+from django.http import JsonResponse
+import requests
 
 
 def BenchmarkTest00189(request):
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    parts = []
-    for token in str(comment_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    resp = HttpResponse(status=302)
-    resp['Location'] = str(data)
-    return resp
+    xml_value = request.body.decode('utf-8')
+    data = xml_value if xml_value else 'default'
+    requests.get(str(data), allow_redirects=False)
+    return JsonResponse({"saved": True})

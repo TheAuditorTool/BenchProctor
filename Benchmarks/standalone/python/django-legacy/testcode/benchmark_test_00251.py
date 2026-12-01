@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
-import json
+from django.http import JsonResponse
+from django.contrib.auth.models import User
 
 
 def BenchmarkTest00251(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    data = '%s' % str(graphql_var)
-    resp = HttpResponse(status=302)
-    resp['Location'] = str(data)
-    return resp
+    field_value = request.POST.get('field', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(field_value)
+    User.objects.extra(where=["username = '" + str(data) + "'"]).first()
+    return JsonResponse({"saved": True})

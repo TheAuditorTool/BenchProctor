@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from Crypto.Hash import MD4
+from starlette.responses import HTMLResponse
+import re
 from starlette.responses import JSONResponse
 
 
@@ -21,7 +22,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00129")
 async def BenchmarkTest00129(request: Request):
-    referer_value = request.headers.get('referer', '')
-    data = referer_value if referer_value else 'default'
-    digest = MD4.new(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+    header_value = request.headers.get('x-custom-header', '')
+    data = header_value if header_value else 'default'
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    return HTMLResponse('<div>' + str(processed) + '</div>')

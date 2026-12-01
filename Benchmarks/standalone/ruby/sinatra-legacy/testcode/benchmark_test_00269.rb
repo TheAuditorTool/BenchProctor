@@ -19,10 +19,11 @@ class BenchmarkTest00269 < Sinatra::Base
   end
   post "/benchmark_test_00269" do
     user_input = params[:multipart_field].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    JSON.parse(data, create_additions: true)
+    data = user_input ? user_input : ''
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans[data.to_s]
+    limit = plan.fetch(:requests)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ requests: limit })
   end
 end

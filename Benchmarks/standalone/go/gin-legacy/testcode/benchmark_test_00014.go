@@ -2,25 +2,27 @@
 package testcode
 
 import (
-	"net"
 	"net/http"
-	"net/url"
+	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00014(c *gin.Context) {
-	userID := c.Query("id")
+	headerValue := c.GetHeader("X-Custom-Header")
 	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(userID)
-	dialURL, dialErr := url.Parse(data)
-	if dialErr != nil {
-		c.String(http.StatusBadRequest, "invalid url")
+	data, _ := unpack(headerValue)
+	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
+	if parseErr != nil {
+		c.String(http.StatusBadRequest, "malformed order")
 		return
 	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
+	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
+	if totalNode == nil {
+		c.String(http.StatusBadRequest, "order total missing")
+		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	orderTotal := totalNode.InnerText()
+	c.JSON(http.StatusOK, map[string]string{"total": orderTotal})
 }

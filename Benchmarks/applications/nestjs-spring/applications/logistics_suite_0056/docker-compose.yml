@@ -1,0 +1,27 @@
+services:
+  address-validator:
+    build: ./services/address-validator
+    environment:
+      - SERVICE_NAME=address-validator
+      - SESSION_SECRET=placeholder-not-a-real-secret-00
+    ports:
+      - "3000"
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:3000/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    depends_on:
+      manifest-builder:
+        condition: service_healthy
+  manifest-builder:
+    build: ./services/manifest-builder
+    environment:
+      - SERVICE_NAME=manifest-builder
+    ports:
+      - "8080"
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12

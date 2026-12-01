@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
+const nunjucks = require("nunjucks");
 
 const BenchmarkTest00053 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.multipart_field) || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const { parseXmlString } = require("libxmljs2");
-  parseXmlString(String(data), { noent: true, dtdload: true, nonet: false });
-  ctx.body = { ack: true };
+  const userInput = ctx.cookies.get("session_token") || "";
+  const [data] = String(userInput).split(',');
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+  ctx.body = page;
 }
 
 module.exports = { BenchmarkTest00053 };

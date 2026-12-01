@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import Response
-from fastapi.responses import JSONResponse
+import secrets
+from urllib.parse import unquote
+from starlette.responses import JSONResponse
+from app_runtime import db
 
 
 app = FastAPI()
@@ -22,7 +24,7 @@ async def _handle_unexpected(request: Request, exc: Exception):
 @app.post("/BenchmarkTest00081")
 async def BenchmarkTest00081(request: Request):
     referer_value = request.headers.get('referer', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(referer_value)
-    return Response(status_code=302, headers={'Location': str(data)})
+    data = unquote(referer_value)
+    token = secrets.token_hex(32)
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

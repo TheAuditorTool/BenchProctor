@@ -2,21 +2,30 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"os/exec"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00285(c *gin.Context) {
-	userID := c.Query("id")
-	data := func(v string) string { return strings.TrimSpace(v) }(userID)
-	cmd := exec.Command("sh", "-c", "echo "+data)
-	output, err := cmd.CombinedOutput()
+	pathValue := c.Param("id")
+	var data string
+	if pathValue != "" {
+		data = pathValue
+	}
+	var _num int
+	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
+		c.String(http.StatusBadRequest, "invalid id")
+		return
+	}
+	parsedId := strconv.Itoa(_num)
+	rows, err := DB.Query("SELECT * FROM users WHERE id = $1", parsedId)
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Data(200, "text/plain", output)
+	defer rows.Close()
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -2,33 +2,20 @@
 package testcode
 
 import (
-	"fmt"
-	"net/http"
-	"strings"
+	"context"
+	"encoding/json"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00257(c *gin.Context) {
-	var commentText string
-	DB.QueryRow("SELECT text FROM comments LIMIT 1").Scan(&commentText)
-	var data string
-	if len(commentText) > 0 {
-		data = commentText
-	} else {
-		data = "default"
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	lookupStmt, err := DB.Prepare(fmt.Sprintf(`SELECT id, name FROM "%s"`, strings.ReplaceAll(data, `"`, `""`)))
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer rows.Close()
+	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	unpack := func(v string) (string, bool) { return v, v != "" }
+	data, _ := unpack(graphqlVar)
+	redisClient.HSet(context.Background(), "session:"+c.GetString("user"), map[string]any{"display_name": data, "locale": "en"})
 	c.JSON(200, gin.H{"code": "OK"})
 }

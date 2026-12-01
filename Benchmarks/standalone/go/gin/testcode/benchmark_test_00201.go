@@ -2,14 +2,19 @@
 package testcode
 
 import (
-	"fmt"
-	"math/rand"
+	"encoding/hex"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/md4"
 )
 
 func BenchmarkTest00201(c *gin.Context) {
-	val := rand.Intn(1000000)
-	c.JSON(http.StatusOK, map[string]string{"token": fmt.Sprintf("%d", val)})
+	authHeader := c.GetHeader("Authorization")
+	hexBytes, _ := hex.DecodeString(authHeader)
+	data := string(hexBytes)
+	legacyDigest := md4.New()
+	legacyDigest.Write([]byte(data))
+	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

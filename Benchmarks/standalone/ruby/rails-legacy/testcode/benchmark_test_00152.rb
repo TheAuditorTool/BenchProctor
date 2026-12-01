@@ -11,12 +11,10 @@ class BenchmarkTest00152Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00152
-    user_input = request.headers["X-Custom-Header"].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    session[:data] = parsed_bool.to_s
-    render json: { status: "ok" }
+    user_input = request.headers["Authorization"].to_s
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    response.set_header("Location", data)
+    head :found
   end
 end

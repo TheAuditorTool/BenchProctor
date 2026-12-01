@@ -2,9 +2,11 @@
 package testcode
 
 import (
+	"crypto/sha1"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"os"
-	"strconv"
+	"strings"
 )
 
 func BenchmarkTest00121(w http.ResponseWriter, r *http.Request) {
@@ -12,18 +14,22 @@ func BenchmarkTest00121(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(fieldValue)
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	multipartValue := r.FormValue("multipart_field")
+	relayPrefix := ""
+	if len(multipartValue) > 0 {
+		relayPrefix = strings.ToLower(multipartValue[:1])
 	}
-	procState, err := proc.Wait()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	var data string
+	switch relayPrefix {
+	case "h":
+		data = multipartValue
+	case "f":
+		data = multipartValue
+	default:
+		data = multipartValue
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	digest := sha1.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

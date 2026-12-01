@@ -2,12 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00039() {
-  user_input="$USER_COMMENT"
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
   data=""
-  IFS="," read -ra _tokens <<< "${user_input}"
-  for token in "${_tokens[@]}"; do data="$token"; done
-  coerced_float=`printf "%.6f" "$data" 2>/dev/null` || { echo "invalid float" >&2; exit 1; }
-  xsltproc --param user "'$coerced_float'" /etc/app/user_lookup.xsl /var/data/users.xml
+  while IFS= read -r line || [ -n "$line" ]; do data+="$line"$'\n'; done <<< "$user_input"
+  data="${data%$'\n'}"
+  ldapwhoami -x -D "uid=$data,ou=people,dc=example,dc=com" -y /run/secrets/ldap_bind_password
 }
 
 benchmark_test_00039 "$@"

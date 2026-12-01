@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
+import numpy as np
 from starlette.responses import JSONResponse
-import json
 
 
 app = FastAPI()
@@ -21,15 +21,16 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00359")
 async def BenchmarkTest00359(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
+    forwarded_ip = request.headers.get('x-forwarded-for', '')
+    parts = []
+    for token in str(forwarded_ip).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
     try:
-        data = json.loads(upload_name).get('value', upload_name)
-    except (json.JSONDecodeError, AttributeError):
-        data = upload_name
-    try:
-        _coerced = float(data)
+        _bounded = max(0, min(int(data), 2147483647))
     except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    processed = _coerced
-    exec(str(processed))
-    return {"updated": True}
+        return JSONResponse({'error': 'invalid integer'}, status_code=400)
+    processed = _bounded
+    quantity = int(processed)
+    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
+    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)

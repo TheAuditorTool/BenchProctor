@@ -18,15 +18,9 @@ class BenchmarkTest00151 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00151" do
-    user_input = params[:field].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    Object.new.instance_eval(processed.to_s)
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    data = user_input ? user_input : ''
+    response.set_cookie(:session, { value: data, secure: true, httponly: true, same_site: :strict })
     content_type :json
     JSON.generate({ status: "ok" })
   end

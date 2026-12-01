@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "redis"
 
 class BenchmarkTest00001 < Sinatra::Base
   before do
@@ -19,10 +18,15 @@ class BenchmarkTest00001 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00001" do
-    user_input = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).get("user_data").to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    JSON.parse(data, create_additions: true)
+    user_input = params[:id].to_s
+    def _normalize_local(v)
+      v.to_s.strip
+    end
+    data = _normalize_local(user_input)
+    hasher = OpenSSL::Digest.new("SHA256")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ digest: digest })
   end
 end

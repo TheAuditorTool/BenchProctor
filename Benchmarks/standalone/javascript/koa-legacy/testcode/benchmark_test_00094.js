@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const path = require("path");
-const fs = require("fs");
 
 const BenchmarkTest00094 = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  const resolved = path.resolve("/var/app/data", data);
-  if (!resolved.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  const checkedPath = resolved;
-  const fileContent = fs.readFileSync(checkedPath, "utf8");
-  ctx.body = fileContent;
+  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  let _host = "";
+  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  const targetUrl = data;
+  ctx.redirect(targetUrl);
 }
 
 module.exports = { BenchmarkTest00094 };

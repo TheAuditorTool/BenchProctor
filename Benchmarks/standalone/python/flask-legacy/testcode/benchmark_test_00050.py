@@ -1,19 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.request
-from flask import Flask, jsonify
 import os
-import redis
+from http.cookies import SimpleCookie
+from flask import Flask, make_response
+from flask import request, jsonify
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-redis_client = redis.Redis.from_url(os.environ.get("REDIS_URL", "redis://cache:6379"))
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -29,9 +22,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00050", methods=["POST"])
 def BenchmarkTest00050():
-    redis_value = redis_client.get('user_data')
-    data = RequestPayload(redis_value).value
-    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
-    return jsonify({"result": "success"})
+    origin_value = request.headers.get('Origin', '')
+    data = '%s' % (origin_value,)
+    cookie = SimpleCookie()
+    cookie['session'] = str(data)
+    cookie['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.headers.add('Set-Cookie', cookie['session'].OutputString())
+    return resp

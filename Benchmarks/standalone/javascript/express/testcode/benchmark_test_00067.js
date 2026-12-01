@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const childProcess = require("child_process");
 
 async function BenchmarkTest00067(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const data = nodeUtil.format("%s", userInput);
-  res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  const userInput = req.headers["user-agent"] || "";
+  if (!["ls", "cat", "date", "whoami"].includes(userInput)) { res.status(403).json({error:'forbidden'}); return; }
+  const allowedBin = userInput;
+  childProcess.execSync("echo " + allowedBin);
   res.json({ done: true });
 }
 

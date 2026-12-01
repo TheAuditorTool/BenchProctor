@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
 
 class BenchmarkTest00111 < Sinatra::Base
   before do
@@ -19,14 +18,11 @@ class BenchmarkTest00111 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00111" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    digest = Digest::SHA1.base64digest(data.to_s)
+    user_input = params[:q].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    settings.set(:announcement, data.to_s)
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ status: "ok" })
   end
 end

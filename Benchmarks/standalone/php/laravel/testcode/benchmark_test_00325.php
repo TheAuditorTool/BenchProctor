@@ -8,13 +8,12 @@ class BenchmarkTest00325Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
+        $userInput = $request->header('X-Custom-Header', '');
         $data = hex2bin($userInput);
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        if ($item === null) { return response()->json(["error" => "not found"], 404); }
-        $price = $item->getAttribute('price');
+        $aes = new \phpseclib4\Crypt\AES('gcm');
+        $aes->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $aes->setNonce($nonce = random_bytes(12));
+        $ciphertext = $nonce . $aes->encrypt((string)$data) . $aes->getTag();
         return response()->json(['ok' => 1]);
     }
 }

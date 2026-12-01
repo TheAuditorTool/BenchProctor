@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from flask import Flask, request, jsonify
 import os
 import hashlib
@@ -21,9 +21,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00077", methods=["POST"])
 def BenchmarkTest00077():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    data = '%s' % str(forwarded_ip)
+    header_value = request.headers.get('X-Custom-Header', '')
+    data = ' '.join(str(header_value).split())
     key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
     nonce = os.urandom(12)
-    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
+    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
     return jsonify({'length': len(ciphertext)}), 200

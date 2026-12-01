@@ -11,14 +11,11 @@ class BenchmarkTest00147Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00147
-    user_input = request.referer.to_s
-    def _normalize_local(v)
-      v.to_s.strip
-    end
-    data = _normalize_local(user_input)
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    RubyVM::InstructionSequence.compile(parsed_num.to_s).eval
-    render json: { status: "ok" }
+    user_input = request.headers["X-Custom-Header"].to_s
+    payload, _origin = user_input, 'http'
+    data = payload
+    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+    domain = match[:domain].downcase
+    render json: { domain: domain }
   end
 end

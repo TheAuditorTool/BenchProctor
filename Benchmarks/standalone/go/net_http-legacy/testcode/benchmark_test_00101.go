@@ -2,11 +2,12 @@
 package testcode
 
 import (
-	"crypto/sha1"
+	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
+	"strings"
 )
 
 func BenchmarkTest00101(w http.ResponseWriter, r *http.Request) {
@@ -14,16 +15,16 @@ func BenchmarkTest00101(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	forwardedIP := r.Header.Get("X-Forwarded-For")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", forwardedIP)
+	data := relayBuilder.String()
+	tokenBytes := make([]byte, 16)
+	if _, err := io.ReadFull(rand.Reader, tokenBytes); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	jsonValue := reqBody.Payload
-	digest := sha1.New()
-	io.WriteString(digest, jsonValue)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	apiToken := hex.EncodeToString(tokenBytes)
+	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
+	RespondJSON(w, http.StatusOK, map[string]string{"token": apiToken})
 }

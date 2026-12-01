@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const childProcess = require("child_process");
 
 async function BenchmarkTest00125(req, res) {
-  const userInput = fs.readFileSync("/tmp/data", "utf8");
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const { PrismaClient } = require("@prisma/client");
-  const _prisma = new PrismaClient();
-  await _prisma.$executeRawUnsafe("UPDATE users SET locked = 0 WHERE name = '" + data + "'");
+  const userInput = req.headers["user-agent"] || "";
+  const data = userInput != null ? userInput : '';
+  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
   res.json({ done: true });
 }
 

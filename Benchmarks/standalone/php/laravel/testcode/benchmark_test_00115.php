@@ -8,12 +8,15 @@ class BenchmarkTest00115Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        [$data] = [$userInput, 'http'];
-        $resolved = realpath('/var/app/data/' . $data);
-        if ($resolved === false || strpos($resolved, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
-        $checkedPath = $resolved;
-        file_put_contents((string)$checkedPath, 'data');
+        $userInput = $request->getContent();
+        $_prefix = strtolower(substr($userInput, 0, 1));
+        $data = '';
+        switch ($_prefix) {
+            case 'h': $data = strtolower($userInput); break;
+            case 'f': $data = strtoupper($userInput); break;
+            default: $data = trim($userInput); break;
+        }
+        file_get_contents((string)$data, false, stream_context_create(['http' => ['follow_location' => 0]]));
         return response()->json(['ok' => 1]);
     }
 }

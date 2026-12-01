@@ -2,8 +2,7 @@
 import os
 from starlette.middleware.sessions import SessionMiddleware
 from fastapi import FastAPI, Request
-import re
-from starlette.responses import JSONResponse
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -25,14 +24,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 @app.post("/BenchmarkTest00177")
 async def BenchmarkTest00177(request: Request):
     ua_value = request.headers.get('user-agent', '')
-    kind = 'json' if str(ua_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(ua_value).strip()
-        case _:
-            data = str(ua_value)
-    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
+    data = '%s' % str(ua_value)
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
     request.session.update({'data': str(processed)})
     return {"updated": True}

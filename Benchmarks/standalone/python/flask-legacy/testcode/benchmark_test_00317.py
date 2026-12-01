@@ -1,15 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-from flask import Flask, jsonify
-import os
-import pika
+from flask import Flask, request, jsonify
 
-
-def _amqp_receive(queue):
-    with pika.BlockingConnection(pika.URLParameters(os.environ.get("AMQP_URL", "amqp://guest:guest@broker:5672/%2F"))) as connection:
-        channel = connection.channel()
-        channel.queue_declare(queue=queue, durable=True)
-        return channel.basic_get(queue=queue, auto_ack=True)[2]
 
 app = Flask(__name__)
 
@@ -27,6 +18,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00317", methods=["POST"])
 def BenchmarkTest00317():
-    msg_value = (_amqp_receive('app-events') or b'').decode()
-    parsed = json.JSONDecoder().decode(str(msg_value))
-    return jsonify({'parsed': str(parsed)}), 200
+    forwarded_ip = request.headers.get('X-Forwarded-For', '')
+    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    label = plan_labels.get(str(forwarded_ip))
+    if label is None:
+        return jsonify({'error': 'unknown plan'}), 404
+    value = label.upper()
+    return jsonify({'plan': value}), 200

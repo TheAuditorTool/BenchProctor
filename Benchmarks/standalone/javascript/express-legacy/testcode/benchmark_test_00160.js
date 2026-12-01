@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const vm = require("node:vm");
 
 async function BenchmarkTest00160(req, res) {
-  const userInput = (await db.query("SELECT name FROM users WHERE id = $1", [1])).rows[0].name;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  req.session.data = String(data);
+  const userInput = req.headers.origin || "";
+  const payload = { get value() { return userInput; } };
+  const data = payload.value;
+  vm.runInNewContext(String(data), { Math });
   res.json({ done: true });
 }
 

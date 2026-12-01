@@ -8,10 +8,9 @@ class BenchmarkTest00157Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $quantity = (int) $data;
-        $lineTotal = intval($quantity * 1999);
-        return response()->json(['line_total_cents' => $lineTotal], 200);
+        $userInput = $request->getContent();
+        $transform = fn (string $v): string => trim($v);
+        $data = $transform($userInput);
+        return \Illuminate\Support\Facades\Redirect::away((string)$data);
     }
 }

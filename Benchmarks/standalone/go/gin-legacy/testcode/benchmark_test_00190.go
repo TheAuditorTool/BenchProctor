@@ -4,26 +4,23 @@ package testcode
 import (
 	"io/ioutil"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00190(c *gin.Context) {
-	_fileBytes, _ := ioutil.ReadFile("/var/app/data.txt")
-	fileValue := string(_fileBytes)
-	data := func(v string) string { return strings.TrimSpace(v) }(fileValue)
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + data + "'")
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+	rawBody := string(rawBytes)
+	var data string
+	if len(rawBody) > 0 {
+		data = rawBody
+	} else {
+		data = "default"
 	}
-	defer rows.Close()
+	trustedSettings.Store("partner_callback_host", data)
 	c.JSON(200, gin.H{"code": "OK"})
 }

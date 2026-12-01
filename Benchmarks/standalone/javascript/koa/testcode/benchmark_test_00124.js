@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 const BenchmarkTest00124 = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const data = userInput != null ? userInput : '';
-  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
-  ctx.body = { token };
+  const userInput = (ctx.request.files && ctx.request.files.file && ctx.request.files.file.name) || "";
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const { quota } = planQuotas.get(String(data));
+  ctx.body = { quota }; return;
 }
 
 module.exports = { BenchmarkTest00124 };

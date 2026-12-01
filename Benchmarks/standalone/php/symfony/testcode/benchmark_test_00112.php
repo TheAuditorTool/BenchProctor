@@ -11,11 +11,14 @@ class BenchmarkTest00112Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $pending = explode(',', $userInput);
-        $data = '';
-        while (count($pending)) { $data = array_shift($pending); }
-        $request->getSession()->set('data', (string) $data);
+        $userInput = $request->headers->get('Origin', '');
+        $data = "{$userInput}";
+        $_coerced = (float)$data;
+        $processed = $_coerced;
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$processed], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
         return new JsonResponse(["committed" => true]);
     }
 }

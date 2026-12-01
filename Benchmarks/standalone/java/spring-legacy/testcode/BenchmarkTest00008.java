@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.nio.file.Files;
-import java.nio.file.Paths;
+import javax.xml.xpath.*;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
@@ -21,14 +20,14 @@ public class BenchmarkTest00008 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/BenchmarkTest00008", consumes="application/xml")
-    public void BenchmarkTest00008(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        String data;
-        if (xmlValue.length() > 256) { data = xmlValue.substring(0, 256); }
-        else { data = xmlValue; }
-        String processed = data.matches("^(config|data|index|schema)$") ? data : "config";
-        Files.write(Paths.get("/var/uploads/" + processed), "data".getBytes());
+    @PostMapping("/BenchmarkTest00008")
+    public void BenchmarkTest00008(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fieldValue = field != null ? field : "";
+        String data = String.join(" ", fieldValue.split("[ \\t]+"));
+        String processed = data.matches("^(admin|operator|viewer|auditor)$") ? data : "admin";
+        XPathFactory xpf = XPathFactory.newInstance();
+        XPath xpath = xpf.newXPath();
+        xpath.evaluate("/users/user[@name='" + processed + "']", new org.xml.sax.InputSource(new java.io.StringReader("<users/>")));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

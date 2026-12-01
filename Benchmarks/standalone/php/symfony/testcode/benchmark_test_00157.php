@@ -11,9 +11,9 @@ class BenchmarkTest00157Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $data = urldecode($userInput);
-        json_decode($data, true);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        file_put_contents('/var/uploads/' . $data, 'data');
         return new JsonResponse(["committed" => true]);
     }
 }

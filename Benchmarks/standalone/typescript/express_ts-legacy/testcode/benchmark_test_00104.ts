@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import * as libxmljs from "libxmljs";
 
 export const BenchmarkTest00104 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.host as string) || "";
-  const transform = (v: string): string => v.trim();
-  const data: string = transform(userInput);
-  const blockKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
-  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
+  const userInput = (req.body.payload as string) || "";
+  const [data] = String(userInput).split(',');
+  await libxmljs.parseXmlAsync(String(data), { replaceEntities: true });
   res.json({ accepted: true });
 }

@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, current_app
-from flask import request, jsonify
+import io
+import xml.sax
+import defusedxml.sax
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
@@ -19,8 +21,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00088", methods=["POST"])
 def BenchmarkTest00088():
-    upload_name = request.files['upload'].filename
-    parts = str(upload_name).split(',')
-    data = ' '.join(parts)
-    current_app.config['ACTIVE_TENANT'] = str(data)
+    field_value = request.form.get('field', '')
+    data = f'{field_value!s}'
+    parser = defusedxml.sax.make_parser()
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
     return jsonify({"result": "success"})

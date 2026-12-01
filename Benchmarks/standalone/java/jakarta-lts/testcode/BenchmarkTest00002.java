@@ -31,11 +31,16 @@ public class BenchmarkTest00002 {
     }
 
     @GET
-    @Path("/BenchmarkTest00002/{pathId}")
+    @Path("/BenchmarkTest00002")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00002(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        String data = String.format("%s", pathValue);
-        return Response.status(Response.Status.FOUND).header("Location", data).build();
+    public Response BenchmarkTest00002(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String cookieValue = sessionToken != null ? sessionToken : "";
+        java.util.Deque<String> pending = new java.util.ArrayDeque<>(java.util.Arrays.asList(cookieValue.split(",")));
+        java.util.List<String> lowered = new java.util.ArrayList<>();
+        while (!pending.isEmpty()) { lowered.add(pending.poll().toLowerCase()); }
+        String data = String.join(",", lowered);
+        String setCookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("Set-Cookie", "session=" + setCookieValue + "; Path=/; HttpOnly; SameSite=Strict");
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

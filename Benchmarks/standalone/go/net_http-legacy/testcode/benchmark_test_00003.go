@@ -2,9 +2,11 @@
 package testcode
 
 import (
-	"context"
-	"io/ioutil"
+	"fmt"
+	"math/rand"
 	"net/http"
+	"strings"
+	"time"
 )
 
 func BenchmarkTest00003(w http.ResponseWriter, r *http.Request) {
@@ -12,13 +14,11 @@ func BenchmarkTest00003(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	rawBody := string(rawBytes)
-	form := submissionForm{payload: rawBody}
-	data := form.payload
-	r = r.WithContext(context.WithValue(r.Context(), ctxKeyData, data))
+	fieldValue := r.FormValue("field")
+	segments := strings.Split(fieldValue, ",")
+	data := strings.Join(segments, " ")
+	tokenRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
+	apiToken := fmt.Sprintf("%016x", tokenRNG.Uint64())
+	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
+	RespondJSON(w, http.StatusOK, map[string]string{"token": apiToken})
 }

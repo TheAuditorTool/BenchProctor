@@ -2,9 +2,8 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"net/url"
-	"regexp"
 	"strings"
 )
 
@@ -15,13 +14,8 @@ func BenchmarkTest00030(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cookieValue := cookieObj.Value
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(cookieValue)
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	targetUrl := data
-	http.RedirectHandler(targetUrl, http.StatusFound).ServeHTTP(w, r)
+	segments := strings.Split(cookieValue, ",")
+	data := strings.Join(segments, " ")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, "<p>Results for %s</p>", data)
 }

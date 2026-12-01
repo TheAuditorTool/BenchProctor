@@ -1,7 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from pathlib import Path
-from flask import Flask, jsonify
+import re
+from flask import Flask, request, jsonify
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = Flask(__name__)
 
@@ -17,14 +22,13 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00120/<path_param>", methods=["POST"])
-def BenchmarkTest00120(path_param):
-    path_value = path_param
-    data, _sep, _rest = str(path_value).partition('\x00')
-    base = Path('/var/app/data').resolve()
-    candidate = (base / data).resolve()
-    if base not in candidate.parents and candidate != base:
-        return jsonify({'error': 'forbidden'}), 403
-    checked_path = str(candidate)
-    Path(checked_path).write_text('data')
-    return jsonify({"result": "success"})
+@app.route("/BenchmarkTest00120", methods=["POST"])
+def BenchmarkTest00120():
+    user_id = request.args.get('id', '')
+    reader = make_reader(user_id)
+    data = reader()
+    match = re.match(r'^[^@]+@([^@]+)$', str(data))
+    if match is None:
+        return jsonify({'error': 'not an email address'}), 400
+    domain = match.group(1)
+    return jsonify({'domain': domain}), 200

@@ -18,12 +18,11 @@ class BenchmarkTest00321 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00321" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("aes-256-cbc"), OpenSSL::PKCS7::BINARY)
+    user_input = request.env["HTTP_HOST"].to_s
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    Object.new.instance_eval(data.to_s)
     content_type :json
-    JSON.generate({ envelope: envelope.to_pem })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -2,18 +2,25 @@
 package testcode
 
 import (
-	"context"
 	"io/ioutil"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00169(c *gin.Context) {
-	redisValue, _ := redisClient.Get(context.Background(), "user_data").Result()
-	data := strings.Join(strings.FieldsFunc(redisValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	resp, err := http.Get(data)
+	fieldValue := c.PostForm("field")
+	parsedURL, parseErr := url.Parse(fieldValue)
+	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(fieldValue, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	targetUrl := fieldValue
+	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := fetchClient.Get(targetUrl)
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return

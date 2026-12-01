@@ -11,13 +11,14 @@ class BenchmarkTest00024Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00024
-    user_input = request.host.to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+    user_input = params[:id].to_s
+    data = user_input.gsub("\u0000", "")
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    eval(data)
+    processed = data
+    RubyVM::InstructionSequence.compile(processed.to_s).eval
     render json: { status: "ok" }
   end
 end

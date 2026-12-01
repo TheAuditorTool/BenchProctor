@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const fs = require("fs");
 
 const BenchmarkTest00273 = async (ctx) => {
-  const userInput = ctx.request.headers.origin || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  if (!row) { ctx.status = 404; ctx.body = {error:"not found"}; return; }
-  const value = row.name;
+  const userInput = ctx.query.id || "";
+  const data = decodeURIComponent(userInput);
+  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = data;
+  fs.writeFileSync("/var/uploads/" + processed, "data");
   ctx.body = { ack: true };
 }
 

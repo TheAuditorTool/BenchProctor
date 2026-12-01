@@ -2,19 +2,28 @@
 package testcode
 
 import (
-	"strconv"
-	"strings"
+	"net/http"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00063(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	var data string
-	for _, token := range strings.Split(fieldValue, ",") {
-		data = token
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	requested, _ := strconv.Atoi(data)
-	wrapped := int32(requested + 1)
-	c.Header("X-Wrapped", strconv.Itoa(int(wrapped)))
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	jsonValue := reqBody.Payload
+	var data string
+	if jsonValue != "" {
+		data = jsonValue
+	}
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

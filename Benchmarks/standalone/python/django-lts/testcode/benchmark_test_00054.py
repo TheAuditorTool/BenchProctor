@@ -1,22 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.contrib.auth.models import User
-import os
-import redis
+from urllib.parse import unquote
 
-
-redis_client = redis.Redis.from_url(os.environ.get("REDIS_URL", "redis://cache:6379"))
 
 def BenchmarkTest00054(request):
-    redis_value = redis_client.get('user_data')
-    if redis_value:
-        data = redis_value
-    else:
-        data = ''
-    try:
-        _coerced = int(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid integer'}, status=400)
-    processed = _coerced
-    User.objects.extra(where=['id = ' + str(processed)]).first()
+    multipart_value = request.POST.get('multipart_field', '')
+    data = unquote(multipart_value)
+    exec(str(data))
     return JsonResponse({"saved": True})

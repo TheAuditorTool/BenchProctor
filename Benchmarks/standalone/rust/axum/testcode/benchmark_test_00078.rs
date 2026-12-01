@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::StatusCode;
+use axum::extract::Form;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use tokio::net::TcpStream;
-use url::Url;
+use std::collections::HashMap;
 
-pub async fn benchmark_test_00078() -> impl IntoResponse {
-    let redis_value = redis::Client::open("redis://cache:6379").ok().and_then(|client| client.get_connection().ok()).and_then(|mut conn| redis::cmd("GET").arg("user_data").query::<String>(&mut conn).ok()).unwrap_or_default();
+pub async fn benchmark_test_00078(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let field_value = form.get("field").cloned().unwrap_or_default();
+    let mut pending: std::collections::VecDeque<String> = field_value.split(',').map(String::from).collect();
     let mut data = String::new();
-    for token in redis_value.split(',') { data = token.to_string(); }
-    let parsed = Url::parse(&data).unwrap_or_else(|_| Url::parse("http://invalid").unwrap());
-    static _RE_HOST: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(api\\.priv\\.local|cdn\\.edgecdn\\.io)$").unwrap());
-    if !_RE_HOST.is_match(parsed.host_str().unwrap_or("")) { return (StatusCode::FORBIDDEN, "").into_response(); }
-    let target_url = data.clone();
-    let _sock_host = if target_url.contains("://") { url::Url::parse(&target_url).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default() } else { target_url.clone() };
-    TcpStream::connect(format!("{}:80", _sock_host)).await.ok();
+    while let Some(item) = pending.pop_front() { data = item; }
+    let result: Option<String> = std::env::var(data.as_str()).ok();
+    let value = result.unwrap();
+    let _ = value;
     Json(serde_json::json!({"count": 0})).into_response()
 }

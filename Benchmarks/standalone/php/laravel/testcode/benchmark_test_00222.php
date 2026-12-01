@@ -3,19 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class BenchmarkTest00222Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $pending = explode(',', $userInput);
-        $data = '';
-        while (count($pending)) { $data = array_shift($pending); }
-        $rng = new \Random\Randomizer(new \Random\Engine\Secure());
-        $token = bin2hex($rng->getBytes(16));
-        DB::statement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = $request->input('multipart_field', '');
+        $data = urldecode($userInput);
+        ini_set('yaml.decode_php', '1');
+        $document = yaml_parse((string)$data);
+        return response()->json(['ok' => 1]);
     }
 }

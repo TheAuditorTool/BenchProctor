@@ -11,11 +11,10 @@ class BenchmarkTest00049Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        mt_srand(ctype_digit((string)$data) ? (int)$data : 42);
-        $token = mt_rand();
-        return new JsonResponse(['token' => (string)$token], 200);
+        $userInput = $request->getContent();
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $e) { $data = $userInput; }
+        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
+        return new JsonResponse(["committed" => true]);
     }
 }

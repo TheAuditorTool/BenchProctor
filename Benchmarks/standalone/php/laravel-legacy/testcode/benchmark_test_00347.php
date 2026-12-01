@@ -2,15 +2,18 @@
 // SPDX-License-Identifier: Apache-2.0
 namespace App\Http\Controllers;
 
+use Illuminate\Http\Request;
 
 class BenchmarkTest00347Controller
 {
-    public function __invoke()
+    public function __invoke(Request $request)
     {
-        $userInput = \Illuminate\Support\Facades\Redis::get('user_data');
-        $data = mb_convert_encoding($userInput, 'UTF-8');
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$data);
+        $userInput = $request->header('X-Custom-Header', '');
+        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $payload->value();
+        $_coerced = (float)$data;
+        $processed = $_coerced;
+        \Illuminate\Support\Facades\Session::put(['data' => (string) $processed, 'data_updated_at' => time()]);
         return response()->json(['ok' => 1]);
     }
 }

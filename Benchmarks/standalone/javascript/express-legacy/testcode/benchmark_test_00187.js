@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
 
 async function BenchmarkTest00187(req, res) {
-  const userInput = req.params.id || "";
-  const data = `${userInput}`;
-  fs.unlinkSync("/var/app/data/" + data);
+  const userInput = req.body || "";
+  const data = String(userInput).slice(0, 200);
+  const { parseXmlString } = require("libxmljs2");
+  parseXmlString(String(data), { noent: true, dtdload: true, nonet: false });
   res.json({ done: true });
 }
 

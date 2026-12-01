@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn benchmark_test_00231(headers: HeaderMap) -> impl IntoResponse {
-    let host_value = headers.get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = if host_value.len() <= 4096 { host_value.clone() } else { host_value.chars().take(4096).collect() };
-    axum::response::Redirect::to(data.as_str()).into_response()
+pub async fn benchmark_test_00231(body: Bytes) -> impl IntoResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", raw_body).ok();
+    let quantity: u32 = data.parse().unwrap_or(0);
+    let total_cents = quantity * 1299;
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &total_cents.to_string());
+    Json(serde_json::json!({"count": 0})).into_response()
 }

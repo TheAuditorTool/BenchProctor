@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
 class BenchmarkTest00131 < Sinatra::Base
   before do
@@ -19,12 +18,14 @@ class BenchmarkTest00131 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00131" do
-    user_input = params[:field].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    _doc = Nokogiri::XML(data) { |config| config.nonet.nodtdload }
-    _ = _doc
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    def _normalize_local(v)
+      v.to_s.strip
+    end
+    data = _normalize_local(user_input)
+    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+    domain = match[:domain].downcase
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ domain: domain })
   end
 end

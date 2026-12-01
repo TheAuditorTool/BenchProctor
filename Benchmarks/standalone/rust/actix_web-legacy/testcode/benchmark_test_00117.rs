@@ -1,17 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::HttpResponse;
-use rand::rngs::OsRng;
+use futures_util::StreamExt;
 
 #[actix_web::post("/benchmark_test_00117")]
-pub async fn benchmark_test_00117() -> HttpResponse {
-    let env_value = std::env::var("APP_SETTING").unwrap_or_default();
-    let _prefix: String = env_value.chars().next().map(|c| c.to_lowercase().to_string()).unwrap_or_default();
-    let data = match _prefix.as_str() {
-        "h" => env_value.to_lowercase(),
-        "f" => env_value.to_uppercase(),
-        _ => env_value.trim().to_string(),
+pub async fn benchmark_test_00117(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let multipart_value = {
+        let mut _mv = String::new();
+        if let Some(Ok(mut _field)) = payload.next().await {
+            let mut _buf: Vec<u8> = Vec::new();
+            while let Some(Ok(_chunk)) = _field.next().await {
+                _buf.extend_from_slice(&_chunk);
+            }
+            _mv = String::from_utf8_lossy(&_buf).to_string();
+        }
+        _mv
     };
-    let _token: u64 = rand::random();
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+    fn normalize(value: String) -> String { value.trim().to_string() }
+    let data = normalize(multipart_value.clone());
+    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !_RE_ENUM.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let processed = data.clone();
+    let _ = tokio::fs::read_to_string(format!("/var/app/data/{}", processed)).await;
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

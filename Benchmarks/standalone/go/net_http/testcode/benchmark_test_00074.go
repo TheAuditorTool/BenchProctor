@@ -2,19 +2,21 @@
 package testcode
 
 import (
-	"crypto/sha512"
-	"encoding/hex"
-	"io"
+	"crypto/rand"
+	"fmt"
+	"math/big"
 	"net/http"
-	"strings"
 )
 
 func BenchmarkTest00074(w http.ResponseWriter, r *http.Request) {
-	hostValue := r.Host
-	segments := strings.Split(hostValue, ",")
-	data := strings.Join(segments, " ")
-	digest := sha512.New()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	headerValue := r.Header.Get("X-Custom-Header")
+	data := fmt.Sprintf("%s", headerValue)
+	otpValue, err := rand.Int(rand.Reader, big.NewInt(1000000))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	otpCode := fmt.Sprintf("%06d", otpValue.Int64())
+	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", data, otpCode)
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
 }

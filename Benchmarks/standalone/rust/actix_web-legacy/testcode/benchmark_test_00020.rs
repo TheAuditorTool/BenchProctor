@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
+use actix_web::{HttpRequest, HttpResponse};
 
 #[actix_web::post("/benchmark_test_00020")]
-pub async fn benchmark_test_00020() -> HttpResponse {
-    let comment_value = crate::shared::db_fetch_one("SELECT text FROM comments LIMIT 1");
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(comment_value.clone());
-    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !_RE_ENUM.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let processed = data.clone();
-    return HttpResponse::Ok().content_type("text/html").body(format!("<div>{}</div>", processed));
+pub async fn benchmark_test_00020(req: HttpRequest) -> HttpResponse {
+    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = header_value.replace("\t", " ");
+    use aes::cipher::{BlockEncrypt, KeyInit};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    if let Ok(_aes) = aes::Aes256::new_from_slice(&data_key) {
+        let mut _ciphertext = data.as_bytes().to_vec();
+        let _pad = 16 - _ciphertext.len() % 16;
+        _ciphertext.resize(_ciphertext.len() + _pad, _pad as u8);
+        for _block in _ciphertext.chunks_exact_mut(16) {
+            _aes.encrypt_block(aes::cipher::generic_array::GenericArray::from_mut_slice(_block));
+        }
+        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+    }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

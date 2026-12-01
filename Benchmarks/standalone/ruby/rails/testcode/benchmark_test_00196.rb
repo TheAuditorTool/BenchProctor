@@ -12,9 +12,14 @@ class BenchmarkTest00196Controller < ApplicationController
   end
   def benchmark_test_00196
     user_input = params.require(:user).permit(:name)[:name].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    Rails.application.config.x.announcement = data.to_s
-    render json: { status: "ok" }
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+    return render json: { error: "not found" }, status: 404 if match.nil?
+    domain = match[:domain].downcase
+    render json: { domain: domain }
   end
 end

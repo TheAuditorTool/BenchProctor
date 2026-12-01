@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+from flask import Flask, redirect
+from urllib.parse import urlparse
+from flask import request, jsonify
+import re
 
 
 app = Flask(__name__)
@@ -18,9 +21,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00226", methods=["POST"])
 def BenchmarkTest00226():
-    referer_value = request.headers.get('Referer', '')
-    data = '%s' % (referer_value,)
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    value = label.upper()
-    return jsonify({'plan': value}), 200
+    upload_name = request.files['upload'].filename
+    data = upload_name if upload_name else 'default'
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return jsonify({'error': 'forbidden host'}), 403
+    target_url = data
+    return redirect(str(target_url))

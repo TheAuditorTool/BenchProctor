@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
+const libxmljs = require("libxmljs");
 
 async function BenchmarkTest00072(req, res) {
-  const userInput = req.headers.authorization || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  new Function("return (" + String(parsedNum) + ");")();
+  const userInput = req.body?.payload || "";
+  const payload = { get value() { return userInput; } };
+  const data = payload.value;
+  libxmljs.parseXml(data, { noent: false, dtdload: false, nonet: true });
   res.json({ done: true });
 }
 

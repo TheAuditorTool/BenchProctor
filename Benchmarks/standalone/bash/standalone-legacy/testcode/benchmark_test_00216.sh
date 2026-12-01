@@ -2,11 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00216() {
-  user_input="$HTTP_REFERER"
-  data=""
-  IFS="," read -ra _tokens <<< "${user_input}"
-  for token in "${_tokens[@]}"; do data="$token"; done
-  printf '%s' "$data" | openssl dgst -sha3-256
+  user_input="$HTTP_HOST"
+  _first_line() { IFS= read -r _line; printf '%s' "$_line"; }
+  data=`printf "%s\n" "${user_input}" | _first_line`
+  printf '%s' "$data" | sha512sum
 }
 
 benchmark_test_00216 "$@"

@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
 
 class BenchmarkTest00108 < Sinatra::Base
   before do
@@ -19,14 +18,9 @@ class BenchmarkTest00108 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00108" do
-    user_input = Net::HTTP.get(URI("https://api.intra.net/data"))
-    _prefix = user_input[0,1].downcase
-    data = case _prefix
-           when 'h' then user_input.downcase
-           when 'f' then user_input.upcase
-           else user_input.strip
-           end
-    headers["Location"] = data
-    halt 302
+    user_input = params[:upload][:filename].to_s rescue ""
+    eval(user_input)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

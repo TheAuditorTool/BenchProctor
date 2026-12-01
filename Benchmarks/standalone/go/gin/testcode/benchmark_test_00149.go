@@ -3,7 +3,6 @@ package testcode
 
 import (
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
 
@@ -11,25 +10,25 @@ import (
 )
 
 func BenchmarkTest00149(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	relayPrefix := ""
-	if len(fieldValue) > 0 {
-		relayPrefix = strings.ToLower(fieldValue[:1])
-	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = fieldValue
-	case "f":
-		data = fieldValue
-	default:
-		data = fieldValue
-	}
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		c.String(http.StatusForbidden, "forbidden host")
+	headerValue := c.GetHeader("X-Custom-Header")
+	capture := func() string { return strings.TrimSpace(headerValue) }
+	data := capture()
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	targetUrl := data
-	c.Redirect(http.StatusFound, targetUrl)
+	processed := data
+	lookupStmt, err := DB.Prepare("SELECT id, name FROM users ORDER BY " + processed)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer lookupStmt.Close()
+	rows, err := lookupStmt.Query()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer rows.Close()
+	c.JSON(200, gin.H{"code": "OK"})
 }

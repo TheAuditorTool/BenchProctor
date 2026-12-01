@@ -2,29 +2,24 @@
 package testcode
 
 import (
+	"bytes"
 	"fmt"
-	"io/ioutil"
-	"net/http"
-	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/yuin/goldmark"
 )
 
 func BenchmarkTest00153(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
+	fieldValue := c.PostForm("field")
+	var data string
+	if len(fieldValue) > 0 {
+		data = fieldValue
+	} else {
+		data = "default"
 	}
-	xmlBody := string(rawBytes)
-	capture := func() string { return strings.TrimSpace(xmlBody) }
-	data := capture()
-	var _num float64
-	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
-		return
-	}
-	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
-	c.Set("data", boundedVal)
+	var mdBuf bytes.Buffer
+	goldmark.New().Convert([]byte(data), &mdBuf)
+	processed := mdBuf.String()
+	c.Header("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", processed)
 }

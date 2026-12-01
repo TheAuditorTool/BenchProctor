@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
-from flask import Flask, request, jsonify
+from flask import Flask, abort
+from flask import redirect
+from flask import request
+import json
+from flask import jsonify
 
 
 app = Flask(__name__)
@@ -19,7 +22,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00042", methods=["POST"])
 def BenchmarkTest00042():
-    user_id = request.args.get('id', '')
-    data = f'{user_id!s}'
-    requests.get(str(data))
-    return jsonify({"result": "success"})
+    raw_body = request.get_data(as_text=True)
+    try:
+        data = json.loads(raw_body).get('value', raw_body)
+    except (json.JSONDecodeError, AttributeError):
+        data = raw_body
+    abort(redirect(str(data)))

@@ -1,10 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import StreamingResponse
-import markdown
-import bleach
-import json
-from fastapi.responses import JSONResponse
+import jsonschema
+from starlette.responses import JSONResponse
 
 
 app = FastAPI()
@@ -24,7 +21,14 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00073")
 async def BenchmarkTest00073(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    data = json.loads(raw_body).get('value', '')
-    processed = bleach.clean(markdown.markdown(data))
-    return StreamingResponse(iter(['<div>' + str(processed) + '</div>']), media_type='text/html')
+    user_id = request.query_params.get('id', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(user_id)
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.\\-]+$"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    processed = data
+    request.app.state.active_tenant = str(processed)
+    return {"updated": True}

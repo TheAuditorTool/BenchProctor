@@ -3,8 +3,6 @@ package testcode
 
 import (
 	"net/http"
-	"net/url"
-	"regexp"
 	"strings"
 )
 
@@ -14,12 +12,6 @@ func BenchmarkTest00030(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	authHeader := r.Header.Get("Authorization")
-	data := func(v string) string { return strings.TrimSpace(v) }(authHeader)
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	targetUrl := data
-	http.RedirectHandler(targetUrl, http.StatusFound).ServeHTTP(w, r)
+	data := strings.Join(strings.FieldsFunc(authHeader, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
 }

@@ -6,12 +6,11 @@
 
 void benchmark_test_00431(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    const char *user_input_env = std::getenv("QUERY_STRING");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    try { data = user_input; } catch (...) { data.clear(); }
+    std::string data = !user_input.empty() ? user_input : std::string();
     char *_p = new char[data.size() + 1];
     std::strcpy(_p, data.c_str());
     delete[] _p;
-    delete[] _p;
+    std::cout << _p << std::endl;
 }

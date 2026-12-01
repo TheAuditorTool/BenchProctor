@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "socket"
+require "rexml/document"
 
 class BenchmarkTest00094 < Sinatra::Base
   before do
@@ -19,10 +19,19 @@ class BenchmarkTest00094 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00094" do
-    user_input = params[:q].to_s
-    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
-    TCPSocket.new(URI.parse(data.to_s).host, 80).close
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    def _normalize_local(v)
+      v.to_s.strip
+    end
+    data = _normalize_local(user_input)
+    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    processed = data
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + processed.to_s + "']")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ found: !account.nil? })
   end
 end

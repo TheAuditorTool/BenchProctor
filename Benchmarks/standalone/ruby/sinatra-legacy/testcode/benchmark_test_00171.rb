@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "open3"
 
 class BenchmarkTest00171 < Sinatra::Base
   before do
@@ -18,10 +19,9 @@ class BenchmarkTest00171 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00171" do
-    user_input = request.body.read
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    redirect data
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    data = user_input.gsub("\u0000", "")
+    Open3.capture2e("echo " + data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

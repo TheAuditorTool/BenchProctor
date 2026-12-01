@@ -2,10 +2,10 @@
 package testcode
 
 import (
-	"encoding/base64"
 	"fmt"
-	"io/ioutil"
 	"net/http"
+	"regexp"
+	"strings"
 )
 
 func BenchmarkTest00272(w http.ResponseWriter, r *http.Request) {
@@ -13,16 +13,20 @@ func BenchmarkTest00272(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_fileBytes, _ := ioutil.ReadFile("/var/app/data.txt")
-	fileValue := string(_fileBytes)
-	decodedBytes, _ := base64.StdEncoding.DecodeString(fileValue)
-	data := string(decodedBytes)
-	query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
-	rows, err := DB.Query(query)
-	if err != nil {
+	refererValue := r.Header.Get("Referer")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", refererValue)
+	data := relayBuilder.String()
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	processed := data
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + processed + "'").Scan(&matched).Error; err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer rows.Close()
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

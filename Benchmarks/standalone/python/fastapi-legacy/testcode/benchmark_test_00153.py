@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
+import os
+from starlette.middleware.sessions import SessionMiddleware
 from fastapi import FastAPI, Request
 from starlette.responses import JSONResponse
-from app_runtime import db
+import re
 
 
 app = FastAPI()
+app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
 
 
 @app.middleware("http")
@@ -21,12 +24,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00153")
 async def BenchmarkTest00153(request: Request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    try:
-        _bounded = max(0, min(int(db_value), 2147483647))
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    processed = _bounded
-    requested = int(processed)
-    allocated = min(requested + 1, 2147483647)
-    return JSONResponse({'allocated': allocated}, status_code=200)
+    multipart_value = (await request.form()).get('multipart_field', '')
+    data = '{}'.format(multipart_value)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    request.session['data'] = str(processed)
+    return {"updated": True}

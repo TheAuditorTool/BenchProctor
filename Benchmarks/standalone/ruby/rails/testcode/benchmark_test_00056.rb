@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "nokogiri"
 
 class BenchmarkTest00056Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,12 +12,16 @@ class BenchmarkTest00056Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00056
-    user_input = ENV["APP_INPUT"] || ""
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
+    user_input = cookies[:session_token].to_s
+    _prefix = user_input[0,1].downcase
+    data = case _prefix
+           when 'h' then user_input.downcase
+           when 'f' then user_input.upcase
+           else user_input.strip
+           end
+    _coerced = Float(data, exception: false).to_s
+    parsed_num = _coerced
+    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + parsed_num + "']")
     render json: { status: "ok" }
   end
 end

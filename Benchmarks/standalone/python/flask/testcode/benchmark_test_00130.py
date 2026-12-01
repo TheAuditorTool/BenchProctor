@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, request, jsonify
+from flask import Flask, abort
+from flask import redirect
+from flask import request
+from flask import jsonify
 
 
 app = Flask(__name__)
@@ -19,7 +21,5 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00130", methods=["POST"])
 def BenchmarkTest00130():
-    auth_header = request.headers.get('Authorization', '')
-    data = bytes.fromhex(auth_header).decode('utf-8', 'ignore')
-    os.system('echo ' + str(data))
-    return jsonify({"result": "success"})
+    upload_name = request.files['upload'].filename
+    abort(redirect(str(upload_name)))

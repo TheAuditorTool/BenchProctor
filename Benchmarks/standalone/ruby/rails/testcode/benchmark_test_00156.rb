@@ -11,11 +11,13 @@ class BenchmarkTest00156Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00156
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    data = format("%<value>s", value: user_input)
-    hasher = OpenSSL::Digest.new("SHA256")
-    hasher.update(data.to_s)
-    digest = hasher.hexdigest
-    render json: { digest: digest }
+    user_input = request.body.read
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
+      data = user_input
+    end
+    RubyVM::InstructionSequence.compile(data.to_s).eval
+    render json: { status: "ok" }
   end
 end

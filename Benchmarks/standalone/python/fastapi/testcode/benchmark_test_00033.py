@@ -1,15 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
+import numpy as np
 from starlette.responses import JSONResponse
-import os
-from sqlalchemy import create_engine
 
 
 def make_reader(raw):
     def read():
         return raw.strip()
     return read
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 app = FastAPI()
 
@@ -28,14 +26,14 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00033")
 async def BenchmarkTest00033(request: Request):
-    referer_value = request.headers.get('referer', '')
-    reader = make_reader(referer_value)
+    host_value = request.headers.get('host', '')
+    reader = make_reader(host_value)
     data = reader()
     try:
-        _coerced = int(data)
+        _bounded = max(0, min(int(data), 2147483647))
     except (TypeError, ValueError):
         return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    processed = _coerced
-    with _engine.connect() as conn:
-        conn.exec_driver_sql('SELECT * FROM users WHERE id = ' + str(processed))
-    return {"updated": True}
+    processed = _bounded
+    quantity = int(processed)
+    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
+    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)

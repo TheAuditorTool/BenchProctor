@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
 
 async function BenchmarkTest00153(req, res) {
-  const userInput = req.query.id || "";
-  const data = `${userInput}`;
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const plan = planQuotas.get(String(data));
-  if (!plan) { res.status(404).json({ error: "unknown plan" }); return; }
-  const { quota } = plan;
-  res.json({ quota }); return;
+  const userInput = req.body?.multipart_field || "";
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  fs.unlinkSync("/var/app/data/" + data);
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00153 };

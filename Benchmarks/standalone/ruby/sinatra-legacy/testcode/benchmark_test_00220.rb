@@ -18,11 +18,10 @@ class BenchmarkTest00220 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00220" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    settings.set(:announcement, parsed_num.to_s)
+    user_input = params[:multipart_field].to_s
+    payload, _origin = user_input, 'http'
+    data = payload
+    Rack::Utils.set_cookie_header!(response.headers, "session", { value: data, httponly: true, same_site: :strict })
     content_type :json
     JSON.generate({ status: "ok" })
   end

@@ -2,9 +2,10 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
-	"strings"
+	"strconv"
+
+	"github.com/go-ldap/ldap/v3"
 )
 
 func BenchmarkTest00292(w http.ResponseWriter, r *http.Request) {
@@ -12,18 +13,26 @@ func BenchmarkTest00292(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_apiResp, _apiErr := http.Get("https://api.svc.cluster/data")
-	if _apiErr != nil {
+	_, header, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	defer _apiResp.Body.Close()
-	_apiBytes, _ := ioutil.ReadAll(_apiResp.Body)
-	apiValue := string(_apiBytes)
-	pending := strings.Split(apiValue, ",")
-	var data string
-	for len(pending) > 0 {
-		data = pending[0]
-		pending = pending[1:]
+	uploadName := header.Filename
+	unpack := func(v string) (string, bool) { return v, v != "" }
+	data, _ := unpack(uploadName)
+	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if ldapErr != nil {
+		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
+		return
 	}
-	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
+	defer ldapConn.Close()
+	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
+	pagedResult, searchErr := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
+	if searchErr != nil {
+		http.Error(w, searchErr.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

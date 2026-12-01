@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 import os
-from flask import Flask, session
+from flask import Flask, make_response
 from flask import request, jsonify
-import re
+import urllib.parse
 
 
 app = Flask(__name__)
@@ -22,10 +22,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00217", methods=["POST"])
 def BenchmarkTest00217():
-    referer_value = request.headers.get('Referer', '')
-    data = ' '.join(str(referer_value).split())
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    session['data'] = str(processed)
-    return jsonify({"result": "success"})
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    data = '{}'.format(json_value)
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
+    return resp

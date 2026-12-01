@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "socket"
 
 class BenchmarkTest00136Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,9 +12,9 @@ class BenchmarkTest00136Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00136
-    user_input = Comment.first&.text.to_s
-    data = user_input.gsub("\u0000", "")
-    digest = Digest::SHA256.base64digest(data.to_s)
-    render json: { digest: digest }
+    user_input = request.host.to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    TCPSocket.new(URI.parse(data.to_s).host, 80).close
+    render json: { status: "ok" }
   end
 end

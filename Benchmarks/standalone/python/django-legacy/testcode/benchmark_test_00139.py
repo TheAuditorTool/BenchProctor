@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from pathlib import Path
+import json
+from lxml import etree
 
 
 def BenchmarkTest00139(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    parts = str(origin_value).split(',')
-    data = ' '.join(parts)
-    allowed = {'config.json', 'index.html', 'readme.md'}
-    if data not in allowed:
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    checked_path = '/var/app/data/' + data
-    Path(checked_path).write_text('data')
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    pending = list(str(json_value).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
+    etree.fromstring(str(data).encode(), _parser)
     return JsonResponse({"saved": True})

@@ -6,23 +6,31 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
 func BenchmarkTest00006(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	segments := strings.Split(fieldValue, ",")
-	data := strings.Join(segments, " ")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
-	if !validPattern.MatchString(data) {
+	uaValue := c.GetHeader("User-Agent")
+	var data string
+	for _, token := range strings.Split(uaValue, ",") {
+		data = token
+	}
+	validate := validator.New()
+	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(fl.Field().String())
+	})
+	if err := validate.Var(data, "schema"); err != nil {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
 	processed := data
-	var matched []User
-	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + processed + "'").Scan(&matched).Error; err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
+	if xmlErr != nil {
+		c.String(http.StatusInternalServerError, xmlErr.Error())
 		return
 	}
+	xmlquery.FindOne(xmlDoc, "//user[@name='"+processed+"']")
 	c.JSON(200, gin.H{"code": "OK"})
 }

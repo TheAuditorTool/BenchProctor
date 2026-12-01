@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 async function BenchmarkTest00263(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const { DataSource } = require("typeorm");
-  const _dataSource = new DataSource({ type: "sqlite", database: ":memory:" });
-  await _dataSource.initialize();
-  await _dataSource.createQueryBuilder().select("u.id").from("users", "u").where("u.name = '" + data + "'").getRawMany();
-  res.json({ done: true });
+  const userInput = req.headers.host || "";
+  const parts = [];
+  for (const token of String(userInput).split(',')) { parts.push(token); }
+  const data = parts.join(',');
+  const quantity = parseInt(String(data), 10);
+  const totalCents = Math.imul(quantity, 1999);
+  res.json({ quantity, totalCents }); return;
 }
 
 module.exports = { BenchmarkTest00263 };

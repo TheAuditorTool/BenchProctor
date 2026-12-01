@@ -16,6 +16,7 @@ struct Response {
     void set_header(const std::string &key, const std::string &val);
     void set_redirect(const std::string &url, int status);
     int status;
+    std::string body;
 };
 struct Result {};
 struct Client {
@@ -36,10 +37,12 @@ enum { XML_PARSE_NOENT = 2, XML_PARSE_DTDLOAD = 4, XML_PARSE_DTDVALID = 16, XML_
 
 void benchmark_test_00069(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
+    std::string user_input = req.get_header_value("Referer");
+    std::string data;
+    if (!user_input.empty()) data = user_input;
     static const std::regex _schema("^[a-zA-Z0-9 _.%~\\-]+$");
-    if (!std::regex_match(user_input, _schema)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string arg = user_input;
+    if (!std::regex_match(data, _schema)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string arg = data;
     std::string _xsrc = "<users><user name=\"admin\" role=\"root\"/></users>";
     xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
     xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);

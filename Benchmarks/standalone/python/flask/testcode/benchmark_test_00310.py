@@ -1,22 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from sqlalchemy import text
-from flask import Flask, request, jsonify
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from flask import Flask, request
+from flask import jsonify
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
 
 app = Flask(__name__)
 
@@ -34,13 +19,6 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00310", methods=["POST"])
 def BenchmarkTest00310():
-    ua_value = request.headers.get('User-Agent', '')
-    data = '%s' % str(ua_value)
-    try:
-        _coerced = int(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    processed = _coerced
-    with Session(_engine) as _session:
-        _session.query(User).from_statement(text('SELECT * FROM users WHERE id = ' + str(processed))).all()
-    return jsonify({"result": "success"})
+    upload_name = request.files['upload'].filename
+    data = '{}'.format(upload_name)
+    return '', 302, {'Location': str(data)}

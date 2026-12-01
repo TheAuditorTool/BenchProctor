@@ -2,11 +2,8 @@
 package testcode
 
 import (
-	"crypto/sha1"
-	"encoding/hex"
-	"io"
+	"io/ioutil"
 	"net/http"
-	"strings"
 )
 
 func BenchmarkTest00043(w http.ResponseWriter, r *http.Request) {
@@ -14,11 +11,12 @@ func BenchmarkTest00043(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	pathValue := strings.TrimPrefix(r.URL.Path, "/api/")
-	segments := strings.Split(pathValue, ",")
-	data := strings.Join(segments, " ")
-	digest := sha1.New()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	_, header, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
+		return
+	}
+	uploadName := header.Filename
+	ioutil.WriteFile("/var/app/data/"+uploadName, []byte("data"), 0644)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

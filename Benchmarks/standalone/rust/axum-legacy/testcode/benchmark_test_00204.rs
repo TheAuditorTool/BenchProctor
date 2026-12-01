@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
+use axum::extract::Form;
 use axum::response::IntoResponse;
+use std::collections::HashMap;
 
-pub async fn benchmark_test_00204(headers: HeaderMap) -> impl IntoResponse {
-    let referer_value = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data: String = referer_value.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| referer_value.clone());
-    (StatusCode::FOUND, [(axum::http::header::LOCATION, data.clone())]).into_response()
+pub async fn benchmark_test_00204(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let field_value = form.get("field").cloned().unwrap_or_default();
+    let data = field_value.to_string();
+    return ([("content-type", "text/html")], format!("<div>{}</div>", data)).into_response();
 }

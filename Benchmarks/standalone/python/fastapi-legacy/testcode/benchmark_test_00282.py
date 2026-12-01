@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from pydantic import BaseModel
-import defusedxml.ElementTree
+from starlette.responses import StreamingResponse
 from fastapi.responses import JSONResponse
 
 
-class UserInput(BaseModel):
-    payload: str = ''
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = FastAPI()
 
@@ -24,11 +25,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00282")
-async def BenchmarkTest00282(request: Request, req: UserInput):
-    json_value = req.payload
-    parts = []
-    for token in str(json_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    defusedxml.ElementTree.fromstring(str(data))
-    return {"updated": True}
+async def BenchmarkTest00282(request: Request):
+    cookie_value = request.cookies.get('session_token', '')
+    reader = make_reader(cookie_value)
+    data = reader()
+    return StreamingResponse(iter(['<div>' + str(data) + '</div>']), media_type='text/html')

@@ -2,11 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00029() {
-  user_input="$HTTP_X_CUSTOM_HEADER"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=`make_reader`
-  echo "data" > "/var/uploads/$data"
+  user_input="$QUERY_STRING"
+  data="${user_input//$'\x00'/}"
+  echo -n "$data" | sha256sum
 }
 
 benchmark_test_00029 "$@"

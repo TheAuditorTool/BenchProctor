@@ -5,18 +5,16 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
 #[Route('/BenchmarkTest00176', methods: ['POST'])]
 class BenchmarkTest00176Controller
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->getContent();
-        $data = (!empty($userInput)) ? $userInput : '';
-        $salt = random_bytes(16);
-        $rc4 = new \phpseclib4\Crypt\RC4();
-        $rc4->setKey(hash_hmac('sha256', $salt, (string) getenv('DATA_ENC_KEY'), true));
-        $ciphertext = $salt . $rc4->encrypt((string)$data);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $data = ($userInput !== null) ? $userInput : '';
+        $conn->executeQuery('SELECT * FROM users WHERE id = \'' . $data . '\'');
         return new JsonResponse(["committed" => true]);
     }
 }

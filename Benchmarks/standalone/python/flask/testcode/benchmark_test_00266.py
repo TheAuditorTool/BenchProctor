@@ -1,5 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+from flask import Flask, Response
+import markdown
+import bleach
+from flask import request
+from flask import jsonify
 
 
 app = Flask(__name__)
@@ -18,7 +22,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00266", methods=["POST"])
 def BenchmarkTest00266():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    data = '%s' % str(forwarded_ip)
-    exec(str(data))
-    return jsonify({"result": "success"})
+    ua_value = request.headers.get('User-Agent', '')
+    processed = bleach.clean(markdown.markdown(ua_value))
+    resp = Response(mimetype='text/html')
+    resp.stream.write('<div>' + str(processed) + '</div>')
+    return resp

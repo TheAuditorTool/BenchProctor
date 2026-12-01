@@ -2,22 +2,32 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/json"
+	"crypto/sha1"
+	"encoding/hex"
+	"io"
+	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/yuin/goldmark"
 )
 
 func BenchmarkTest00036(c *gin.Context) {
-	var dbValue string
-	DB.QueryRow("SELECT name FROM users LIMIT 1").Scan(&dbValue)
-	var parsed map[string]interface{}
-	json.Unmarshal([]byte(dbValue), &parsed)
-	data, _ := parsed["value"].(string)
-	var mdBuf bytes.Buffer
-	goldmark.New().Convert([]byte(data), &mdBuf)
-	processed := mdBuf.String()
-	htmlOut := "<div>" + processed + "</div>"
-	c.Data(200, "text/html", []byte(htmlOut))
+	multipartValue := c.PostForm("multipart_field")
+	relayPrefix := ""
+	if len(multipartValue) > 0 {
+		relayPrefix = strings.ToLower(multipartValue[:1])
+	}
+	var data string
+	switch relayPrefix {
+	case "h":
+		data = multipartValue
+	case "f":
+		data = multipartValue
+	default:
+		data = multipartValue
+	}
+	digest := sha1.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

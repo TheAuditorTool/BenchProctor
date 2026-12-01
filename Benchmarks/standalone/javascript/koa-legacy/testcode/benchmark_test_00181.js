@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
 
 const BenchmarkTest00181 = async (ctx) => {
-  const userInput = ctx.request.headers["x-custom-header"] || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  ctx.app.context.announcement = String(data);
+  const userInput = ctx.request.body || "";
+  if (!/^(asc|desc|name|created)$/.test(String(userInput))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = userInput;
+  fs.unlinkSync("/var/app/data/" + processed);
   ctx.body = { ack: true };
 }
 

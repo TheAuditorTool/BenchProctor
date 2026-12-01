@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00208() {
-  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
-  printf -v data "%s" "${user_input}"
-  echo -n "$data" | sha256sum
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  data="${user_input:-default}"
+  cat "/var/app/data/$data"
 }
 
 benchmark_test_00208 "$@"

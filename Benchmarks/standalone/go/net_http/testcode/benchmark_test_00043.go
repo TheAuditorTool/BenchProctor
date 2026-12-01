@@ -2,17 +2,21 @@
 package testcode
 
 import (
-	"crypto/sha3"
-	"encoding/hex"
+	"fmt"
 	"net/http"
+	"strconv"
 )
 
 func BenchmarkTest00043(w http.ResponseWriter, r *http.Request) {
-	originValue := r.Header.Get("Origin")
-	form := submissionForm{payload: originValue}
-	data := form.payload
-	strongDigest := sha3.New256()
-	strongDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(strongDigest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	refererValue := r.Header.Get("Referer")
+	data := fmt.Sprintf("%s", refererValue)
+	const unitPriceCents int32 = 129999
+	quantity, err := strconv.ParseInt(data, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		return
+	}
+	lineTotal := int32(quantity) * unitPriceCents
+	DB.Exec("INSERT INTO invoice_lines (sku, qty, total_cents) VALUES ($1, $2, $3)", "SKU-4410", quantity, lineTotal)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

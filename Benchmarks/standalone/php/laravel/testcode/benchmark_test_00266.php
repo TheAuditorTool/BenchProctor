@@ -8,13 +8,13 @@ class BenchmarkTest00266Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $_coerced = max(0, min((int)$data, 1048576));
-        $boundedVal = $_coerced;
-        $requested = (int) $boundedVal;
-        $allocated = $requested + 1;
-        return response()->json(['allocated' => $allocated], 200);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $thunk = function () use ($userInput) { return trim($userInput); };
+        $data = $thunk();
+        $salt = random_bytes(16);
+        $rc4 = new \phpseclib4\Crypt\RC4();
+        $rc4->setKey(hash_hmac('sha256', $salt, (string) getenv('DATA_ENC_KEY'), true));
+        $ciphertext = $salt . $rc4->encrypt((string)$data);
+        return response()->json(['ok' => 1]);
     }
 }

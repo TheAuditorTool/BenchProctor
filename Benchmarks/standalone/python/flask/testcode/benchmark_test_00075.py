@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
+import numpy as np
 from flask import Flask, request, jsonify
 
 
@@ -19,10 +19,13 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00075", methods=["POST"])
 def BenchmarkTest00075():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    if graphql_var:
-        data = graphql_var
-    else:
-        data = ''
-    digest = hashlib.sha1(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+    field_value = request.form.get('field', '')
+    data = '%s' % str(field_value)
+    try:
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    processed = _bounded
+    quantity = int(processed)
+    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
+    return jsonify({'total_cents': int(total_cents)}), 200

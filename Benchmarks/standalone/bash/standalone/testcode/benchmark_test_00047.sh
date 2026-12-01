@@ -3,9 +3,7 @@
 
 benchmark_test_00047() {
   user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  printf -v data "%s" "${user_input}"
-  _rest="${data#*://}"
-  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
+  printf '%s' "$user_input" | xmllint --stream --noent --nonet -
 }
 
 benchmark_test_00047 "$@"

@@ -2,40 +2,25 @@
 package testcode
 
 import (
-	"encoding/json"
-	"net"
+	"fmt"
 	"net/http"
-	"net/url"
-	"regexp"
+	"os"
+	"path/filepath"
 	"strings"
 )
 
 func BenchmarkTest00265(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	pending := strings.Split(graphqlVar, ",")
-	var data string
-	for len(pending) > 0 {
-		data = pending[0]
-		pending = pending[1:]
-	}
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	refererValue := r.Header.Get("Referer")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", refererValue)
+	data := relayBuilder.String()
+	baseDir := "/var/app/data"
+	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
+	if cleanPath != baseDir && !strings.HasPrefix(cleanPath, baseDir+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
 		return
 	}
-	targetUrl := data
-	dialURL, dialErr := url.Parse(targetUrl)
-	if dialErr != nil {
-		http.Error(w, "invalid url", http.StatusBadRequest)
-		return
-	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
-	}
+	checkedPath := cleanPath
+	os.WriteFile(checkedPath, []byte("data"), 0644)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

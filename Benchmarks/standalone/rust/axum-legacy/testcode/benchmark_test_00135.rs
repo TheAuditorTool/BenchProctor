@@ -2,11 +2,15 @@
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn benchmark_test_00135() -> impl IntoResponse {
-    let db_value = crate::shared::db_fetch_one("SELECT name FROM users LIMIT 1");
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(db_value.clone());
-    use sha1::Digest;
-    let _ = sha1::Sha1::new().chain_update(data.as_bytes()).finalize();
+pub async fn benchmark_test_00135(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let upload_name = {
+        let mut _fname = String::new();
+        while let Ok(Some(_field)) = multipart.next_field().await {
+            if let Some(_f) = _field.file_name() { _fname = _f.to_string(); break; }
+        }
+        _fname
+    };
+    let data = upload_name.replace("\t", " ");
+    crate::shared::set_cookie(&format!("session={}; HttpOnly; SameSite=Strict", data));
     Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -3,16 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class BenchmarkTest00255Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        [$data] = [$userInput, 'http'];
-        $result = DB::table('users')->where('id', $data)->first();
-        $value = $result->name;
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('User-Agent', '');
+        $pending = explode(',', $userInput);
+        $data = '';
+        while (count($pending)) { $data = array_shift($pending); }
+        $response = response()->json(['ok' => 1]);
+        $response->header('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
+        return $response;
     }
 }

@@ -8,9 +8,13 @@ class BenchmarkTest00026Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        \App\Models\User::where('id', $data)->get();
-        return response()->json(['ok' => 1]);
+        $userInput = $request->query('id', '');
+        [$data] = [$userInput, 'http'];
+        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $processed = $data;
+        $stream = function () use ($processed) {
+            echo '<div class="comment">' . $processed . '</div>';
+        };
+        return response()->stream($stream, 200, ['Content-Type' => 'text/html']);
     }
 }

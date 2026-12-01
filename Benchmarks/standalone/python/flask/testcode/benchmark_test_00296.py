@@ -1,24 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from sqlalchemy import text
-import re
-from urllib.parse import unquote
-from flask import Flask, request, jsonify
+from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
+from cryptography.hazmat.primitives.ciphers import Cipher
+from flask import Flask, jsonify
 import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+import hashlib
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = Flask(__name__)
 
@@ -34,13 +25,13 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00296", methods=["POST"])
-def BenchmarkTest00296():
-    referer_value = request.headers.get('Referer', '')
-    data = unquote(referer_value)
-    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    with Session(_engine) as _session:
-        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(processed) + "'")).all()
-    return jsonify({"result": "success"})
+@app.route("/BenchmarkTest00296/<path_param>", methods=["POST"])
+def BenchmarkTest00296(path_param):
+    path_value = path_param
+    reader = make_reader(path_value)
+    data = reader()
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    algorithm = ARC4(key)
+    encryptor = Cipher(algorithm, mode=None).encryptor()
+    ciphertext = encryptor.update(str(data).encode()) + encryptor.finalize()
+    return jsonify({'length': len(ciphertext)}), 200

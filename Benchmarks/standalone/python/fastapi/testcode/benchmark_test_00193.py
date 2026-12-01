@@ -1,13 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import RedirectResponse
-from fastapi.responses import JSONResponse
+import os
+from starlette.responses import JSONResponse
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 app = FastAPI()
 
@@ -24,9 +19,13 @@ async def _handle_unexpected(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"error": "internal"})
 
 
-@app.post("/BenchmarkTest00193")
-async def BenchmarkTest00193(request: Request):
-    origin_value = request.headers.get('origin', '')
-    reader = make_reader(origin_value)
-    data = reader()
-    return RedirectResponse(url=str(data))
+@app.post("/BenchmarkTest00193/{id}")
+async def BenchmarkTest00193(request: Request, id: str):
+    path_value = id
+    parts = str(path_value).split(',')
+    data = ' '.join(parts)
+    if data not in ('ls', 'cat', 'date', 'whoami'):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    processed = data
+    os.system('echo ' + str(processed))
+    return {"updated": True}

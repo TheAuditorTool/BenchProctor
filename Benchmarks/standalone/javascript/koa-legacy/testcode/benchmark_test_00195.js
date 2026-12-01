@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
 
 const BenchmarkTest00195 = async (ctx) => {
-  const userInput = (ctx.request.files && ctx.request.files.file && ctx.request.files.file.name) || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  nodeSerialize.unserialize(data);
+  const userInput = ctx.request.rawBody || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const { parseXmlString } = require("libxmljs2");
+  parseXmlString(String(data), { noent: false, dtdload: false, nonet: true });
   ctx.body = { ack: true };
 }
 

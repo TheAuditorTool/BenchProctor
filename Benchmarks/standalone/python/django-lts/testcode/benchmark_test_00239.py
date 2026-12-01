@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-import os
-import hashlib
+import subprocess
+from pydantic import Field, ValidationError, create_model
 
 
 def BenchmarkTest00239(request):
     auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    data = '%s' % (auth_header,)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+    data = str(auth_header).replace('\x00', '')
+    try:
+        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9_.%]+$")))(value=str(data))
+    except ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    processed = data
+    subprocess.run('echo ' + str(processed), shell=True)
+    return JsonResponse({"saved": True})

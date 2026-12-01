@@ -2,10 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00026() {
-  user_input="$HTTP_HOST"
+  user_input="$HTTP_AUTHORIZATION"
   if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  checked_path="/var/app/data/`basename -- "$data"`"
-  cat "$checked_path"
+  curl -s --max-time 10 -- "$data"
 }
 
 benchmark_test_00026 "$@"

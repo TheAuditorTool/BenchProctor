@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 async function BenchmarkTest00204(req, res) {
-  const userInput = req.headers.referer || "";
-  const data = `${userInput}`;
-  const axios = require("axios");
-  const outbound = { method: "get", url: String(data), timeout: 5000 };
-  await axios.request(outbound);
-  res.json({ done: true });
+  const userInput = req.cookies.session_token || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+  const boundedVal = _coerced;
+  const recordCount = boundedVal;
+  if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { res.status(400).json({ error: "too many records" }); return; }
+  const table = new ArrayBuffer(recordCount * 64);
+  res.json({ allocated: table.byteLength }); return;
 }
 
 module.exports = { BenchmarkTest00204 };

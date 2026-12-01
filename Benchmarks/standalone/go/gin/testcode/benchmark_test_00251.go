@@ -2,30 +2,17 @@
 package testcode
 
 import (
-	"net/http"
-	"net/url"
-	"strings"
+	"fmt"
+	"html"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00251(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	pending := strings.Split(refererValue, ",")
-	var data string
-	for len(pending) > 0 {
-		data = pending[0]
-		pending = pending[1:]
-	}
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
-	}
-	upstream := upstreams[data]
-	if upstream == nil {
-		c.String(http.StatusNotFound, "unknown service")
-		return
-	}
-	upstreamHost := upstream.Host
-	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
+	uaValue := c.GetHeader("User-Agent")
+	unpack := func(v string) (string, bool) { return v, v != "" }
+	data, _ := unpack(uaValue)
+	processed := html.EscapeString(data)
+	c.Header("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", processed)
 }

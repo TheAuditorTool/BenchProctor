@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 
 const BenchmarkTest00303 = async (ctx) => {
-  const userInput = ctx.request.headers["x-custom-header"] || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
-  ctx.body = { fingerprint: Buffer.from(digest).toString("hex") }; return;
+  const userInput = ctx.request.headers["user-agent"] || "";
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)[1];
+  ctx.body = { domain }; return;
 }
 
 module.exports = { BenchmarkTest00303 };

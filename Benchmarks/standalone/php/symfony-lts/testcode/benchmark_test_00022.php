@@ -11,11 +11,14 @@ class BenchmarkTest00022Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('session', (string)$data, 0, '/', null, false, true, false, 'Strict'));
-        return $resp;
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
+        return new JsonResponse(["committed" => true]);
     }
 }

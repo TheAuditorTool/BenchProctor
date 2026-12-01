@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
+from django.http import JsonResponse
 
 
 def BenchmarkTest00056(request):
-    user_id = request.GET.get('id', '')
-    kind = 'json' if str(user_id).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(user_id).strip()
-        case _:
-            data = str(user_id)
-    with open('/var/app/data/' + str(data), 'r') as fh:
-        content = fh.read()
-    return HttpResponse(content)
+    upload_name = request.FILES['upload'].name
+    parts = []
+    for token in str(upload_name).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    label = plan_labels.get(str(data))
+    if label is None:
+        return JsonResponse({'error': 'unknown plan'}, status=404)
+    value = label.upper()
+    return JsonResponse({'plan': value}, status=200)

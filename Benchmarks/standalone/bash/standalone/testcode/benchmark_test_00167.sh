@@ -2,13 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00167() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  normalize() { local _v="$1"; printf "%s" "$_v" | tr -d "\r\n"; }
-  data=$(normalize "$user_input")
-  _schema_re='^[a-zA-Z0-9 %._-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  timeout 10 sh -c "getent passwd $processed"
+  user_input="$(sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1)"
+  mapfile -t _mapped < <(printf "%s\n" "${user_input}")
+  data="${_mapped[0]}"
+  echo "$data" | openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 -pass env:DATA_ENC_KEY -out /dev/null
 }
 
 benchmark_test_00167 "$@"

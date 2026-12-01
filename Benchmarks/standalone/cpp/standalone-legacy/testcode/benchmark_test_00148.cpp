@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
 
-void benchmark_test_00148(int, char **)
+void benchmark_test_00148(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("USER_COMMENT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
     std::string data;
-    try { data = user_input; } catch (...) { data.clear(); }
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::printf("Set-Cookie: session=%s; HttpOnly; SameSite=Strict; Path=/\r\n", _ckval.c_str());
+    data.reserve(user_input.size());
+    for (char _c : user_input) data.push_back(_c);
+    size_t _n = data.size();
+    int _mode;
+    if (_n > 64) _mode = 2;
+    else if (_n > 0) _mode = 1;
+    std::cout << _mode << std::endl;
 }

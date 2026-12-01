@@ -2,24 +2,25 @@
 package testcode
 
 import (
+	"io/ioutil"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00240(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(authHeader)
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
+	hostValue := c.Request.Host
+	pending := strings.Split(hostValue, ",")
+	var data string
+	for len(pending) > 0 {
+		data = pending[0]
+		pending = pending[1:]
 	}
-	if result == nil {
-		c.String(404, "not found")
+	content, err := ioutil.ReadFile("/var/app/data/" + data)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"name": *result})
+	c.Data(200, "text/plain", content)
 }

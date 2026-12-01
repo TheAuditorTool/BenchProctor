@@ -3,17 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class BenchmarkTest00277Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        $data = sprintf('%s', $userInput);
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $data . "']");
+        $userInput = $request->header('X-Custom-Header', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        DB::select('SELECT * FROM users WHERE id = \'' . $data . '\'');
         return response()->json(['ok' => 1]);
     }
 }

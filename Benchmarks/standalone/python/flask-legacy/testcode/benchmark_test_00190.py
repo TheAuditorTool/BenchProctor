@@ -1,22 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from sqlalchemy import text
 from flask import Flask, request, jsonify
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
 
 app = Flask(__name__)
 
@@ -35,8 +19,11 @@ def _handle_unexpected(exc):
 @app.route("/BenchmarkTest00190", methods=["POST"])
 def BenchmarkTest00190():
     user_id = request.args.get('id', '')
-    parts = str(user_id).split(',')
-    data = ' '.join(parts)
-    with Session(_engine) as _session:
-        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
+    data = f'{user_id!s}'
+    try:
+        _coerced = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    processed = _coerced
+    eval(str(processed))
     return jsonify({"result": "success"})

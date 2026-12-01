@@ -2,8 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "bunny"
-require "open-uri"
 
 class BenchmarkTest00215Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -13,10 +11,9 @@ class BenchmarkTest00215Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00215
-    user_input = Bunny.new(ENV.fetch("AMQP_URL", "amqp://guest:guest@broker:5672/%2F")).start.create_channel.queue("app-events", durable: true).pop[2].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    URI.open(data).read
+    user_input = request.referer.to_s
+    data = sprintf("%s", user_input)
+    ActiveRecord::Base.connection.execute("SELECT * FROM users WHERE id = '" + data + "'")
     render json: { status: "ok" }
   end
 end

@@ -1,8 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
+import yaml
 from flask import Flask, request, jsonify
-import json
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = Flask(__name__)
 
@@ -20,10 +24,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00274", methods=["POST"])
 def BenchmarkTest00274():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    try:
-        data = json.loads(graphql_var).get('value', graphql_var)
-    except (json.JSONDecodeError, AttributeError):
-        data = graphql_var
-    digest = hashlib.sha1(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+    xml_value = request.get_data(as_text=True)
+    reader = make_reader(xml_value)
+    data = reader()
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return jsonify({"result": "success"})

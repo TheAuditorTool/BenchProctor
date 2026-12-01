@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from app_runtime import db
-from fastapi.responses import JSONResponse
+from starlette.responses import StreamingResponse
+from starlette.responses import JSONResponse
+import re
 
 
 app = FastAPI()
@@ -21,9 +22,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00251")
 async def BenchmarkTest00251(request: Request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = '%s' % str(db_value)
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    exec(str(processed))
-    return {"updated": True}
+    ua_value = request.headers.get('user-agent', '')
+    data = '{}'.format(ua_value)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    return StreamingResponse(iter(['<div>' + str(processed) + '</div>']), media_type='text/html')

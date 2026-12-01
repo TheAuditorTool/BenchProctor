@@ -2,20 +2,27 @@
 package testcode
 
 import (
-	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00255(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	data := strings.Join(strings.FieldsFunc(authHeader, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
+	refererValue := c.GetHeader("Referer")
+	relayPrefix := ""
+	if len(refererValue) > 0 {
+		relayPrefix = strings.ToLower(refererValue[:1])
 	}
-	c.JSON(http.StatusOK, map[string]string{"name": *result})
+	var data string
+	switch relayPrefix {
+	case "h":
+		data = refererValue
+	case "f":
+		data = refererValue
+	default:
+		data = refererValue
+	}
+	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+	c.JSON(200, gin.H{"code": "OK"})
 }

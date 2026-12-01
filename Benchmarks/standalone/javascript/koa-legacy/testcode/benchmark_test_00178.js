@@ -2,13 +2,8 @@
 const libxmljs = require("libxmljs");
 
 const BenchmarkTest00178 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
+  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
+  const data = userInput != null ? userInput : '';
   await libxmljs.parseXmlAsync(String(data), { replaceEntities: false });
   ctx.body = { ack: true };
 }

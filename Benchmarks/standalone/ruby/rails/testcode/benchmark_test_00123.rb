@@ -12,9 +12,13 @@ class BenchmarkTest00123Controller < ApplicationController
   end
   def benchmark_test_00123
     user_input = request.headers["X-Custom-Header"].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    session[:data] = data.to_s
-    render json: { status: "ok" }
+    payload, _origin = user_input, 'http'
+    data = payload
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    render html: ("<div>" + processed + "</div>").html_safe
   end
 end

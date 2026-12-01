@@ -1,9 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from fastapi import Form
-from starlette.responses import JSONResponse
-import ctypes
+import urllib.request
+from fastapi.responses import JSONResponse
 
+
+class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
 
 app = FastAPI()
 
@@ -21,11 +27,12 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00036")
-async def BenchmarkTest00036(request: Request, field: str = Form('')):
-    field_value = field
+async def BenchmarkTest00036(request: Request):
+    cookie_value = request.cookies.get('session_token', '')
     def normalize(value):
         return value.strip()
-    data = normalize(field_value)
-    requested = int(str(data))
-    wrapped = ctypes.c_int32(requested + 1).value
-    return JSONResponse({'wrapped': wrapped}, status_code=200)
+    data = normalize(cookie_value)
+    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(outbound, timeout=10) as upstream:
+        upstream.read()
+    return {"updated": True}

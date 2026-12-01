@@ -3,10 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00214 < Sinatra::Base
   before do
@@ -22,10 +18,12 @@ class BenchmarkTest00214 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00214" do
-    user_input = DB[:comments].first&.fetch(:text, "").to_s
-    data = user_input.gsub("\u0000", "")
-    digest = Digest::SHA256.base64digest(data.to_s)
+    user_input = params[:id].to_s
+    pending = user_input.split(',')
+    data = ''
+    data = pending.shift until pending.empty?
+    eval(data)
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ status: "ok" })
   end
 end

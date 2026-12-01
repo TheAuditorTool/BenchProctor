@@ -1,16 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-from dataclasses import dataclass
-from flask import Flask, jsonify
-import os
-import hashlib
-from app_runtime import db
+from flask import Flask, redirect
+from urllib.parse import urlparse
+from flask import request, jsonify
+import json
+import re
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 app = Flask(__name__)
 
@@ -28,10 +22,13 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00257", methods=["POST"])
 def BenchmarkTest00257():
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    form = FormData(payload=db_value)
-    data = form.payload
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
-    return jsonify({'length': len(ciphertext)}), 200
+    user_id = request.args.get('id', '')
+    try:
+        data = json.loads(user_id).get('value', user_id)
+    except (json.JSONDecodeError, AttributeError):
+        data = user_id
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return jsonify({'error': 'forbidden host'}), 403
+    target_url = data
+    return redirect(str(target_url))

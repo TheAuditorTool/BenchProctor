@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const stream = require("node:stream");
 
 const BenchmarkTest00052 = async (ctx) => {
   const userInput = ctx.request.body || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const streamKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
-  const streamIv = crypto.randomBytes(12);
-  const sealer = crypto.createCipheriv("aes-256-gcm", streamKey, streamIv);
-  stream.pipeline(stream.Readable.from([String(data)]), sealer, fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, sealer.getAuthTag()])); });
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  const axios = require("axios");
+  const outbound = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
+  await axios.request(outbound);
   ctx.body = { ack: true };
 }
 

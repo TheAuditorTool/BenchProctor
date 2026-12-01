@@ -1,10 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from app_runtime import db
+from dataclasses import dataclass
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 def BenchmarkTest00012(request):
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    data = (lambda v: v.strip())(comment_value)
-    request.session['data'] = str(data)
+    cookie_value = request.COOKIES.get('session_token', '')
+    form = FormData(payload=cookie_value)
+    data = form.payload
+    eval(str(data))
     return JsonResponse({"saved": True})

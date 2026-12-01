@@ -19,15 +19,22 @@ extern xmlDocPtr xmlReadMemory(const char *_buffer, int _size, const char *_url,
 extern void xmlFreeDoc(xmlDocPtr _doc);
 extern xmlXPathContextPtr xmlXPathNewContext(xmlDocPtr _doc);
 extern xmlXPathObjectPtr xmlXPathEvalExpression(const unsigned char *_str, xmlXPathContextPtr _ctxt);
-extern xmlXPathObjectPtr xmlXPathEval(const unsigned char *_str, xmlXPathContextPtr _ctx);
-extern void xmlXPathFreeObject(xmlXPathObjectPtr _obj);
-extern void xmlXPathFreeContext(xmlXPathContextPtr _ctxt);
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
 void benchmark_test_00011(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    const char *data = c_passthrough(user_input);
+    (void)argc; (void)argv;
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    const char *user_input = user_input_buf;
+    char data[512];
+    size_t _li = 0;
+    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
+    data[_li] = '\0';
     regex_t _re;
     const char *arg = data;
     if (regcomp(&_re, "^(asc|desc|name|created)$", REG_EXTENDED) == 0) {
@@ -38,8 +45,7 @@ void benchmark_test_00011(int argc, char **argv)
     xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
     char _expr[512];
     snprintf(_expr, sizeof(_expr), "//user[@name='%s']", arg);
-    xmlXPathObjectPtr _xo = xmlXPathEval((const unsigned char *)_expr, _xpc);
-    if (_xo) xmlXPathFreeObject(_xo);
-    xmlXPathFreeContext(_xpc);
+    xmlXPathObjectPtr _xo = xmlXPathEvalExpression((const unsigned char *)_expr, _xpc);
+    (void)_xo;
     if (_doc) xmlFreeDoc(_doc);
 }

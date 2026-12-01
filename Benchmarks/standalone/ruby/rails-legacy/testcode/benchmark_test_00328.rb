@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "sanitize"
 
 class BenchmarkTest00328Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,10 +11,13 @@ class BenchmarkTest00328Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00328
-    user_input = request.referer.to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    processed = Sanitize.fragment(data, Sanitize::Config::BASIC)
-    send_data("<div>" + processed + "</div>", type: "text/html", disposition: "inline")
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    Rails.application.config.x.announcement = data.to_s
+    render json: { status: "ok" }
   end
 end

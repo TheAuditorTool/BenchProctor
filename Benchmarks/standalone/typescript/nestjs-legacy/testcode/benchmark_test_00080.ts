@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import { Controller, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { parseXmlString } from "libxmljs2";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -20,11 +18,11 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00080")
-  async BenchmarkTest00080(@Body("multipart_field") mf: string): Promise<unknown> {
-    const userInput = mf || "";
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const blockKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
-    stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
+  async BenchmarkTest00080(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const payload = { get value() { return userInput; } };
+    const data = payload.value;
+    parseXmlString(String(data), { noent: false, dtdload: false, nonet: true });
     return { created: true };
   }
 }

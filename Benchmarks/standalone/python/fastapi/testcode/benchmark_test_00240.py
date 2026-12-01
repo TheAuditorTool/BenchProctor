@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
+import os
+from starlette.middleware.sessions import SessionMiddleware
 from fastapi import FastAPI, Request
-import ctypes
 from starlette.responses import JSONResponse
 
 
 app = FastAPI()
+app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
 
 
 @app.middleware("http")
@@ -21,15 +23,12 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00240")
 async def BenchmarkTest00240(request: Request):
-    referer_value = request.headers.get('referer', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(referer_value)
+    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
+    data = ' '.join(str(upload_name).split())
     try:
-        _bounded = max(0, min(int(data), 2147483647))
+        _coerced = float(data)
     except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    processed = _bounded
-    count = int(processed)
-    records = ctypes.create_string_buffer(min(count, 65536) * 64)
-    return JSONResponse({'allocated': len(records)}, status_code=200)
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    processed = _coerced
+    request.session['data'] = str(processed)
+    return {"updated": True}

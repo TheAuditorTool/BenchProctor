@@ -3,27 +3,18 @@ package testcode
 
 import (
 	"fmt"
+	"math/rand"
 	"net/http"
-	"regexp"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00290(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	data := fmt.Sprintf("%s", fieldValue)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	processed := data
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
-	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+processed+"']")
-	c.JSON(200, gin.H{"code": "OK"})
+	refererValue := c.GetHeader("Referer")
+	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
+	data := applyPolicy(refererValue)
+	resetToken := fmt.Sprintf("%d", rand.Intn(1000000))
+	DB.Exec("UPDATE users SET token_hash = $1 WHERE email = $2", resetToken, data)
+	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
 }

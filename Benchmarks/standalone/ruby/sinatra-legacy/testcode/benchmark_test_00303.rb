@@ -18,9 +18,9 @@ class BenchmarkTest00303 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00303" do
-    user_input = params[:q].to_s
-    data = format("%<value>s", value: user_input)
-    response.redirect(data, 303)
+    user_input = request.cookies["session_token"].to_s
+    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
+    settings.set(:announcement, data.to_s)
     content_type :json
     JSON.generate({ status: "ok" })
   end

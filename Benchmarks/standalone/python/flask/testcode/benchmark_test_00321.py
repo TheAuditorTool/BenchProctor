@@ -1,7 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request
-from flask import jsonify
+import yaml
+from flask import Flask, request, jsonify
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = Flask(__name__)
 
@@ -19,9 +24,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00321", methods=["POST"])
 def BenchmarkTest00321():
-    referer_value = request.headers.get('Referer', '')
-    parts = str(referer_value).split(',')
-    data = ' '.join(parts)
-    with open('/var/app/data/' + str(data), 'r') as fh:
-        content = fh.read()
-    return content
+    upload_name = request.files['upload'].filename
+    reader = make_reader(upload_name)
+    data = reader()
+    parsed = yaml.safe_load(data)
+    return jsonify({'parsed': str(parsed)}), 200

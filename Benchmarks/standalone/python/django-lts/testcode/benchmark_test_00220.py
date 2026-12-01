@@ -1,16 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
-import socket
-import urllib.parse
 
 
 def BenchmarkTest00220(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    if graphql_var:
-        data = graphql_var
-    else:
-        data = ''
-    s = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
-    s.close()
+    origin_value = request.META.get('HTTP_ORIGIN', '')
+    data = '%s' % (origin_value,)
+    try:
+        _coerced = float(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    processed = _coerced
+    request.session['data'] = str(processed)
     return JsonResponse({"saved": True})

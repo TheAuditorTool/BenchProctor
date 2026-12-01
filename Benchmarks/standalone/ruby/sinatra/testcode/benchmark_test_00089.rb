@@ -3,9 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+require "redcarpet"
 
 class BenchmarkTest00089 < Sinatra::Base
   before do
@@ -22,14 +20,13 @@ class BenchmarkTest00089 < Sinatra::Base
   end
   post "/benchmark_test_00089" do
     user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    def _normalize_local(v)
-      v.to_s.strip
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
     end
-    data = _normalize_local(user_input)
-    prng = Random.new
-    token = prng.bytes(16).unpack1("H*")
-    DB[:reset_tokens].insert(account: data.to_s, token: token)
-    content_type :json
-    JSON.generate({ reset: "sent" })
+    processed = Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(data)
+    content_type :html
+    erb "<p><%= comment %></p>", locals: { comment: processed }
   end
 end

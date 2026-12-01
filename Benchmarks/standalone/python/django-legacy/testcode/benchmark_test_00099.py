@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ldap
-import os
+import random
+from app_runtime import db
 
 
-def BenchmarkTest00099(request):
-    xml_value = request.body.decode('utf-8')
+def BenchmarkTest00099(request, path_param):
+    path_value = path_param
     parts = []
-    for token in str(xml_value).split(','):
+    for token in str(path_value).split(','):
         parts.append(token.strip())
     data = ','.join(parts)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return JsonResponse({"saved": True})
+    token = '%032x' % random.Random().getrandbits(128)
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return JsonResponse({'reset': 'sent'}, status=200)

@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Controller, createParamDecorator, ExecutionContext, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -18,13 +24,11 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00286")
-  @UseInterceptors(FileInterceptor("file"))
-  async BenchmarkTest00286(@UploadedFile() file: Express.Multer.File, @Req() req: Request): Promise<unknown> {
-    const userInput = file?.originalname || "";
-    const data = `${userInput}`;
-    if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    Object.assign(req.session, { data: String(processed), expiresAt: Date.now() + 900000 });
+  async BenchmarkTest00286(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const userInput = cookieToken || "";
+    const transform = (v: string): string => v.trim();
+    const data: string = transform(userInput);
+    crypto.createHash("sha256").update(data).digest("hex");
     return { created: true };
   }
 }

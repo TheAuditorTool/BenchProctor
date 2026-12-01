@@ -2,11 +2,12 @@
 
 async function BenchmarkTest00172(req, res) {
   const userInput = req.body?.payload || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  const minstd = { state: (Date.now() % 2147483646) + 1, next() { this.state = (this.state * 48271) % 2147483647; return this.state; } };
-  const token = minstd.next().toString(36) + minstd.next().toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const { parseXmlString } = require("libxmljs2");
+  parseXmlString(String(data), { noent: false, dtdload: false, nonet: true });
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00172 };

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import ldap
-import os
+from fastapi import Form
+from app_runtime import db
 from fastapi.responses import JSONResponse
 
 
@@ -21,12 +21,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00274")
-async def BenchmarkTest00274(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    if header_value:
-        data = header_value
-    else:
-        data = ''
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+async def BenchmarkTest00274(request: Request, field: str = Form('')):
+    field_value = field
+    parts = str(field_value).split(',')
+    data = ' '.join(parts)
+    db.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
     return {"updated": True}

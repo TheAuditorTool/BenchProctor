@@ -10,8 +10,8 @@ class BenchmarkTest00235Controller
     public function __invoke(Request $request)
     {
         $userInput = $request->json('payload', '');
-        $data = sprintf('%s', $userInput);
-        $rows = DB::table('users')->where('id', $data)->get();
+        $data = ($userInput !== null) ? $userInput : '';
+        DB::select('SELECT * FROM users WHERE id = \'' . $data . '\'');
         return response()->json(['ok' => 1]);
     }
 }

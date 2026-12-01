@@ -2,11 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00043() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  _schema_re='^[a-zA-Z0-9 #._~-]+$'
-  if [[ ! "$user_input" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$user_input"
-  cat "/var/app/data/$processed"
+  user_input="$APP_INPUT"
+  data=$(printf "%s" "${user_input}" | tr -s " ")
+  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = '$data'; EXECUTE user_lookup;"
 }
 
 benchmark_test_00043 "$@"

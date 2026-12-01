@@ -3,7 +3,7 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
 #[Route('/BenchmarkTest00015', methods: ['POST'])]
@@ -11,8 +11,10 @@ class BenchmarkTest00015Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $data = sprintf('%s', $userInput);
-        return new Response(htmlspecialchars((string)$data, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->cookies->get('session_token', '');
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        exec('tar -czf /tmp/backup.tgz -- ' . (string)$data);
+        return new JsonResponse(["committed" => true]);
     }
 }

@@ -1,8 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from pathlib import Path
-from flask import Flask, jsonify
+from flask import Flask, request, jsonify
+from app_runtime import db
 
+
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
 
@@ -18,14 +24,10 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00172/<path_param>", methods=["POST"])
-def BenchmarkTest00172(path_param):
-    path_value = path_param
-    data = '%s' % str(path_value)
-    base = Path('/var/app/data').resolve()
-    candidate = (base / data).resolve()
-    if base not in candidate.parents and candidate != base:
-        return jsonify({'error': 'forbidden'}), 403
-    checked_path = str(candidate)
-    os.unlink(checked_path)
-    return jsonify({"result": "success"})
+@app.route("/BenchmarkTest00172", methods=["POST"])
+def BenchmarkTest00172():
+    header_value = request.headers.get('X-Custom-Header', '')
+    data = RequestPayload(header_value).value
+    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    value = result['name']
+    return jsonify({'name': str(value)}), 200

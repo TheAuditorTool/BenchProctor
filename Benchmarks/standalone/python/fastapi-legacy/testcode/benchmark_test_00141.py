@@ -1,13 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import io
-import xml.sax
-from pydantic import BaseModel
-from fastapi.responses import JSONResponse
+import hashlib
+from starlette.responses import JSONResponse
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 app = FastAPI()
 
@@ -25,11 +20,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00141")
-async def BenchmarkTest00141(request: Request, req: UserInput):
-    json_value = req.payload
-    data = '%s' % str(json_value)
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return {"updated": True}
+async def BenchmarkTest00141(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    strip_value = lambda v: v.strip()
+    data = strip_value(xml_value)
+    digest = hashlib.md5(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

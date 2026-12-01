@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
 #[actix_web::post("/benchmark_test_00235")]
-pub async fn benchmark_test_00235(req: HttpRequest) -> HttpResponse {
-    let referer_value = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = urlencoding::decode(&referer_value).unwrap_or_default().to_string();
-    use sha2::Digest;
-    let _ = sha2::Sha256::digest(data.as_bytes());
+pub async fn benchmark_test_00235(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let user_id = query.get("id").cloned().unwrap_or_default();
+    let captured = user_id.clone();
+    let reader = move || captured.trim().to_string();
+    let data = reader();
+    tokio::fs::write(format!("/var/app/data/{}", data), "data").await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

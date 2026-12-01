@@ -19,12 +19,17 @@ class BenchmarkTest00312 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00312" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + parsed_bool + "']")
+    user_input = request.body.read
+    data = user_input.gsub("\u0000", "")
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      attr_reader :text
+      def characters(string)
+        (@text ||= +"") << string
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse(data) { |ctx| ctx.replace_entities = true }
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ text: handler.text })
   end
 end

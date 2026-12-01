@@ -12,10 +12,10 @@ class BenchmarkTest00084Controller
     public function __invoke(Request $request)
     {
         $userInput = $request->headers->get('Authorization', '');
-        [$data] = [$userInput, 'http'];
-        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::create('session')->withValue((string)$data)->withPath('/')->withSecure(true)->withHttpOnly(true)->withSameSite('strict');
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie($sessionCookie);
-        return $resp;
+        $data = base64_decode($userInput);
+        $hashCtx = hash_init('md4');
+        hash_update($hashCtx, (string)$data);
+        $digest = hash_final($hashCtx);
+        return new JsonResponse(["committed" => true]);
     }
 }

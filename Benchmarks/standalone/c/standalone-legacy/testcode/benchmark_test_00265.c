@@ -9,13 +9,10 @@
 
 void benchmark_test_00265(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
+    const char *user_input = (argc > 2) ? argv[2] : "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    char _buf[16] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    fwrite(_buf, 1, _span, stdout);
-    putchar('\n');
+    char _cmd[512];
+    snprintf(_cmd, sizeof(_cmd), "getent passwd -- %s", data);
+    execl("/bin/sh", "sh", "-c", _cmd, (char *)NULL);
 }

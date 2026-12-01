@@ -8,9 +8,8 @@ class BenchmarkTest00059Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        $data = "{$userInput}";
-        \Illuminate\Support\Facades\Session::put(['data' => (string) $data, 'data_updated_at' => time()]);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->input('multipart_field', '');
+        $sessionCookie = cookie('session', (string)$userInput, 0, '/', null, true, true, false, 'strict');
+        return response()->json(['ok' => 1])->withCookie($sessionCookie);
     }
 }

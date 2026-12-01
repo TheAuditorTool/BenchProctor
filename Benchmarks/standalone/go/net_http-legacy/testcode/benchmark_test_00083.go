@@ -2,7 +2,8 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 )
@@ -12,12 +13,23 @@ func BenchmarkTest00083(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	rawBody := string(rawBytes)
-	data := strings.ReplaceAll(rawBody, "\x00", "")
-	http.Redirect(w, r, data, http.StatusFound)
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	relayPrefix := ""
+	if len(graphqlVar) > 0 {
+		relayPrefix = strings.ToLower(graphqlVar[:1])
+	}
+	var data string
+	switch relayPrefix {
+	case "h":
+		data = graphqlVar
+	case "f":
+		data = graphqlVar
+	default:
+		data = graphqlVar
+	}
+	r = r.WithContext(context.WithValue(r.Context(), ctxKeyData, data))
 }

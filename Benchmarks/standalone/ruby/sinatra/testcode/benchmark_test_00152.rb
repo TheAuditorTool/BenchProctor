@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "digest"
 
 class BenchmarkTest00152 < Sinatra::Base
   before do
@@ -18,15 +19,12 @@ class BenchmarkTest00152 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00152" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    cookie_value = Rack::Utils.escape(data.to_s)
-    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict"
+    user_input = params[:upload][:filename].to_s rescue ""
+    pending = user_input.split(',')
+    data = ''
+    data = pending.shift until pending.empty?
+    digest = Digest::MD5.hexdigest(data.to_s)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ digest: digest })
   end
 end

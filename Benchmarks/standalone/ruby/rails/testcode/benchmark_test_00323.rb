@@ -2,8 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "net/ldap"
 
 class BenchmarkTest00323Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -13,23 +11,11 @@ class BenchmarkTest00323Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00323
-    user_input = Comment.first&.text.to_s
+    user_input = request.host.to_s
     record = { payload: user_input.to_s }
     data = record.fetch(:payload)
-    validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9 _.#%\-]+\z/ }
-    end.new
-    validator.value = data.to_s
-    unless validator.valid?
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + processed.to_s + ")")
-    render json: { status: "ok" }
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
+    render json: { envelope: envelope.to_pem }
   end
 end

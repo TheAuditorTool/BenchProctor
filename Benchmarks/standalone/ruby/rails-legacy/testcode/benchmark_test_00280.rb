@@ -11,10 +11,10 @@ class BenchmarkTest00280Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00280
-    user_input = request.headers["Authorization"].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    response.set_cookie("session", { value: data, secure: true, httponly: true, same_site: :strict })
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    _coerced = Integer(user_input, exception: false).to_s
+    parsed_id = _coerced
+    ActiveRecord::Base.connection.execute("SELECT * FROM users WHERE id = '" + parsed_id + "'")
     render json: { status: "ok" }
   end
 end

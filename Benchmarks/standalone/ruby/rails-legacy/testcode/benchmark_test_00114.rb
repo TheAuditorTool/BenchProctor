@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "base64"
 
 class BenchmarkTest00114Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,19 +12,14 @@ class BenchmarkTest00114Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00114
-    user_input = request.user_agent.to_s
-    def _normalize_local(v)
-      v.to_s.strip
-    end
-    data = _normalize_local(user_input)
-    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + processed.to_s + "']/role")
-    render json: { roles: roles.map(&:text) }
+    user_input = params[:id].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    _cipher = OpenSSL::Cipher.new("des-ede3-cbc")
+    _cipher.encrypt
+    _cipher.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, _cipher.key_len]
+    iv = _cipher.random_iv
+    ciphertext = iv + _cipher.update(data.to_s) + _cipher.final
+    render json: { ciphertext: Base64.strict_encode64(ciphertext) }
   end
 end

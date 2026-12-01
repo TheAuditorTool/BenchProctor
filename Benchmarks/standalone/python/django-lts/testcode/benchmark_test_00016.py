@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.utils.safestring import mark_safe
-from django.http import HttpResponse
-import html
+from django.http import JsonResponse
+import random
+from app_runtime import db
 
 
 def BenchmarkTest00016(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    parts = str(header_value).split(',')
-    data = ' '.join(parts)
-    processed = html.escape(data)
-    return HttpResponse(mark_safe('<div>' + str(processed) + '</div>'))
+    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    pending = list(str(forwarded_ip).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    token = random.randbytes(16).hex()
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return JsonResponse({'reset': 'sent'}, status=200)

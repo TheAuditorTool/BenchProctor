@@ -1,12 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+from sqlalchemy import text
+from flask import Flask, request, jsonify
 import os
-from flask import Flask, make_response
-from flask import request, jsonify
-import urllib.parse
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -22,12 +34,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00030", methods=["POST"])
 def BenchmarkTest00030():
-    auth_header = request.headers.get('Authorization', '')
-    if auth_header:
-        data = auth_header
-    else:
-        data = ''
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+    user_id = request.args.get('id', '')
+    data = '%s' % str(user_id)
+    with Session(_engine) as _session:
+        _session.query(User).from_statement(text('SELECT * FROM "' + str(data).replace('"', '""') + '"')).all()
+    return jsonify({"result": "success"})

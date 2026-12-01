@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
+import { Body, Controller, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,14 +18,10 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00224")
-  async BenchmarkTest00224(@Headers("authorization") auth: string): Promise<unknown> {
-    const userInput = auth || "";
-    const data = Buffer.from(userInput, "base64").toString();
-    const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-    const boundedVal = _coerced;
-    const quantity = boundedVal;
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { throw new BadRequestException({ error: "quantity out of range" }); }
-    const totalCents = Math.imul(quantity, 1999);
-    return { quantity, totalCents };
+  async BenchmarkTest00224(@Body("multipart_field") mf: string, @Req() req: Request): Promise<unknown> {
+    const userInput = mf || "";
+    const data = nodeUtil.format("%s", userInput);
+    Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+    return { created: true };
   }
 }

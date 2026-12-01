@@ -1,15 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
 from flask import Flask, request, jsonify
-import importlib
 
-
-def _revive_typed(fields):
-    type_name = fields.pop('__type__', None)
-    if type_name is None:
-        return fields
-    module_name, _, class_name = type_name.rpartition('.')
-    return getattr(importlib.import_module(module_name), class_name)(**fields)
 
 app = Flask(__name__)
 
@@ -27,11 +18,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00346", methods=["POST"])
 def BenchmarkTest00346():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    pending = list(str(forwarded_ip).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
-    return jsonify({'parsed': str(parsed)}), 200
+    field_value = request.form.get('field', '')
+    data = f'{field_value!s}'
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    code = compile(str(processed), '<rule>', 'exec')
+    exec(code)
+    return jsonify({"result": "success"})

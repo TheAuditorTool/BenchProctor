@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import defusedxml.ElementTree
-from flask import Flask, jsonify
-from app_runtime import db
+from flask import Flask, Response
+from flask import request
+from flask import jsonify
 
 
 def make_reader(raw):
@@ -26,9 +25,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00216", methods=["POST"])
 def BenchmarkTest00216():
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    reader = make_reader(db_value)
+    cookie_value = request.cookies.get('session_token', '')
+    reader = make_reader(cookie_value)
     data = reader()
-    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
-        element.clear()
-    return jsonify({"result": "success"})
+    resp = Response(mimetype='text/html')
+    resp.stream.write('<div>' + str(data) + '</div>')
+    return resp

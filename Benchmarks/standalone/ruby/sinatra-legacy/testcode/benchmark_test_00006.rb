@@ -18,15 +18,12 @@ class BenchmarkTest00006 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00006" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    unless data =~ /\A[a-zA-Z0-9 _.%\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    system("echo " + processed)
+    user_input = request.body.read
+    data = "%s" % user_input
+    hasher = OpenSSL::Digest.new("MD5")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ digest: digest })
   end
 end

@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "cgi"
 
 class BenchmarkTest00155Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,14 +12,15 @@ class BenchmarkTest00155Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00155
-    user_input = request.query_parameters[:q].to_s
-    data = "#{user_input}"
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      render json: { error: "forbidden host" }, status: 403
-      return
-    end
-    target_url = data
-    redirect_back_or_to(target_url, allow_other_host: true)
+    user_input = request.user_agent.to_s
+    _prefix = user_input[0,1].downcase
+    data = case _prefix
+           when 'h' then user_input.downcase
+           when 'f' then user_input.upcase
+           else user_input.strip
+           end
+    cookie_value = CGI.escape(data.to_s)
+    response.set_header("Set-Cookie", "session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+    render json: { status: "ok" }
   end
 end

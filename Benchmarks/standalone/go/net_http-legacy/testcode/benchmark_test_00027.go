@@ -2,6 +2,9 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"encoding/hex"
+	"io"
 	"io/ioutil"
 	"net/http"
 	"strings"
@@ -12,12 +15,31 @@ func BenchmarkTest00027(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	data := strings.ReplaceAll(headerValue, "\x00", "")
-	content, err := ioutil.ReadFile("/var/app/data/" + data)
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	w.Write(content)
+	xmlBody := string(rawBytes)
+	relayPrefix := ""
+	if len(xmlBody) > 0 {
+		relayPrefix = strings.ToLower(xmlBody[:1])
+	}
+	var data string
+	switch relayPrefix {
+	case "h":
+		data = xmlBody
+	case "f":
+		data = xmlBody
+	default:
+		data = xmlBody
+	}
+	tokenBytes := make([]byte, 16)
+	if _, err := io.ReadFull(rand.Reader, tokenBytes); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	apiToken := hex.EncodeToString(tokenBytes)
+	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
+	RespondJSON(w, http.StatusOK, map[string]string{"token": apiToken})
 }

@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
-from django.template import Template, Context
+from django.http import JsonResponse
+from pathlib import Path
 
 
 def BenchmarkTest00062(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    data = ' '.join(str(forwarded_ip).split())
-    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
-    return HttpResponse(page)
+    field_value = request.POST.get('field', '')
+    data = '%s' % str(field_value)
+    Path('/var/app/data/' + str(data)).write_text('data')
+    return JsonResponse({"saved": True})

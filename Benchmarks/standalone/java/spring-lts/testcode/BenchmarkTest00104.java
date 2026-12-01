@@ -20,13 +20,18 @@ public class BenchmarkTest00104 {
     }
 
     @GetMapping("/BenchmarkTest00104")
-    public void BenchmarkTest00104(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : cookieValue.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        request.getSession().setAttribute("displayName", data);
-        String greetingName = String.valueOf(request.getSession().getAttribute("displayName"));
-        response.getWriter().print("{\"greetingLength\":" + greetingName.length() + "}");
+    public void BenchmarkTest00104(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
+        String data;
+        if (forwardedIp.length() > 256) { data = forwardedIp.substring(0, 256); }
+        else { data = forwardedIp; }
+        try { Integer.parseInt(data); }
+        catch (NumberFormatException e) { response.sendError(400); return; }
+        var boundedVal = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
+        long requested = boundedVal;
+        long allocSize = requested + 1;
+        response.setHeader("X-Alloc-Size", String.valueOf(allocSize));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

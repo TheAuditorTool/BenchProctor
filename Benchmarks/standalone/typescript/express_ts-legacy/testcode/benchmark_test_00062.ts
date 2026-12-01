@@ -2,8 +2,8 @@
 import { Request, Response } from "express";
 
 export const BenchmarkTest00062 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = ((req as any).files?.[0]?.originalname as string) || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)![1];
-  res.json({ domain }); return;
+  const userInput = (req.params.id as string) || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  req.app.locals.announcement = String(data);
+  res.json({ accepted: true });
 }

@@ -18,11 +18,10 @@ class BenchmarkTest00264 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00264" do
-    user_input = request.cookies["session_token"].to_s
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    File.delete("/var/app/data/" + data)
+    user_input = request.env["HTTP_HOST"].to_s
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    RubyVM::InstructionSequence.compile(data.to_s).eval
     content_type :json
     JSON.generate({ status: "ok" })
   end

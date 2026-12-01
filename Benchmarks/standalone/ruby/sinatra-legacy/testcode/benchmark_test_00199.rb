@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sanitize"
 
 class BenchmarkTest00199 < Sinatra::Base
   before do
@@ -19,12 +18,15 @@ class BenchmarkTest00199 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00199" do
-    user_input = request.body.read
-    data = JSON.parse(user_input)["value"] rescue ""
-    processed = Sanitize.fragment(data, Sanitize::Config::BASIC)
-    content_type :html
-    stream do |out|
-      out << "<div>" + processed + "</div>"
-    end
+    user_input = params[:field].to_s
+    _prefix = user_input[0,1].downcase
+    data = case _prefix
+           when 'h' then user_input.downcase
+           when 'f' then user_input.upcase
+           else user_input.strip
+           end
+    JSON.parse(data, create_additions: true)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

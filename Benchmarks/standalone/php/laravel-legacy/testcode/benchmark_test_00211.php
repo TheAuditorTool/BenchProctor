@@ -2,16 +2,15 @@
 // SPDX-License-Identifier: Apache-2.0
 namespace App\Http\Controllers;
 
-use Illuminate\Support\Facades\DB;
+use Illuminate\Http\Request;
 
 class BenchmarkTest00211Controller
 {
-    public function __invoke()
+    public function __invoke(Request $request)
     {
-        $userInput = DB::selectOne('SELECT text FROM comments LIMIT 1')->text;
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $rows = DB::table('users')->whereRaw('id = \'' . $data . '\'')->get();
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        [$data] = [$userInput, 'http'];
+        $digest = sha1((string)$data);
         return response()->json(['ok' => 1]);
     }
 }

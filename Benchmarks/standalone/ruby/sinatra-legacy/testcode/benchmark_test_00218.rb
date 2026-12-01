@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "net/http"
 
 class BenchmarkTest00218 < Sinatra::Base
   before do
@@ -18,17 +19,13 @@ class BenchmarkTest00218 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00218" do
-    user_input = params[:multipart_field].to_s
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    unless %w[config.json index.html readme.md].include?(data.to_s)
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
-    end
-    checked_path = data
-    File.write(checked_path, "data")
+    user_input = request.cookies["session_token"].to_s
+    uri = URI.parse(user_input.to_s)
+    outbound = Net::HTTP::Get.new(uri)
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = uri.scheme == "https"
+    reply = http.request(outbound)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ upstream_status: reply.code.to_i })
   end
 end

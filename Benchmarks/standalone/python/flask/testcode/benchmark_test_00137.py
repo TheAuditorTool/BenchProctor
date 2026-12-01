@@ -1,13 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 import re
-from dataclasses import dataclass
 from flask import Flask, request, jsonify
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 app = Flask(__name__)
 
@@ -25,9 +19,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00137", methods=["POST"])
 def BenchmarkTest00137():
-    raw_body = request.get_data(as_text=True)
-    form = FormData(payload=raw_body)
-    data = form.payload
+    forwarded_ip = request.headers.get('X-Forwarded-For', '')
+    pending = list(str(forwarded_ip).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
     match = re.match(r'^[^@]+@([^@]+)$', str(data))
     domain = match.group(1)
     return jsonify({'domain': domain}), 200

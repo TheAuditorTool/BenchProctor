@@ -2,20 +2,37 @@
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
+	"os"
+	"regexp"
+	"strings"
 )
 
 func BenchmarkTest00217(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	cookieValue := cookieObj.Value
+	jsonValue := reqBody.Payload
+	pending := strings.Split(jsonValue, ",")
 	var data string
-	if cookieValue != "" {
-		data = cookieValue
+	for len(pending) > 0 {
+		data = pending[0]
+		pending = pending[1:]
 	}
-	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	processed := data
+	content, err := os.ReadFile("/var/app/data/" + processed)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Write(content)
 }

@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import urllib.parse
+import numpy as np
 
 
 def BenchmarkTest00184(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    encoded_session = urllib.parse.quote(str(ua_value), safe='')
-    resp = JsonResponse({'status': 'ok'})
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+    xml_value = request.body.decode('utf-8')
+    data, _sep, _rest = str(xml_value).partition('\x00')
+    quantity = int(str(data))
+    total_cents = np.int32(quantity) * np.int32(1999)
+    return JsonResponse({'total_cents': int(total_cents)}, status=200)

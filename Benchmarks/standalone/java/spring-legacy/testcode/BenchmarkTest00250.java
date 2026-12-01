@@ -19,14 +19,12 @@ public class BenchmarkTest00250 {
         return ResponseEntity.status(500).body("request failed");
     }
 
+    private static String normalize(String v) { return v.strip(); }
+
     @PostMapping("/BenchmarkTest00250")
     public void BenchmarkTest00250(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
         String fieldValue = field != null ? field : "";
-        java.util.function.Supplier<String> valueSupplier = () -> fieldValue.strip();
-        String data = valueSupplier.get();
-        String digestHex = org.apache.commons.codec.digest.DigestUtils.sha256Hex(data);
-        response.setHeader("X-Hash", digestHex);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+        String data = normalize(fieldValue);
+        response.sendRedirect(data);
     }
 }

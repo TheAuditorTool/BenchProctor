@@ -20,6 +20,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00291")
 async def BenchmarkTest00291(request: Request):
-    host_value = request.headers.get('host', '')
-    eval(str(host_value))
+    raw_body = (await request.body()).decode('utf-8')
+    data, _sep, _rest = str(raw_body).partition('\x00')
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
     return {"updated": True}

@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import io
-import xml.sax
-import defusedxml.sax
-from fastapi.responses import JSONResponse
+import ldap3
+from starlette.responses import JSONResponse
+import json
+import os
+import re
 
 
 app = FastAPI()
@@ -23,14 +24,14 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00054")
 async def BenchmarkTest00054(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    kind = 'json' if str(xml_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(xml_value).strip()
-        case _:
-            data = str(xml_value)
-    parser = defusedxml.sax.make_parser()
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
+    user_id = request.query_params.get('id', '')
+    try:
+        data = json.loads(user_id).get('value', user_id)
+    except (json.JSONDecodeError, AttributeError):
+        data = user_id
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(processed) + ')', attributes=['cn'])
     return {"updated": True}

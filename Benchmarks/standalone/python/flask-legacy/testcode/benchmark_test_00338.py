@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask import Flask, request, jsonify
-import socket
-import urllib.parse
+from pathlib import Path
 
 
 app = Flask(__name__)
@@ -20,8 +19,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00338", methods=["POST"])
 def BenchmarkTest00338():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    data = '%s' % (graphql_var,)
-    s = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
-    s.close()
+    forwarded_ip = request.headers.get('X-Forwarded-For', '')
+    parts = str(forwarded_ip).split(',')
+    data = ' '.join(parts)
+    allowed = {'config.json', 'index.html', 'readme.md'}
+    if data not in allowed:
+        return jsonify({'error': 'forbidden'}), 403
+    checked_path = '/var/app/data/' + data
+    Path(checked_path).write_text('data')
     return jsonify({"result": "success"})

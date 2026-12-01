@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "open-uri"
 
 class BenchmarkTest00063 < Sinatra::Base
   before do
@@ -18,14 +19,11 @@ class BenchmarkTest00063 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00063" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    content_type :html
-    erb "<p><%= comment %></p>", locals: { comment: processed }
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    URI.open(data, redirect: false).read
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

@@ -18,17 +18,12 @@ class BenchmarkTest00145 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00145" do
-    user_input = params[:multipart_field].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    return halt 404, JSON.generate({ error: "not found" }) if plan.nil?
-    limit = plan.fetch(:requests)
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    data = "#{user_input}"
+    _coerced = Float(data, exception: false).to_s
+    parsed_num = _coerced
+    Object.new.instance_eval(parsed_num.to_s)
     content_type :json
-    JSON.generate({ requests: limit })
+    JSON.generate({ status: "ok" })
   end
 end

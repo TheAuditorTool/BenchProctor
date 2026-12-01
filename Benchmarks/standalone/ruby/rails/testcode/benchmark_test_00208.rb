@@ -12,8 +12,16 @@ class BenchmarkTest00208Controller < ApplicationController
   end
   def benchmark_test_00208
     user_input = request.body.read
-    data = sprintf("%s", user_input)
-    IO.popen(["sh", "-c", "echo " + data], &:read)
+    def _normalize_local(v)
+      v.to_s.strip
+    end
+    data = _normalize_local(user_input)
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    Object.new.instance_eval(processed.to_s)
     render json: { status: "ok" }
   end
 end

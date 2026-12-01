@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Controller, Param, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { parseXmlString } from "libxmljs2";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,12 +19,11 @@ class FailureFilter implements ExceptionFilter {
 @Controller("benchmark")
 @UseFilters(FailureFilter)
 export class BenchmarkController {
-  @Post("BenchmarkTest00094")
-  async BenchmarkTest00094(@Body("multipart_field") mf: string): Promise<unknown> {
-    const userInput = mf || "";
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    parseXmlString(String(data), { noent: false, dtdload: false, nonet: true });
+  @Post("BenchmarkTest00094/:id")
+  async BenchmarkTest00094(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const data = nodeUtil.format("%s", userInput);
+    stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
     return { created: true };
   }
 }

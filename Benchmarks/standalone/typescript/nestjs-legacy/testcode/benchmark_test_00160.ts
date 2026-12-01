@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, NotFoundException } from "@nestjs/common";
+import { Controller, Post, UploadedFile, UseInterceptors, NotFoundException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -19,10 +18,11 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00160")
-  async BenchmarkTest00160(): Promise<unknown> {
-    const userInput = (await db.query("SELECT name FROM users WHERE id = $1", [1])).rows[0].name;
-    const payload = { get value() { return userInput; } };
-    const data = payload.value;
+  @UseInterceptors(FileInterceptor("file"))
+  async BenchmarkTest00160(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const userInput = file?.originalname || "";
+    const formData = Object.freeze({ payload: userInput });
+    const data = formData.payload;
     const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
     const plan = planQuotas.get(String(data));
     if (!plan) { throw new NotFoundException({ error: "unknown plan" }); }

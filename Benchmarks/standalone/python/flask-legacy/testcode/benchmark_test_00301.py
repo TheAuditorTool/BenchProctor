@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, request, jsonify
+from flask import Flask, request
+from flask import render_template_string
+from flask import jsonify
 
 
 app = Flask(__name__)
@@ -21,5 +22,4 @@ def _handle_unexpected(exc):
 def BenchmarkTest00301():
     ua_value = request.headers.get('User-Agent', '')
     data = '%s' % (ua_value,)
-    os.system('echo ' + str(data))
-    return jsonify({"result": "success"})
+    return render_template_string('{{ value }}', value=data)

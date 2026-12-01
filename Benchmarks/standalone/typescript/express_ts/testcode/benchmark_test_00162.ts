@@ -2,12 +2,16 @@
 import { Request, Response } from "express";
 
 export const BenchmarkTest00162 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.params.id as string) || "";
-  const transform = (v: string): string => v.trim();
-  const data: string = transform(userInput);
+  const userInput = (req.body?.multipart_field as string) || "";
+  const _input = String(userInput);
+  let data;
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
   let _host = "";
   try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
   if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
   const targetUrl = data;
-  res.location(String(targetUrl)).sendStatus(303); return;
+  res.redirect(targetUrl);
 }

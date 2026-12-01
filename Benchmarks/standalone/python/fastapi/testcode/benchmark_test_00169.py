@@ -1,12 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from pydantic import BaseModel
-from app_runtime import db
-from fastapi.responses import JSONResponse
+from cryptography.fernet import Fernet
+from starlette.responses import JSONResponse
+import os
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 app = FastAPI()
 
@@ -24,8 +21,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00169")
-async def BenchmarkTest00169(request: Request, req: UserInput):
-    json_value = req.payload
-    data, _sep, _rest = str(json_value).partition('\x00')
-    db.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
-    return {"updated": True}
+async def BenchmarkTest00169(request: Request):
+    header_value = request.headers.get('x-custom-header', '')
+    data = '%s' % (header_value,)
+    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

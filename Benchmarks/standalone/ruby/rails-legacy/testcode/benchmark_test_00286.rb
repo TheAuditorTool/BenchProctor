@@ -11,8 +11,8 @@ class BenchmarkTest00286Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00286
-    user_input = request.user_agent.to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    send_data("<div>" + data + "</div>", type: "text/html", disposition: "inline")
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    eval(user_input)
+    render json: { status: "ok" }
   end
 end

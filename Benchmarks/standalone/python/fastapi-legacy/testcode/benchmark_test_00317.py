@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import subprocess
-import os
+import hashlib
 from starlette.responses import JSONResponse
-import re
+import json
 
 
 app = FastAPI()
@@ -23,10 +22,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00317")
 async def BenchmarkTest00317(request: Request):
-    env_value = os.environ.get('APP_INPUT', '')
-    data = ' '.join(str(env_value).split())
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    subprocess.run('echo ' + str(processed), shell=True)
-    return {"updated": True}
+    forwarded_ip = request.headers.get('x-forwarded-for', '')
+    try:
+        data = json.loads(forwarded_ip).get('value', forwarded_ip)
+    except (json.JSONDecodeError, AttributeError):
+        data = forwarded_ip
+    digest = hashlib.sha256(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

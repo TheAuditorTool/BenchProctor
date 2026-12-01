@@ -18,18 +18,20 @@ class BenchmarkTest00271 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00271" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
     if user_input.to_s.empty?
       data = ''
     else
       data = user_input
     end
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
+    resolved = File.realpath(File.join("/var/app/data", data)) rescue nil
+    unless resolved && (resolved == "/var/app/data" || resolved.start_with?("/var/app/data/"))
+      halt 403, JSON.generate({ error: "forbidden" })
       return
     end
-    processed = data
-    content_type :html
-    "<div>" + processed + "</div>"
+    checked_path = resolved
+    File.delete(checked_path)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

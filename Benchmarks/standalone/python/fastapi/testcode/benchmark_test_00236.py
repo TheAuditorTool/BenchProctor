@@ -1,14 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from lxml import etree
-from dataclasses import dataclass
-from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+from starlette.responses import JSONResponse
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+class UserInput(BaseModel):
+    payload: str = ''
 
 app = FastAPI()
 
@@ -26,11 +23,12 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00236")
-async def BenchmarkTest00236(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    form = FormData(payload=header_value)
-    data = form.payload
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    find_user(tree)
-    return {"updated": True}
+async def BenchmarkTest00236(request: Request, req: UserInput):
+    json_value = req.payload
+    def normalize(value):
+        return value.strip()
+    data = normalize(json_value)
+    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    label = plan_labels.get(str(data))
+    value = label.upper()
+    return JSONResponse({'plan': value}, status_code=200)

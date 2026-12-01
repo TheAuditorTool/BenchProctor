@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post } from "@nestjs/common";
+import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as childProcess from "child_process";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -18,10 +23,12 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00225")
-  async BenchmarkTest00225(): Promise<unknown> {
-    const userInput = process.env.APP_INPUT || "";
-    const data = String(userInput).replace(/\u0000/g, "");
-    const digest = await crypto.subtle.digest("SHA-256", Buffer.from(String(data)));
-    return { fingerprint: Buffer.from(digest).toString("hex") };
+  @UsePipes(new ValidationPipe())
+  async BenchmarkTest00225(@Body() dto: UserInputDto): Promise<unknown> {
+    const userInput = dto.payload;
+    function normalize(value: string): string { return value.normalize("NFC"); }
+    const data: string = normalize(userInput);
+    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+    return { created: true };
   }
 }

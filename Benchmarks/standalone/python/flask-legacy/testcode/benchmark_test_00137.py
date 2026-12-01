@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import json
-from app_runtime import db
+from flask import Flask, request
+from flask import jsonify
 
 
 app = Flask(__name__)
@@ -20,11 +19,13 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00137", methods=["POST"])
 def BenchmarkTest00137():
-    raw_body = request.get_data(as_text=True)
-    try:
-        data = json.loads(raw_body).get('value', raw_body)
-    except (json.JSONDecodeError, AttributeError):
-        data = raw_body
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    value = result['name']
-    return jsonify({'name': str(value)}), 200
+    referer_value = request.headers.get('Referer', '')
+    kind = 'json' if str(referer_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(referer_value).strip()
+        case _:
+            data = str(referer_value)
+    with open('/var/app/data/' + str(data), 'r') as fh:
+        content = fh.read()
+    return content

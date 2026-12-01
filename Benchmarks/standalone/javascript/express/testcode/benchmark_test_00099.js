@@ -2,13 +2,11 @@
 const fs = require("fs");
 
 async function BenchmarkTest00099(req, res) {
-  const userInput = req.headers.origin || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const allowedFiles = new Set(["config.json", "index.html", "readme.md"]);
-  if (!allowedFiles.has(data)) { res.status(403).json({error:"forbidden"}); return; }
-  const checkedPath = "/var/app/data/" + data;
-  fs.writeFileSync(checkedPath, "data");
+  const userInput = req.query.id || "";
+  const data = decodeURIComponent(userInput);
+  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const processed = data;
+  fs.writeFileSync("/var/uploads/" + processed, "data");
   res.json({ done: true });
 }
 

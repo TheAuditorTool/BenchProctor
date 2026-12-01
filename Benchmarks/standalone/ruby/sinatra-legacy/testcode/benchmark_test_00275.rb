@@ -3,7 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "sequel"
+
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00275 < Sinatra::Base
   before do
@@ -19,9 +21,10 @@ class BenchmarkTest00275 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00275" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    data = "%s" % user_input
-    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + data + "']")
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    _coerced = Integer(user_input, exception: false).to_s
+    parsed_id = _coerced
+    DB.fetch("SELECT * FROM users WHERE id = '" + parsed_id + "'").all
     content_type :json
     JSON.generate({ status: "ok" })
   end

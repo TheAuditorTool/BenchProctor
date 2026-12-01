@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
 class BenchmarkTest00070Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,12 +11,12 @@ class BenchmarkTest00070Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00070
-    user_input = request.host.to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
-    render json: { roles: roles.map(&:text) }
+    user_input = request.body.read
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
+      data = user_input
+    end
+    redirect_back_or_to(data, allow_other_host: true)
   end
 end

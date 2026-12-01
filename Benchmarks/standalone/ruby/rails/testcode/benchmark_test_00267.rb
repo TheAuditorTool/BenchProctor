@@ -11,11 +11,9 @@ class BenchmarkTest00267Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00267
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    user_input = request.body.read
     data = "%s" % user_input
-    result = User.find_by(name: data)
-    return render json: { error: "not found" }, status: 404 if result.nil?
-    value = result.name
-    render json: { name: value }
+    JSON::Parser.new(data, create_additions: false).parse
+    render json: { status: "ok" }
   end
 end

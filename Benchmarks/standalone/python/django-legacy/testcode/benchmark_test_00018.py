@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import random
-from app_runtime import db
+import json
+import socket
+import urllib.parse
 
 
 def make_reader(raw):
@@ -9,10 +10,10 @@ def make_reader(raw):
         return raw.strip()
     return read
 
-def BenchmarkTest00018(request, path_param):
-    path_value = path_param
-    reader = make_reader(path_value)
+def BenchmarkTest00018(request):
+    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    reader = make_reader(graphql_var)
     data = reader()
-    token = random.randbytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JsonResponse({'token': str(token)}, status=200)
+    s = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
+    s.close()
+    return JsonResponse({"saved": True})

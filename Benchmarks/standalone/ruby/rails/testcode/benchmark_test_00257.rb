@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
 class BenchmarkTest00257Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,9 +12,16 @@ class BenchmarkTest00257Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00257
-    user_input = request.headers["X-Forwarded-For"].to_s
-    data = user_input.gsub("\u0000", "")
-    response.set_cookie("session", { value: data, secure: true, httponly: true, same_site: :strict })
-    render json: { status: "ok" }
+    user_input = (params[:variables] || {})[:input].to_s
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
+      data = user_input
+    end
+    aes = OpenSSL::Cipher::AES.new(256, :ECB)
+    aes.encrypt
+    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    ciphertext = aes.update(data.to_s) + aes.final
+    render json: { ciphertext: Base64.strict_encode64(ciphertext) }
   end
 end

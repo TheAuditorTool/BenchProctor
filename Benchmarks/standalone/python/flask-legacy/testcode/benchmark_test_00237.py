@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask import Flask, request, jsonify
-import base64
-import pickle
+import json
+import re
 
 
 app = Flask(__name__)
@@ -20,7 +20,14 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00237", methods=["POST"])
 def BenchmarkTest00237():
-    auth_header = request.headers.get('Authorization', '')
-    data = (lambda v: v.strip())(auth_header)
-    pickle.loads(base64.b64decode(data))
+    origin_value = request.headers.get('Origin', '')
+    try:
+        data = json.loads(origin_value).get('value', origin_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = origin_value
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    code = compile(str(processed), '<rule>', 'exec')
+    exec(code)
     return jsonify({"result": "success"})

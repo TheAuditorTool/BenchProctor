@@ -11,11 +11,15 @@ class BenchmarkTest00240Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00240
-    user_input = User.first&.name.to_s
-    data = "#{user_input}"
-    _coerced = Integer(data, exception: false).to_s
-    parsed_id = _coerced
-    ActiveRecord::Base.connection.exec_query("SELECT * FROM users WHERE id = '" + parsed_id + "'", "SQL", [], prepare: true)
-    render json: { status: "ok" }
+    user_input = cookies[:session_token].to_s
+    data = user_input.gsub("\u0000", "")
+    host = URI.parse(data).host rescue ""
+    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
+      render json: { error: "forbidden host" }, status: 403
+      return
+    end
+    target_url = data
+    response.set_header("Location", target_url)
+    head :found
   end
 end

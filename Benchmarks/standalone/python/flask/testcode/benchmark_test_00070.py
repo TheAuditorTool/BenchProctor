@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap3
-import re
+from cryptography.fernet import Fernet
+from dataclasses import dataclass
 from flask import Flask, request, jsonify
 import os
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = Flask(__name__)
 
@@ -26,12 +26,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00070", methods=["POST"])
 def BenchmarkTest00070():
-    cookie_value = request.cookies.get('session_token', '')
-    reader = make_reader(cookie_value)
-    data = reader()
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(processed) + ')', attributes=['cn'])
-    return jsonify({"result": "success"})
+    field_value = request.form.get('field', '')
+    form = FormData(payload=field_value)
+    data = form.payload
+    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
+    return jsonify({'length': len(ciphertext)}), 200

@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Redirect } from "@nestjs/common";
+import { Controller, Post, Query } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,10 +20,12 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00051")
-  @Redirect()
-  async BenchmarkTest00051(@Body("multipart_field") mf: string): Promise<unknown> {
-    const userInput = mf || "";
-    const [data] = String(userInput).split(',');
-    return { url: data };
+  async BenchmarkTest00051(@Query("id") id: string): Promise<unknown> {
+    const userInput = id || "";
+    const _raw = userInput;
+    const data = (_raw && _raw.length > 0) ? _raw : 'default';
+    const _drizzle = drizzle({ client: new Database(":memory:") });
+    await _drizzle.all(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
+    return { created: true };
   }
 }

@@ -3,16 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class BenchmarkTest00164Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = mb_convert_encoding($userInput, 'UTF-8');
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = $doc->getElementsByTagName('name')->item(0)?->textContent;
+        $userInput = $request->input('field', '');
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        DB::select('SELECT * FROM users WHERE id = \'' . $data . '\'');
         return response()->json(['ok' => 1]);
     }
 }

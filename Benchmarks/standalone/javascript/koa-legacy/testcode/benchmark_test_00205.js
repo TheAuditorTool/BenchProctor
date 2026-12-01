@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
 
 const BenchmarkTest00205 = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-for"] || "";
-  const capture = (v) => () => String(v).trim();
-  const readInput = capture(userInput);
-  const data = readInput();
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
-  ctx.body = page;
+  const userInput = ctx.request.headers.host || "";
+  const _input = String(userInput);
+  let data;
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
+  ctx.cookies.set("session", data, { secure: false, httpOnly: true, sameSite: "strict" });
+  ctx.body = { ack: true };
 }
 
 module.exports = { BenchmarkTest00205 };

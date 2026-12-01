@@ -3,8 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
-require "net/http"
 
 class BenchmarkTest00288 < Sinatra::Base
   before do
@@ -20,14 +18,14 @@ class BenchmarkTest00288 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00288" do
-    user_input = request.cookies["session_token"].to_s
-    data = Base64.decode64(user_input)
-    uri = URI.parse(data.to_s)
-    outbound = Net::HTTP::Get.new(uri)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = uri.scheme == "https"
-    reply = http.request(outbound)
+    user_input = request.env["HTTP_HOST"].to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    JSON.parse(data, create_additions: true)
     content_type :json
-    JSON.generate({ upstream_status: reply.code.to_i })
+    JSON.generate({ status: "ok" })
   end
 end

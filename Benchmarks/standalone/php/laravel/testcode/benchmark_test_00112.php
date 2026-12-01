@@ -9,9 +9,9 @@ class BenchmarkTest00112Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
+        $userInput = $request->json('variables.input', '');
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
         $token = (string) (int) (lcg_value() * 1000000000000);
         DB::statement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);
         return response()->json(['reset' => 'sent'], 200);

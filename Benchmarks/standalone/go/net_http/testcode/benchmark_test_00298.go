@@ -2,32 +2,28 @@
 package testcode
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
-	"net/url"
-	"regexp"
+	"os/exec"
 	"strings"
+	"time"
 )
 
 func BenchmarkTest00298(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	relayPrefix := ""
-	if len(fieldValue) > 0 {
-		relayPrefix = strings.ToLower(fieldValue[:1])
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = fieldValue
-	case "f":
-		data = fieldValue
-	default:
-		data = fieldValue
-	}
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	targetUrl := data
-	http.Redirect(w, r, targetUrl, http.StatusFound)
+	jsonValue := reqBody.Payload
+	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
+	data := applyPolicy(jsonValue)
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
+	output, _ := cmd.CombinedOutput()
+	w.Write(output)
 }

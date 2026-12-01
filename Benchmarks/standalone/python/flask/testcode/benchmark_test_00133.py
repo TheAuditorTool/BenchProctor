@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import defusedxml.ElementTree
-from flask import Flask, jsonify
-from app_runtime import db
+import re
+from flask import Flask, request, jsonify
+import json
+from pathlib import Path
 
 
 app = Flask(__name__)
@@ -21,8 +21,13 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00133", methods=["POST"])
 def BenchmarkTest00133():
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    data = f'{comment_value!s}'
-    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
-        element.clear()
+    header_value = request.headers.get('X-Custom-Header', '')
+    try:
+        data = json.loads(header_value).get('value', header_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = header_value
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    Path('/var/app/data/' + str(processed)).write_text('data')
     return jsonify({"result": "success"})

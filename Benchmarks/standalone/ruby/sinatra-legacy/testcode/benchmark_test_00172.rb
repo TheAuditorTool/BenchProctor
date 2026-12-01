@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "sanitize"
 
 class BenchmarkTest00172 < Sinatra::Base
   before do
@@ -19,18 +19,13 @@ class BenchmarkTest00172 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00172" do
-    user_input = params[:id].to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
+    user_input = params[:q].to_s
+    payload, _origin = user_input, 'http'
+    data = payload
+    processed = Sanitize.fragment(data, Sanitize::Config::BASIC)
+    content_type :html
+    stream do |out|
+      out << "<div>" + processed + "</div>"
     end
-    processed = data
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + processed.to_s + "']/role")
-    content_type :json
-    JSON.generate({ roles: roles.map(&:text) })
   end
 end

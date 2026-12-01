@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import ctypes
 from flask import Flask, request, jsonify
+import socket
+import urllib.parse
 
 
 app = Flask(__name__)
@@ -19,8 +20,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00045", methods=["POST"])
 def BenchmarkTest00045():
-    host_value = request.headers.get('Host', '')
-    data = '{}'.format(host_value)
-    count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return jsonify({'allocated': len(records)}), 200
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    data = ' '.join(str(graphql_var).split())
+    s = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
+    s.close()
+    return jsonify({"result": "success"})

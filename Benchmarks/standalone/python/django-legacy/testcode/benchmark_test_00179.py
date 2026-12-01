@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import os
+import json
+import base64
+import pickle
 
 
 def BenchmarkTest00179(request):
-    raw_body = request.body.decode('utf-8')
-    def normalize(value):
-        return value.strip()
-    data = normalize(raw_body)
-    os.system('echo ' + str(data))
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    parts = str(json_value).split(',')
+    data = ' '.join(parts)
+    pickle.loads(base64.b64decode(data))
     return JsonResponse({"saved": True})

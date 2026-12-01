@@ -1,8 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
 from lxml import etree
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
 
+
+class UserInput(BaseModel):
+    payload: str = ''
 
 app = FastAPI()
 
@@ -20,10 +24,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00148")
-async def BenchmarkTest00148(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    data = ' '.join(str(ua_value).split())
+async def BenchmarkTest00148(request: Request, req: UserInput):
+    json_value = req.payload
+    data = json_value if json_value else 'default'
     tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    find_user(tree)
+    etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
     return {"updated": True}

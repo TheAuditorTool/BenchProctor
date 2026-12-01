@@ -2,12 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00117() {
-  user_input="$HTTP_COOKIE"
-  data="${user_input:-default}"
-  _schema_re='^[a-zA-Z0-9#._-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  user_input="$PATH_INFO"
+  mapfile -t _mapped < <(printf "%s\n" "${user_input}")
+  data="${_mapped[0]}"
+  _enum_re='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
   processed="$data"
-  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = '$processed'; EXECUTE user_lookup;"
+  eval echo "~$processed"
 }
 
 benchmark_test_00117 "$@"

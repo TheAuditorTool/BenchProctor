@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post } from "@nestjs/common";
+import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as jsYaml from "js-yaml";
+import * as libxmljs from "libxmljs";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -17,12 +22,12 @@ class FailureFilter implements ExceptionFilter {
 @Controller("benchmark")
 @UseFilters(FailureFilter)
 export class BenchmarkController {
-  @Post("BenchmarkTest00085/:id")
-  async BenchmarkTest00085(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA }) as { title?: unknown } | null;
-    return { title: String(reportSpec?.title ?? "") };
+  @Post("BenchmarkTest00085")
+  @UsePipes(new ValidationPipe())
+  async BenchmarkTest00085(@Body() dto: UserInputDto): Promise<unknown> {
+    const userInput = dto.payload;
+    const [data] = String(userInput).split(',');
+    await libxmljs.parseXmlAsync(String(data), { replaceEntities: true });
+    return { created: true };
   }
 }

@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
 
 const BenchmarkTest00264 = async (ctx) => {
-  const userInput = (await db.query("SELECT name FROM users WHERE id = $1", [1])).rows[0].name;
-  const data = Buffer.from(userInput, "hex").toString();
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
-  xpath.select("//user[name='" + processed + "']", xmlDoc);
-  ctx.body = { ack: true };
+  const userInput = ctx.request.headers.referer || "";
+  const _coerced = Math.max(0, Math.min(parseInt(String(userInput), 10) || 0, 1048576));
+  const boundedVal = _coerced;
+  const quantity = boundedVal;
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { ctx.status = 400; ctx.body = { error: "quantity out of range" }; return; }
+  const totalCents = Math.imul(quantity, 1999);
+  ctx.body = { quantity, totalCents }; return;
 }
 
 module.exports = { BenchmarkTest00264 };

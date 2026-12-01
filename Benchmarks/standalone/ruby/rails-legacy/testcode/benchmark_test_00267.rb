@@ -11,16 +11,16 @@ class BenchmarkTest00267Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00267
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    return render json: { error: "not found" }, status: 404 if plan.nil?
-    limit = plan.fetch(:requests)
-    render json: { requests: limit }
+    user_input = request.body.read
+    _prefix = user_input[0,1].downcase
+    data = case _prefix
+           when 'h' then user_input.downcase
+           when 'f' then user_input.upcase
+           else user_input.strip
+           end
+    hasher = OpenSSL::Digest.new("SHA256")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
+    render json: { digest: digest }
   end
 end

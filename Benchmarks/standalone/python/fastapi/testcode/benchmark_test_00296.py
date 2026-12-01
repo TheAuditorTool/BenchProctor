@@ -1,15 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from dataclasses import dataclass
-import socket
-import urllib.parse
+import os
 from fastapi.responses import JSONResponse
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 app = FastAPI()
 
@@ -28,9 +21,12 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00296")
 async def BenchmarkTest00296(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    form = FormData(payload=auth_header)
-    data = form.payload
-    s = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
-    s.close()
+    cookie_value = request.cookies.get('session_token', '')
+    kind = 'json' if str(cookie_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(cookie_value).strip()
+        case _:
+            data = str(cookie_value)
+    os.unlink('/var/app/data/' + str(data))
     return {"updated": True}

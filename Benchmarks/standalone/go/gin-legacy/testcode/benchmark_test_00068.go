@@ -2,14 +2,22 @@
 package testcode
 
 import (
-	"fmt"
-	"math/rand"
+	"encoding/json"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00068(c *gin.Context) {
-	val := rand.Intn(1000000)
-	c.JSON(http.StatusOK, map[string]string{"token": fmt.Sprintf("%d", val)})
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	data := graphqlVar
+	if _, after, ok := strings.Cut(graphqlVar, ","); ok {
+		data = after
+	}
+	c.Redirect(http.StatusFound, data)
 }

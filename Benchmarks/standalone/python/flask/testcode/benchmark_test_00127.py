@@ -1,11 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
-from flask import Flask, jsonify
-import os
-from sqlalchemy import create_engine
+from flask import Flask, request, jsonify
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 app = Flask(__name__)
 
@@ -23,8 +18,6 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00127", methods=["POST"])
 def BenchmarkTest00127():
-    api_value = requests.get('https://api.partner.example.com/v1/profile').text
-    data = '{}'.format(api_value)
-    with _engine.connect() as conn:
-        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(data) + "'")
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    eval(str(json_value))
     return jsonify({"result": "success"})

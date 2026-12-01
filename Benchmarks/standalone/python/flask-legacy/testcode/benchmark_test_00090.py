@@ -1,13 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, redirect
-from flask import request
-from flask import jsonify
+import io
+import xml.sax
+import defusedxml.sax
+from flask import Flask, request, jsonify
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 app = Flask(__name__)
 
@@ -25,7 +21,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00090", methods=["POST"])
 def BenchmarkTest00090():
-    origin_value = request.headers.get('Origin', '')
-    reader = make_reader(origin_value)
-    data = reader()
-    return redirect(str(data))
+    xml_value = request.get_data(as_text=True)
+    parts = str(xml_value).split(',')
+    data = ' '.join(parts)
+    parser = defusedxml.sax.make_parser()
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return jsonify({"result": "success"})

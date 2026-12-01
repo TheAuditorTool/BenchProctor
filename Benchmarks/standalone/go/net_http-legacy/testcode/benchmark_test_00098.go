@@ -2,10 +2,9 @@
 package testcode
 
 import (
-	"encoding/json"
+	"crypto/md5"
+	"fmt"
 	"net/http"
-	"os"
-	"regexp"
 )
 
 func BenchmarkTest00098(w http.ResponseWriter, r *http.Request) {
@@ -13,17 +12,14 @@ func BenchmarkTest00098(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+	originValue := r.Header.Get("Origin")
+	var data string
+	if len(originValue) > 0 {
+		data = originValue
+	} else {
+		data = "default"
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !validPattern.MatchString(graphqlVar) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	processed := graphqlVar
-	os.Remove("/var/app/data/" + processed)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	hash := md5.Sum([]byte(data))
+	hashStr := fmt.Sprintf("%x", hash)
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

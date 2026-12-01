@@ -11,10 +11,10 @@ class BenchmarkTest00283Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00283
-    user_input = request.referer.to_s
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    RubyVM::InstructionSequence.compile(data.to_s).eval
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    JSON::Parser.new(data, create_additions: false).parse
     render json: { status: "ok" }
   end
 end

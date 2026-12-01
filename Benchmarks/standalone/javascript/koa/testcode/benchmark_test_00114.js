@@ -2,15 +2,14 @@
 const fs = require("fs");
 
 const BenchmarkTest00114 = async (ctx) => {
-  const userInput = fs.readFileSync("/tmp/data", "utf8");
-  const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data = parts.join(',');
-  const { PrismaClient } = require("@prisma/client");
-  const { PrismaPg } = require("@prisma/adapter-pg");
-  const _prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
-  await _prisma.$queryRawUnsafe("SELECT * FROM users WHERE id = '" + data + "'");
-  ctx.body = { ack: true };
+  const userInput = ctx.cookies.get("session_token") || "";
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = data;
+  const fileContent = fs.readFileSync("/var/app/data/" + processed, "utf8");
+  ctx.body = fileContent;
 }
 
 module.exports = { BenchmarkTest00114 };

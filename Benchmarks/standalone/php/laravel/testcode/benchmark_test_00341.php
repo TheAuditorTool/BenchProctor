@@ -8,9 +8,10 @@ class BenchmarkTest00341Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        return response('<div>' . $data . '</div>')->header('Content-Type', 'text/html');
+        $userInput = $request->json('payload', '');
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
+        return response()->json(['ok' => 1]);
     }
 }

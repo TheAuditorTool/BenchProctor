@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const vm = require("node:vm");
+const libxmljs = require("libxmljs");
 
 async function BenchmarkTest00269(req, res) {
-  const userInput = (await db.query("SELECT name FROM users WHERE id = $1", [1])).rows[0].name;
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  vm.runInNewContext(String(processed), { Math });
+  const userInput = req.body?.field || "";
+  const pending = String(userInput).split(',');
+  const collected = [];
+  while (pending.length) { collected.push(pending.shift()); }
+  const data = collected.join(',');
+  libxmljs.parseXml(data, { noent: true, dtdload: true, nonet: false });
   res.json({ done: true });
 }
 

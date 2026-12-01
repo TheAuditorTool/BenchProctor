@@ -3,6 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "sequel"
+
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00330 < Sinatra::Base
   before do
@@ -18,11 +21,12 @@ class BenchmarkTest00330 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00330" do
-    user_input = params[:id].to_s
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    RubyVM::InstructionSequence.compile(data.to_s).eval
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    payload, _origin = user_input, 'http'
+    data = payload
+    result = DB[:users].where(name: data).first
+    value = result[:name]
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ name: value })
   end
 end

@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "yaml"
 
 class BenchmarkTest00339Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,8 +12,10 @@ class BenchmarkTest00339Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00339
-    user_input = Comment.first&.text.to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    send_data("<div>" + ERB::Util.html_escape(data) + "</div>", type: "text/html", disposition: "inline")
+    user_input = params[:id].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    YAML.safe_load(data)
+    render json: { status: "ok" }
   end
 end

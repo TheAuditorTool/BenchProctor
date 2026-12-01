@@ -1,21 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import requests
-from urllib.parse import urlparse
-import re
+from pathlib import Path
 
+
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 def BenchmarkTest00029(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    kind = 'json' if str(multipart_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(multipart_value).strip()
-        case _:
-            data = str(multipart_value)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    target_url = data
-    requests.get(str(target_url))
+    origin_value = request.META.get('HTTP_ORIGIN', '')
+    data = RequestPayload(origin_value).value
+    Path('/var/app/data/' + str(data)).write_text('data')
     return JsonResponse({"saved": True})

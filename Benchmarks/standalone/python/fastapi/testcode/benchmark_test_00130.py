@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import hashlib
+from starlette.responses import HTMLResponse
 from starlette.responses import JSONResponse
+import re
 
 
 app = FastAPI()
@@ -21,7 +22,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00130")
 async def BenchmarkTest00130(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    data, _sep, _rest = str(auth_header).partition('\x00')
-    digest = hashlib.sha256(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+    header_value = request.headers.get('x-custom-header', '')
+    data, _sep, _rest = str(header_value).partition('\x00')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    return HTMLResponse('<div>' + str(processed) + '</div>')

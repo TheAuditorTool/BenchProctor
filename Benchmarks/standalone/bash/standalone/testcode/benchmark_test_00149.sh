@@ -3,9 +3,11 @@
 
 benchmark_test_00149() {
   user_input="$PATH_INFO"
-  mapfile -t _mapped < <(printf "%s\n" "${user_input}")
-  data="${_mapped[0]}"
-  cat "/var/app/data/$data"
+  data=$(printf "%b" "${user_input//%/\\x}")
+  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  processed="$data"
+  awk -v name="$processed" 'BEGIN { system("getent group -- " name) }'
 }
 
 benchmark_test_00149 "$@"

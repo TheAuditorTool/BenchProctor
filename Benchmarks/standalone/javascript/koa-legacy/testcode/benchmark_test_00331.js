@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeUtil = require("util");
 
 const BenchmarkTest00331 = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const requested = boundedVal;
-  if (!Number.isFinite(requested) || requested < 0 || requested > 1048576) { ctx.status = 400; ctx.body = { error: "out of range" }; return; }
-  const buf = Buffer.alloc(requested + 1);
-  ctx.body = { allocated: buf.length }; return;
+  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
+  const data = nodeUtil.format("%s", userInput);
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const orderColumn = '"' + String(data).replace(/"/g, '""') + '"';
+  appDb.prepare("SELECT id, name FROM users ORDER BY " + orderColumn).all();
+  ctx.body = { ack: true };
 }
 
 module.exports = { BenchmarkTest00331 };

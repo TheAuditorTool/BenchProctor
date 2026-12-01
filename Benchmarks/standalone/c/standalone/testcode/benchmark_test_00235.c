@@ -6,6 +6,7 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
 typedef struct _xmlDoc *xmlDocPtr;
 typedef struct _xmlXPathContext *xmlXPathContextPtr;
@@ -30,19 +31,28 @@ void benchmark_test_00235(int argc, char **argv)
     (void)argc; (void)argv;
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    long _clen = 0;
+    const char *_cl = getenv("CONTENT_LENGTH");
+    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
+    if (_clen > 0) {
+        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
+        size_t _got = fread(user_input_buf, 1, _rn, stdin);
+        user_input_buf[_got] = '\0';
     }
     const char *user_input = user_input_buf;
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
     for (char *_r = data; *_r; ++_r) if (*_r == '\n') *_r = ' ';
+    regex_t _re;
+    const char *arg = data;
+    if (regcomp(&_re, "^[a-zA-Z0-9 %._~-]+$", REG_EXTENDED) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) != 0) arg = "config";
+        regfree(&_re);
+    }
     xmlDocPtr _doc = xmlReadMemory("<users/>", 8, NULL, NULL, 0);
     xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
     char _expr[512];
-    snprintf(_expr, sizeof(_expr), "//user[@name='%s']", data);
+    snprintf(_expr, sizeof(_expr), "//user[@name='%s']", arg);
     xmlXPathCompExprPtr _comp = xmlXPathCompile((const unsigned char *)_expr);
     xmlXPathObjectPtr _xo = _comp ? xmlXPathCompiledEval(_comp, _xpc) : NULL;
     if (_comp) xmlXPathFreeCompExpr(_comp);

@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
 const BenchmarkTest00212 = async (ctx) => {
-  const userInput = ctx.request.headers.referer || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const targetUrl = data;
-  const axios = require("axios");
-  const outbound = { method: "get", url: String(targetUrl), timeout: 5000 };
-  await axios.request(outbound);
+  const userInput = (ctx.request.body && ctx.request.body.multipart_field) || "";
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
   ctx.body = { ack: true };
 }
 

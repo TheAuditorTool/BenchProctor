@@ -21,9 +21,12 @@ class BenchmarkTest00078 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00078" do
-    user_input = params[:field].to_s
-    data = sprintf("%s", user_input)
-    DB[:users].where(id: data).all
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    def _normalize_local(v)
+      v.to_s.strip
+    end
+    data = _normalize_local(user_input)
+    DB["SELECT * FROM users WHERE id = '" + data + "'"].prepare(:select, :user_lookup).call
     content_type :json
     JSON.generate({ status: "ok" })
   end

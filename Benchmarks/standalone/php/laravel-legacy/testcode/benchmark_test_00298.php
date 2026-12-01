@@ -8,10 +8,9 @@ class BenchmarkTest00298Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        shell_exec('bash -c "grep -r ' . $data . ' /var/app/logs"');
+        $userInput = $request->header('Origin', '');
+        $data = sprintf('%s', $userInput);
+        $digest = sha1((string)$data);
         return response()->json(['ok' => 1]);
     }
 }

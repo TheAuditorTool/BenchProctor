@@ -1,17 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
 
 async function BenchmarkTest00220(req, res) {
-  const userInput = req.headers.authorization || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  const { stringifySetCookie } = require("cookie");
-  res.append(
-    "Set-Cookie",
-    stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-  );
-  res.json({ done: true });
+  const userInput = req.headers["x-forwarded-for"] || "";
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
+  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
 }
 
 module.exports = { BenchmarkTest00220 };

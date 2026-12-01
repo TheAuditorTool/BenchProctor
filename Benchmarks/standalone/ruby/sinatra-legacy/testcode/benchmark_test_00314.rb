@@ -3,9 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+require "open-uri"
 
 class BenchmarkTest00314 < Sinatra::Base
   before do
@@ -21,13 +19,12 @@ class BenchmarkTest00314 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00314" do
-    user_input = DB[:users].first&.fetch(:name, "").to_s
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    limit = plan.fetch(:requests)
+    user_input = params[:upload][:filename].to_s rescue ""
+    pending = user_input.split(',')
+    data = ''
+    data = pending.shift until pending.empty?
+    URI.open(data, redirect: false).read
     content_type :json
-    JSON.generate({ requests: limit })
+    JSON.generate({ status: "ok" })
   end
 end

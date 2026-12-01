@@ -1,8 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
+import ctypes
 from flask import Flask, request, jsonify
-import re
 
+
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
 
@@ -20,12 +26,13 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00253", methods=["POST"])
 def BenchmarkTest00253():
-    ua_value = request.headers.get('User-Agent', '')
-    data = '%s' % (ua_value,)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-    find_user(tree)
-    return jsonify({"result": "success"})
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    data = RequestPayload(graphql_var).value
+    try:
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    processed = _bounded
+    count = int(processed)
+    records = ctypes.create_string_buffer(min(count, 65536) * 64)
+    return jsonify({'allocated': len(records)}), 200

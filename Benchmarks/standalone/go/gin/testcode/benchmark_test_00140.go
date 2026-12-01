@@ -3,22 +3,20 @@ package testcode
 
 import (
 	"net/http"
-	"os"
+	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00140(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	segments := strings.Split(fieldValue, ",")
-	data := strings.Join(segments, " ")
-	allowed := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !allowed[data] {
-		c.String(http.StatusForbidden, "forbidden")
+	multipartValue := c.PostForm("multipart_field")
+	parsedURL, parseErr := url.Parse(multipartValue)
+	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(multipartValue, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	checkedPath := "/var/app/data/" + data
-	os.Remove(checkedPath)
-	c.JSON(200, gin.H{"code": "OK"})
+	targetUrl := multipartValue
+	http.RedirectHandler(targetUrl, http.StatusFound).ServeHTTP(c.Writer, c.Request)
 }

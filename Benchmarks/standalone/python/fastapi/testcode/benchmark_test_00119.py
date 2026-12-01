@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+import hashlib
+from starlette.responses import JSONResponse
+import json
 
 
 app = FastAPI()
@@ -20,10 +22,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00119")
 async def BenchmarkTest00119(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    parts = []
-    for token in str(multipart_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    exec(str(data))
-    return {"updated": True}
+    raw_body = (await request.body()).decode('utf-8')
+    try:
+        data = json.loads(raw_body).get('value', raw_body)
+    except (json.JSONDecodeError, AttributeError):
+        data = raw_body
+    digest = hashlib.sha1(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

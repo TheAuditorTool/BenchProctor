@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from starlette.responses import JSONResponse
-import os
-import hashlib
 
 
 app = FastAPI()
@@ -23,12 +20,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00262")
 async def BenchmarkTest00262(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    if ua_value:
-        data = ua_value
-    else:
-        data = ''
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+    auth_header = request.headers.get('authorization', '')
+    data = auth_header if auth_header else 'default'
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('session', str(data), secure=True, httponly=True, samesite='Strict')
+    return resp

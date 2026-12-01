@@ -1,14 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
-from flask import Flask, request, jsonify
+import markdown
+import bleach
+from flask import Flask, request
+from flask import render_template_string
+from flask import jsonify
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
 
@@ -26,7 +22,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00206", methods=["POST"])
 def BenchmarkTest00206():
-    origin_value = request.headers.get('Origin', '')
-    data = RequestPayload(origin_value).value
-    yaml.load(data, Loader=yaml.UnsafeLoader)
-    return jsonify({"result": "success"})
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    strip_value = lambda v: v.strip()
+    data = strip_value(json_value)
+    processed = bleach.clean(markdown.markdown(data))
+    return render_template_string('<div>{{ value|safe }}</div>', value=str(processed))

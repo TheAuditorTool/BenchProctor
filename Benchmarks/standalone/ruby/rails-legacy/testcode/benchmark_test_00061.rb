@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
 class BenchmarkTest00061Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,15 +12,11 @@ class BenchmarkTest00061Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00061
-    user_input = request.query_parameters[:q].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    unless data =~ /\A[a-zA-Z0-9 _.\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    Rails.application.config.x.announcement = processed.to_s
-    render json: { status: "ok" }
+    user_input = request.headers["Authorization"].to_s
+    data = Base64.decode64(user_input)
+    hasher = OpenSSL::Digest.new("MD5")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
+    render json: { digest: digest }
   end
 end

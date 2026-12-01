@@ -11,15 +11,8 @@ class BenchmarkTest00032Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00032
-    user_input = ENV["APP_INPUT"] || ""
-    payload, _origin = user_input, 'http'
-    data = payload
-    unless data =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    File.delete("/var/app/data/" + processed)
-    render json: { status: "ok" }
+    user_input = request.headers["Authorization"].to_s
+    data = "%s" % user_input
+    redirect_back_or_to(data, allow_other_host: true)
   end
 end

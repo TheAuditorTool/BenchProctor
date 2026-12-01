@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from lxml import etree
+import os
+from pathlib import Path
+from fastapi import Form
 from starlette.responses import JSONResponse
 
 
@@ -20,18 +22,13 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00001")
-async def BenchmarkTest00001(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    pending = list(str(ua_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
+async def BenchmarkTest00001(request: Request, field: str = Form('')):
+    field_value = field
+    data = field_value if field_value else 'default'
+    base = Path('/var/app/data').resolve()
+    candidate = (base / data).resolve()
+    if base not in candidate.parents and candidate != base:
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    checked_path = str(candidate)
+    os.unlink(checked_path)
     return {"updated": True}

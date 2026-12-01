@@ -2,18 +2,22 @@
 // SPDX-License-Identifier: Apache-2.0
 namespace App\Controller;
 
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
 #[Route('/BenchmarkTest00057', methods: ['POST'])]
 class BenchmarkTest00057Controller
 {
-    public function __invoke()
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = file_get_contents('http://api.corp.lan/data');
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        file_get_contents((string)$data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $tokenBytes = random_bytes(16);
+        $token = bin2hex($tokenBytes);
+        $conn->executeStatement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

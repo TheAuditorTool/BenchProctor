@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeUtil = require("util");
+const ldapjs = require("ldapjs");
 
 async function BenchmarkTest00032(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const data = userInput != null ? userInput : '';
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const plan = planQuotas.get(String(data));
-  if (!plan) { res.status(404).json({ error: "unknown plan" }); return; }
-  const { quota } = plan;
-  res.json({ quota }); return;
+  const userInput = req.headers["x-custom-header"] || "";
+  const data = nodeUtil.format("%s", userInput);
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00032 };

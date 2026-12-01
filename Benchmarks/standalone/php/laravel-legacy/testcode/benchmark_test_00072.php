@@ -9,10 +9,10 @@ class BenchmarkTest00072Controller
     public function __invoke(Request $request)
     {
         $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $response = response()->json(['ok' => 1]);
-        $response->header('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
-        return $response;
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $requested = (int) $data;
+        $allocated = (int) ($requested + 1);
+        return response()->json(['allocated' => $allocated], 200);
     }
 }

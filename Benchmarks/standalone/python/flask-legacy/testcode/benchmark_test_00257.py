@@ -1,9 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives import padding
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-from flask import Flask, request, jsonify
-import os
-import hashlib
+from flask import Flask, redirect
+from flask import request
+from flask import jsonify
 
 
 app = Flask(__name__)
@@ -23,10 +21,10 @@ def _handle_unexpected(exc):
 @app.route("/BenchmarkTest00257", methods=["POST"])
 def BenchmarkTest00257():
     field_value = request.form.get('field', '')
-    data = field_value if field_value else 'default'
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    padder = padding.PKCS7(128).padder()
-    padded = padder.update(str(data).encode()) + padder.finalize()
-    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-    ciphertext = encryptor.update(padded) + encryptor.finalize()
-    return jsonify({'length': len(ciphertext)}), 200
+    kind = 'json' if str(field_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(field_value).strip()
+        case _:
+            data = str(field_value)
+    return redirect(str(data))

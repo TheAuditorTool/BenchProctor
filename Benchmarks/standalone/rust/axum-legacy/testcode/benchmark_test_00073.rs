@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use tokio::process::Command;
 
-pub async fn benchmark_test_00073(body: Bytes) -> impl IntoResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let mut data = String::new();
-    for token in json_value.split(',') { data = token.to_string(); }
-    Command::new("sh").arg("-c").arg(format!("cat {}", data)).output().await.ok();
+pub async fn benchmark_test_00073(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let multipart_value = {
+        let mut _mv = String::new();
+        if let Ok(Some(_field)) = multipart.next_field().await {
+            _mv = _field.text().await.unwrap_or_default();
+        }
+        _mv
+    };
+    let data = if multipart_value.len() <= 4096 { multipart_value.clone() } else { multipart_value.chars().take(4096).collect() };
+    let rows: u32 = data.parse().unwrap_or(0);
+    let _records: Vec<u8> = Vec::with_capacity((rows * 512) as usize);
     Json(serde_json::json!({"count": 0})).into_response()
 }

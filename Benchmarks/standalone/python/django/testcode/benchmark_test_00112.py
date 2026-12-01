@@ -1,14 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import os
-import re
+import json
+import urllib.parse
 
 
-def BenchmarkTest00112(request, path_param):
-    path_value = path_param
-    data = '{}'.format(path_value)
-    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    os.system('echo ' + str(processed))
-    return JsonResponse({"saved": True})
+def BenchmarkTest00112(request):
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    data = '{}'.format(json_value)
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JsonResponse({'status': 'ok'})
+    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
+    return resp

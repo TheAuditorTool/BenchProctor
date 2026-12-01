@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { stringifySetCookie } from "cookie";
+import * as libxmljs from "libxmljs";
 
 export const BenchmarkTest00023 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-forwarded-for"] as string) || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  res.append(
-    "Set-Cookie",
-    stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-  );
+  const userInput = (req.body?.multipart_field as string) || "";
+  const payload = { get value() { return userInput; } };
+  const data = payload.value;
+  libxmljs.parseXml(data, { noent: false, dtdload: false, nonet: true } as libxmljs.XMLParseOptions);
   res.json({ accepted: true });
 }

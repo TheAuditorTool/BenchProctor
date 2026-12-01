@@ -3,23 +3,20 @@ package testcode
 
 import (
 	"bytes"
-	"html"
+	"fmt"
 	"html/template"
 	"net/http"
+	"strings"
 )
 
 func BenchmarkTest00037(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	var data string
-	if len(fieldValue) > 0 {
-		data = fieldValue
-	} else {
-		data = "default"
-	}
-	processed := html.EscapeString(data)
+	refererValue := r.Header.Get("Referer")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", refererValue)
+	data := relayBuilder.String()
 	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
 	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
+	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

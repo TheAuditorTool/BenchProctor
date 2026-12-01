@@ -18,12 +18,13 @@ class BenchmarkTest00111 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00111" do
-    user_input = params[:multipart_field].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    hasher = OpenSSL::Digest.new("MD5")
-    hasher.update(data.to_s)
-    digest = hasher.hexdigest
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    parsed_bool = _coerced
+    Object.new.instance_eval(parsed_bool.to_s)
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ status: "ok" })
   end
 end

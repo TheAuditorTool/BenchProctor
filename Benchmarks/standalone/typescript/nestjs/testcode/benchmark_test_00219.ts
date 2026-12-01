@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Res } from "@nestjs/common";
+import { Body, Controller, Post, Res, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -17,12 +22,11 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00219")
-  async BenchmarkTest00219(@Body("multipart_field") mf: string, @Res() res: Response): Promise<unknown> {
-    const userInput = mf || "";
-    const pending: string[] = String(userInput).split(',');
-    const collected: string[] = [];
-    while (pending.length) { collected.push(pending.shift() ?? ""); }
-    const data: string = collected.join(',');
-    return res.status(302).set("Location", String(data)).end();
+  @UsePipes(new ValidationPipe())
+  async BenchmarkTest00219(@Body() dto: UserInputDto, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = dto.payload;
+    const data = userInput != null ? userInput : '';
+    res.cookie("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
+    return { created: true };
   }
 }

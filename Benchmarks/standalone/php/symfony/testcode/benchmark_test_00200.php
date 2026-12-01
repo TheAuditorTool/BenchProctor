@@ -5,20 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
+use Doctrine\DBAL\Connection;
 
 #[Route('/BenchmarkTest00200', methods: ['POST'])]
 class BenchmarkTest00200Controller
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->getContent();
-        $data = ($userInput !== null) ? $userInput : '';
-        $_violations = Validation::createValidator()->validate((string)$data, [new Assert\Regex(pattern: '#^[a-zA-Z0-9 _.%\\-]+$#')]);
-        if (count($_violations) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = (string)$data;
-        exec('tar -czf /tmp/backup.tgz ' . (string)$processed);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $stmt = $conn->prepare('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        $rows = $stmt->executeQuery()->fetchAllAssociative();
         return new JsonResponse(["committed" => true]);
     }
 }

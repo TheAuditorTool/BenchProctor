@@ -21,12 +21,10 @@ public class BenchmarkTest00116 {
     }
 
     @GetMapping("/BenchmarkTest00116")
-    public void BenchmarkTest00116(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        String data;
-        if (forwardedIp.length() > 256) { data = forwardedIp.substring(0, 256); }
-        else { data = forwardedIp; }
-        if (!data.matches("^[a-zA-Z0-9 _.%~\\-]+$")) { response.sendError(400); return; }
+    public void BenchmarkTest00116(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String hostValue = host != null ? host : "";
+        java.util.function.Supplier<String> valueSupplier = () -> hostValue.strip();
+        String data = valueSupplier.get();
         XPathFactory xpf = XPathFactory.newInstance();
         XPath xpath = xpf.newXPath();
         xpath.evaluate("/users/user[@name='" + data + "']", new org.xml.sax.InputSource(new java.io.StringReader("<users/>")));

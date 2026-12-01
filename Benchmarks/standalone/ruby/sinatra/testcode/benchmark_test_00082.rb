@@ -3,10 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "securerandom"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+require "nokogiri"
 
 class BenchmarkTest00082 < Sinatra::Base
   before do
@@ -22,13 +19,18 @@ class BenchmarkTest00082 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00082" do
-    user_input = request.body.read
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    token = SecureRandom.random_bytes(16).unpack1("H*")
-    DB[:reset_tokens].insert(account: data.to_s, token: token)
+    user_input = params[:multipart_field].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      attr_reader :text
+      def characters(string)
+        (@text ||= +"") << string
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse(data) { |ctx| ctx.replace_entities = false }
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ text: handler.text })
   end
 end

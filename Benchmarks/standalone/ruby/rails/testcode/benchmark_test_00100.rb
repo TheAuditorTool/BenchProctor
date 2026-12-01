@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "cgi/escape"
+require "nokogiri"
 
 class BenchmarkTest00100Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,10 +12,9 @@ class BenchmarkTest00100Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00100
-    user_input = request.headers["Authorization"].to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    processed = CGI.escapeHTML(data)
-    render html: ("<div>" + processed + "</div>").html_safe
+    user_input = request.body.read
+    reader = Nokogiri::XML::Reader(user_input) { |config| config.dtdload.noent }
+    values = reader.map { |node| node.value if node.value? }.compact
+    render json: { values: values }
   end
 end

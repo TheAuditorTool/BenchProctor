@@ -3,9 +3,10 @@ from django.http import JsonResponse
 
 
 def BenchmarkTest00222(request):
-    xml_value = request.body.decode('utf-8')
-    data = ' '.join(str(xml_value).split())
+    user_id = request.GET.get('id', '')
+    strip_value = lambda v: v.strip()
+    data = strip_value(user_id)
     resp = JsonResponse({'status': 'ok'})
     resp.cookies['session'] = str(data)
-    resp.cookies['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp.cookies['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
     return resp

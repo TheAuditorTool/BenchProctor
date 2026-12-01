@@ -18,12 +18,14 @@ class BenchmarkTest00309 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00309" do
-    user_input = params[:id].to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    cookie_value = Rack::Utils.escape(data.to_s)
-    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict"
+    user_input = request.cookies["session_token"].to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    content = File.read("/var/app/data/" + data)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ content: content })
   end
 end

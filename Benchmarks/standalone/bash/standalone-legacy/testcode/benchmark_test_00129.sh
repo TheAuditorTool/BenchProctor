@@ -2,10 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00129() {
-  user_input="$PATH_INFO"
-  data=`printf "%s" "$user_input"`
-  reset_code="$RANDOM$RANDOM"
-  echo "$reset_code"
+  user_input="$QUERY_STRING"
+  sqlite3 /var/app/data/app.db "SELECT * FROM users WHERE id = '$user_input'"
 }
 
 benchmark_test_00129 "$@"

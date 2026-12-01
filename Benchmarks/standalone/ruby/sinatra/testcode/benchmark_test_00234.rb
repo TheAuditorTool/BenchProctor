@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
 
 class BenchmarkTest00234 < Sinatra::Base
   before do
@@ -19,14 +18,10 @@ class BenchmarkTest00234 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00234" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    digest = Digest::SHA256.base64digest(data.to_s)
+    user_input = params[:id].to_s
+    data = format("%<value>s", value: user_input)
+    response.redirect(data, 303)
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ status: "ok" })
   end
 end

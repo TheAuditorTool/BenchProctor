@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
 class BenchmarkTest00007Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,11 +12,14 @@ class BenchmarkTest00007Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00007
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    data = user_input.gsub("\u0000", "")
-    prng = Random.new
-    token = prng.bytes(16).unpack1("H*")
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO reset_tokens (account, token) VALUES (?, ?)", data.to_s, token]))
-    render json: { reset: "sent" }
+    user_input = request.query_parameters[:q].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    _cipher = OpenSSL::Cipher.new("aes-256-gcm")
+    _cipher.encrypt
+    _cipher.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, _cipher.key_len]
+    iv = _cipher.random_iv
+    ciphertext = iv + _cipher.update(data.to_s) + _cipher.final + _cipher.auth_tag
+    render json: { ciphertext: Base64.strict_encode64(ciphertext) }
   end
 end

@@ -1,9 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from fastapi import HTTPException
-from urllib.parse import urlparse
-from starlette.responses import JSONResponse
-import re
+from starlette.responses import Response
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -23,11 +21,6 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00076")
 async def BenchmarkTest00076(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    parts = str(upload_name).split(',')
-    data = ' '.join(parts)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = data
-    raise HTTPException(status_code=303, headers={'Location': str(target_url)})
+    header_value = request.headers.get('x-custom-header', '')
+    data = bytes.fromhex(header_value).decode('utf-8', 'ignore')
+    return Response(status_code=302, headers={'Location': str(data)})

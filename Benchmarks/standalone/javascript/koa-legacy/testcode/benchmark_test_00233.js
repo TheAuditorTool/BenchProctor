@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
+const jsYaml = require("js-yaml");
 
 const BenchmarkTest00233 = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const axios = require("axios");
-  const outbound = { method: "get", url: String(data), timeout: 5000 };
-  await axios.request(outbound);
-  ctx.body = { ack: true };
+  const userInput = ctx.query.id || "";
+  const data = `${userInput}`;
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.JSON_SCHEMA });
+  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
 }
 
 module.exports = { BenchmarkTest00233 };

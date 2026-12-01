@@ -18,15 +18,9 @@ class BenchmarkTest00047 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00047" do
-    user_input = request.body.read
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    settings.set(:announcement, parsed_num.to_s)
+    user_input = params[:field].to_s
+    data = user_input ? user_input : ''
+    settings.set(:announcement, data.to_s)
     content_type :json
     JSON.generate({ status: "ok" })
   end

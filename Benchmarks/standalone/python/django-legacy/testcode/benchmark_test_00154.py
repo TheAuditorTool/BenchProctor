@@ -1,23 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import subprocess
-from rest_framework import serializers
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 def BenchmarkTest00154(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    reader = make_reader(referer_value)
-    data = reader()
-    class _InputSerializer(serializers.Serializer):
-        value = serializers.RegexField("^[a-zA-Z0-9 _.%\\-]+$")
-    _ser = _InputSerializer(data={'value': str(data)})
-    if not _ser.is_valid():
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    processed = data
-    subprocess.Popen('echo ' + str(processed), shell=True).wait()
+    multipart_value = request.POST.get('multipart_field', '')
+    data = RequestPayload(multipart_value).value
+    request.session.update({'data': str(data)})
     return JsonResponse({"saved": True})

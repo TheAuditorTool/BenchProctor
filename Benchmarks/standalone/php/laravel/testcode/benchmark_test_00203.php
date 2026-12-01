@@ -8,10 +8,10 @@ class BenchmarkTest00203Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = base64_decode($userInput);
-        $quotedArg = escapeshellarg((string)$data);
-        system('gzip -f /var/app/reports/' . (string)$quotedArg);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->input('field', '');
+        $thunk = function () use ($userInput) { return trim($userInput); };
+        $data = $thunk();
+        $processed = (new \HTMLPurifier())->purify($data);
+        return response('<div>' . $processed . '</div>')->header('Content-Type', 'text/html');
     }
 }

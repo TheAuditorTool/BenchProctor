@@ -2,26 +2,26 @@
 package testcode
 
 import (
+	"encoding/json"
+	"net"
 	"net/http"
-	"strconv"
-	"strings"
-
-	"github.com/go-ldap/ldap/v3"
+	"net/url"
 )
 
 func BenchmarkTest00299(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	data := strings.ReplaceAll(refererValue, "\x00", "")
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	dialURL, dialErr := url.Parse(graphqlVar)
+	if dialErr != nil {
+		http.Error(w, "invalid url", http.StatusBadRequest)
 		return
 	}
-	defer ldapConn.Close()
-	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
-	sr, _ := ldapConn.Search(searchReq)
-	if sr != nil {
-		w.Header().Set("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
+	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
+	if err == nil {
+		defer conn.Close()
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

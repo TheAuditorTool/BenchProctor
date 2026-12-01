@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
+use actix_web::{HttpResponse, web};
 
 #[actix_web::post("/benchmark_test_00279")]
-pub async fn benchmark_test_00279() -> HttpResponse {
-    let profile_value = crate::shared::db_fetch_one("SELECT bio FROM profiles LIMIT 1");
-    let data = if profile_value.len() <= 4096 { profile_value.clone() } else { profile_value.chars().take(4096).collect() };
-    let _ = tokio::fs::read_to_string(format!("/var/app/data/{}", data)).await;
+pub async fn benchmark_test_00279(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let user_id = query.get("id").cloned().unwrap_or_default();
+    let data = if user_id.len() <= 4096 { user_id.clone() } else { user_id.chars().take(4096).collect() };
+    use diesel::prelude::*;
+    if let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
+        let _ = diesel::sql_query("SELECT id, name FROM users WHERE name = ?").bind::<diesel::sql_types::Text, _>(data.clone()).execute(&mut _conn);
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

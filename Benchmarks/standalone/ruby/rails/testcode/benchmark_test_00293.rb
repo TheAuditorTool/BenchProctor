@@ -11,14 +11,8 @@ class BenchmarkTest00293Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00293
-    user_input = request.body.read
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
-    render json: { envelope: envelope.to_pem }
+    user_input = request.headers["X-Forwarded-For"].to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    render html: ("<div>" + data + "</div>").html_safe
   end
 end

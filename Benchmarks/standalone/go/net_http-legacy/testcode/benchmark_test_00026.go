@@ -2,11 +2,11 @@
 package testcode
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
-	"os"
 	"strconv"
-
-	"github.com/antchfx/xmlquery"
+	"strings"
 )
 
 func BenchmarkTest00026(w http.ResponseWriter, r *http.Request) {
@@ -14,25 +14,32 @@ func BenchmarkTest00026(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(uaValue)
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
+	jsonValue := reqBody.Payload
+	relayPrefix := ""
+	if len(jsonValue) > 0 {
+		relayPrefix = strings.ToLower(jsonValue[:1])
+	}
+	var data string
+	switch relayPrefix {
+	case "h":
+		data = jsonValue
+	case "f":
+		data = jsonValue
+	default:
+		data = jsonValue
+	}
+	_lower := strings.ToLower(data)
+	if !strings.HasPrefix(_lower, "t") && !strings.HasPrefix(_lower, "f") && _lower != "1" && _lower != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
 		return
 	}
-	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
-	if queryErr != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	parsedBool := strconv.FormatBool(strings.HasPrefix(_lower, "t") || _lower == "1")
+	r = r.WithContext(context.WithValue(r.Context(), ctxKeyData, parsedBool))
 }

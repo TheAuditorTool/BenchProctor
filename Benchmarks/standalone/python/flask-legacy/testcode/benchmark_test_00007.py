@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import base64
-from flask import Flask, request
-from flask import render_template_string
-from flask import jsonify
+import random
+from flask import Flask, jsonify
+from app_runtime import db
 
 
 app = Flask(__name__)
@@ -19,8 +18,11 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00007", methods=["POST"])
-def BenchmarkTest00007():
-    cookie_value = request.cookies.get('session_token', '')
-    data = base64.b64decode(cookie_value).decode('utf-8', 'ignore')
-    return render_template_string('<div>{{ value|safe }}</div>', value=str(data))
+@app.route("/BenchmarkTest00007/<path_param>", methods=["POST"])
+def BenchmarkTest00007(path_param):
+    path_value = path_param
+    parts = str(path_value).split(',')
+    data = ' '.join(parts)
+    token = '%032x' % random.getrandbits(128)
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return jsonify({'reset': 'sent'}), 200

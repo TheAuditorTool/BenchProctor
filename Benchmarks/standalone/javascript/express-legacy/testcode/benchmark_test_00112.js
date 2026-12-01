@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const crypto = require("crypto");
 
 async function BenchmarkTest00112(req, res) {
   const userInput = req.headers.authorization || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  childProcess.execFileSync("echo", [data]);
-  res.json({ done: true });
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const token = crypto.randomInt(2 ** 47).toString(36) + crypto.randomInt(2 ** 47).toString(36) + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
 module.exports = { BenchmarkTest00112 };

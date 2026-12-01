@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 use url::Url;
 
 #[actix_web::post("/benchmark_test_00250")]
-pub async fn benchmark_test_00250(req: HttpRequest) -> HttpResponse {
-    let cookie_value = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
-    let data = cookie_value.replace("\t", " ");
+pub async fn benchmark_test_00250(body: web::Bytes) -> HttpResponse {
+    let xml_value = String::from_utf8_lossy(&body).to_string();
+    let data = if xml_value.len() <= 4096 { xml_value.clone() } else { xml_value.chars().take(4096).collect() };
     let parsed = Url::parse(&data).unwrap_or_else(|_| Url::parse("http://invalid").unwrap());
     static _RE_HOST: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(api\\.priv\\.local|cdn\\.edgecdn\\.io)$").unwrap());
     if !_RE_HOST.is_match(parsed.host_str().unwrap_or("")) { return HttpResponse::Forbidden().finish(); }
     let target_url = data.clone();
-    reqwest::get(&target_url).await.ok();
+    if let Ok(_target) = reqwest::Url::parse(&target_url) {
+        let _request = reqwest::Request::new(reqwest::Method::GET, _target);
+        if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
+            _client.execute(_request).await.ok();
+        }
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

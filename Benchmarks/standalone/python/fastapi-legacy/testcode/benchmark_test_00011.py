@@ -1,9 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import re
+from http.cookies import SimpleCookie
 from starlette.responses import JSONResponse
-from pathlib import Path
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = FastAPI()
 
@@ -22,9 +26,12 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00011")
 async def BenchmarkTest00011(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", ua_value):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = ua_value
-    Path('/var/app/data/' + str(processed)).write_text('data')
-    return {"updated": True}
+    multipart_value = (await request.form()).get('multipart_field', '')
+    reader = make_reader(multipart_value)
+    data = reader()
+    cookie = SimpleCookie()
+    cookie['session'] = str(data)
+    cookie['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers.append('set-cookie', cookie['session'].OutputString())
+    return resp

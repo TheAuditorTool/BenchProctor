@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "open3"
 
 class BenchmarkTest00221Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,12 +11,12 @@ class BenchmarkTest00221Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00221
-    user_input = request.referer.to_s
-    def _normalize_local(v)
-      v.to_s.strip
-    end
-    data = _normalize_local(user_input)
-    Open3.capture2e("echo " + data)
+    user_input = request.body.read
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    parsed_bool = _coerced
+    RubyVM::InstructionSequence.compile(parsed_bool.to_s).eval
     render json: { status: "ok" }
   end
 end

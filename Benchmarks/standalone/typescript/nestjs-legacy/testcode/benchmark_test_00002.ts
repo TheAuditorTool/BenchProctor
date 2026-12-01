@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post } from "@nestjs/common";
+import { Controller, Post, Query } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import * as fs from "fs";
 import * as xpath from "xpath";
 import * as xmldom from "@xmldom/xmldom";
@@ -22,11 +20,14 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00002")
-  async BenchmarkTest00002(): Promise<unknown> {
-    const userInput = (await db.query("SELECT text FROM comments WHERE post_id = $1", [1])).rows[0].text;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
+  async BenchmarkTest00002(@Query("id") id: string): Promise<unknown> {
+    const userInput = id || "";
+    const formData = Object.freeze({ payload: userInput });
+    const data = formData.payload;
+    const _coerced = parseFloat(String(data));
+    const parsedNum = _coerced;
     const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
+    xpath.parse("//user[name='" + parsedNum + "']").select({ node: usersDoc });
     return { created: true };
   }
 }

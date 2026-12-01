@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
 #[actix_web::post("/benchmark_test_00183")]
-pub async fn benchmark_test_00183(req: HttpRequest) -> HttpResponse {
-    let referer_value = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let (payload, _origin) = (referer_value.clone(), "http");
-    let data = payload;
+pub async fn benchmark_test_00183(body: web::Bytes) -> HttpResponse {
+    let xml_value = String::from_utf8_lossy(&body).to_string();
+    let captured = xml_value.clone();
+    let reader = move || captured.trim().to_string();
+    let data = reader();
     let _bounded = data.parse::<i64>().unwrap_or(0).clamp(0, 2147483647);
     let processed = _bounded.to_string();
     let rows: u32 = processed.parse().unwrap_or(0);

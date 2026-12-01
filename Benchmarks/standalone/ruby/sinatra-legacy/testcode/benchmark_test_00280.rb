@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
 class BenchmarkTest00280 < Sinatra::Base
   before do
@@ -18,12 +19,17 @@ class BenchmarkTest00280 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00280" do
-    user_input = params[:id].to_s
-    data = sprintf("%s", user_input)
-    hasher = OpenSSL::Digest.new("SHA256")
-    hasher.update(data.to_s)
-    digest = hasher.hexdigest
+    user_input = params[:field].to_s
+    data = user_input.gsub("\u0000", "")
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      attr_reader :text
+      def characters(string)
+        (@text ||= +"") << string
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse(data) { |ctx| ctx.replace_entities = false }
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ text: handler.text })
   end
 end

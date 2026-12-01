@@ -11,10 +11,14 @@ class BenchmarkTest00053Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00053
-    user_input = request.headers["X-Custom-Header"].to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    ActiveRecord::Base.connection.execute("SELECT * FROM users WHERE id = '" + data + "'")
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    data = sprintf("%s", user_input)
+    unless %w[config.json index.html readme.md].include?(data.to_s)
+      render json: { error: "forbidden" }, status: 403
+      return
+    end
+    checked_path = data
+    File.write(checked_path, "data")
     render json: { status: "ok" }
   end
 end

@@ -3,29 +3,19 @@ package testcode
 
 import (
 	"net/http"
-	"os"
+	"strconv"
 	"strings"
 )
 
 func BenchmarkTest00269(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	relayPrefix := ""
-	if len(userID) > 0 {
-		relayPrefix = strings.ToLower(userID[:1])
-	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = userID
-	case "f":
-		data = userID
-	default:
-		data = userID
-	}
-	content, err := os.ReadFile("/var/app/data/" + data)
+	_, header, err := r.FormFile("upload")
 	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	w.Write(content)
+	uploadName := header.Filename
+	data := strings.ReplaceAll(uploadName, "\x00", "")
+	requested, _ := strconv.Atoi(data)
+	wrapped := int32(requested + 1)
+	w.Header().Set("X-Wrapped", strconv.Itoa(int(wrapped)))
 }

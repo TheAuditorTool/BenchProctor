@@ -2,40 +2,33 @@
 package testcode
 
 import (
+	"io"
 	"net/http"
 	"os"
-	"strconv"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00124(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
+	rawBytes, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
+	xmlBody := string(rawBytes)
+	pending := strings.Split(xmlBody, ",")
 	var data string
-	if cookieValue != "" {
-		data = cookieValue
+	for len(pending) > 0 {
+		data = pending[0]
+		pending = pending[1:]
 	}
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
+	allowed := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
+	if !allowed[data] {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
-	}
-	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
-	if queryErr != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
+	checkedPath := "/var/app/data/" + data
+	os.Remove(checkedPath)
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -3,23 +3,25 @@ package testcode
 
 import (
 	"net/http"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00042(c *gin.Context) {
-	pathValue := c.Param("id")
-	data := func(v string) string { return strings.TrimSpace(v) }(pathValue)
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	if result == nil {
-		c.String(404, "not found")
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"name": *result})
+	jsonValue := reqBody.Payload
+	var data string
+	if jsonValue != "" {
+		data = jsonValue
+	}
+	requested, _ := strconv.Atoi(data)
+	wrapped := int32(requested + 1)
+	c.Header("X-Wrapped", strconv.Itoa(int(wrapped)))
 }

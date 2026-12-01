@@ -18,11 +18,10 @@ class BenchmarkTest00023 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00023" do
-    user_input = ENV["APP_INPUT"] || ""
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    redirect data
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    data = "%s" % user_input
+    content = File.read("/var/app/data/" + data)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ content: content })
   end
 end

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request
-from flask import jsonify
+import subprocess
+from flask import Flask, request, jsonify
+import re
 
 
 app = Flask(__name__)
@@ -20,5 +21,9 @@ def _handle_unexpected(exc):
 @app.route("/BenchmarkTest00294", methods=["POST"])
 def BenchmarkTest00294():
     raw_body = request.get_data(as_text=True)
-    data = '{}'.format(raw_body)
-    return '', 302, {'Location': str(data)}
+    data = '%s' % str(raw_body)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    subprocess.run('echo ' + str(processed), shell=True)
+    return jsonify({"result": "success"})

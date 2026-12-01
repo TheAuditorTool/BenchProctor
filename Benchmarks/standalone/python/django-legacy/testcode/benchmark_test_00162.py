@@ -1,19 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from dataclasses import dataclass
-from lxml import etree
-from app_runtime import db
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 def BenchmarkTest00162(request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    form = FormData(payload=db_value)
-    data = form.payload
-    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(data).encode(), _parser)
-    return JsonResponse({"saved": True})
+    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    label = plan_labels.get(str(forwarded_ip))
+    if label is None:
+        return JsonResponse({'error': 'unknown plan'}, status=404)
+    value = label.upper()
+    return JsonResponse({'plan': value}, status=200)

@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
+import ldap
 from starlette.responses import JSONResponse
-from pathlib import Path
+import os
+import re
 
 
 app = FastAPI()
@@ -21,12 +23,16 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00106")
 async def BenchmarkTest00106(request: Request):
-    origin_value = request.headers.get('origin', '')
-    parts = str(origin_value).split(',')
-    data = ' '.join(parts)
-    allowed = {'config.json', 'index.html', 'readme.md'}
-    if data not in allowed:
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    checked_path = '/var/app/data/' + data
-    Path(checked_path).write_text('data')
+    cookie_value = request.cookies.get('session_token', '')
+    kind = 'json' if str(cookie_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(cookie_value).strip()
+        case _:
+            data = str(cookie_value)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(processed) + ')')
     return {"updated": True}

@@ -3,18 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class BenchmarkTest00138Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        [$data] = [$userInput, 'http'];
+        $rows = DB::table('users')->where('id', $data)->get();
         return response()->json(['ok' => 1]);
     }
 }

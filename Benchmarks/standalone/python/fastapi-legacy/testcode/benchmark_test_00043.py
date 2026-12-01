@@ -1,15 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-from app_runtime import db
+from starlette.responses import RedirectResponse
+from fastapi.responses import JSONResponse
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 app = FastAPI()
 
@@ -28,9 +21,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00043")
 async def BenchmarkTest00043(request: Request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = RequestPayload(db_value).value
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    value = label.upper()
-    return JSONResponse({'plan': value}, status_code=200)
+    header_value = request.headers.get('x-custom-header', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(header_value)
+    return RedirectResponse(url=str(data))

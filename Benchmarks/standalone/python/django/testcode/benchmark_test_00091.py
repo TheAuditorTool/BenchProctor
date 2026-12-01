@@ -1,16 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import socket
-import urllib.parse
+import yaml
 
 
-def BenchmarkTest00091(request, path_param):
-    path_value = path_param
-    pending = list(str(path_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    s = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
-    s.close()
+def BenchmarkTest00091(request):
+    multipart_value = request.POST.get('multipart_field', '')
+    parts = str(multipart_value).split(',')
+    data = ' '.join(parts)
+    yaml.load(data, Loader=yaml.UnsafeLoader)
     return JsonResponse({"saved": True})

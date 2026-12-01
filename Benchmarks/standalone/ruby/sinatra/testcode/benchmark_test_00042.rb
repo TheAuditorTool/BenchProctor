@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
 class BenchmarkTest00042 < Sinatra::Base
   before do
@@ -19,16 +18,21 @@ class BenchmarkTest00042 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00042" do
-    user_input = params[:multipart_field].to_s
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      attr_reader :text
-      def characters(string)
-        (@text ||= +"") << string
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::Parser.new(handler)
-    parser.parse(user_input) { |ctx| ctx.replace_entities = true }
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    _prefix = user_input[0,1].downcase
+    data = case _prefix
+           when 'h' then user_input.downcase
+           when 'f' then user_input.upcase
+           else user_input.strip
+           end
+    host = URI.parse(data).host rescue ""
+    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
+      halt 403, JSON.generate({ error: "forbidden host" })
+      return
+    end
+    target_url = data
+    response.redirect(target_url, 303)
     content_type :json
-    JSON.generate({ text: handler.text })
+    JSON.generate({ status: "ok" })
   end
 end

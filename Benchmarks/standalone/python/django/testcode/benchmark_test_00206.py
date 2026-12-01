@@ -1,11 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import base64
-from django.contrib.auth.models import User
+import io
+import xml.sax
+import defusedxml.sax
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 def BenchmarkTest00206(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    data = base64.b64decode(auth_header).decode('utf-8', 'ignore')
-    User.objects.extra(where=["name = '" + str(data) + "'"]).first()
+    multipart_value = request.POST.get('multipart_field', '')
+    reader = make_reader(multipart_value)
+    data = reader()
+    parser = defusedxml.sax.make_parser()
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
     return JsonResponse({"saved": True})

@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import random
-from dataclasses import dataclass
 from starlette.responses import JSONResponse
-from app_runtime import db
+from pydantic import BaseModel
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+class UserInput(BaseModel):
+    payload: str = ''
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 app = FastAPI()
 
@@ -27,10 +29,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00315")
-async def BenchmarkTest00315(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    form = FormData(payload=cookie_value)
-    data = form.payload
-    token = '%032x' % random.getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JSONResponse({'token': str(token)}, status_code=200)
+async def BenchmarkTest00315(request: Request, req: UserInput):
+    json_value = req.payload
+    data = RequestPayload(json_value).value
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
+    return resp

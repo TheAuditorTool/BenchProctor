@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00220() {
-  user_input="$APP_INPUT"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  awk -v name="$data" 'BEGIN { system("getent group " name) }'
+  user_input="$(sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1)"
+  data="${user_input//$'\x00'/}"
+  reset_code=$(dd if=/dev/urandom bs=16 count=1 2>/dev/null | xxd -p)
+  redis-cli -s /var/run/redis.sock SETEX "reset:$data" 900 "$reset_code" >/dev/null
 }
 
 benchmark_test_00220 "$@"

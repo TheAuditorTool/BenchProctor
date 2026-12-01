@@ -8,13 +8,11 @@ class BenchmarkTest00029Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
+        $userInput = $request->input('multipart_field', '');
+        $data = ($userInput !== null) ? $userInput : '';
         $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $data . "']");
+        $doc->loadXML((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
+        $name = $doc->getElementsByTagName('name')->item(0)?->textContent;
         return response()->json(['ok' => 1]);
     }
 }

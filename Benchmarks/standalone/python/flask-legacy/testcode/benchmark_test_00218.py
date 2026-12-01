@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-from flask import Flask, request, jsonify
+from flask import Flask, redirect
+from flask import request
+from flask import jsonify
 
 
 app = Flask(__name__)
@@ -19,10 +20,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00218", methods=["POST"])
 def BenchmarkTest00218():
-    user_id = request.args.get('id', '')
-    data = '%s' % str(user_id)
-    if data not in ('ls', 'cat', 'date', 'whoami'):
-        return jsonify({'error': 'forbidden'}), 403
-    processed = data
-    subprocess.Popen('echo ' + str(processed), shell=True).wait()
-    return jsonify({"result": "success"})
+    header_value = request.headers.get('X-Custom-Header', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(header_value)
+    return redirect(str(data))

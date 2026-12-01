@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from fastapi import Form
-from fastapi.responses import JSONResponse
+from starlette.responses import StreamingResponse
+import re
+from starlette.responses import JSONResponse
 
 
 app = FastAPI()
@@ -19,10 +20,12 @@ async def _handle_unexpected(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"error": "internal"})
 
 
-@app.post("/BenchmarkTest00239")
-async def BenchmarkTest00239(request: Request, field: str = Form('')):
-    field_value = field
-    parts = str(field_value).split(',')
+@app.post("/BenchmarkTest00239/{id}")
+async def BenchmarkTest00239(request: Request, id: str):
+    path_value = id
+    parts = str(path_value).split(',')
     data = ' '.join(parts)
-    request.app.state.active_tenant = str(data)
-    return {"updated": True}
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    return StreamingResponse(iter(['<div>' + str(processed) + '</div>']), media_type='text/html')

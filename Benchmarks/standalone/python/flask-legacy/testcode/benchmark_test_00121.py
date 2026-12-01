@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
 from flask import Flask, request, jsonify
-import os
-import hashlib
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = Flask(__name__)
 
@@ -21,10 +23,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00121", methods=["POST"])
 def BenchmarkTest00121():
-    user_id = request.args.get('id', '')
-    data = '%s' % (user_id,)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    algorithm = algorithms.ARC4(key)
-    encryptor = Cipher(algorithm, mode=None).encryptor()
-    ciphertext = encryptor.update(str(data).encode()) + encryptor.finalize()
-    return jsonify({'length': len(ciphertext)}), 200
+    header_value = request.headers.get('X-Custom-Header', '')
+    reader = make_reader(header_value)
+    data = reader()
+    eval(str(data))
+    return jsonify({"result": "success"})

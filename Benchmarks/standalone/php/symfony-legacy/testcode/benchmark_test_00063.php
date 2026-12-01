@@ -11,13 +11,13 @@ class BenchmarkTest00063Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $data = sprintf('%s', $userInput);
-        $scheme = strtolower((string) parse_url($data, PHP_URL_SCHEME));
-        $host = parse_url($data, PHP_URL_HOST) ?: '';
-        if (!in_array($scheme, ['http', 'https'], true) || preg_match('/[\x00-\x20\\\\]/', (string) $data) || !preg_match('#^(api\\.corp\\.lan|cdn\\.shopcdn\\.io)$#', $host)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $targetUrl = $data;
-        file_get_contents((string)$targetUrl);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $catalog = new \DOMDocument();
+        $catalog->load('/var/app/data/catalog.xml');
+        $item = $catalog->getElementById((string)$data);
+        $price = $item->getAttribute('price');
         return new JsonResponse(["committed" => true]);
     }
 }

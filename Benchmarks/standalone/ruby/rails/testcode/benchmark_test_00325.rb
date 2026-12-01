@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
 class BenchmarkTest00325Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,20 +11,9 @@ class BenchmarkTest00325Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00325
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    data = "#{user_input}"
-    validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9 _.\-]+\z/ }
-    end.new
-    validator.value = data.to_s
-    unless validator.valid?
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    Rails.application.config.x.announcement = processed.to_s
-    render json: { status: "ok" }
+    user_input = cookies[:session_token].to_s
+    payload, _origin = user_input, 'http'
+    data = payload
+    send_data("<div>" + data + "</div>", type: "text/html", disposition: "inline")
   end
 end

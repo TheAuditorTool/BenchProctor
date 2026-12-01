@@ -3,10 +3,10 @@ import { Request, Response } from "express";
 import * as fs from "fs";
 
 export const BenchmarkTest00322 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body.multipart_field as string) || "";
-  const capture = (v: string) => (): string => v.trim();
-  const readInput = capture(userInput);
-  const data: string = readInput();
-  fs.writeFileSync("/var/uploads/" + data, "data");
+  const userInput = ((req.body.variables?.input) as string) || "";
+  const [data] = String(userInput).split(',');
+  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const processed = data;
+  fs.writeFileSync("/var/uploads/" + processed, "data");
   res.json({ accepted: true });
 }

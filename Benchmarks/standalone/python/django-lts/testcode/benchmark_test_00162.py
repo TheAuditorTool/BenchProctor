@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import io
-import xml.sax
+import re
 from dataclasses import dataclass
 
 
@@ -11,11 +10,11 @@ class FormData:
     content_type: str = 'text/plain'
 
 def BenchmarkTest00162(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    form = FormData(payload=multipart_value)
+    host_value = request.META.get('HTTP_HOST', '')
+    form = FormData(payload=host_value)
     data = form.payload
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
+    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    processed = data
+    request.session.update({'data': str(processed)})
     return JsonResponse({"saved": True})

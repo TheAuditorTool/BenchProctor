@@ -11,16 +11,14 @@ class BenchmarkTest00237Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00237
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+    user_input = request.user_agent.to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    return render json: { error: "not found" }, status: 404 if plan.nil?
-    limit = plan.fetch(:requests)
-    render json: { requests: limit }
+    processed = data
+    IO.popen(["sh", "-c", "echo " + processed], &:read)
+    render json: { status: "ok" }
   end
 end

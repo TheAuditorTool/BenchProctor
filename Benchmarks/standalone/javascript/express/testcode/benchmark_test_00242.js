@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const http = require("http");
 
 async function BenchmarkTest00242(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  const data = `${userInput}`;
-  if (!["ls", "cat", "date", "whoami"].includes(data)) { res.status(403).json({error:'forbidden'}); return; }
-  const allowedBin = data;
-  childProcess.exec("echo " + allowedBin, (_err, stdout) => console.log(stdout));
+  const userInput = req.headers["x-custom-header"] || "";
+  http.get(userInput);
   res.json({ done: true });
 }
 

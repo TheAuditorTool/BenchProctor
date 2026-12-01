@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
+import numpy as np
 from flask import Flask, request, jsonify
-import os
-from pydantic import Field, ValidationError, create_model
 
 
 app = Flask(__name__)
@@ -21,13 +19,13 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00099", methods=["POST"])
 def BenchmarkTest00099():
-    raw_body = request.get_data(as_text=True)
-    data = '{}'.format(raw_body)
+    host_value = request.headers.get('Host', '')
+    data = host_value if host_value else 'default'
     try:
-        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.#%\\-]+$")))(value=str(data))
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(processed) + ')')
-    return jsonify({"result": "success"})
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    processed = _bounded
+    quantity = int(processed)
+    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
+    return jsonify({'total_cents': int(total_cents)}), 200

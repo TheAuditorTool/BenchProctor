@@ -3,9 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+require "nokogiri"
 
 class BenchmarkTest00216 < Sinatra::Base
   before do
@@ -21,17 +19,17 @@ class BenchmarkTest00216 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00216" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    _prefix = user_input[0,1].downcase
-    data = case _prefix
-           when 'h' then user_input.downcase
-           when 'f' then user_input.upcase
-           else user_input.strip
-           end
-    alphabet = [*"a".."z", *"A".."Z", *"0".."9"]
-    token = alphabet.sample(24).join
-    DB[:reset_tokens].insert(account: data.to_s, token: token)
+    user_input = params[:field].to_s
+    data = format("%<value>s", value: user_input)
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      attr_reader :text
+      def characters(string)
+        (@text ||= +"") << string
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse(data) { |ctx| ctx.replace_entities = false }
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ text: handler.text })
   end
 end

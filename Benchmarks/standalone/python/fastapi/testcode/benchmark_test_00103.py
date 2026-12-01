@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from http.cookies import SimpleCookie
+from fastapi import HTTPException
+from urllib.parse import urlparse
 from starlette.responses import JSONResponse
-import os
+import re
 
 
 app = FastAPI()
@@ -20,13 +21,17 @@ async def _handle_unexpected(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"error": "internal"})
 
 
-@app.post("/BenchmarkTest00103")
-async def BenchmarkTest00103(request: Request):
-    env_value = os.environ.get('APP_INPUT', '')
-    data = f'{env_value!s}'
-    cookie = SimpleCookie()
-    cookie['session'] = str(data)
-    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers.append('set-cookie', cookie['session'].OutputString())
-    return resp
+@app.post("/BenchmarkTest00103/{id}")
+async def BenchmarkTest00103(request: Request, id: str):
+    path_value = id
+    kind = 'json' if str(path_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(path_value).strip()
+        case _:
+            data = str(path_value)
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    target_url = data
+    raise HTTPException(status_code=303, headers={'Location': str(target_url)})

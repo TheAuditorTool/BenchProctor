@@ -1,14 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import io
-import xml.sax
+from pathlib import Path
 
 
 def BenchmarkTest00147(request):
-    xml_value = request.body.decode('utf-8')
-    data = xml_value if xml_value else 'default'
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
+    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    if header_value:
+        data = header_value
+    else:
+        data = ''
+    Path('/var/app/data/' + str(data)).write_text('data')
     return JsonResponse({"saved": True})

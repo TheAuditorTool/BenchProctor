@@ -33,15 +33,10 @@ public class BenchmarkTest00004 {
     @GET
     @Path("/BenchmarkTest00004")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00004(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        java.util.Map.Entry<String,String> edge = java.util.Map.entry(authHeader, "header");
-        String data = edge.getKey();
-        java.net.URI parsed = java.net.URI.create(data);
-        String parsedHost = parsed.getHost() == null ? "" : parsed.getHost();
-        if (!parsedHost.matches("^(api\\.svc\\.local|cdn\\.acmecdn\\.net)$")) { return Response.status(403).build(); }
-        String targetUrl = data;
-        response.sendRedirect(targetUrl);
-        return Response.ok().build();
+    public Response BenchmarkTest00004(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String refererValue = referer != null ? referer : "";
+        String data = java.net.URLDecoder.decode(refererValue, java.nio.charset.StandardCharsets.UTF_8);
+        String processed = org.owasp.encoder.Encode.forHtml(data);
+        return Response.ok("<div>" + processed + "</div>", MediaType.TEXT_HTML).build();
     }
 }

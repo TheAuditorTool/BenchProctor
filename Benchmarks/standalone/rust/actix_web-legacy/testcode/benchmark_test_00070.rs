@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::HttpResponse;
 use futures_util::StreamExt;
 
 #[actix_web::post("/benchmark_test_00070")]
-pub async fn benchmark_test_00070(req: HttpRequest, mut payload: actix_multipart::Multipart) -> HttpResponse {
+pub async fn benchmark_test_00070(mut payload: actix_multipart::Multipart) -> HttpResponse {
     let upload_name = {
         let mut _fname = String::new();
         while let Some(Ok(_field)) = payload.next().await {
@@ -16,6 +16,7 @@ pub async fn benchmark_test_00070(req: HttpRequest, mut payload: actix_multipart
     use std::fmt::Write;
     let mut data = String::new();
     write!(&mut data, "{}", upload_name).ok();
-    use actix_web::Responder;
-    actix_web::web::Redirect::to(data.clone()).respond_to(&req).map_into_boxed_body()
+    let _token = fastrand::u64(..);
+    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

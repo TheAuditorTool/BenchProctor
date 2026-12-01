@@ -1,11 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
-from app_runtime import db
+from django.http import JsonResponse
 
 
 def BenchmarkTest00215(request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = bytes.fromhex(db_value).decode('utf-8', 'ignore')
-    resp = HttpResponse(content_type='text/html')
-    resp.write('<div>' + str(data) + '</div>')
-    return resp
+    upload_name = request.FILES['upload'].name
+    data = str(upload_name).replace('\x00', '')
+    try:
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid integer'}, status=400)
+    processed = _bounded
+    requested = int(processed)
+    allocated = min(requested + 1, 2147483647)
+    return JsonResponse({'allocated': allocated}, status=200)

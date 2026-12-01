@@ -3,6 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "nokogiri"
 
 class BenchmarkTest00109 < Sinatra::Base
   before do
@@ -19,10 +21,17 @@ class BenchmarkTest00109 < Sinatra::Base
   end
   post "/benchmark_test_00109" do
     user_input = request.env["HTTP_USER_AGENT"].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    JSON.parse(data, create_additions: true)
+    data = format("%<value>s", value: user_input)
+    schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%~\-]+\z/) }
+    unless schema.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    processed = data
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + processed.to_s + "']/role")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ roles: roles.map(&:text) })
   end
 end

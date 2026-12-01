@@ -11,13 +11,16 @@ class BenchmarkTest00124Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00124
-    user_input = User.first&.name.to_s
-    data = JSON.parse(user_input)["value"] rescue ""
+    user_input = request.headers["Authorization"].to_s
+    def _normalize_local(v)
+      v.to_s.strip
+    end
+    data = _normalize_local(user_input)
     unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
       render json: { error: "invalid" }, status: 400
       return
     end
     processed = data
-    send_data("<div>" + processed + "</div>", type: "text/html", disposition: "inline")
+    render html: ("<div>" + processed + "</div>").html_safe
   end
 end

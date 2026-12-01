@@ -1,12 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
 from flask import Flask, request, jsonify
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 app = Flask(__name__)
 
@@ -25,7 +19,10 @@ def _handle_unexpected(exc):
 @app.route("/BenchmarkTest00265", methods=["POST"])
 def BenchmarkTest00265():
     field_value = request.form.get('field', '')
-    reader = make_reader(field_value)
-    data = reader()
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
-    return jsonify({"result": "success"})
+    data = str(field_value).replace('\x00', '')
+    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    label = plan_labels.get(str(data))
+    if label is None:
+        return jsonify({'error': 'unknown plan'}), 404
+    value = label.upper()
+    return jsonify({'plan': value}), 200

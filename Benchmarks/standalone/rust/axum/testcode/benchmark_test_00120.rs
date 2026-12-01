@@ -1,21 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::StatusCode;
+use axum::extract::Query;
 use axum::response::IntoResponse;
-use url::Url;
+use std::collections::HashMap;
 
-pub async fn benchmark_test_00120(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let upload_name = {
-        let mut _fname = String::new();
-        while let Ok(Some(_field)) = multipart.next_field().await {
-            if let Some(_f) = _field.file_name() { _fname = _f.to_string(); break; }
-        }
-        _fname
-    };
-    struct FormData { payload: String }
-    let data = FormData { payload: upload_name.clone() }.payload;
-    let parsed = Url::parse(&data).unwrap_or_else(|_| Url::parse("http://invalid").unwrap());
-    static _RE_HOST: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(api\\.priv\\.local|cdn\\.edgecdn\\.io)$").unwrap());
-    if !_RE_HOST.is_match(parsed.host_str().unwrap_or("")) { return (StatusCode::FORBIDDEN, "").into_response(); }
-    let target_url = data.clone();
-    (StatusCode::FOUND, [(axum::http::header::LOCATION, target_url.clone())]).into_response()
+pub async fn benchmark_test_00120(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    let user_id = params.get("id").cloned().unwrap_or_default();
+    let transform = |v: String| v.trim().to_string();
+    let data = transform(user_id.clone());
+    let processed = ammonia::clean(&data);
+    return ([("content-type", "text/html")], format!("<div>{}</div>", processed)).into_response();
 }

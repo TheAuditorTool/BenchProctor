@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+import os
 from flask import Flask, request, jsonify
 
 
@@ -18,12 +19,6 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00311", methods=["POST"])
 def BenchmarkTest00311():
-    raw_body = request.get_data(as_text=True)
-    try:
-        _bounded = max(0, min(int(raw_body), 2147483647))
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    processed = _bounded
-    requested = int(processed)
-    allocated = min(requested + 1, 2147483647)
-    return jsonify({'allocated': allocated}), 200
+    multipart_value = request.form.get('multipart_field', '')
+    os.unlink('/var/app/data/' + str(multipart_value))
+    return jsonify({"result": "success"})

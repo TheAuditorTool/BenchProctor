@@ -5,7 +5,6 @@ require "uri"
 require "openssl"
 
 class BenchmarkTest00059 < Sinatra::Base
-  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,12 +18,9 @@ class BenchmarkTest00059 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00059" do
-    user_input = params[:q].to_s
+    user_input = request.cookies["session_token"].to_s
     data = user_input.gsub("\u0000", "")
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    session[:data] = parsed_num.to_s
-    content_type :json
-    JSON.generate({ status: "ok" })
+    content_type :html
+    erb "<p><%= comment %></p>", locals: { comment: data }
   end
 end

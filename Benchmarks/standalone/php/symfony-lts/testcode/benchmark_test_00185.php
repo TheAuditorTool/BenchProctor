@@ -11,12 +11,11 @@ class BenchmarkTest00185Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        [$data] = [$userInput, 'http'];
-        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $userInput = $request->query->get('id', '');
+        $data = str_replace("\0", '', $userInput);
+        if (!preg_match('#^[a-zA-Z0-9_.%]+$#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
         $processed = $data;
-        $session = $request->getSession();
-        $session->replace(array_merge($session->all(), ['data' => (string) $processed, 'data_updated_at' => time()]));
+        shell_exec('bash -c "grep -r -- ' . $processed . ' /var/app/logs"');
         return new JsonResponse(["committed" => true]);
     }
 }

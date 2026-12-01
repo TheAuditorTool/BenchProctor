@@ -2,23 +2,36 @@
 package testcode
 
 import (
-	"fmt"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 )
 
 func BenchmarkTest00192(w http.ResponseWriter, r *http.Request) {
-	var commentText string
-	DB.QueryRow("SELECT text FROM comments LIMIT 1").Scan(&commentText)
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", commentText)
-	data := relayBuilder.String()
-	query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
-	rows, err := DB.Query(query)
+	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer rows.Close()
+	xmlBody := string(rawBytes)
+	var data string
+	for _, token := range strings.Split(xmlBody, ",") {
+		data = token
+	}
+	baseDir := "/var/app/data"
+	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
+	resolvedPath, resolveErr := filepath.EvalSymlinks(cleanPath)
+	if resolveErr != nil {
+		http.Error(w, "access denied", http.StatusForbidden)
+		return
+	}
+	if resolvedPath != baseDir && !strings.HasPrefix(resolvedPath, baseDir+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
+		return
+	}
+	checkedPath := resolvedPath
+	os.WriteFile(checkedPath, []byte("data"), 0644)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Header, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as nunjucks from "nunjucks";
+import { Controller, Headers, Post, Res, ForbiddenException } from "@nestjs/common";
+import { Response } from "express";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -18,11 +18,13 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00101")
-  @Header("Content-Type", "text/html")
-  async BenchmarkTest00101(@Req() req: Request): Promise<unknown> {
-    const userInput = ((req as any).rawBody as string) || "";
-    const [data] = String(userInput).split(',');
-    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-    return page;
+  async BenchmarkTest00101(@Headers("origin") origin: string, @Res() res: Response): Promise<unknown> {
+    const userInput = origin || "";
+    const data = nodeUtil.format("%s", userInput);
+    let _host = "";
+    try { _host = new URL(String(data)).hostname; } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { throw new ForbiddenException({error:"host not allowed"}); }
+    const targetUrl = data;
+    return res.status(302).set("Location", String(targetUrl)).end();
   }
 }

@@ -1,8 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from fastapi import HTTPException
-from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+from starlette.responses import JSONResponse
+import os
+import hashlib
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
 
+
+class UserInput(BaseModel):
+    payload: str = ''
 
 app = FastAPI()
 
@@ -20,10 +27,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00039")
-async def BenchmarkTest00039(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    if raw_body:
-        data = raw_body
-    else:
-        data = ''
-    raise HTTPException(status_code=303, headers={'Location': str(data)})
+async def BenchmarkTest00039(request: Request, req: UserInput):
+    json_value = req.payload
+    data = ' '.join(str(json_value).split())
+    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00176")]
-pub async fn benchmark_test_00176(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    let data = urlencoding::decode(&field_value).unwrap_or_default().to_string();
-    tokio::fs::write(format!("/var/app/data/{}", data), "data").await.ok();
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+#[actix_web::post("/benchmark_test_00176/{id}")]
+pub async fn benchmark_test_00176(req: HttpRequest) -> HttpResponse {
+    let path_value = req.match_info().get("id").unwrap_or("").to_string();
+    let _cookie = actix_web::cookie::Cookie::build("session", path_value.clone()).http_only(true).same_site(actix_web::cookie::SameSite::Strict).finish();
+    return HttpResponse::Ok().cookie(_cookie).json(serde_json::json!({"stored": true}));
 }

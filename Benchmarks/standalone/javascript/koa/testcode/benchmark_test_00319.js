@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const isoDompurify = require("isomorphic-dompurify");
-const marked = require("marked");
-const stream = require("node:stream");
+const nodeUtil = require("util");
+const joi = require("joi");
 
 const BenchmarkTest00319 = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const processed = isoDompurify.sanitize(marked.parse(data));
-  ctx.type = "html";
-  ctx.body = stream.Readable.from(["<section>" + processed + "</section>"]);
+  const userInput = (ctx.request.body && ctx.request.body.multipart_field) || "";
+  const data = nodeUtil.format("%s", userInput);
+  const _schema = joi.string().pattern(/^[a-zA-Z0-9 _.\-]+$/).required();
+  const { error: _schemaErr, value: _schemaVal } = _schema.validate(data);
+  if (_schemaErr) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = _schemaVal;
+  ctx.app.context.announcement = String(processed);
+  ctx.body = { ack: true };
 }
 
 module.exports = { BenchmarkTest00319 };

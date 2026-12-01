@@ -11,11 +11,15 @@ class BenchmarkTest00262Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00262
-    user_input = (params[:variables] || {})[:input].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("aes-256-cbc"), OpenSSL::PKCS7::BINARY)
-    render json: { envelope: envelope.to_pem }
+    user_input = request.headers["X-Custom-Header"].to_s
+    data = ''
+    user_input.split(',').each { |token| data = token }
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    session[:data] = processed.to_s
+    render json: { status: "ok" }
   end
 end

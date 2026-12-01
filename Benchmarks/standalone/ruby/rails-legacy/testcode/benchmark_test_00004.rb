@@ -11,9 +11,11 @@ class BenchmarkTest00004Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00004
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    data = sprintf("%s", user_input)
-    cookies[:session] = { value: data, httponly: true, same_site: :strict }
+    user_input = request.query_parameters[:q].to_s
+    data = format("%<value>s", value: user_input)
+    _coerced = Float(data, exception: false).to_s
+    parsed_num = _coerced
+    eval(parsed_num)
     render json: { status: "ok" }
   end
 end

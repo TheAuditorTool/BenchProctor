@@ -18,10 +18,9 @@ class BenchmarkTest00201 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00201" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    response.redirect(data, 303)
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    data = "#{user_input}"
+    Marshal.load(data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

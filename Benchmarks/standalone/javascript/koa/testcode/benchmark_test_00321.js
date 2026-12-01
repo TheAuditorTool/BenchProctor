@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const isoDompurify = require("isomorphic-dompurify");
+const marked = require("marked");
 
 const BenchmarkTest00321 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  ctx.body = "<div>" + data + "</div>";
+  const userInput = ctx.query.id || "";
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  const processed = isoDompurify.sanitize(marked.parse(data));
+  ctx.body = "<div>" + processed + "</div>";
 }
 
 module.exports = { BenchmarkTest00321 };

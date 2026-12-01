@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-import secrets
-from flask import Flask, request, jsonify
-from app_runtime import db
+import os
+from flask import Flask, make_response
+from flask import request, jsonify
+import urllib.parse
 
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -20,13 +22,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00063", methods=["POST"])
 def BenchmarkTest00063():
-    raw_body = request.get_data(as_text=True)
-    kind = 'json' if str(raw_body).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(raw_body).strip()
-        case _:
-            data = str(raw_body)
-    token = secrets.token_bytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'token': str(token)}), 200
+    auth_header = request.headers.get('Authorization', '')
+    data = ' '.join(str(auth_header).split())
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
+    return resp

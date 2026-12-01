@@ -11,10 +11,11 @@ class BenchmarkTest00170Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $hashCtx = hash_init('md4');
-        hash_update($hashCtx, (string)$userInput);
-        $digest = hash_final($hashCtx);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $data = (!empty($userInput)) ? $userInput : '';
+        if (!in_array((string)$data, ['ls', 'cat', 'date', 'whoami'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $allowedBin = (string)$data;
+        shell_exec('bash -c "grep -r -- ' . $allowedBin . ' /var/app/logs"');
         return new JsonResponse(["committed" => true]);
     }
 }

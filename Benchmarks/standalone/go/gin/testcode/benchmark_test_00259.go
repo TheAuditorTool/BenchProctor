@@ -2,25 +2,20 @@
 package testcode
 
 import (
+	"crypto/sha1"
+	"encoding/hex"
+	"fmt"
+	"io"
 	"net/http"
-	"os"
-	"path/filepath"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00259(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	var data string
-	for _, token := range strings.Split(authHeader, ",") {
-		data = token
-	}
-	checkedPath := filepath.Join("/var/app/data", filepath.Base(data))
-	content, err := os.ReadFile(checkedPath)
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
-		return
-	}
-	c.Data(200, "text/plain", content)
+	pathValue := c.Param("id")
+	data := fmt.Sprintf("%s", pathValue)
+	digest := sha1.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

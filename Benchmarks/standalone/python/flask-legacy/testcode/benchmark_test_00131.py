@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
 from flask import Flask, request, jsonify
+import json
+import defusedxml.ElementTree
 
 
 app = Flask(__name__)
@@ -19,7 +20,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00131", methods=["POST"])
 def BenchmarkTest00131():
-    host_value = request.headers.get('Host', '')
-    match = re.match(r'^[^@]+@([^@]+)$', str(host_value))
-    domain = match.group(1)
-    return jsonify({'domain': domain}), 200
+    raw_body = request.get_data(as_text=True)
+    try:
+        data = json.loads(raw_body).get('value', raw_body)
+    except (json.JSONDecodeError, AttributeError):
+        data = raw_body
+    defusedxml.ElementTree.fromstring(str(data))
+    return jsonify({"result": "success"})

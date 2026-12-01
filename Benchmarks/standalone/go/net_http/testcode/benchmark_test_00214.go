@@ -2,16 +2,16 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
 	"strings"
 )
 
 func BenchmarkTest00214(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", authHeader)
-	data := relayBuilder.String()
-	trustedSettings.Store("partner_callback_host", data)
+	hostValue := r.Host
+	data := hostValue
+	if _, after, ok := strings.Cut(hostValue, ","); ok {
+		data = after
+	}
+	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

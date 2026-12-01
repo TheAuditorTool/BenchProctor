@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import base64
-import pickle
+from django.utils.safestring import mark_safe
+from django.http import HttpResponse
 
 
 def BenchmarkTest00140(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    data = '%s' % str(referer_value)
-    pickle.loads(base64.b64decode(data))
-    return JsonResponse({"saved": True})
+    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(header_value)
+    return HttpResponse(mark_safe('<div>' + str(data) + '</div>'))

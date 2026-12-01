@@ -3,9 +3,7 @@ package testcode
 
 import (
 	"net/http"
-	"strings"
-
-	"github.com/antchfx/xmlquery"
+	"strconv"
 )
 
 func BenchmarkTest00199(w http.ResponseWriter, r *http.Request) {
@@ -13,13 +11,16 @@ func BenchmarkTest00199(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	data := func(v string) string { return strings.TrimSpace(v) }(authHeader)
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
+	refererValue := r.Header.Get("Referer")
+	form := submissionForm{payload: refererValue}
+	data := form.payload
+	const exportRecordSize = 512
+	recordCount, err := strconv.ParseInt(data, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid record count", http.StatusBadRequest)
 		return
 	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']")
+	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
+	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

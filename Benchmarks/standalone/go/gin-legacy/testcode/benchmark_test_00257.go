@@ -2,19 +2,26 @@
 package testcode
 
 import (
+	"io/ioutil"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00257(c *gin.Context) {
-	var profileBio string
-	DB.QueryRow("SELECT bio FROM profiles LIMIT 1").Scan(&profileBio)
-	rows, err := DB.Query("SELECT * FROM users WHERE id = $1", profileBio)
+	multipartValue := c.PostForm("multipart_field")
+	var data string
+	for _, token := range strings.Split(multipartValue, ",") {
+		data = token
+	}
+	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := fetchClient.Get(data)
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer rows.Close()
-	c.JSON(200, gin.H{"code": "OK"})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

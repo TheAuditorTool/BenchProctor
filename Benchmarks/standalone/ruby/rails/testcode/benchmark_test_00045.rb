@@ -11,9 +11,9 @@ class BenchmarkTest00045Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00045
-    user_input = request.body.read
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
+    user_input = request.host.to_s
+    data = ''
+    user_input.split(',').each { |token| data = token }
     unless data =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
       render json: { error: "invalid" }, status: 400
       return

@@ -1,6 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
+import os
 from flask import Flask, request, jsonify
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = Flask(__name__)
 
@@ -18,7 +24,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00159", methods=["POST"])
 def BenchmarkTest00159():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    data = '%s' % str(json_value)
-    eval(str(data))
+    cookie_value = request.cookies.get('session_token', '')
+    reader = make_reader(cookie_value)
+    data = reader()
+    os.system('echo ' + str(data))
     return jsonify({"result": "success"})

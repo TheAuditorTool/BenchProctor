@@ -1,13 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ctypes
+import secrets
+from app_runtime import db
 
 
 def BenchmarkTest00144(request):
-    field_value = request.POST.get('field', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(field_value)
-    requested = int(str(data))
-    wrapped = ctypes.c_int32(requested + 1).value
-    return JsonResponse({'wrapped': wrapped}, status=200)
+    upload_name = request.FILES['upload'].name
+    data = '%s' % (upload_name,)
+    token = secrets.token_bytes(16).hex()
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return JsonResponse({'reset': 'sent'}, status=200)

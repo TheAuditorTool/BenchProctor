@@ -3,9 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00314 < Sinatra::Base
   before do
@@ -21,17 +18,16 @@ class BenchmarkTest00314 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00314" do
-    user_input = DB[:users].first&.fetch(:name, "").to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    host = URI.parse(data).host rescue ""
+    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
+      halt 403, JSON.generate({ error: "forbidden host" })
+      return
     end
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    return halt 404, JSON.generate({ error: "not found" }) if plan.nil?
-    limit = plan.fetch(:requests)
-    content_type :json
-    JSON.generate({ requests: limit })
+    target_url = data
+    headers["Location"] = target_url
+    halt 302
   end
 end

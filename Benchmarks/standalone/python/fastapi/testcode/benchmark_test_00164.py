@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import Response
+from fastapi import Form
 from fastapi.responses import JSONResponse
 
 
@@ -20,7 +20,15 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00164")
-async def BenchmarkTest00164(request: Request):
-    origin_value = request.headers.get('origin', '')
-    data, _sep, _rest = str(origin_value).partition('\x00')
-    return Response(status_code=302, headers={'Location': str(data)})
+async def BenchmarkTest00164(request: Request, field: str = Form('')):
+    field_value = field
+    kind = 'json' if str(field_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(field_value).strip()
+        case _:
+            data = str(field_value)
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    request.app.state.active_tenant = str(processed)
+    return {"updated": True}

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Controller, createParamDecorator, ExecutionContext, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 
 const Cookies = createParamDecorator(
   (data: string, ctx: ExecutionContext): string => {
@@ -28,12 +29,9 @@ export class BenchmarkController {
   async BenchmarkTest00243(@Cookies("session_token") cookieToken: string): Promise<unknown> {
     const userInput = cookieToken || "";
     const data = Buffer.from(userInput, "base64").toString();
-    const _sk = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
-    const _siv = crypto.randomBytes(12);
-    const _scipher = crypto.createCipheriv("aes-256-gcm", _sk, _siv);
-    const _sct = Buffer.concat([_scipher.update(String(data), "utf8"), _scipher.final()]);
-    const _stag = _scipher.getAuthTag();
-    fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([_siv, _stag, _sct]));
+    const _drizzle = drizzle({ client: new Database(":memory:") });
+    const orderColumn = '"' + String(data).replace(/"/g, '""') + '"';
+    await _drizzle.all(sql.raw("SELECT id, name FROM users ORDER BY " + orderColumn));
     return { created: true };
   }
 }

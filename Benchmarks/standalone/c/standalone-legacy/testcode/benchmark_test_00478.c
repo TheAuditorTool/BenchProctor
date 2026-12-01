@@ -10,16 +10,9 @@
 void benchmark_test_00478(int argc, char **argv)
 {
     const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
-    }
-    const char *_sep = strstr(data, "://");
-    putchar(_sep[3]);
-    putchar('\n');
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    char _cmd[512];
+    snprintf(_cmd, sizeof(_cmd), "getent passwd -- %s", data);
+    execl("/bin/sh", "sh", "-c", _cmd, (char *)NULL);
 }

@@ -2,12 +2,20 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00038() {
-  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=$(make_reader)
-  case $data in config.json|index.html|readme.md) checked_path="/var/app/data/$data";; *) echo "forbidden"; exit 1;; esac
-  rm -f "$checked_path"
+  user_input="$(cat /dev/stdin)"
+  if _parsed=$(printf "%d" "${user_input}" 2>/dev/null); then
+    data="$_parsed"
+  else
+    data="${user_input}"
+  fi
+  _url_re='^https?://[^[:space:]\]+$'
+  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
+  _authority=$(printf '%s' "$data" | sed -E 's|^[a-zA-Z]+://||; s|[/?#].*||')
+  _host="${_authority%%:*}"
+  _host_re='^(api\.example\.com|cdn\.example\.com)$'
+  if [[ "$_authority" == *@* || ! "$_host" =~ $_host_re ]]; then echo "forbidden host" >&2; exit 1; fi
+  target_url="$data"
+  curl -s --max-time 10 -- "$target_url"
 }
 
 benchmark_test_00038 "$@"

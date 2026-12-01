@@ -1,21 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from starlette.middleware.sessions import SessionMiddleware
 from fastapi import FastAPI, Request
-import re
-from pydantic import BaseModel
-from starlette.responses import JSONResponse
+from starlette.responses import HTMLResponse
+from jinja2 import Environment
+from fastapi.responses import JSONResponse
 
-
-class UserInput(BaseModel):
-    payload: str = ''
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 app = FastAPI()
-app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
 
 
 @app.middleware("http")
@@ -31,12 +21,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00018")
-async def BenchmarkTest00018(request: Request, req: UserInput):
-    json_value = req.payload
-    reader = make_reader(json_value)
-    data = reader()
-    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    request.session.update({'data': str(processed)})
-    return {"updated": True}
+async def BenchmarkTest00018(request: Request):
+    forwarded_ip = request.headers.get('x-forwarded-for', '')
+    parts = str(forwarded_ip).split(',')
+    data = ' '.join(parts)
+    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(data))
+    return HTMLResponse(page)

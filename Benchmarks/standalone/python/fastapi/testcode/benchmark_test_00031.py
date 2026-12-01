@@ -1,10 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import random
-from fastapi import Form
-from starlette.responses import JSONResponse
-import json
-from app_runtime import db
+import ldap
+import os
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -23,12 +21,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00031")
-async def BenchmarkTest00031(request: Request, field: str = Form('')):
-    field_value = field
-    try:
-        data = json.loads(field_value).get('value', field_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = field_value
-    token = '%032x' % random.getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JSONResponse({'token': str(token)}, status_code=200)
+async def BenchmarkTest00031(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(raw_body) + ')')
+    return {"updated": True}

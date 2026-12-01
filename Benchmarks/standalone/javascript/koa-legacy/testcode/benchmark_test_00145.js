@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const net = require("net");
 
 const BenchmarkTest00145 = async (ctx) => {
-  const userInput = ctx.request.headers["x-custom-header"] || "";
-  const data = userInput != null ? userInput : '';
-  const emailMatch = String(data).match(/@([A-Za-z0-9.-]+)$/);
-  if (!emailMatch) { ctx.status = 400; ctx.body = { error: "not an email address" }; return; }
-  const domain = emailMatch[1];
-  ctx.body = { domain }; return;
+  const userInput = ctx.request.body || "";
+  const data = `${userInput}`;
+  let _host = "";
+  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  const targetUrl = data;
+  net.connect(80, new URL(String(targetUrl)).hostname);
+  ctx.body = { ack: true };
 }
 
 module.exports = { BenchmarkTest00145 };

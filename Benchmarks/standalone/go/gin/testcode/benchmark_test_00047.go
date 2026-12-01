@@ -2,22 +2,20 @@
 package testcode
 
 import (
-	"encoding/hex"
-	"net/http"
+	"context"
 	"os/exec"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00047(c *gin.Context) {
-	userID := c.Query("id")
-	hexBytes, _ := hex.DecodeString(userID)
-	data := string(hexBytes)
-	cmd := exec.Command("sh", "-c", "echo "+data)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
+	headerValue := c.GetHeader("X-Custom-Header")
+	unpack := func(v string) (string, bool) { return v, v != "" }
+	data, _ := unpack(headerValue)
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
+	output, _ := cmd.CombinedOutput()
 	c.Data(200, "text/plain", output)
 }

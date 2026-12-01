@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const libxmljs = require("libxmljs");
+const crypto = require("crypto");
+const fs = require("fs");
+const stream = require("node:stream");
 
 const BenchmarkTest00222 = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const data = nodeUtil.format("%s", userInput);
-  await libxmljs.parseXmlAsync(String(data), { replaceEntities: false });
+  const userInput = ctx.request.body || "";
+  const payload = { get value() { return userInput; } };
+  const data = payload.value;
+  const streamKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest().subarray(0, 24);
+  const streamIv = crypto.randomBytes(8);
+  fs.writeFileSync("/var/data/cipher.iv", streamIv);
+  stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (err) console.error("encryption failed", err); });
   ctx.body = { ack: true };
 }
 

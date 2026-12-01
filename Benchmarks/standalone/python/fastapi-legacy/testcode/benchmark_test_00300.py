@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-import re
-from app_runtime import db
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -22,10 +20,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00300")
 async def BenchmarkTest00300(request: Request):
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    data = '%s' % str(comment_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    request.app.state.active_tenant = str(processed)
+    cookie_value = request.cookies.get('session_token', '')
+    data = f'{cookie_value!s}'
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
     return {"updated": True}

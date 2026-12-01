@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
 
 class BenchmarkTest00084 < Sinatra::Base
   before do
@@ -20,13 +19,12 @@ class BenchmarkTest00084 < Sinatra::Base
   end
   post "/benchmark_test_00084" do
     user_input = params[:id].to_s
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: ENV.fetch("LDAP_BIND_DN"), password: ENV.fetch("LDAP_BIND_PASSWORD") })
-    ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
-    content_type :json
-    JSON.generate({ status: "ok" })
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    unless %w[ls cat date whoami].include?(data.to_s)
+      halt 400, JSON.generate({ error: "forbidden" })
+      return
+    end
+    system(data.to_s)
   end
 end

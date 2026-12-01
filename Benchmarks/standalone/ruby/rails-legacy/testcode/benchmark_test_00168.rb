@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "socket"
 
 class BenchmarkTest00168Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,9 +11,15 @@ class BenchmarkTest00168Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00168
-    user_input = params[:id].to_s
-    data = sprintf("%s", user_input)
-    TCPSocket.new(URI.parse(data.to_s).host, 80).close
+    user_input = request.host.to_s
+    data = "#{user_input}"
+    resolved = File.realpath(File.join("/var/app/data", data)) rescue nil
+    unless resolved && (resolved == "/var/app/data" || resolved.start_with?("/var/app/data/"))
+      render json: { error: "forbidden" }, status: 403
+      return
+    end
+    checked_path = resolved
+    File.delete(checked_path)
     render json: { status: "ok" }
   end
 end

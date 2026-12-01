@@ -29,23 +29,18 @@ public class BenchmarkTest00079 {
             }
         } catch (java.sql.SQLException ignored) {}
     }
-    private static String dbReadColumn(String sql) {
-        try (java.sql.Statement stmt = connection.createStatement();
-             java.sql.ResultSet rs = stmt.executeQuery(sql)) {
-            return rs.next() ? rs.getString(1) : "";
-        } catch (java.sql.SQLException e) {
-            return "";
-        }
+    private static final class EntityManagers {
+        static final javax.persistence.EntityManagerFactory FACTORY = javax.persistence.Persistence.createEntityManagerFactory("appPU");
     }
 
     @GetMapping("/BenchmarkTest00079")
-    public void BenchmarkTest00079(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String userName = java.util.Optional.ofNullable(dbReadColumn("SELECT name FROM users LIMIT 1")).orElse("");
-        String data = userName.isEmpty() ? "default" : userName;
-        StringBuilder xmlText = new StringBuilder();
-        javax.xml.parsers.SAXParser saxParser = javax.xml.parsers.SAXParserFactory.newInstance().newSAXParser();
-        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+    public void BenchmarkTest00079(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String userId = id != null ? id : "";
+        String data;
+        if (userId.length() > 256) { data = userId.substring(0, 256); }
+        else { data = userId; }
+        javax.persistence.EntityManager em = EntityManagers.FACTORY.createEntityManager();
+        em.createNativeQuery("SELECT id, name FROM users WHERE name = ?1").setParameter(1, data).getResultList();
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

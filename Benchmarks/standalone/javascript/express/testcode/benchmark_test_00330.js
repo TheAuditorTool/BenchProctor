@@ -2,10 +2,9 @@
 
 async function BenchmarkTest00330(req, res) {
   const userInput = req.headers["x-custom-header"] || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
-  res.json({ token });
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  res.send("<div>" + data + "</div>");
 }
 
 module.exports = { BenchmarkTest00330 };

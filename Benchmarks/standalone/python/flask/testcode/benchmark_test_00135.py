@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
+import secrets
 from flask import Flask, request, jsonify
+from app_runtime import db
 
 
 app = Flask(__name__)
@@ -19,12 +20,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00135", methods=["POST"])
 def BenchmarkTest00135():
-    origin_value = request.headers.get('Origin', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(origin_value)
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    if match is None:
-        return jsonify({'error': 'not an email address'}), 400
-    domain = match.group(1)
-    return jsonify({'domain': domain}), 200
+    upload_name = request.files['upload'].filename
+    data = '%s' % (upload_name,)
+    token = secrets.token_bytes(16).hex()
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return jsonify({'reset': 'sent'}), 200

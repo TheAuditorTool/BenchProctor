@@ -2,11 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00115() {
-  user_input="$PATH_INFO"
-  data=""
-  IFS="," read -ra _tokens <<< "${user_input}"
-  for token in "${_tokens[@]}"; do data="$token"; done
-  echo -n "$data" | sha256sum
+  user_input="$HTTP_USER_AGENT"
+  printf -v data "%s" "${user_input}"
+  printf '%s' "$data" | openssl dgst -md4 -provider legacy -provider default
 }
 
 benchmark_test_00115 "$@"

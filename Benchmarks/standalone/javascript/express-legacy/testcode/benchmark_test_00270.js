@@ -1,11 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const ldapjs = require("ldapjs");
 
 async function BenchmarkTest00270(req, res) {
-  const userInput = req.body || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const token = crypto.randomInt(2 ** 47).toString(36) + crypto.randomInt(2 ** 47).toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+  const userInput = req.body.multipart_field || "";
+  const formData = Object.freeze({ payload: userInput });
+  const data = formData.payload;
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const processed = data;
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  const password = String(req.body.password ?? "");
+  if (!password) { res.status(400).json({ error: "password required" }); return; }
+  const authenticated = await new Promise((resolve) => {
+    ldapClient.bind("uid=" + processed + ",ou=people,dc=example,dc=com", password, (err) => { ldapClient.unbind(); resolve(!err); });
+  });
+  res.json({ authenticated }); return;
 }
 
 module.exports = { BenchmarkTest00270 };

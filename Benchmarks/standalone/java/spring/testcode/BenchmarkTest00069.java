@@ -19,11 +19,10 @@ public class BenchmarkTest00069 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/BenchmarkTest00069")
-    public void BenchmarkTest00069(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        java.util.function.Supplier<String> valueSupplier = () -> cookieValue.strip();
-        String data = valueSupplier.get();
-        response.getWriter().print("<div>" + data + "</div>");
+    @PostMapping(path="/BenchmarkTest00069", consumes="application/xml")
+    public void BenchmarkTest00069(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        String data = String.format("%s", xmlValue);
+        new org.springframework.web.servlet.view.RedirectView(data).render(java.util.Map.of(), request, response);
     }
 }

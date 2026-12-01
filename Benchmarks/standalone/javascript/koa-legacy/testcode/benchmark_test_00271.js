@@ -1,12 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const nodeUtil = require("util");
+const ldapjs = require("ldapjs");
 
 const BenchmarkTest00271 = async (ctx) => {
-  const userInput = ctx.request.headers["x-custom-header"] || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
+  const userInput = (ctx.request.body && ctx.request.body.field) || "";
+  const data = nodeUtil.format("%s", userInput);
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = data;
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  const password = String((ctx.request.body && ctx.request.body.password) || "");
+  if (!password) { ctx.status = 400; ctx.body = { error: "password required" }; return; }
+  const authenticated = await new Promise((resolve) => {
+    ldapClient.bind("uid=" + processed + ",ou=people,dc=example,dc=com", password, (err) => { ldapClient.unbind(); resolve(!err); });
+  });
+  ctx.body = { authenticated }; return;
 }
 
 module.exports = { BenchmarkTest00271 };

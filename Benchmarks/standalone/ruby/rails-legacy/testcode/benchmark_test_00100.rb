@@ -11,8 +11,15 @@ class BenchmarkTest00100Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00100
-    user_input = User.first&.name.to_s
-    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
-    send_data("<div>" + data + "</div>", type: "text/html", disposition: "inline")
+    user_input = cookies[:session_token].to_s
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    content = File.read("/var/app/data/" + processed)
+    render json: { content: content }
   end
 end

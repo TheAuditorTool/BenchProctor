@@ -2,16 +2,17 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00083() {
-  user_input="$QUERY_STRING"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  user_input="$HTTP_HOST"
+  normalize() { local _v="$1"; printf "%s" "$_v" | tr -d "\r\n"; }
+  data=`normalize "$user_input"`
   if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "invalid"; exit 1; fi
   bounded_val="$data"
   if [ "$bounded_val" -lt 0 ] || [ "$bounded_val" -gt 2147483647 ]; then echo "out of range" >&2; exit 1; fi
   if [[ ! "$bounded_val" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  quantity=$bounded_val
-  if (( quantity > 100000 )); then echo "quantity too large" >&2; exit 1; fi
-  local -i total_cents=quantity*1299
-  printf 'order total: %d cents\n' "$total_cents"
+  record_count=$bounded_val
+  if (( record_count > 1048576 )); then echo "batch too large" >&2; exit 1; fi
+  (( buffer_bytes = record_count * 4096 ))
+  truncate -s "$buffer_bytes" /var/app/spool/batch.buf
 }
 
 benchmark_test_00083 "$@"

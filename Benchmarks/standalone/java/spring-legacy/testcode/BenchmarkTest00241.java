@@ -19,24 +19,16 @@ public class BenchmarkTest00241 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/BenchmarkTest00241")
-    public void BenchmarkTest00241(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        String prefix = userId.length() > 0 ? userId.substring(0, 1).toLowerCase() : "";
+    @PostMapping(path="/BenchmarkTest00241", consumes="application/xml")
+    public void BenchmarkTest00241(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        String prefix = xmlValue.length() > 0 ? xmlValue.substring(0, 1).toLowerCase() : "";
         String data;
         switch (prefix) {
-            case "h": data = userId.toLowerCase(); break;
-            case "f": data = userId.toUpperCase(); break;
-            default: data = userId.strip(); break;
+            case "h": data = xmlValue.toLowerCase(); break;
+            case "f": data = xmlValue.toUpperCase(); break;
+            default: data = xmlValue.strip(); break;
         }
-        String ticketRef;
-        try (java.util.Scanner ticketScan = new java.util.Scanner(data)) {
-            ticketRef = ticketScan.findInLine("TCK-[0-9]{6}");
-        }
-        if (ticketRef == null) { response.sendError(400, "no ticket reference"); return; }
-        String ticketNumber = ticketRef.substring(4);
-        response.setHeader("X-Ticket-Number", ticketNumber);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+        response.sendRedirect(data);
     }
 }

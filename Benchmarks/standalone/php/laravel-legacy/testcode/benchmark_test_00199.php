@@ -8,9 +8,12 @@ class BenchmarkTest00199Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        $data = "{$userInput}";
-        system('gzip -f /var/app/reports/' . (string)$data);
+        $userInput = $request->cookie('session_token', '');
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $upload = $request->file((string)$data);
+        if ($upload === null) { return response()->json(["error" => "not found"], 404); }
+        $value = $upload->getClientOriginalName();
         return response()->json(['ok' => 1]);
     }
 }

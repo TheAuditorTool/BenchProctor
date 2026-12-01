@@ -11,9 +11,10 @@ class BenchmarkTest00048Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        mt_srand(ctype_digit((string)$userInput) ? (int)$userInput : 42);
-        $token = mt_rand();
-        return new JsonResponse(['token' => (string)$token], 200);
+        $userInput = $request->getContent();
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $e) { $data = $userInput; }
+        $digest = sha1((string)$data);
+        return new JsonResponse(["committed" => true]);
     }
 }

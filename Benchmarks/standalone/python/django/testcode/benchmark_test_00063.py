@@ -1,14 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
-from app_runtime import db
+from django.http import JsonResponse
+from lxml import etree
 
 
 def BenchmarkTest00063(request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    parts = []
-    for token in str(db_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    resp = HttpResponse(content_type='text/html')
-    resp.write('<div>' + str(data) + '</div>')
-    return resp
+    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+    data = f'{auth_header!s}'
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return JsonResponse({"saved": True})

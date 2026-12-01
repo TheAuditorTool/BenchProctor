@@ -1,11 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ctypes
 
+
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 def BenchmarkTest00146(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    data = origin_value if origin_value else 'default'
-    requested = int(str(data))
-    wrapped = ctypes.c_int32(requested + 1).value
-    return JsonResponse({'wrapped': wrapped}, status=200)
+    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    data = RequestPayload(header_value).value
+    try:
+        _coerced = float(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    processed = _coerced
+    request.session.update({'data': str(processed)})
+    return JsonResponse({"saved": True})

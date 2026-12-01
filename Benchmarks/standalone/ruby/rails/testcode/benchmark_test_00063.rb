@@ -11,10 +11,9 @@ class BenchmarkTest00063Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00063
-    user_input = request.host.to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    response.set_cookie("session", { value: data, httponly: true, same_site: :strict })
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    data = "#{user_input}"
+    IO.popen(["sh", "-c", "echo " + data], &:read)
     render json: { status: "ok" }
   end
 end

@@ -8,10 +8,9 @@ class BenchmarkTest00077Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        unlink('/var/app/data/' . $data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Authorization', '');
+        $data = '';
+        foreach (explode(',', $userInput) as $token) { $data = $token; }
+        return response('<div>' . $data . '</div>')->header('Content-Type', 'text/html');
     }
 }

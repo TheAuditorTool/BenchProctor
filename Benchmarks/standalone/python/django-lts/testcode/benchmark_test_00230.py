@@ -1,22 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ldap3
-import json
-import os
-from pydantic import Field, ValidationError, create_model
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 def BenchmarkTest00230(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    if json_value:
-        data = json_value
-    else:
-        data = ''
+    xml_value = request.body.decode('utf-8')
+    reader = make_reader(xml_value)
+    data = reader()
     try:
-        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.#%\\-]+$")))(value=str(data))
-    except ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    processed = data
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(processed) + ')', attributes=['cn'])
-    return JsonResponse({"saved": True})
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid integer'}, status=400)
+    processed = _bounded
+    requested = int(processed)
+    allocated = min(requested + 1, 2147483647)
+    return JsonResponse({'allocated': allocated}, status=200)

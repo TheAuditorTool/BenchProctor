@@ -11,11 +11,11 @@ class BenchmarkTest00235Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $data = "{$userInput}";
-        $sharedStore = new \Redis();
-        $sharedStore->connect('redis', 6379);
-        $sharedStore->set('tenant:display_name', (string) $data);
+        $userInput = $request->request->get('multipart_field', '');
+        $data = str_replace("\0", '', $userInput);
+        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $parsedBool = $_coerced;
+        eval((string)$parsedBool);
         return new JsonResponse(["committed" => true]);
     }
 }

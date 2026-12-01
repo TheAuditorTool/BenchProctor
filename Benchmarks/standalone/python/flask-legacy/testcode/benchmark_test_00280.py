@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-from flask import Flask, jsonify
+from cryptography.hazmat.primitives import padding
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from flask import Flask, request, jsonify
+import os
+import hashlib
 
 
 app = Flask(__name__)
@@ -17,9 +20,13 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00280/<path_param>", methods=["POST"])
-def BenchmarkTest00280(path_param):
-    path_value = path_param
-    data = ' '.join(str(path_value).split())
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
-    return jsonify({"result": "success"})
+@app.route("/BenchmarkTest00280", methods=["POST"])
+def BenchmarkTest00280():
+    referer_value = request.headers.get('Referer', '')
+    data = '{}'.format(referer_value)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    padder = padding.PKCS7(128).padder()
+    padded = padder.update(str(data).encode()) + padder.finalize()
+    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+    ciphertext = encryptor.update(padded) + encryptor.finalize()
+    return jsonify({'length': len(ciphertext)}), 200

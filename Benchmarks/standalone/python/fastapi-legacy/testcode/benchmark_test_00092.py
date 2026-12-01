@@ -1,8 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from lxml import etree
+from pydantic import BaseModel
+import base64
+import pickle
 from fastapi.responses import JSONResponse
 
+
+class UserInput(BaseModel):
+    payload: str = ''
 
 app = FastAPI()
 
@@ -20,9 +25,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00092")
-async def BenchmarkTest00092(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    data = '{}'.format(raw_body)
-    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(data).encode(), _parser)
+async def BenchmarkTest00092(request: Request, req: UserInput):
+    json_value = req.payload
+    parts = str(json_value).split(',')
+    data = ' '.join(parts)
+    pickle.loads(base64.b64decode(data))
     return {"updated": True}

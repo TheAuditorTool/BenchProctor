@@ -1,8 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
 from flask import Flask, request, jsonify
-from app_runtime import db
 
+
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
 
@@ -20,9 +25,13 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00033", methods=["POST"])
 def BenchmarkTest00033():
-    multipart_value = request.form.get('multipart_field', '')
-    parts = str(multipart_value).split(',')
-    data = ' '.join(parts)
-    token = '%032x' % random.SystemRandom().getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'token': str(token)}), 200
+    raw_body = request.get_data(as_text=True)
+    data = RequestPayload(raw_body).value
+    try:
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    processed = _bounded
+    requested = int(processed)
+    allocated = min(requested + 1, 2147483647)
+    return jsonify({'allocated': allocated}), 200

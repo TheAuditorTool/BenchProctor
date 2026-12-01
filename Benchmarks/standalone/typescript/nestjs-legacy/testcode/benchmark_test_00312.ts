@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
+import { Controller, createParamDecorator, ExecutionContext, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 const Cookies = createParamDecorator(
@@ -24,10 +23,11 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00312")
-  async BenchmarkTest00312(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+  async BenchmarkTest00312(@Cookies("session_token") cookieToken: string, @Req() req: Request): Promise<unknown> {
     const userInput = cookieToken || "";
-    const data = decodeURIComponent(userInput);
-    fs.unlinkSync("/var/app/data/" + data);
+    const _raw = userInput;
+    const data = (_raw && _raw.length > 0) ? _raw : 'default';
+    req.session.data = String(data);
     return { created: true };
   }
 }

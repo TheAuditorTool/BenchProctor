@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::StatusCode;
+use axum::extract::Path;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn benchmark_test_00229() -> impl IntoResponse {
-    let db_value = crate::shared::db_fetch_one("SELECT name FROM users LIMIT 1");
-    struct FormData { payload: String }
-    let data = FormData { payload: db_value.clone() }.payload;
-    let result: Option<String> = std::env::var(data.as_str()).ok();
-    let value = match result { Some(v) => v, None => return (StatusCode::NOT_FOUND, "").into_response() };
-    let _ = value;
+pub async fn benchmark_test_00229(Path(path_id): Path<String>) -> impl IntoResponse {
+    let path_value = path_id.clone();
+    let data = path_value.replace("\t", " ");
+    crate::shared::store_session("data", &data);
     Json(serde_json::json!({"count": 0})).into_response()
 }

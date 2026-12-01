@@ -18,10 +18,12 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00344")
-  async BenchmarkTest00344(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    const data = String(userInput).slice(0, 200);
-    crypto.createHash("sha256").update(data).digest("hex");
-    return { created: true };
+  async BenchmarkTest00344(@Headers("host") host: string): Promise<unknown> {
+    const userInput = host || "";
+    const capture = (v: string) => (): string => v.trim();
+    const readInput = capture(userInput);
+    const data: string = readInput();
+    const digest = await crypto.subtle.digest("SHA-256", Buffer.from(String(data)));
+    return { fingerprint: Buffer.from(digest).toString("hex") };
   }
 }

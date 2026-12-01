@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "yaml"
 
 class BenchmarkTest00115Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,10 +12,10 @@ class BenchmarkTest00115Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00115
-    user_input = request.referer.to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    content = File.read("/var/app/data/" + data)
-    render json: { content: content }
+    user_input = (params[:variables] || {})[:input].to_s
+    data = ''
+    user_input.split(',').each { |token| data = token }
+    YAML.safe_load(data)
+    render json: { status: "ok" }
   end
 end

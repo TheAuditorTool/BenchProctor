@@ -1,17 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from Crypto.Hash import SHA256
-from dataclasses import dataclass
+from django.shortcuts import redirect
+from urllib.parse import urlparse
+import re
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-def BenchmarkTest00231(request, path_param):
-    path_value = path_param
-    form = FormData(payload=path_value)
-    data = form.payload
-    digest = SHA256.new(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+def BenchmarkTest00231(request):
+    raw_body = request.body.decode('utf-8')
+    parts = []
+    for token in str(raw_body).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    target_url = data
+    return redirect(str(target_url))

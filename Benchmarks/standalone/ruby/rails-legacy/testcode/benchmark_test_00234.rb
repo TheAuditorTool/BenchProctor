@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "cgi"
 
 class BenchmarkTest00234Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,10 +12,14 @@ class BenchmarkTest00234Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00234
-    user_input = cookies[:session_token].to_s
-    data = "#{user_input}"
-    result = User.find_by(name: data)
-    value = result.name
-    render json: { name: value }
+    user_input = request.query_parameters[:q].to_s
+    data = CGI.unescape(user_input)
+    unless data =~ /\A[a-zA-Z0-9_.#\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    ActiveRecord::Base.connection.execute("SELECT * FROM users WHERE id = '" + processed + "'")
+    render json: { status: "ok" }
   end
 end

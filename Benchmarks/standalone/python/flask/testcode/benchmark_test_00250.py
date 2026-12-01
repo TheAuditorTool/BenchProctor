@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-import re
-from flask import Flask, jsonify
+from flask import Flask, request, jsonify
+import json
 
 
 app = Flask(__name__)
@@ -18,12 +17,9 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00250/<path_param>", methods=["POST"])
-def BenchmarkTest00250(path_param):
-    path_value = path_param
-    data = '{}'.format(path_value)
-    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    os.system('echo ' + str(processed))
-    return jsonify({"result": "success"})
+@app.route("/BenchmarkTest00250", methods=["POST"])
+def BenchmarkTest00250():
+    origin_value = request.headers.get('Origin', '')
+    data = origin_value if origin_value else 'default'
+    parsed = json.loads(data)
+    return jsonify({'parsed': str(parsed)}), 200

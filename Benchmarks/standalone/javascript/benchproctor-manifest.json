@@ -9,54 +9,54 @@
   "language": "javascript",
   "scorer": {
     "file": "score_sarif.py",
-    "sha256": "623a8246152def2407fbb3157628d4ce6e6917f7dc6e32f95c8f106ca06b5111"
+    "sha256": "1419ac1af7a9dd9551aba9a2cc2ae6fb093abc8727b6c13e8c1b79a52d90d937"
   },
   "suites": {
     "express": {
       "categories": 18,
-      "csv_sha256": "2385c26f2d292a84b1f3d36eabf485e5e0d8bf22e1e934ff5885cc2d6a2804d0",
-      "expectedresults_csv": "expectedresults-2026.11.22.csv",
+      "csv_sha256": "173284e56b7a2bd2cfb5a15a8014ebb6e1685ba3656fbf3af9b7bf6c5605d565",
+      "expectedresults_csv": "expectedresults-2026.12.01.csv",
       "generation": "modern",
       "line": "Express 5, Node 24",
-      "published_files": 363,
+      "published_files": 366,
       "safe": 180,
       "total": 360,
       "vulnerable": 180
     },
     "express-legacy": {
       "categories": 18,
-      "csv_sha256": "3e3123de57385b62af85a1ee7539d94a8e9689b3c7ea84b1ea69b58dd50b3569",
-      "expectedresults_csv": "expectedresults-2026.11.22.csv",
+      "csv_sha256": "de760d04b893613f65a22b1b6a951627cea8bc0dd9d19dc51ecdc06760388423",
+      "expectedresults_csv": "expectedresults-2026.12.01.csv",
       "generation": "legacy",
       "line": "Express 4, Node 20",
-      "published_files": 363,
+      "published_files": 366,
       "safe": 180,
       "total": 360,
       "vulnerable": 180
     },
     "koa": {
       "categories": 18,
-      "csv_sha256": "b4d109c7819c48094ecd085d788bc5a4bbcf3c0f2a628a25449780434aab6b5d",
-      "expectedresults_csv": "expectedresults-2026.11.22.csv",
+      "csv_sha256": "45b42efd42a5826ecb41708fbeff15b25fbb707273d023652f3f27d16286df58",
+      "expectedresults_csv": "expectedresults-2026.12.01.csv",
       "generation": "modern",
       "line": "Koa 3",
-      "published_files": 363,
+      "published_files": 366,
       "safe": 180,
       "total": 360,
       "vulnerable": 180
     },
     "koa-legacy": {
       "categories": 18,
-      "csv_sha256": "e4dfdfbbd2046dc10ec70fdc01e7ab6bc7d6ffc01ea9168ffbd531c1d510e6c4",
-      "expectedresults_csv": "expectedresults-2026.11.22.csv",
+      "csv_sha256": "2b80c327e9c898ad321f851a4d1d751716672c9802f13179f145fd3835b1ae33",
+      "expectedresults_csv": "expectedresults-2026.12.01.csv",
       "generation": "legacy",
       "line": "Koa 2",
-      "published_files": 363,
+      "published_files": 366,
       "safe": 180,
       "total": 360,
       "vulnerable": 180
     }
   },
   "tier": "curated",
-  "version": "2026.11.22.1"
+  "version": "2026.12.01"
 }

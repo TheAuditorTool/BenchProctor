@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import re
+import os
+from pydantic import BaseModel
 from starlette.responses import JSONResponse
-from starlette.responses import HTMLResponse
-from jinja2 import Environment
+import re
 
+
+class UserInput(BaseModel):
+    payload: str = ''
 
 app = FastAPI()
 
@@ -22,11 +25,12 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00088")
-async def BenchmarkTest00088(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    data, _sep, _rest = str(cookie_value).partition('\x00')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+async def BenchmarkTest00088(request: Request, req: UserInput):
+    json_value = req.payload
+    strip_value = lambda v: v.strip()
+    data = strip_value(json_value)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
     processed = data
-    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(processed))
-    return HTMLResponse(page)
+    os.system('echo ' + str(processed))
+    return {"updated": True}

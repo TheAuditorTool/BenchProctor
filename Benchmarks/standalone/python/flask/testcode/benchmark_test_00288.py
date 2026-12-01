@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
 from flask import Flask, request, jsonify
+import base64
+import pickle
 
 
 app = Flask(__name__)
@@ -19,12 +20,6 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00288", methods=["POST"])
 def BenchmarkTest00288():
-    auth_header = request.headers.get('Authorization', '')
-    pending = list(str(auth_header).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(data) + '"]')
+    header_value = request.headers.get('X-Custom-Header', '')
+    pickle.loads(base64.b64decode(header_value))
     return jsonify({"result": "success"})

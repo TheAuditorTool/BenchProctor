@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
 
 const BenchmarkTest00091 = async (ctx) => {
-  const userInput = (await db.query("SELECT name FROM users WHERE id = $1", [1])).rows[0].name;
-  const data = String(userInput).slice(0, 200);
-  const digest = await crypto.subtle.digest("SHA-256", Buffer.from(String(data)));
-  ctx.body = { fingerprint: Buffer.from(digest).toString("hex") }; return;
+  const userInput = ctx.request.rawBody || "";
+  const data = Buffer.from(userInput, "utf-8").toString();
+  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+  const boundedVal = _coerced;
+  const requested = boundedVal;
+  if (!Number.isFinite(requested) || requested < 0 || requested > 1048576) { ctx.status = 400; ctx.body = { error: "out of range" }; return; }
+  const buf = Buffer.alloc(requested + 1);
+  ctx.body = { allocated: buf.length }; return;
 }
 
 module.exports = { BenchmarkTest00091 };

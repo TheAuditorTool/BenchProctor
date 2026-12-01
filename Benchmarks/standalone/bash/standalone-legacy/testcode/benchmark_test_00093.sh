@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00093() {
-  user_input="$HTTP_COOKIE"
-  data="${user_input:-default}"
-  case $data in /bin/echo|/bin/cat|/usr/bin/id) allowed_bin=$data;; *) echo "forbidden binary" >&2; exit 1;; esac
-  timeout 10 sh -c "$allowed_bin"
+  user_input="`cat /dev/stdin`"
+  data=`printf "%b" "$user_input"`
+  reset_code=`uuidgen --random`
+  redis-cli -s /var/run/redis.sock SETEX "reset:$data" 900 "$reset_code" >/dev/null
 }
 
 benchmark_test_00093 "$@"

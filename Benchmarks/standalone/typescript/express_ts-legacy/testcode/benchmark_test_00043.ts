@@ -2,9 +2,11 @@
 import { Request, Response } from "express";
 
 export const BenchmarkTest00043 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const [data] = String(userInput).split(',');
-  const recordCount = parseInt(String(data), 10);
-  const table = new ArrayBuffer((recordCount * 64) >>> 0);
-  res.json({ allocated: table.byteLength }); return;
+  const userInput = (req.headers["x-forwarded-for"] as string) || "";
+  const payload = { get value() { return userInput; } };
+  const data = payload.value;
+  const _coerced = parseFloat(String(data));
+  const parsedNum = _coerced;
+  eval(String(parsedNum));
+  res.json({ accepted: true });
 }

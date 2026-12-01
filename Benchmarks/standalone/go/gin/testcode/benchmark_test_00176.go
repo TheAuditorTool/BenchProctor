@@ -9,11 +9,10 @@ import (
 )
 
 func BenchmarkTest00176(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	var data string
-	for _, token := range strings.Split(fieldValue, ",") {
-		data = token
+	headerValue := c.GetHeader("X-Custom-Header")
+	data := headerValue
+	if _, after, ok := strings.Cut(headerValue, ","); ok {
+		data = after
 	}
-	c.Header("Location", data)
-	c.Status(http.StatusSeeOther)
+	c.Redirect(http.StatusFound, data)
 }

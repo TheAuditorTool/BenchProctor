@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
+use rand::rngs::OsRng;
 
 #[actix_web::post("/benchmark_test_00018")]
 pub async fn benchmark_test_00018(body: web::Bytes) -> HttpResponse {
     let xml_value = String::from_utf8_lossy(&body).to_string();
-    struct FormData { payload: String }
-    let data = FormData { payload: xml_value.clone() }.payload;
-    if let Ok(mut _app_context) = crate::shared::APP_CONTEXT.write() {
-        _app_context.insert("partner_tier".to_string(), data.clone());
-    }
+    use rand::Rng;
+    let _token: u64 = OsRng.gen();
+    crate::shared::store_session(&format!("csrf_token:{}", xml_value), &_token.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00057() {
-  user_input="$HTTP_USER_AGENT"
-  data="${user_input:-default}"
-  xmllint --xpath "//user[name='$data']" /var/data/users.xml
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
+  mapfile -t _mapped < <(printf "%s\n" "${user_input}")
+  data="${_mapped[0]}"
+  echo "$data" | xmllint --nonet - > /dev/null 2>&1
 }
 
 benchmark_test_00057 "$@"

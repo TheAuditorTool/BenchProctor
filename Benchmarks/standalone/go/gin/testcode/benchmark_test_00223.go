@@ -3,14 +3,25 @@ package testcode
 
 import (
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00223(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(multipartValue)
-	c.Redirect(http.StatusFound, data)
+	refererValue := c.GetHeader("Referer")
+	var data string
+	if refererValue != "" {
+		data = refererValue
+	}
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if scanErr := row.Scan(&name); scanErr == nil {
+		result = &name
+	}
+	if result == nil {
+		c.String(404, "not found")
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"name": *result})
 }

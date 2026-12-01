@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
+import os
 from starlette.responses import JSONResponse
-import ctypes
+from pathlib import Path
 
 
 app = FastAPI()
@@ -21,12 +22,12 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00278")
 async def BenchmarkTest00278(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    pending = list(str(auth_header).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    requested = int(str(data))
-    wrapped = ctypes.c_int32(requested + 1).value
-    return JSONResponse({'wrapped': wrapped}, status_code=200)
+    xml_value = (await request.body()).decode('utf-8')
+    data = ' '.join(str(xml_value).split())
+    base_dir = '/var/app/data'
+    full_path = os.path.realpath(os.path.join(base_dir, data))
+    if not full_path.startswith(base_dir + os.sep):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    checked_path = full_path
+    Path(checked_path).write_text('data')
+    return {"updated": True}

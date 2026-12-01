@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import re
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 from starlette.responses import JSONResponse
+import os
+import hashlib
 
 
 app = FastAPI()
@@ -21,13 +23,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00276")
 async def BenchmarkTest00276(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    parts = []
-    for token in str(raw_body).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    if match is None:
-        return JSONResponse({'error': 'not an email address'}, status_code=400)
-    domain = match.group(1)
-    return JSONResponse({'domain': domain}, status_code=200)
+    referer_value = request.headers.get('referer', '')
+    strip_value = lambda v: v.strip()
+    data = strip_value(referer_value)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    nonce = os.urandom(12)
+    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

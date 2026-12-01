@@ -1,13 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.core.cache import cache
+from django.shortcuts import redirect
+from urllib.parse import urlparse
 import re
 
 
 def BenchmarkTest00096(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(auth_header)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = auth_header
-    cache.set('active_tenant', str(processed), None)
-    return JsonResponse({"saved": True})
+    origin_value = request.META.get('HTTP_ORIGIN', '')
+    strip_value = lambda v: v.strip()
+    data = strip_value(origin_value)
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    target_url = data
+    return redirect(str(target_url))

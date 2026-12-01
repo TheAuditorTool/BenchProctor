@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import hashlib
-from starlette.responses import JSONResponse
+import ldap
+import os
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -21,9 +22,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00329")
 async def BenchmarkTest00329(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(upload_name)
-    digest = hashlib.sha256(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+    referer_value = request.headers.get('referer', '')
+    data = '%s' % str(referer_value)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return {"updated": True}

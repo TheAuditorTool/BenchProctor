@@ -1,11 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from app_runtime import db
+from lxml import etree
+import re
 
 
 def BenchmarkTest00007(request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    parts = str(db_value).split(',')
-    data = ' '.join(parts)
-    db.execute('SELECT * FROM users WHERE id = ?', (data,))
+    cookie_value = request.COOKIES.get('session_token', '')
+    data = '%s' % str(cookie_value)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    processed = data
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
+    find_user(tree)
     return JsonResponse({"saved": True})

@@ -1,11 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from urllib.parse import unquote
-from flask import Flask, request
-from flask import render_template_string
-from flask import jsonify
+import os
+from flask import Flask, session
+from flask import request, jsonify
 
+
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -21,6 +28,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00023", methods=["POST"])
 def BenchmarkTest00023():
-    field_value = request.form.get('field', '')
-    data = unquote(field_value)
-    return render_template_string('<div>{{ value }}</div>', value=str(data))
+    header_value = request.headers.get('X-Custom-Header', '')
+    data = RequestPayload(header_value).value
+    try:
+        _coerced = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    processed = _coerced
+    session.update({'data': str(processed)})
+    return jsonify({"result": "success"})

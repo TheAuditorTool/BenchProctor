@@ -11,10 +11,18 @@ class BenchmarkTest00249Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00249
-    user_input = request.user_agent.to_s
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    Object.new.instance_eval(data.to_s)
+    user_input = request.headers["Origin"].to_s
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
+      data = user_input
+    end
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    RubyVM::InstructionSequence.compile(processed.to_s).eval
     render json: { status: "ok" }
   end
 end

@@ -4,7 +4,8 @@ package testcode
 import (
 	"io/ioutil"
 	"net/http"
-	"net/url"
+	"regexp"
+	"strings"
 )
 
 func BenchmarkTest00072(w http.ResponseWriter, r *http.Request) {
@@ -12,12 +13,14 @@ func BenchmarkTest00072(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	originValue := r.Header.Get("Origin")
+	trimField := func(v string) string { return strings.TrimSpace(v) }
+	data := trimField(originValue)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	xmlBody := string(rawBytes)
-	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(xmlBody) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+	processed := data
+	ioutil.WriteFile("/var/app/data/"+processed, []byte("data"), 0644)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

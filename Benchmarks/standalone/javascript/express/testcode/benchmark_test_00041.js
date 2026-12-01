@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+const net = require("net");
 
 async function BenchmarkTest00041(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  req.session.data = String(parsedNum);
+  const userInput = req.body?.field || "";
+  const parts = [];
+  for (const token of String(userInput).split(',')) { parts.push(token); }
+  const data = parts.join(',');
+  net.connect(80, new URL(String(data)).hostname);
   res.json({ done: true });
 }
 

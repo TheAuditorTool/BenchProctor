@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 async function BenchmarkTest00359(req, res) {
-  const userInput = req.params.id || "";
+  const userInput = req.body || "";
   const data = userInput != null ? userInput : '';
-  const axios = require("axios");
-  const outbound = { method: "get", url: String(data), timeout: 5000 };
-  await axios.request(outbound);
+  Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
   res.json({ done: true });
 }
 

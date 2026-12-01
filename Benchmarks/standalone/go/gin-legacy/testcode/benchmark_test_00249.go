@@ -2,18 +2,17 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00249(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	data := originValue
-	if _, after, ok := strings.Cut(originValue, ","); ok {
-		data = after
-	}
-	ioutil.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
+	fieldValue := c.PostForm("field")
+	trimField := func(v string) string { return strings.TrimSpace(v) }
+	data := trimField(fieldValue)
+	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
 	c.JSON(200, gin.H{"code": "OK"})
 }

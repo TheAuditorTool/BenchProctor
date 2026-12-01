@@ -12,10 +12,10 @@ class BenchmarkTest00072Controller
 {
     public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        $data = "{$userInput}";
-        $token = (string) (int) (lcg_value() * 1000000000000);
-        $conn->executeStatement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $data = '';
+        foreach (explode(',', $userInput) as $token) { $data = $token; }
+        $rows = $conn->createQueryBuilder()->select('*')->from('users')->where('id = ?')->setParameter(0, $data)->executeQuery()->fetchAllAssociative();
+        return new JsonResponse(["committed" => true]);
     }
 }

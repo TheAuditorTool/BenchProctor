@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import requests
-from app_runtime import db
-from fastapi.responses import JSONResponse
+from starlette.responses import RedirectResponse
+from urllib.parse import urlparse
+from starlette.responses import JSONResponse
+import json
+import re
 
 
 app = FastAPI()
@@ -22,7 +24,13 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00095")
 async def BenchmarkTest00095(request: Request):
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    data = '{}'.format(comment_value)
-    requests.get(str(data))
-    return {"updated": True}
+    user_id = request.query_params.get('id', '')
+    try:
+        data = json.loads(user_id).get('value', user_id)
+    except (json.JSONDecodeError, AttributeError):
+        data = user_id
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    target_url = data
+    return RedirectResponse(url=str(target_url))

@@ -2,7 +2,6 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
 #include <unistd.h>
 
 void benchmark_test_00246(int, char **)
@@ -16,10 +15,11 @@ void benchmark_test_00246(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    size_t _n = user_input.size();
-    char *_p = new char[_n + 1];
-    std::memcpy(_p, user_input.c_str(), _n + 1);
-    std::cout << _p << std::endl;
-    delete[] _p;
-    std::memset(_p, 0, _n + 1);
+    std::string data = user_input;
+    for (char &_c : data) if (_c == '\n') _c = ' ';
+    long _req = std::strtol(data.c_str(), nullptr, 10);
+    if (_req < 0 || _req > 65535) return;
+    long _alloc = _req + 1;
+    char *_buf = new (std::nothrow) char[(size_t)_alloc];
+    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
 }

@@ -1,17 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import random
 import json
-import os
-import pika
+from app_runtime import db
 
-
-def _amqp_receive(queue):
-    with pika.BlockingConnection(pika.URLParameters(os.environ.get("AMQP_URL", "amqp://guest:guest@broker:5672/%2F"))) as connection:
-        channel = connection.channel()
-        channel.queue_declare(queue=queue, durable=True)
-        return channel.basic_get(queue=queue, auto_ack=True)[2]
 
 def BenchmarkTest00090(request):
-    msg_value = (_amqp_receive('app-events') or b'').decode()
-    parsed = json.JSONDecoder().decode(str(msg_value))
-    return JsonResponse({'parsed': str(parsed)}, status=200)
+    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+    try:
+        data = json.loads(auth_header).get('value', auth_header)
+    except (json.JSONDecodeError, AttributeError):
+        data = auth_header
+    token = '%032x' % random.SystemRandom().getrandbits(128)
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return JsonResponse({'reset': 'sent'}, status=200)

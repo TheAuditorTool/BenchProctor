@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "cgi/escape"
+require "open-uri"
 
 class BenchmarkTest00266Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,10 +12,10 @@ class BenchmarkTest00266Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00266
-    user_input = request.headers["X-Custom-Header"].to_s
-    data = "%s" % user_input
-    cookie_value = CGI.escape(data.to_s)
-    response.set_header("Set-Cookie", "session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    payload, _origin = user_input, 'http'
+    data = payload
+    URI.open(data, redirect: false).read
     render json: { status: "ok" }
   end
 end

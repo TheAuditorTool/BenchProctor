@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
-use std::collections::HashMap;
+use axum::response::Json;
 
-pub async fn benchmark_test_00286(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
-    let user_id = params.get("id").cloned().unwrap_or_default();
-    let data = match user_id.chars().next() { Some(_) => user_id.clone(), None => "default".to_string() };
-    let parser = pulldown_cmark::Parser::new(&data);
-    let mut md_rendered = String::new();
-    pulldown_cmark::html::push_html(&mut md_rendered, parser);
-    let processed = ammonia::clean(&md_rendered);
-    return ([("content-type", "text/html")], format!("<div>{}</div>", processed)).into_response();
+pub async fn benchmark_test_00286(headers: HeaderMap) -> impl IntoResponse {
+    let cookie_value = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
+    let data = match cookie_value.chars().next() { Some(_) => cookie_value.clone(), None => "default".to_string() };
+    use aes::cipher::{BlockCipherEncrypt, KeyInit};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    if let Ok(_aes) = aes::Aes256::new_from_slice(&data_key) {
+        let mut _ciphertext = data.as_bytes().to_vec();
+        let _pad = 16 - _ciphertext.len() % 16;
+        _ciphertext.resize(_ciphertext.len() + _pad, _pad as u8);
+        for _block in _ciphertext.chunks_exact_mut(16) {
+            _aes.encrypt_block(_block.try_into().expect("a 16-byte block"));
+        }
+        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+    }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

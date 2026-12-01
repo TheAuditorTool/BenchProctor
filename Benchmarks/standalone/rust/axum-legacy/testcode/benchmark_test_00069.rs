@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn benchmark_test_00069(headers: HeaderMap) -> impl IntoResponse {
-    let origin_value = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data: String = origin_value.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| origin_value.clone());
-    crate::shared::ldap_search(&format!("uid={}", data));
+pub async fn benchmark_test_00069(body: Bytes) -> impl IntoResponse {
+    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    struct FormData { payload: String }
+    let data = FormData { payload: json_value.clone() }.payload;
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#~\\-]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let processed = data.clone();
+    tokio::fs::write(format!("/var/app/data/{}", processed), "data").await.ok();
     Json(serde_json::json!({"count": 0})).into_response()
 }

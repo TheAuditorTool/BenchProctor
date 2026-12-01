@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
 
 const BenchmarkTest00005 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
+  const userInput = (ctx.request.files && ctx.request.files.file && ctx.request.files.file.name) || "";
   const data = String(userInput).split(/[ \t]+/).join(" ");
-  childProcess.execSync("echo " + data);
+  JSON.parse(data);
   ctx.body = { ack: true };
 }
 

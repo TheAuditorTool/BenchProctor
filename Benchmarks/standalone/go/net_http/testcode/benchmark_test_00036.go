@@ -2,22 +2,26 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"io"
 	"net/http"
+	"net/url"
 	"strings"
 )
 
 func BenchmarkTest00036(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+	refererValue := r.Header.Get("Referer")
+	relayPrefix := ""
+	if len(refererValue) > 0 {
+		relayPrefix = strings.ToLower(refererValue[:1])
 	}
-	xmlBody := string(rawBytes)
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(xmlBody)
-	apiToken := rand.Text()
-	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
-	RespondJSON(w, http.StatusOK, map[string]string{"token": apiToken})
+	var data string
+	switch relayPrefix {
+	case "h":
+		data = refererValue
+	case "f":
+		data = refererValue
+	default:
+		data = refererValue
+	}
+	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

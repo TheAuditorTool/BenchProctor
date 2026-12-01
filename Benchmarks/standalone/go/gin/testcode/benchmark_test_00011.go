@@ -2,15 +2,22 @@
 package testcode
 
 import (
+	"crypto/sha3"
+	"encoding/hex"
 	"fmt"
-	"net/url"
+	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00011(c *gin.Context) {
-	userID := c.Query("id")
-	data, _ := url.QueryUnescape(userID)
-	c.Header("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", data)
+	multipartValue := c.PostForm("multipart_field")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", multipartValue)
+	data := relayBuilder.String()
+	strongDigest := sha3.New256()
+	strongDigest.Write([]byte(data))
+	hashStr := hex.EncodeToString(strongDigest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

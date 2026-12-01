@@ -2,18 +2,16 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
+#include <regex>
 
 void benchmark_test_00220(int, char **)
 {
-    const char *user_input_env = std::getenv("PATH_INFO");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string user_input;
+    std::getline(std::cin, user_input);
     std::string data;
-    try { data = user_input; } catch (...) { data.clear(); }
-    size_t _n = data.size();
-    char *_p = new char[_n + 1];
-    std::memcpy(_p, data.c_str(), _n + 1);
-    std::cout << _p << std::endl;
-    std::memset(_p, 0, _n + 1);
-    delete[] _p;
+    if (!user_input.empty()) data = user_input;
+    static const std::regex _re("^[a-zA-Z0-9_.%]+$");
+    std::string arg = std::regex_match(data, _re) ? data : std::string("default");
+    std::string _cmd = std::string("ls -- ") + arg;
+    std::system(_cmd.c_str());
 }

@@ -1,10 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import io
-import defusedxml.ElementTree
-from app_runtime import db
+import markdown
+import bleach
+from pydantic import BaseModel
+from starlette.responses import HTMLResponse
+from jinja2 import Environment
 from fastapi.responses import JSONResponse
 
+
+class UserInput(BaseModel):
+    payload: str = ''
 
 app = FastAPI()
 
@@ -22,9 +27,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00118")
-async def BenchmarkTest00118(request: Request):
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    data = f'{comment_value!s}'
-    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
-        element.clear()
-    return {"updated": True}
+async def BenchmarkTest00118(request: Request, req: UserInput):
+    json_value = req.payload
+    data = '%s' % (json_value,)
+    processed = bleach.clean(markdown.markdown(data))
+    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(processed))
+    return HTMLResponse(page)

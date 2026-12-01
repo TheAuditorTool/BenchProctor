@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const { escapeHtml } = require("./shared");
+const crypto = require("crypto");
+const nodeUtil = require("util");
 
 const BenchmarkTest00037 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  ctx.body = escapeHtml(data);
+  const userInput = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const data = nodeUtil.format("%s", userInput);
+  const digest = await crypto.subtle.digest("SHA-256", Buffer.from(String(data)));
+  ctx.body = { fingerprint: Buffer.from(digest).toString("hex") }; return;
 }
 
 module.exports = { BenchmarkTest00037 };

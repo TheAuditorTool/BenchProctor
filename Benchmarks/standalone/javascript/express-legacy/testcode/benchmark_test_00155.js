@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
 
 async function BenchmarkTest00155(req, res) {
-  const userInput = (req && req.file && req.file.originalname) || "";
-  const data = `${userInput}`;
-  const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
-  res.send(fileContent);
+  const userInput = req.body.field || "";
+  const _input = String(userInput);
+  let data;
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
+  res.cookie("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00155 };

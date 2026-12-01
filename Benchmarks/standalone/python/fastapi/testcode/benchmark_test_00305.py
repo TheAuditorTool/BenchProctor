@@ -1,14 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from http.cookies import SimpleCookie
-from starlette.responses import JSONResponse
-from dataclasses import dataclass
+from fastapi import Form
+from fastapi.responses import JSONResponse
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 app = FastAPI()
 
@@ -26,13 +20,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00305")
-async def BenchmarkTest00305(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    form = FormData(payload=cookie_value)
-    data = form.payload
-    cookie = SimpleCookie()
-    cookie['session'] = str(data)
-    cookie['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers.append('set-cookie', cookie['session'].OutputString())
-    return resp
+async def BenchmarkTest00305(request: Request, field: str = Form('')):
+    field_value = field
+    data = field_value if field_value else 'default'
+    request.app.state.active_tenant = str(data)
+    return {"updated": True}

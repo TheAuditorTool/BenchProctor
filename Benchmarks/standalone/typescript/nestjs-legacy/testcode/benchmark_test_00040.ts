@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, Res } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Post, Req, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,11 +17,13 @@ class FailureFilter implements ExceptionFilter {
 @Controller("benchmark")
 @UseFilters(FailureFilter)
 export class BenchmarkController {
-  @Post("BenchmarkTest00040/:id")
-  async BenchmarkTest00040(@Param("id") pathId: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = pathId;
+  @Post("BenchmarkTest00040")
+  async BenchmarkTest00040(@Req() req: Request): Promise<unknown> {
+    const userInput = ((req as any).rawBody as string) || "";
     const data = `${userInput}`;
-    res.cookie("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const processed = data;
+    fs.writeFileSync("/var/uploads/" + processed, "data");
     return { created: true };
   }
 }

@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
+const joi = require("joi");
 
 const BenchmarkTest00269 = async (ctx) => {
-  const userInput = ctx.request.headers.referer || "";
+  const userInput = ctx.params.id || "";
   const data = `${userInput}`;
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const targetUrl = data;
-  ctx.respond = false;
-  return ctx.res.writeHead(303, { Location: String(targetUrl) }).end();
+  const _schema = joi.string().pattern(/^[a-zA-Z0-9_.%]+$/).required();
+  const { error: _schemaErr, value: _schemaVal } = _schema.validate(data);
+  if (_schemaErr) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = _schemaVal;
+  childProcess.execSync("echo " + processed);
+  ctx.body = { ack: true };
 }
 
 module.exports = { BenchmarkTest00269 };

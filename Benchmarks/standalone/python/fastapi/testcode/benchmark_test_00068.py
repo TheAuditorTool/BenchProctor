@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import ctypes
+import subprocess
+from fastapi import Form
 from starlette.responses import JSONResponse
+import re
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = FastAPI()
 
@@ -27,9 +27,12 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00068")
-async def BenchmarkTest00068(request: Request):
-    origin_value = request.headers.get('origin', '')
-    data = RequestPayload(origin_value).value
-    count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return JSONResponse({'allocated': len(records)}, status_code=200)
+async def BenchmarkTest00068(request: Request, field: str = Form('')):
+    field_value = field
+    reader = make_reader(field_value)
+    data = reader()
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    subprocess.run('echo ' + str(processed), shell=True)
+    return {"updated": True}

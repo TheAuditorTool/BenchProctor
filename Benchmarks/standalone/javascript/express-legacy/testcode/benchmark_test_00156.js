@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 
 async function BenchmarkTest00156(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const [data] = String(userInput).split(',');
-  crypto.createHash("md5").update(data).digest("hex");
+  const userInput = req.body || "";
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  req.app.locals.announcement = String(data);
   res.json({ done: true });
 }
 

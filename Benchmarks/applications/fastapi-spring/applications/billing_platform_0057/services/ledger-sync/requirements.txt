@@ -1,7 +1,7 @@
-fastapi==0.161.1
+bleach==6.4.0
+fastapi==0.99.1
 itsdangerous==2.2.0
-python-multipart==0.0.32
-pyyaml==6.0.3
+pika==1.4.4
 requests==2.34.2
-starlette==1.9.0
-uvicorn==0.54.0
+starlette==0.27.0
+uvicorn==0.30.6

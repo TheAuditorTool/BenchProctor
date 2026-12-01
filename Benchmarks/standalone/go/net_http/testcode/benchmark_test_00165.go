@@ -2,19 +2,17 @@
 package testcode
 
 import (
-	"context"
+	"encoding/json"
 	"net/http"
-	"regexp"
+	"strings"
 )
 
 func BenchmarkTest00165(w http.ResponseWriter, r *http.Request) {
-	hostValue := r.Host
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(hostValue)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	processed := data
-	r = r.WithContext(context.WithValue(r.Context(), ctxKeyData, processed))
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	data := strings.Join(strings.FieldsFunc(graphqlVar, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
 }

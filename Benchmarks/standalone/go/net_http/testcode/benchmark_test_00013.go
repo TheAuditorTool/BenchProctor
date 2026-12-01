@@ -2,27 +2,46 @@
 package testcode
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
-	"net/url"
+	"regexp"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
 func BenchmarkTest00013(w http.ResponseWriter, r *http.Request) {
-	var commentText string
-	DB.QueryRow("SELECT text FROM comments LIMIT 1").Scan(&commentText)
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	jsonValue := reqBody.Payload
 	relayPrefix := ""
-	if len(commentText) > 0 {
-		relayPrefix = strings.ToLower(commentText[:1])
+	if len(jsonValue) > 0 {
+		relayPrefix = strings.ToLower(jsonValue[:1])
 	}
 	var data string
 	switch relayPrefix {
 	case "h":
-		data = commentText
+		data = jsonValue
 	case "f":
-		data = commentText
+		data = jsonValue
 	default:
-		data = commentText
+		data = jsonValue
 	}
-	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
+	validate := validator.New()
+	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(fl.Field().String())
+	})
+	if err := validate.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	processed := data
+	redisClient.HSet(context.Background(), "session:"+ctxString(r, ctxKeyUser), map[string]any{"display_name": processed, "locale": "en"})
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

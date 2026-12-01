@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, redirect
-from flask import request
-from flask import jsonify
+import random
+from flask import Flask, request, jsonify
+from app_runtime import db
 
 
 app = Flask(__name__)
@@ -20,7 +20,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00115", methods=["POST"])
 def BenchmarkTest00115():
-    xml_value = request.get_data(as_text=True)
-    parts = str(xml_value).split(',')
-    data = ' '.join(parts)
-    return redirect(str(data))
+    raw_body = request.get_data(as_text=True)
+    token = '%032x' % random.getrandbits(128)
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(raw_body), token))
+    return jsonify({'reset': 'sent'}), 200

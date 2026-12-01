@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import PlainTextResponse
+import yaml
 from fastapi.responses import JSONResponse
 
 
@@ -21,8 +21,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00085")
 async def BenchmarkTest00085(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    data = f'{upload_name!s}'
-    with open('/var/app/data/' + str(data), 'r') as fh:
-        content = fh.read()
-    return PlainTextResponse(content)
+    multipart_value = (await request.form()).get('multipart_field', '')
+    parts = str(multipart_value).split(',')
+    data = ' '.join(parts)
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return {"updated": True}

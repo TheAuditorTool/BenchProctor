@@ -2,9 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00211() {
-  user_input="`cat /dev/stdin`"
-  data=`echo "$user_input" | base64 -d 2>/dev/null || echo ""`
-  eval echo "~$data"
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  if _parsed=`printf "%d" "${user_input}" 2>/dev/null`; then
+    data="$_parsed"
+  else
+    data="${user_input}"
+  fi
+  echo "$data" | xmllint --nonet - > /dev/null 2>&1
 }
 
 benchmark_test_00211 "$@"

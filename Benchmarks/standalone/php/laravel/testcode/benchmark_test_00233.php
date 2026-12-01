@@ -8,9 +8,10 @@ class BenchmarkTest00233Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        $digest = sha1((string)$data);
+        $userInput = $request->header('User-Agent', '');
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $digest = hash('sha256', (string)$data);
         return response()->json(['ok' => 1]);
     }
 }

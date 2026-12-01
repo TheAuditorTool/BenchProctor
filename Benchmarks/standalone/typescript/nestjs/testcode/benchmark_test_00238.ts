@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, Res, ForbiddenException } from "@nestjs/common";
+import { Controller, Post, UploadedFile, UseInterceptors, NotFoundException } from "@nestjs/common";
 import { Response } from "express";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,15 +17,17 @@ class FailureFilter implements ExceptionFilter {
 @Controller("benchmark")
 @UseFilters(FailureFilter)
 export class BenchmarkController {
-  @Post("BenchmarkTest00238/:id")
-  async BenchmarkTest00238(@Param("id") pathId: string, @Res() res: Response): Promise<unknown> {
-    const userInput = pathId;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    let _host = "";
-    try { _host = new URL(String(data)).hostname; } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { throw new ForbiddenException({error:"host not allowed"}); }
-    const targetUrl = data;
-    return res.redirect(303, String(targetUrl));
+  @Post("BenchmarkTest00238")
+  @UseInterceptors(FileInterceptor("file"))
+  async BenchmarkTest00238(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const userInput = file?.originalname || "";
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (e) { data = userInput; }
+    const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+    const plan = planQuotas.get(String(data));
+    if (!plan) { throw new NotFoundException({ error: "unknown plan" }); }
+    const { quota } = plan;
+    return { quota };
   }
 }

@@ -11,9 +11,9 @@ class BenchmarkTest00263Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00263
-    user_input = ENV["APP_INPUT"] || ""
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    redirect_to data, allow_other_host: true
+    user_input = request.user_agent.to_s
+    payload, _origin = user_input, 'http'
+    data = payload
+    send_data("<div>" + data + "</div>", type: "text/html", disposition: "inline")
   end
 end

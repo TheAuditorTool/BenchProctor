@@ -30,13 +30,26 @@ public class BenchmarkTest00176 {
         }
     }
 
+    static final class FormData {
+        private final String payload;
+        FormData(String payload) { this.payload = payload; }
+        String getPayload() { return payload; }
+    }
+
     @GET
     @Path("/BenchmarkTest00176")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00176(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        String data = refererValue.isEmpty() ? "default" : refererValue;
-        Runtime.getRuntime().exec(new String[]{"echo", data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response BenchmarkTest00176(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String headerValue = xCustomHeader != null ? xCustomHeader : "";
+        FormData payload = new FormData(headerValue);
+        String data = payload.getPayload();
+        String ticketRef;
+        try (java.util.Scanner ticketScan = new java.util.Scanner(data)) {
+            ticketRef = ticketScan.findInLine("TCK-[0-9]{6}");
+        }
+        if (ticketRef == null) { return Response.status(400).entity("no ticket reference").build(); }
+        String ticketNumber = ticketRef.substring(4);
+        response.setHeader("X-Ticket-Number", ticketNumber);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

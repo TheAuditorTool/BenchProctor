@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponseRedirect
+from django.http import JsonResponse
+from Crypto.Hash import SHA256
+from dataclasses import dataclass
+import json
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 def BenchmarkTest00251(request):
-    upload_name = request.FILES['upload'].name
-    data = RequestPayload(upload_name).value
-    return HttpResponseRedirect(str(data))
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    form = FormData(payload=json_value)
+    data = form.payload
+    digest = SHA256.new(str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

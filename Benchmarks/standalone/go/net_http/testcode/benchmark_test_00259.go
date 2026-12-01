@@ -3,25 +3,26 @@ package testcode
 
 import (
 	"net/http"
-	"net/url"
-	"strings"
 )
 
 func BenchmarkTest00259(w http.ResponseWriter, r *http.Request) {
-	originValue := r.Header.Get("Origin")
-	relayPrefix := ""
-	if len(originValue) > 0 {
-		relayPrefix = strings.ToLower(originValue[:1])
+	_, header, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
+		return
 	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = originValue
-	case "f":
-		data = originValue
-	default:
-		data = originValue
+	uploadName := header.Filename
+	unpack := func(v string) (string, bool) { return v, v != "" }
+	data, _ := unpack(uploadName)
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if scanErr := row.Scan(&name); scanErr == nil {
+		result = &name
 	}
-	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	if result == nil {
+		http.Error(w, "not found", 404)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
 }

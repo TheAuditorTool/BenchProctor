@@ -1,14 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+import re
 from flask import Flask, request, jsonify
-import os
-import hashlib
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 app = Flask(__name__)
 
@@ -26,10 +19,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00279", methods=["POST"])
 def BenchmarkTest00279():
-    user_id = request.args.get('id', '')
-    reader = make_reader(user_id)
-    data = reader()
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
-    return jsonify({'length': len(ciphertext)}), 200
+    auth_header = request.headers.get('Authorization', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(auth_header)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    return '<div>' + str(processed) + '</div>'

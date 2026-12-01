@@ -1,9 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-import jsonschema
+from sqlalchemy import text
 from flask import Flask, request, jsonify
 import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
 
 app = Flask(__name__)
 
@@ -21,13 +34,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00085", methods=["POST"])
 def BenchmarkTest00085():
-    header_value = request.headers.get('X-Custom-Header', '')
-    data = f'{header_value!s}'
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+$"})
-    except jsonschema.ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(processed) + ')')
+    user_id = request.args.get('id', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(user_id)
+    with Session(_engine) as _session:
+        _session.query(User).from_statement(text('SELECT * FROM users WHERE id = :id').bindparams(id=data)).all()
     return jsonify({"result": "success"})

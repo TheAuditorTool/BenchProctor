@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import ctypes
-import os
-from starlette.responses import JSONResponse
+from fastapi import Form
+from pathlib import Path
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -21,9 +21,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00153")
-async def BenchmarkTest00153(request: Request):
-    env_value = os.environ.get('APP_INPUT', '')
-    data = str(env_value).replace('\x00', '')
-    count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return JSONResponse({'allocated': len(records)}, status_code=200)
+async def BenchmarkTest00153(request: Request, field: str = Form('')):
+    field_value = field
+    data = '%s' % str(field_value)
+    Path('/var/app/data/' + str(data)).write_text('data')
+    return {"updated": True}

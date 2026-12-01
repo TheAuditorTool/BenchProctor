@@ -5,6 +5,7 @@ require "uri"
 require "openssl"
 
 class BenchmarkTest00188 < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,15 +19,14 @@ class BenchmarkTest00188 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00188" do
-    user_input = request.cookies["session_token"].to_s
-    def _normalize_local(v)
-      v.to_s.strip
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
+      data = user_input
     end
-    data = _normalize_local(user_input)
-    unless %w[ls cat date whoami].include?(data.to_s)
-      halt 400, JSON.generate({ error: "forbidden" })
-      return
-    end
-    IO.popen(["sh", "-c", data.to_s], &:read)
+    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

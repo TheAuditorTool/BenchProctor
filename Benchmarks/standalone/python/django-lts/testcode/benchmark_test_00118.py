@@ -1,16 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import os
-from app_runtime import db
+import urllib.request
+from urllib.parse import urlparse
+import re
 
+
+class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
 
 def BenchmarkTest00118(request):
-    env_value = os.environ.get('APP_INPUT', '')
-    data = '{}'.format(env_value)
-    try:
-        _coerced = int(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid integer'}, status=400)
-    processed = _coerced
-    db.execute('SELECT * FROM users WHERE id = ' + str(processed))
+    xml_value = request.body.decode('utf-8')
+    data = '{}'.format(xml_value)
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    target_url = data
+    outbound = urllib.request.Request(str(target_url), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(outbound, timeout=10) as upstream:
+        upstream.read()
     return JsonResponse({"saved": True})

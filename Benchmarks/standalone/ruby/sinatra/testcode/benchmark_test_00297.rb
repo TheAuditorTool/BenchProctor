@@ -3,10 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+require "rexml/document"
 
 class BenchmarkTest00297 < Sinatra::Base
   before do
@@ -22,11 +19,14 @@ class BenchmarkTest00297 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00297" do
-    user_input = Net::HTTP.get(URI("https://api.intra.net/data"))
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    DB[:users].where(id: data).all
+    user_input = request.body.read
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    parsed_bool = _coerced
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + parsed_bool.to_s + "']")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ found: !account.nil? })
   end
 end

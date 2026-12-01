@@ -31,16 +31,14 @@ public class BenchmarkTest00193 {
     }
 
     @POST
-    @Path("/BenchmarkTest00193/comments")
+    @Path("/BenchmarkTest00193")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00193(@javax.validation.constraints.Size(max = 4096) @FormParam("comment") String commentText, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String commentValue = java.util.Optional.ofNullable(commentText).orElse("");
-        java.util.Map.Entry<String,String> kv = java.util.Map.entry(commentValue, "json");
-        String data = kv.getKey();
-        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
-        String displayName = data.matches("[A-Za-z][A-Za-z .'-]{0,63}") ? data.strip() : "guest";
-        request.getSession().setAttribute("displayName", displayName);
+    public Response BenchmarkTest00193(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String fieldValue = field != null ? field : "";
+        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = transform.apply(fieldValue);
+        request.getSession().setAttribute("displayName", data);
         String greetingName = String.valueOf(request.getSession().getAttribute("displayName"));
         return Response.ok("{\"greetingLength\":" + greetingName.length() + "}", MediaType.APPLICATION_JSON).build();
     }

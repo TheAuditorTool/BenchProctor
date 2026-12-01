@@ -11,10 +11,11 @@ class BenchmarkTest00123Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        $data = str_replace("\0", '', $userInput);
-        $requested = (int) $data;
-        $wrapped = unpack('l', pack('l', $requested + 1))[1];
-        return new JsonResponse(['wrapped' => $wrapped], 200);
+        $userInput = $request->headers->get('Referer', '');
+        $data = sprintf('%s', $userInput);
+        $hashCtx = hash_init('md4');
+        hash_update($hashCtx, (string)$data);
+        $digest = hash_final($hashCtx);
+        return new JsonResponse(["committed" => true]);
     }
 }

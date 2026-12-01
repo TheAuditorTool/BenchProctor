@@ -2,9 +2,9 @@
 package testcode
 
 import (
-	"fmt"
-	"io/ioutil"
 	"net/http"
+	"strconv"
+	"strings"
 )
 
 func BenchmarkTest00004(w http.ResponseWriter, r *http.Request) {
@@ -12,12 +12,20 @@ func BenchmarkTest00004(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
+	pathValue := strings.TrimPrefix(r.URL.Path, "/api/")
+	var data string
+	if len(pathValue) > 0 {
+		data = pathValue
+	} else {
+		data = "default"
+	}
+	const unitPriceCents int32 = 129999
+	quantity, err := strconv.ParseInt(data, 10, 32)
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	data := fmt.Sprintf("%s", rawBody)
-	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
+	lineTotal := int32(quantity) * unitPriceCents
+	DB.Exec("INSERT INTO invoice_lines (sku, qty, total_cents) VALUES ($1, $2, $3)", "SKU-4410", quantity, lineTotal)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

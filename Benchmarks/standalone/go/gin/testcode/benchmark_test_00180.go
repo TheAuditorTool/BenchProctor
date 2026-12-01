@@ -2,21 +2,29 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"encoding/hex"
+	"fmt"
 	"net/http"
-	"strconv"
+	"os"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00180(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	tokenLen, _ := strconv.Atoi(uaValue)
-	if tokenLen < 16 || tokenLen > 64 {
-		tokenLen = 32
+	fieldValue := c.PostForm("field")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", fieldValue)
+	data := relayBuilder.String()
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
 	}
-	buf := make([]byte, tokenLen)
-	rand.Read(buf)
-	c.JSON(http.StatusOK, map[string]string{"token": hex.EncodeToString(buf)})
+	processed := data
+	content, err := os.ReadFile("/var/app/data/" + processed)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	c.Data(200, "text/plain", content)
 }

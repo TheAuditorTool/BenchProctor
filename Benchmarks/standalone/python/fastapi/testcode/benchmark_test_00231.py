@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from app_runtime import db
+import io
+import xml.sax
+import defusedxml.sax
+from fastapi import Form
 from fastapi.responses import JSONResponse
 
 
@@ -20,11 +23,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00231")
-async def BenchmarkTest00231(request: Request):
-    referer_value = request.headers.get('referer', '')
-    parts = []
-    for token in str(referer_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    db.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+async def BenchmarkTest00231(request: Request, field: str = Form('')):
+    field_value = field
+    data = f'{field_value!s}'
+    parser = defusedxml.sax.make_parser()
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
     return {"updated": True}

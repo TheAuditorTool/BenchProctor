@@ -2,9 +2,10 @@
 package testcode
 
 import (
-	"crypto/md5"
-	"fmt"
+	"io/ioutil"
 	"net/http"
+	"regexp"
+	"strings"
 )
 
 func BenchmarkTest00153(w http.ResponseWriter, r *http.Request) {
@@ -12,15 +13,19 @@ func BenchmarkTest00153(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var commentText string
-	DB.QueryRow("SELECT text FROM comments LIMIT 1").Scan(&commentText)
-	var data string
-	if len(commentText) > 0 {
-		data = commentText
-	} else {
-		data = "default"
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	hash := md5.Sum([]byte(data))
-	hashStr := fmt.Sprintf("%x", hash)
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	rawBody := string(rawBytes)
+	data := strings.ReplaceAll(rawBody, "\x00", "")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	processed := data
+	ioutil.WriteFile("/var/app/data/"+processed, []byte("data"), 0644)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

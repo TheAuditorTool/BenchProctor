@@ -5,17 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
 #[Route('/BenchmarkTest00069', methods: ['POST'])]
 class BenchmarkTest00069Controller
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        [$data] = [$userInput, 'http'];
-        $result = $conn->fetchAssociative('SELECT name FROM users WHERE id = ?', [$data]);
-        $value = $result['name'];
+        $userInput = $request->headers->get('User-Agent', '');
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $e) { $data = $userInput; }
+        $catalog = new \DOMDocument();
+        $catalog->load('/var/app/data/catalog.xml');
+        $item = $catalog->getElementById((string)$data);
+        if ($item === null) { return new JsonResponse(["error" => "not found"], 404); }
+        $price = $item->getAttribute('price');
         return new JsonResponse(["committed" => true]);
     }
 }

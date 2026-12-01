@@ -1,10 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
-from cryptography.hazmat.primitives.ciphers import Cipher
-from starlette.responses import JSONResponse
-import os
-import hashlib
+from starlette.responses import StreamingResponse
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -24,13 +21,6 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00241")
 async def BenchmarkTest00241(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    if xml_value:
-        data = xml_value
-    else:
-        data = ''
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    algorithm = ARC4(key)
-    encryptor = Cipher(algorithm, mode=None).encryptor()
-    ciphertext = encryptor.update(str(data).encode()) + encryptor.finalize()
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+    ua_value = request.headers.get('user-agent', '')
+    data, _sep, _rest = str(ua_value).partition('\x00')
+    return StreamingResponse(iter(['<div>' + str(data) + '</div>']), media_type='text/html')

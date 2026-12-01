@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import secrets
 from flask import Flask, request, jsonify
+import re
 from app_runtime import db
 
 
@@ -20,8 +20,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00211", methods=["POST"])
 def BenchmarkTest00211():
-    auth_header = request.headers.get('Authorization', '')
-    data = '%s' % str(auth_header)
-    token = secrets.token_hex(32)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'token': str(token)}), 200
+    referer_value = request.headers.get('Referer', '')
+    data, _sep, _rest = str(referer_value).partition('\x00')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    db.execute('SELECT * FROM users ORDER BY ' + str(processed))
+    return jsonify({"result": "success"})

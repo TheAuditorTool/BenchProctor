@@ -1,18 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from urllib.parse import urlparse
-from dataclasses import dataclass
-import requests
 from starlette.responses import JSONResponse
-import socket
-import urllib.parse
-import re
+import os
+import hashlib
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 app = FastAPI()
 
@@ -31,13 +24,7 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00115")
 async def BenchmarkTest00115(request: Request):
-    api_value = requests.get('https://api.partner.example.com/v1/profile').text
-    form = FormData(payload=api_value)
-    data = form.payload
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = data
-    s = socket.create_connection((urllib.parse.urlparse(str(target_url)).hostname, 80))
-    s.close()
-    return {"updated": True}
+    raw_body = (await request.body()).decode('utf-8')
+    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(raw_body).encode(), 8))
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

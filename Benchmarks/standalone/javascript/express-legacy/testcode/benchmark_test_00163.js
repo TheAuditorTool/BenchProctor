@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const libxmljs = require("libxmljs");
+const nodeUtil = require("util");
 
 async function BenchmarkTest00163(req, res) {
-  const userInput = (await db.query("SELECT text FROM comments WHERE post_id = $1", [1])).rows[0].text;
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  await libxmljs.parseXmlAsync(String(data), { replaceEntities: false });
-  res.json({ done: true });
+  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const data = nodeUtil.format("%s", userInput);
+  const lodash = require("lodash");
+  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
 module.exports = { BenchmarkTest00163 };

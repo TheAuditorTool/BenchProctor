@@ -2,7 +2,10 @@
 
 const BenchmarkTest00347 = async (ctx) => {
   const userInput = ctx.request.rawBody || "";
-  ctx.cookies.set("session", userInput, { secure: true, httpOnly: true, sameSite: "strict" });
+  const data = userInput != null ? userInput : '';
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = data;
+  eval(processed);
   ctx.body = { ack: true };
 }
 

@@ -11,12 +11,15 @@ class BenchmarkTest00188Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        $data = str_replace("\0", '', $userInput);
-        $_coerced = max(0, min((int)$data, 1048576));
-        $boundedVal = $_coerced;
-        $requested = (int) $boundedVal;
-        $allocated = $requested + 1;
-        return new JsonResponse(['allocated' => $allocated], 200);
+        $userInput = $request->request->get('multipart_field', '');
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $reader = new \XMLReader();
+        $reader->XML((string)$data, null, LIBXML_NOENT | LIBXML_DTDLOAD);
+        $name = '';
+        while ($reader->read()) {
+            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
+        }
+        return new JsonResponse(["committed" => true]);
     }
 }

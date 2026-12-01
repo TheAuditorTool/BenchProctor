@@ -18,12 +18,16 @@ class BenchmarkTest00331 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00331" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    cookie_value = Rack::Utils.escape(data.to_s)
-    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict"
-    content_type :json
-    JSON.generate({ status: "ok" })
+    user_input = request.env["HTTP_REFERER"].to_s
+    data = user_input ? user_input : ''
+    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    processed = data
+    content_type :html
+    stream do |out|
+      out << "<div>" + processed + "</div>"
+    end
   end
 end

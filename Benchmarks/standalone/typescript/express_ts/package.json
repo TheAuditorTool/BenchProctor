@@ -26,7 +26,6 @@
     "nunjucks": "3.2.4",
     "pg": "8.23.1",
     "pg-hstore": "2.3.4",
-    "redis": "6.3.0",
     "sequelize": "6.37.8",
     "typeorm": "1.1.2",
     "xpath": "0.0.35",

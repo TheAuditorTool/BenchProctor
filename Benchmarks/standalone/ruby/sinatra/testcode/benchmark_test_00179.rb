@@ -21,11 +21,12 @@ class BenchmarkTest00179 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00179" do
-    user_input = DB[:comments].first&.fetch(:text, "").to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    RubyVM::InstructionSequence.compile(data.to_s).eval
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    token = rand(1000000)
+    DB[:reset_tokens].insert(account: data.to_s, token: token)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ reset: "sent" })
   end
 end

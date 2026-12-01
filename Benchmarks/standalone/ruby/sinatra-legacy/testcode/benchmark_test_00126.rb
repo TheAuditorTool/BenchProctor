@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00126 < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,8 +19,15 @@ class BenchmarkTest00126 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00126" do
-    user_input = DB[:profiles].first&.fetch(:bio, "").to_s
-    File.delete("/var/app/data/" + user_input)
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    data = ''
+    user_input.split(',').each { |token| data = token }
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    processed = data
+    session[:data] = processed.to_s
     content_type :json
     JSON.generate({ status: "ok" })
   end

@@ -8,10 +8,10 @@ class BenchmarkTest00224Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        \Symfony\Component\Yaml\Yaml::parse((string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('User-Agent', '');
+        $data = ($userInput !== null) ? $userInput : '';
+        $requested = (int) $data;
+        $allocated = (int) ($requested + 1);
+        return response()->json(['allocated' => $allocated], 200);
     }
 }

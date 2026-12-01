@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
 class BenchmarkTest00015 < Sinatra::Base
   before do
@@ -19,11 +18,14 @@ class BenchmarkTest00015 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00015" do
-    user_input = request.body.read
-    data = user_input.force_encoding("UTF-8")
-    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
-    values = reader.map { |node| node.value if node.value? }.compact
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    def _normalize_local(v)
+      v.to_s.strip
+    end
+    data = _normalize_local(user_input)
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("aes-256-cbc"), OpenSSL::PKCS7::BINARY)
     content_type :json
-    JSON.generate({ values: values })
+    JSON.generate({ envelope: envelope.to_pem })
   end
 end

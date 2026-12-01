@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-from flask import Flask, jsonify
-from app_runtime import db
+import io
+import defusedxml.ElementTree
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
@@ -20,7 +20,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00037", methods=["POST"])
 def BenchmarkTest00037():
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data, _sep, _rest = str(db_value).partition('\x00')
-    digest = hashlib.sha1(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+    raw_body = request.get_data(as_text=True)
+    data = raw_body.decode('utf-8', 'ignore') if isinstance(raw_body, bytes) else raw_body
+    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
+        element.clear()
+    return jsonify({"result": "success"})

@@ -2,7 +2,9 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
+	"strconv"
 	"strings"
 )
 
@@ -11,12 +13,15 @@ func BenchmarkTest00018(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var commentText string
-	DB.QueryRow("SELECT text FROM comments LIMIT 1").Scan(&commentText)
-	var data string
-	for _, token := range strings.Split(commentText, ",") {
-		data = token
+	fieldValue := r.FormValue("field")
+	form := submissionForm{payload: fieldValue}
+	data := form.payload
+	_lower := strings.ToLower(data)
+	if !strings.HasPrefix(_lower, "t") && !strings.HasPrefix(_lower, "f") && _lower != "1" && _lower != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
+		return
 	}
-	w.Header().Set("Location", data)
-	w.WriteHeader(http.StatusSeeOther)
+	parsedBool := strconv.FormatBool(strings.HasPrefix(_lower, "t") || _lower == "1")
+	redisClient.HSet(context.Background(), "session:"+ctxString(r, ctxKeyUser), map[string]interface{}{"display_name": parsedBool, "locale": "en"})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,16 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
+import re
 from flask import Flask, jsonify
-import socket
-import urllib.parse
+from pathlib import Path
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
 
@@ -26,10 +18,12 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00039", methods=["POST"])
-def BenchmarkTest00039():
-    api_value = requests.get('https://api.partner.example.com/v1/profile').text
-    data = RequestPayload(api_value).value
-    s = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
-    s.close()
+@app.route("/BenchmarkTest00039/<path_param>", methods=["POST"])
+def BenchmarkTest00039(path_param):
+    path_value = path_param
+    data = str(path_value).replace('\x00', '')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    Path('/var/app/data/' + str(processed)).write_text('data')
     return jsonify({"result": "success"})

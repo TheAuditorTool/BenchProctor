@@ -18,10 +18,12 @@ class BenchmarkTest00079 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00079" do
-    user_input = params[:multipart_field].to_s
-    data = user_input ? user_input : ''
-    response.set_cookie(:session, { value: data, secure: true, httponly: true, same_site: :strict })
+    user_input = request.body.read
+    data = "#{user_input}"
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans[data.to_s]
+    limit = plan.fetch(:requests)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ requests: limit })
   end
 end

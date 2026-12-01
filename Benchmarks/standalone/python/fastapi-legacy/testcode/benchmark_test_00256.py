@@ -1,6 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi import Form
+from starlette.responses import JSONResponse
+import os
+import hashlib
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
 
 
 app = FastAPI()
@@ -19,8 +24,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00256")
-async def BenchmarkTest00256(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    data, _sep, _rest = str(xml_value).partition('\x00')
-    eval(str(data))
-    return {"updated": True}
+async def BenchmarkTest00256(request: Request, field: str = Form('')):
+    field_value = field
+    strip_value = lambda v: v.strip()
+    data = strip_value(field_value)
+    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

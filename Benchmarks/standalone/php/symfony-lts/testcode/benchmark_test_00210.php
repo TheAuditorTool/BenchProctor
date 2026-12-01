@@ -11,10 +11,13 @@ class BenchmarkTest00210Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        $data = base64_decode($userInput);
-        mt_srand(ctype_digit((string)$data) ? (int)$data : 42);
-        $token = mt_rand();
-        return new JsonResponse(['token' => (string)$token], 200);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $thunk = function () use ($userInput) { return trim($userInput); };
+        $data = $thunk();
+        $salt = random_bytes(16);
+        $rc4 = new \phpseclib4\Crypt\RC4();
+        $rc4->setKey(hash_hmac('sha256', $salt, (string) getenv('DATA_ENC_KEY'), true));
+        $ciphertext = $salt . $rc4->encrypt((string)$data);
+        return new JsonResponse(["committed" => true]);
     }
 }

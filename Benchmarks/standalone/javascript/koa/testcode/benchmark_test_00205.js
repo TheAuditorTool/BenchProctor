@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const isoDompurify = require("isomorphic-dompurify");
-const nunjucks = require("nunjucks");
+const childProcess = require("child_process");
 
 const BenchmarkTest00205 = async (ctx) => {
-  const userInput = (await db.query("SELECT text FROM comments WHERE post_id = $1", [1])).rows[0].text;
-  const data = `${userInput}`;
-  const _clean = isoDompurify.sanitize(data);
-  const processed = _clean;
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
-  ctx.body = page;
+  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
+  const parts = [];
+  for (const token of String(userInput).split(',')) { parts.push(token); }
+  const data = parts.join(',');
+  childProcess.execFileSync("echo", [data]);
+  ctx.body = { ack: true };
 }
 
 module.exports = { BenchmarkTest00205 };

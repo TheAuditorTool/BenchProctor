@@ -3,9 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+require "nokogiri"
 
 class BenchmarkTest00336 < Sinatra::Base
   before do
@@ -21,11 +19,12 @@ class BenchmarkTest00336 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00336" do
-    user_input = request.cookies["session_token"].to_s
-    data = "#{user_input}"
-    result = DB[:users].where(name: data).first
-    value = result[:name]
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    pending = user_input.split(',')
+    data = ''
+    data = pending.shift until pending.empty?
+    Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
     content_type :json
-    JSON.generate({ name: value })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -11,11 +11,16 @@ class BenchmarkTest00156Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $data = str_replace("\0", '', $userInput);
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$data, LIBXML_NONET);
-        $name = $doc->getElementsByTagName('name')->item(0)?->textContent;
+        $userInput = $request->getContent();
+        $_prefix = strtolower(substr($userInput, 0, 1));
+        $data = '';
+        switch ($_prefix) {
+            case 'h': $data = strtolower($userInput); break;
+            case 'f': $data = strtoupper($userInput); break;
+            default: $data = trim($userInput); break;
+        }
+        ini_set('yaml.decode_php', '0');
+        $document = yaml_parse((string)$data);
         return new JsonResponse(["committed" => true]);
     }
 }

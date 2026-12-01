@@ -18,9 +18,9 @@ class BenchmarkTest00074 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00074" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
+    user_input = request.env["HTTP_REFERER"].to_s
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
     host = URI.parse(data).host rescue ""
     unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
       halt 403, JSON.generate({ error: "forbidden host" })

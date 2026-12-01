@@ -3,8 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
-require "yaml"
+require "nokogiri"
 
 class BenchmarkTest00125 < Sinatra::Base
   before do
@@ -20,10 +19,13 @@ class BenchmarkTest00125 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00125" do
-    user_input = Net::HTTP.get(URI("https://api.intra.net/data"))
-    data = JSON.parse(user_input)["value"] rescue ""
-    YAML.safe_load(data)
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    pending = user_input.split(',')
+    data = ''
+    data = pending.shift until pending.empty?
+    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
+    values = reader.map { |node| node.value if node.value? }.compact
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ values: values })
   end
 end

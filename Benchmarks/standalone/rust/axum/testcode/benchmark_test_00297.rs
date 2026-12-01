@@ -6,11 +6,12 @@ use axum::response::Json;
 
 pub async fn benchmark_test_00297(headers: HeaderMap) -> impl IntoResponse {
     let origin_value = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let mut data = String::new();
-    for token in origin_value.split(',') { data = token.to_string(); }
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let processed = data.clone();
-    crate::shared::xpath_eval(&format!("//user[@id='{}']", processed));
+    fn normalize(value: String) -> String { value.trim().to_string() }
+    let data = normalize(origin_value.clone());
+    let _bounded = data.parse::<i64>().unwrap_or(0).clamp(0, 2147483647);
+    let processed = _bounded.to_string();
+    let quantity: u32 = processed.parse().unwrap_or(0);
+    let Some(total_cents) = quantity.checked_mul(1299) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &total_cents.to_string());
     Json(serde_json::json!({"count": 0})).into_response()
 }

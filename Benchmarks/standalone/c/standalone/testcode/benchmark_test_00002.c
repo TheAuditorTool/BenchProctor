@@ -13,10 +13,7 @@ void benchmark_test_00002(int argc, char **argv)
     const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
     const char *data = (strlen(user_input) > 0) ? user_input : "";
-    const size_t _rec_size = 64;
-    long _count = strtol(data, NULL, 10);
-    if (_count <= 0 || _count > 65536) return;
-    size_t _bytes = (size_t)_count * _rec_size;
-    char *_recs = malloc(_bytes);
-    if (_recs) free(_recs);
+    int _vals[8] = { 0 };
+    int _idx = atoi(data) & 7;
+    printf("v=%d\n", _vals[_idx]);
 }

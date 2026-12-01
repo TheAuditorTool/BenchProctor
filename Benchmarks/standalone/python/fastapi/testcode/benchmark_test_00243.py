@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import os
+import re
 from starlette.responses import JSONResponse
-from app_runtime import db
+from starlette.responses import PlainTextResponse
 
 
 app = FastAPI()
@@ -22,11 +22,14 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00243")
 async def BenchmarkTest00243(request: Request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data, _sep, _rest = str(db_value).partition('\x00')
-    allowed = {'config.json', 'index.html', 'readme.md'}
-    if data not in allowed:
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    checked_path = '/var/app/data/' + data
-    os.unlink(checked_path)
-    return {"updated": True}
+    host_value = request.headers.get('host', '')
+    parts = []
+    for token in str(host_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    with open('/var/app/data/' + str(processed), 'r') as fh:
+        content = fh.read()
+    return PlainTextResponse(content)

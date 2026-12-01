@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
 
 const BenchmarkTest00356 = async (ctx) => {
-  const userInput = (await db.query("SELECT text FROM comments WHERE post_id = $1", [1])).rows[0].text;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  ctx.app.context.announcement = String(processed);
+  const userInput = ctx.cookies.get("session_token") || "";
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  ctx.session.data = String(data);
   ctx.body = { ack: true };
 }
 

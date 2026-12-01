@@ -11,15 +11,9 @@ class BenchmarkTest00097Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $processed . "']/email)");
+        $userInput = $request->getContent();
+        [$data] = [$userInput, 'http'];
+        $request->getSession()->set('data', (string) $data);
         return new JsonResponse(["committed" => true]);
     }
 }

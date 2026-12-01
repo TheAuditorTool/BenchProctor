@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
+use actix_web::{HttpRequest, HttpResponse};
+use rand::rngs::OsRng;
 
 #[actix_web::post("/benchmark_test_00105")]
-pub async fn benchmark_test_00105() -> HttpResponse {
-    let env_value = std::env::var("APP_SETTING").unwrap_or_default();
-    let _prefix: String = env_value.chars().next().map(|c| c.to_lowercase().to_string()).unwrap_or_default();
-    let data = match _prefix.as_str() {
-        "h" => env_value.to_lowercase(),
-        "f" => env_value.to_uppercase(),
-        _ => env_value.trim().to_string(),
-    };
-    if let Ok(mut _app_context) = crate::shared::APP_CONTEXT.write() {
-        _app_context.insert("partner_tier".to_string(), data.clone());
-    }
+pub async fn benchmark_test_00105(req: HttpRequest) -> HttpResponse {
+    let host_value = req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let transform = |v: String| v.trim().to_string();
+    let data = transform(host_value.clone());
+    use rand::RngCore;
+    let mut _rng = rand::rngs::OsRng;
+    let _token = _rng.next_u64();
+    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

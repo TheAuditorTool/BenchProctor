@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.fernet import Fernet
-from flask import Flask, request, jsonify
-import os
+from flask import Flask, request
+from flask import jsonify
 
 
 app = Flask(__name__)
@@ -21,6 +20,7 @@ def _handle_unexpected(exc):
 @app.route("/BenchmarkTest00256", methods=["POST"])
 def BenchmarkTest00256():
     graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    data = '%s' % (graphql_var,)
-    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
-    return jsonify({'length': len(ciphertext)}), 200
+    data = '{}'.format(graphql_var)
+    with open('/var/app/data/' + str(data), 'r') as fh:
+        content = fh.read()
+    return content

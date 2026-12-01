@@ -1,14 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import hashlib
-import json
+import base64
+from django.http import HttpResponse
+from django.template import Template, Context
 
 
 def BenchmarkTest00062(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    try:
-        data = json.loads(referer_value).get('value', referer_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = referer_value
-    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+    raw_body = request.body.decode('utf-8')
+    data = base64.b64decode(raw_body).decode('utf-8', 'ignore')
+    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
+    return HttpResponse(page)

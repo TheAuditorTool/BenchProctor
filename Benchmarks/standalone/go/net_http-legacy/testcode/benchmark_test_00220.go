@@ -2,6 +2,8 @@
 package testcode
 
 import (
+	"fmt"
+	"html/template"
 	"net/http"
 	"strings"
 )
@@ -11,18 +13,11 @@ func BenchmarkTest00220(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	pathValue := strings.TrimPrefix(r.URL.Path, "/api/")
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + pathValue + "'")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	forwardedIP := r.Header.Get("X-Forwarded-For")
+	var data string
+	for _, token := range strings.Split(forwardedIP, ",") {
+		data = token
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer rows.Close()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, "<p>Results for %s</p>", template.HTMLEscapeString(data))
 }

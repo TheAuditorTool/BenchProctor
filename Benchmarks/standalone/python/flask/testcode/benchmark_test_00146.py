@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
+import io
+import xml.sax
 from flask import Flask, request, jsonify
-from lxml import etree
 
 
 app = Flask(__name__)
@@ -20,7 +21,9 @@ def _handle_unexpected(exc):
 @app.route("/BenchmarkTest00146", methods=["POST"])
 def BenchmarkTest00146():
     json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    data = (lambda v: v.strip())(json_value)
-    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(data).encode(), _parser)
+    data, _sep, _rest = str(json_value).partition('\x00')
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, True)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
     return jsonify({"result": "success"})

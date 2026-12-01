@@ -2,18 +2,18 @@
 package testcode
 
 import (
-	"context"
-	"encoding/json"
+	"fmt"
 	"net/http"
+	"os"
 )
 
 func BenchmarkTest00177(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+	forwardedIP := r.Header.Get("X-Forwarded-For")
+	data := fmt.Sprintf("%s", forwardedIP)
+	content, err := os.ReadFile("/var/app/data/" + data)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	form := submissionForm{payload: graphqlVar}
-	data := form.payload
-	r = r.WithContext(context.WithValue(r.Context(), ctxKeyData, data))
+	w.Write(content)
 }

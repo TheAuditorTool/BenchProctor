@@ -2,29 +2,16 @@
 package testcode
 
 import (
-	"net/http"
-	"os/exec"
-	"regexp"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00004(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	segments := strings.Split(fieldValue, ",")
-	data := strings.Join(segments, " ")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	processed := data
-	cmd := exec.Command("sh", "-c", "echo "+processed)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Data(200, "text/plain", output)
+	pathValue := c.Param("id")
+	capture := func() string { return strings.TrimSpace(pathValue) }
+	data := capture()
+	os.Remove("/var/app/data/" + data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

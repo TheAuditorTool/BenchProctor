@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "open3"
 
 class BenchmarkTest00312Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,10 +12,8 @@ class BenchmarkTest00312Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00312
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
+    user_input = request.body.read
+    Open3.capture2e("echo " + user_input)
     render json: { status: "ok" }
   end
 end

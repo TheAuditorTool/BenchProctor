@@ -11,8 +11,12 @@ class BenchmarkTest00099Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00099
-    user_input = request.body.read
-    system("echo " + user_input)
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    def _normalize_local(v)
+      v.to_s.strip
+    end
+    data = _normalize_local(user_input)
+    User.find_by_sql("SELECT * FROM users WHERE id = '" + data + "'")
     render json: { status: "ok" }
   end
 end

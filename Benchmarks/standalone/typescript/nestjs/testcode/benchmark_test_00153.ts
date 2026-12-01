@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Header, Post } from "@nestjs/common";
+import { Controller, Header, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import isoDompurify from "isomorphic-dompurify";
+import * as nodeUtil from "util";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -21,11 +20,10 @@ class FailureFilter implements ExceptionFilter {
 export class BenchmarkController {
   @Post("BenchmarkTest00153")
   @Header("Content-Type", "text/html")
-  async BenchmarkTest00153(): Promise<unknown> {
-    const userInput = (await db.query("SELECT text FROM comments WHERE post_id = $1", [1])).rows[0].text;
-    const [data] = String(userInput).split(',');
-    const _clean = isoDompurify.sanitize(data);
-    const processed = _clean;
-    return "<div>" + processed + "</div>";
+  async BenchmarkTest00153(@Headers("referer") referer: string): Promise<unknown> {
+    const userInput = referer || "";
+    const data = nodeUtil.format("%s", userInput);
+    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+    return page;
   }
 }

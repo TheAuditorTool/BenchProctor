@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "yaml"
 
 class BenchmarkTest00064 < Sinatra::Base
   before do
@@ -18,12 +19,10 @@ class BenchmarkTest00064 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00064" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("aes-256-cbc"), OpenSSL::PKCS7::BINARY)
+    user_input = params[:multipart_field].to_s
+    data = "#{user_input}"
+    YAML.unsafe_load(data)
     content_type :json
-    JSON.generate({ envelope: envelope.to_pem })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "open3"
 
 class BenchmarkTest00101Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,14 +12,10 @@ class BenchmarkTest00101Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00101
-    user_input = params[:id].to_s
-    data = "#{user_input}"
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      render json: { error: "forbidden host" }, status: 403
-      return
-    end
-    target_url = data
-    redirect_to target_url, allow_other_host: true
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    Open3.capture2e("echo " + data)
+    render json: { status: "ok" }
   end
 end

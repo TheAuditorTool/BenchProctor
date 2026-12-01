@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 const BenchmarkTest00117 = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  const [data] = String(userInput).split(',');
+  const userInput = ctx.query.id || "";
+  const data = String(userInput).slice(0, 200);
   const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  eval(processed);
+  Object.assign(ctx.session, { data: String(processed), expiresAt: Date.now() + 900000 });
   ctx.body = { ack: true };
 }
 

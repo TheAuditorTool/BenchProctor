@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "open3"
 
 class BenchmarkTest00208Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,9 +11,9 @@ class BenchmarkTest00208Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00208
-    user_input = request.referer.to_s
-    data = "#{user_input}"
-    Open3.capture2e("echo " + data)
+    user_input = cookies[:session_token].to_s
+    data = format("%<value>s", value: user_input)
+    RubyVM::InstructionSequence.compile(data.to_s).eval
     render json: { status: "ok" }
   end
 end

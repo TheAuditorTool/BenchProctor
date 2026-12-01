@@ -2,12 +2,14 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00003() {
-  user_input="$PATH_INFO"
-  data=$(printf "%b" "${user_input//%/\\x}")
-  _schema_re='^[a-zA-Z0-9#._-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  mysql -e "SELECT * FROM users WHERE id = '$processed'"
+  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
+  _prefix="${user_input:0:1}"
+  case "$_prefix" in
+    h|H) data=$(printf '%s' "${user_input}" | tr '[:upper:]' '[:lower:]');;
+    f|F) data=$(printf '%s' "${user_input}" | tr '[:lower:]' '[:upper:]');;
+    *) data="${user_input}";;
+  esac
+  printf '%s' "$data" | xmllint --stream --noent --nonet -
 }
 
 benchmark_test_00003 "$@"

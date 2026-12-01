@@ -8,8 +8,8 @@ class BenchmarkTest00298Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        exec('tar -czf /tmp/backup.tgz ' . (string)$userInput);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Authorization', '');
+        $data = ($userInput !== null) ? $userInput : '';
+        return response()->json(['ok' => 1])->cookie('session', (string)$data, 0, '/', null, true, true, false, 'Strict');
     }
 }

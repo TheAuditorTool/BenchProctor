@@ -44,9 +44,15 @@ public class BenchmarkTest00102 {
     @GET
     @Path("/BenchmarkTest00102")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00102(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        String data = java.net.URLDecoder.decode(cookieValue, java.nio.charset.StandardCharsets.UTF_8);
+    public Response BenchmarkTest00102(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
+        String prefix = forwardedIp.length() > 0 ? forwardedIp.substring(0, 1).toLowerCase() : "";
+        String data;
+        switch (prefix) {
+            case "h": data = forwardedIp.toLowerCase(); break;
+            case "f": data = forwardedIp.toUpperCase(); break;
+            default: data = forwardedIp.strip(); break;
+        }
         String fetched;
         try (java.sql.PreparedStatement ps = connection.prepareStatement("SELECT name FROM users WHERE id = ?")) {
             ps.setString(1, data);
@@ -54,6 +60,7 @@ public class BenchmarkTest00102 {
                 fetched = rs.next() ? rs.getString("name") : null;
             }
         }
+        if (fetched == null) { return Response.status(404).build(); }
         response.setHeader("X-Name-Length", String.valueOf(fetched.length()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
-from flask import Flask, jsonify
-from app_runtime import db
+from lxml import etree
+import json
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
@@ -20,15 +20,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00114", methods=["POST"])
 def BenchmarkTest00114():
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    def normalize(value):
-        return value.strip()
-    data = normalize(comment_value)
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    processed = _bounded
-    quantity = int(processed)
-    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
-    return jsonify({'total_cents': int(total_cents)}), 200
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    data = json.loads(json_value).get('value', '')
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return jsonify({"result": "success"})

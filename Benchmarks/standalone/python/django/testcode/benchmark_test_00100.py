@@ -1,11 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import yaml
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 def BenchmarkTest00100(request):
-    host_value = request.META.get('HTTP_HOST', '')
-    data, _sep, _rest = str(host_value).partition('\x00')
-    resp = JsonResponse({'status': 'ok'})
-    resp.cookies['session'] = str(data)
-    resp.cookies['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    return resp
+    upload_name = request.FILES['upload'].name
+    reader = make_reader(upload_name)
+    data = reader()
+    parsed = yaml.safe_load(data)
+    return JsonResponse({'parsed': str(parsed)}, status=200)

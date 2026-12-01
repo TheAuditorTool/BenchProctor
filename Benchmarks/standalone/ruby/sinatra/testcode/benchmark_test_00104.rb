@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "socket"
 
 class BenchmarkTest00104 < Sinatra::Base
   before do
@@ -19,14 +19,11 @@ class BenchmarkTest00104 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00104" do
-    user_input = params[:q].to_s
-    data = user_input.gsub("\u0000", "")
-    aes = OpenSSL::Cipher::AES.new(256, :GCM)
-    aes.encrypt
-    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
-    nonce = aes.random_iv
-    ciphertext = nonce + aes.update(data.to_s) + aes.final + aes.auth_tag
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    TCPSocket.new(URI.parse(data.to_s).host, 80).close
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "cgi"
 
 class BenchmarkTest00255Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,15 +12,10 @@ class BenchmarkTest00255Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00255
-    user_input = request.headers["Origin"].to_s
-    unless user_input =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = user_input
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + processed.to_s + "']/role")
-    render json: { roles: roles.map(&:text) }
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    data = "#{user_input}"
+    cookie_value = CGI.escape(data.to_s)
+    response.set_header("Set-Cookie", "session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+    render json: { status: "ok" }
   end
 end

@@ -5,11 +5,11 @@ import os
 
 
 def BenchmarkTest00016(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    if header_value:
-        data = header_value
+    user_id = request.GET.get('id', '')
+    if user_id:
+        data = user_id
     else:
         data = ''
     conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
     return JsonResponse({"saved": True})

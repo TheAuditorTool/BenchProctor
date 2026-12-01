@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
 class BenchmarkTest00199 < Sinatra::Base
   before do
@@ -18,10 +19,17 @@ class BenchmarkTest00199 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00199" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    content_type :html
-    "<div>" + data + "</div>"
+    user_input = request.cookies["session_token"].to_s
+    _prefix = user_input[0,1].downcase
+    data = case _prefix
+           when 'h' then user_input.downcase
+           when 'f' then user_input.upcase
+           else user_input.strip
+           end
+    _coerced = Float(data, exception: false).to_s
+    parsed_num = _coerced
+    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + parsed_num + "']")
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

@@ -11,11 +11,10 @@ class BenchmarkTest00293Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00293
-    user_input = request.user_agent.to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("aes-256-cbc"), OpenSSL::PKCS7::BINARY)
-    render json: { envelope: envelope.to_pem }
+    user_input = request.body.read
+    payload, _origin = user_input, 'http'
+    data = payload
+    RubyVM::InstructionSequence.compile(data.to_s).eval
+    render json: { status: "ok" }
   end
 end

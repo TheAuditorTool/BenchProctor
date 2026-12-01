@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import re
+from http.cookies import SimpleCookie
 from starlette.responses import JSONResponse
 
 
@@ -21,12 +21,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00254")
 async def BenchmarkTest00254(request: Request):
-    origin_value = request.headers.get('origin', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(origin_value)
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    if match is None:
-        return JSONResponse({'error': 'not an email address'}, status_code=400)
-    domain = match.group(1)
-    return JSONResponse({'domain': domain}, status_code=200)
+    raw_body = (await request.body()).decode('utf-8')
+    cookie = SimpleCookie()
+    cookie['session'] = str(raw_body)
+    cookie['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers.append('set-cookie', cookie['session'].OutputString())
+    return resp

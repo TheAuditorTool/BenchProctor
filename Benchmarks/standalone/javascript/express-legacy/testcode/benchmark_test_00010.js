@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 async function BenchmarkTest00010(req, res) {
-  const userInput = req.body || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const lodash = require("lodash");
-  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+  const userInput = req.body.field || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const _drizzle = drizzle(new Database(":memory:"));
+  await _drizzle.run(sql.raw("SELECT * FROM users WHERE id = '" + data + "'"));
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00010 };

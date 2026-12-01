@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
 
 class BenchmarkTest00327Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,9 +11,14 @@ class BenchmarkTest00327Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00327
-    user_input = request.headers["Origin"].to_s
-    data = user_input.gsub("\u0000", "")
-    digest = Digest::SHA256.hexdigest(data.to_s)
-    render json: { digest: digest }
+    user_input = request.body.read
+    data = user_input ? user_input : ''
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    IO.popen(["sh", "-c", "echo " + processed], &:read)
+    render json: { status: "ok" }
   end
 end

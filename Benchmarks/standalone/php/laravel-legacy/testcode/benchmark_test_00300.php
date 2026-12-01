@@ -8,10 +8,9 @@ class BenchmarkTest00300Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        $content = file_get_contents('/var/app/data/' . (string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->getContent();
+        $transform = fn (string $v): string => trim($v);
+        $data = $transform($userInput);
+        return response()->json(['ok' => 1])->cookie('session', (string)$data, 0, '/', null, true, true, false, 'Strict');
     }
 }

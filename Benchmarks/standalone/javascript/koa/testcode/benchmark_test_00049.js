@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const ldapjs = require("ldapjs");
 
 const BenchmarkTest00049 = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
+  const userInput = ctx.params.id || "";
   const capture = (v) => () => String(v).trim();
   const readInput = capture(userInput);
   const data = readInput();
-  const emailMatch = String(data).match(/@([A-Za-z0-9.-]+)$/);
-  if (!emailMatch) { ctx.status = 400; ctx.body = { error: "not an email address" }; return; }
-  const domain = emailMatch[1];
-  ctx.body = { domain }; return;
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+  ctx.body = { ack: true };
 }
 
 module.exports = { BenchmarkTest00049 };

@@ -8,12 +8,13 @@ class BenchmarkTest00339Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
+        $userInput = $request->getContent();
         $tokens = explode(',', $userInput);
         $data = implode(' ', $tokens);
-        if (!in_array((string)$data, ['ls', 'cat', 'date', 'whoami'], true)) { return response()->json(['error' => 'forbidden'], 403); }
-        $allowedBin = (string)$data;
-        system('gzip -f /var/app/reports/' . (string)$allowedBin);
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
         return response()->json(['ok' => 1]);
     }
 }

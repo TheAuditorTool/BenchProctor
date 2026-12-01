@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,18 +19,13 @@ class FailureFilter implements ExceptionFilter {
 @Controller("benchmark")
 @UseFilters(FailureFilter)
 export class BenchmarkController {
-  @Post("BenchmarkTest00207/:id")
-  async BenchmarkTest00207(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
-    }
-    const _coerced = parseFloat(String(data));
-    const parsedNum = _coerced;
-    new Function("return (" + String(parsedNum) + ");")();
+  @Post("BenchmarkTest00207")
+  async BenchmarkTest00207(@Headers("authorization") auth: string): Promise<unknown> {
+    const userInput = auth || "";
+    function normalize(value: string): string { return value.normalize("NFC"); }
+    const data: string = normalize(userInput);
+    const _drizzle = drizzle(new Database(":memory:"));
+    await _drizzle.run(sql.raw("SELECT * FROM users WHERE id = '" + data + "'"));
     return { created: true };
   }
 }

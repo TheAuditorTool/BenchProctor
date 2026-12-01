@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query } from "@nestjs/common";
+import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { Sequelize } from "sequelize";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -17,10 +23,12 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00314")
-  async BenchmarkTest00314(@Query("id") id: string): Promise<unknown> {
-    const userInput = id || "";
-    const data = userInput != null ? userInput : '';
-    const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
-    return { token };
+  @UsePipes(new ValidationPipe())
+  async BenchmarkTest00314(@Body() dto: UserInputDto): Promise<unknown> {
+    const userInput = dto.payload;
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const _sequelize = new Sequelize("sqlite::memory:", { logging: false });
+    await _sequelize.query("SELECT * FROM users WHERE id = '" + data + "'");
+    return { created: true };
   }
 }

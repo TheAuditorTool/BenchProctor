@@ -2,24 +2,26 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"fmt"
+	"math/rand"
 	"net/http"
-	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00227(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	header, err := c.FormFile("upload")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	xmlBody := string(rawBytes)
-	var data string
-	if xmlBody != "" {
-		data = xmlBody
-	}
-	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
-	c.JSON(200, gin.H{"code": "OK"})
+	uploadName := header.Filename
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", uploadName)
+	data := relayBuilder.String()
+	otpValue := rand.Int31n(1000000)
+	otpCode := fmt.Sprintf("%06d", otpValue)
+	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", data, otpCode)
+	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
 }

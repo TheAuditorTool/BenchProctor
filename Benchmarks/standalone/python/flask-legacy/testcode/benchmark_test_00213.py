@@ -1,14 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+import subprocess
 from flask import Flask, request, jsonify
-import os
-import hashlib
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 app = Flask(__name__)
 
@@ -26,10 +19,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00213", methods=["POST"])
 def BenchmarkTest00213():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    reader = make_reader(graphql_var)
-    data = reader()
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
-    return jsonify({'length': len(ciphertext)}), 200
+    field_value = request.form.get('field', '')
+    data = str(field_value).replace('\x00', '')
+    subprocess.run('echo ' + str(data), shell=True)
+    return jsonify({"result": "success"})

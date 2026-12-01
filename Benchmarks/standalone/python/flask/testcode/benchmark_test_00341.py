@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
 from flask import Flask, request, jsonify
-from app_runtime import db
+import os
+from sqlalchemy import create_engine
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 app = Flask(__name__)
 
@@ -20,8 +22,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00341", methods=["POST"])
 def BenchmarkTest00341():
-    upload_name = request.files['upload'].filename
-    data = str(upload_name).replace('\x00', '')
-    token = '%032x' % random.Random().getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'token': str(token)}), 200
+    header_value = request.headers.get('X-Custom-Header', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(header_value)
+    with _engine.connect() as conn:
+        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(data) + "'")
+    return jsonify({"result": "success"})

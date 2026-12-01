@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, StreamableFile } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Headers, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,9 +17,12 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00047")
-  async BenchmarkTest00047(@Headers("referer") referer: string): Promise<unknown> {
-    const userInput = referer || "";
-    const data = `${userInput}`;
-    return new StreamableFile(Buffer.from("<section>" + data + "</section>"), { type: "text/html; charset=utf-8" });
+  async BenchmarkTest00047(@Headers("origin") origin: string, @Req() req: Request): Promise<unknown> {
+    const userInput = origin || "";
+    const parts: string[] = [];
+    for (const token of String(userInput).split(',')) { parts.push(token); }
+    const data: string = parts.join(',');
+    req.session.data = String(data);
+    return { created: true };
   }
 }

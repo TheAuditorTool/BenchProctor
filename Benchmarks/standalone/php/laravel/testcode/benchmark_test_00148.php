@@ -8,9 +8,8 @@ class BenchmarkTest00148Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $data = str_replace("\0", '', $userInput);
         \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $data);
         return response()->json(['ok' => 1]);
     }

@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
+require "base64"
 
 class BenchmarkTest00042Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,15 +12,12 @@ class BenchmarkTest00042Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00042
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    data = "#{user_input}"
-    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + processed.to_s + "']")
-    render json: { found: !account.nil? }
+    user_input = (params[:variables] || {})[:input].to_s
+    data = JSON.parse(user_input)["value"] rescue ""
+    aes = OpenSSL::Cipher::AES.new(256, :ECB)
+    aes.encrypt
+    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    ciphertext = aes.update(data.to_s) + aes.final
+    render json: { ciphertext: Base64.strict_encode64(ciphertext) }
   end
 end

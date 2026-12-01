@@ -1,10 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-from flask import Flask, jsonify
-from app_runtime import db
+import os
+from flask import Flask, make_response
+from flask import request, jsonify
 
+
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -20,10 +28,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00096", methods=["POST"])
 def BenchmarkTest00096():
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    try:
-        data = json.loads(comment_value).get('value', comment_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = comment_value
-    parsed = json.loads(data)
-    return jsonify({'parsed': str(parsed)}), 200
+    ua_value = request.headers.get('User-Agent', '')
+    data = RequestPayload(ua_value).value
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('session', str(data), secure=True, httponly=True, samesite='Strict')
+    return resp

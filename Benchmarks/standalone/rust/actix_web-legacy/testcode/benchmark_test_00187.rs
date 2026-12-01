@@ -1,12 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
+use tokio::process::Command;
 
 #[actix_web::post("/benchmark_test_00187")]
 pub async fn benchmark_test_00187(body: web::Bytes) -> HttpResponse {
-    let xml_value = String::from_utf8_lossy(&body).to_string();
-    let mut pending: std::collections::VecDeque<String> = xml_value.split(',').map(String::from).collect();
-    let mut data = String::new();
-    while let Some(item) = pending.pop_front() { data = item; }
-    let _cookie = actix_web::cookie::Cookie::build("session", data.clone()).http_only(true).same_site(actix_web::cookie::SameSite::Strict).finish();
-    return HttpResponse::Ok().cookie(_cookie).json(serde_json::json!({"stored": true}));
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    let captured = raw_body.clone();
+    let reader = move || captured.trim().to_string();
+    let data = reader();
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.%]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let processed = data.clone();
+    if let Ok(mut _interp) = Command::new("bash").arg("-s").stdin(std::process::Stdio::piped()).spawn() {
+        if let Some(mut _script) = _interp.stdin.take() {
+            use tokio::io::AsyncWriteExt;
+            _script.write_all(format!("echo {}\n", processed).as_bytes()).await.ok();
+        }
+        _interp.wait().await.ok();
+    }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

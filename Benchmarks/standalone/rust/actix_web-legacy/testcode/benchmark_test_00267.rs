@@ -2,12 +2,9 @@
 use actix_web::{HttpResponse, web};
 
 #[actix_web::post("/benchmark_test_00267")]
-pub async fn benchmark_test_00267(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    struct FormData { payload: String }
-    let data = FormData { payload: field_value.clone() }.payload;
-    let Some(at) = data.find('@') else { return HttpResponse::BadRequest().finish(); };
-    let mail_domain = &data[at + 1..];
-    let _ = mail_domain;
+pub async fn benchmark_test_00267(body: web::Bytes) -> HttpResponse {
+    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let data = graphql_var.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    crate::shared::set_cookie(&format!("session={}; Secure; HttpOnly; SameSite=Strict", data));
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

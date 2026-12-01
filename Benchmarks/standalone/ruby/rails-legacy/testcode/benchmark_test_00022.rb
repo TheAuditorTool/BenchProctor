@@ -2,6 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "net/ldap"
 
 class BenchmarkTest00022Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,13 +14,21 @@ class BenchmarkTest00022Controller < ApplicationController
   end
   def benchmark_test_00022
     user_input = request.body.read
-    data = user_input.split(/[ \t]+/).join(" ")
-    unless data =~ /\A(asc|desc|name|created)\z/
+    data = "#{user_input}"
+    validator = Class.new do
+      include ActiveModel::Validations
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.#%\-]+\z/ }
+    end.new
+    validator.value = data.to_s
+    unless validator.valid?
       render json: { error: "invalid" }, status: 400
       return
     end
     processed = data
-    eval(processed)
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + processed.to_s + ")")
     render json: { status: "ok" }
   end
 end

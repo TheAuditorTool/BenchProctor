@@ -21,12 +21,10 @@ class BenchmarkTest00339 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00339" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    def _normalize_local(v)
-      v.to_s.strip
-    end
-    data = _normalize_local(user_input)
-    DB[:users].with_sql("SELECT * FROM users WHERE id = '" + data + "'").all
+    user_input = params[:upload][:filename].to_s rescue ""
+    payload, _origin = user_input, 'http'
+    data = payload
+    DB[:users].where(id: data).all
     content_type :json
     JSON.generate({ status: "ok" })
   end

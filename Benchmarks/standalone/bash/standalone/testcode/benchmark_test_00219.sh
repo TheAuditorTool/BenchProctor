@@ -2,12 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00219() {
-  user_input="$(mysql -N -e 'SELECT name FROM users LIMIT 1')"
-  data=""
-  IFS="," read -ra _tokens <<< "${user_input}"
-  for token in "${_tokens[@]}"; do data="$token"; done
-  reset_code=$(uuidgen --time)
-  echo "$reset_code"
+  user_input="$QUERY_STRING"
+  normalize() { local _v="$1"; printf "%s" "$_v" | tr -d "\r\n"; }
+  data=$(normalize "$user_input")
+  _schema_re='^[a-zA-Z0-9 #%._-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  processed="$data"
+  ldapwhoami -x -D "uid=$processed,ou=people,dc=example,dc=com" -y /run/secrets/ldap_bind_password
 }
 
 benchmark_test_00219 "$@"

@@ -1,16 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.http import HttpResponseRedirect
-from urllib.parse import urlparse
-import json
-import re
+import subprocess
 
 
 def BenchmarkTest00004(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    data = '%s' % (graphql_var,)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    target_url = data
-    return HttpResponseRedirect(str(target_url))
+    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    data = ' '.join(str(header_value).split())
+    if data not in ('ls', 'cat', 'date', 'whoami'):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    processed = data
+    subprocess.run('echo ' + str(processed), shell=True)
+    return JsonResponse({"saved": True})

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request
-from flask import jsonify
+from cryptography.fernet import Fernet
+from flask import Flask, request, jsonify
+import os
 
 
 app = Flask(__name__)
@@ -19,11 +20,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00208", methods=["POST"])
 def BenchmarkTest00208():
-    field_value = request.form.get('field', '')
-    parts = []
-    for token in str(field_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    with open('/var/app/data/' + str(data), 'r') as fh:
-        content = fh.read()
-    return content
+    forwarded_ip = request.headers.get('X-Forwarded-For', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(forwarded_ip)
+    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
+    return jsonify({'length': len(ciphertext)}), 200

@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import requests
-from django.contrib.auth.models import User
+import re
 
 
 def BenchmarkTest00130(request):
-    api_value = requests.get('https://api.partner.example.com/v1/profile').text
-    parts = []
-    for token in str(api_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    User.objects.filter(id=data).first()
+    xml_value = request.body.decode('utf-8')
+    def normalize(value):
+        return value.strip()
+    data = normalize(xml_value)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    processed = data
+    exec(str(processed))
     return JsonResponse({"saved": True})

@@ -2,10 +2,14 @@
 use axum::body::Bytes;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use url::Url;
 
 pub async fn benchmark_test_00233(body: Bytes) -> impl IntoResponse {
-    let xml_value = String::from_utf8_lossy(&body).to_string();
-    struct FormData { payload: String }
-    let data = FormData { payload: xml_value.clone() }.payload;
-    (StatusCode::FOUND, [(axum::http::header::LOCATION, data.clone())]).into_response()
+    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let data = graphql_var.replace("\t", " ");
+    let parsed = Url::parse(&data).unwrap_or_else(|_| Url::parse("http://invalid").unwrap());
+    static _RE_HOST: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(api\\.priv\\.local|cdn\\.edgecdn\\.io)$").unwrap());
+    if !_RE_HOST.is_match(parsed.host_str().unwrap_or("")) { return (StatusCode::FORBIDDEN, "").into_response(); }
+    let target_url = data.clone();
+    (StatusCode::FOUND, [(axum::http::header::LOCATION, target_url.clone())]).into_response()
 }

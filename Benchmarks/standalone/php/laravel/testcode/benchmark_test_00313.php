@@ -8,9 +8,11 @@ class BenchmarkTest00313Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        [$data] = [$userInput, 'http'];
-        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{{ $comment }}</div>', ['comment' => $data]);
-        return response($html)->header('Content-Type', 'text/html');
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $pending = explode(',', $userInput);
+        $data = '';
+        while (count($pending)) { $data = array_shift($pending); }
+        eval((string)$data);
+        return response()->json(['ok' => 1]);
     }
 }

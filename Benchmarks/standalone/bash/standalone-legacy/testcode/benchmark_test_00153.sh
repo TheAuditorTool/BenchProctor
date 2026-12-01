@@ -2,16 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00153() {
-  user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
-  data=`printf "%s" "${user_input}" | tr -s " "`
-  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "invalid"; exit 1; fi
-  bounded_val="$data"
-  if [ "$bounded_val" -lt 0 ] || [ "$bounded_val" -gt 2147483647 ]; then echo "out of range" >&2; exit 1; fi
-  if [[ ! "$bounded_val" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  record_count=$bounded_val
-  if (( record_count > 1048576 )); then echo "batch too large" >&2; exit 1; fi
-  (( buffer_bytes = record_count * 4096 ))
-  truncate -s "$buffer_bytes" /var/app/spool/batch.buf
+  user_input="$1"
+  if _parsed=`printf "%d" "${user_input}" 2>/dev/null`; then
+    data="$_parsed"
+  else
+    data="${user_input}"
+  fi
+  echo "data" > "/var/uploads/$data"
 }
 
 benchmark_test_00153 "$@"

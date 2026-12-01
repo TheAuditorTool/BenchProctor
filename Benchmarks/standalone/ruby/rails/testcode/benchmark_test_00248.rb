@@ -12,12 +12,17 @@ class BenchmarkTest00248Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00248
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
+    user_input = cookies[:session_token].to_s
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
     directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
     query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+    roles = query.evaluate("//user[@name='" + processed.to_s + "']/role")
     render json: { roles: roles.map(&:text) }
   end
 end

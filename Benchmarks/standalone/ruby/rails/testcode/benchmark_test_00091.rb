@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
 class BenchmarkTest00091Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,13 +11,13 @@ class BenchmarkTest00091Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00091
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    def _normalize_local(v)
-      v.to_s.strip
+    user_input = cookies[:session_token].to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
     end
-    data = _normalize_local(user_input)
-    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
-    values = reader.map { |node| node.value if node.value? }.compact
-    render json: { values: values }
+    content = File.read("/var/app/data/" + data)
+    render json: { content: content }
   end
 end

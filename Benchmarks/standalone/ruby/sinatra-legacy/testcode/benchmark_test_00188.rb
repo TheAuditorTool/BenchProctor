@@ -18,15 +18,16 @@ class BenchmarkTest00188 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00188" do
-    user_input = params[:field].to_s
-    def _normalize_local(v)
-      v.to_s.strip
-    end
-    data = _normalize_local(user_input)
-    unless %w[ls cat date whoami].include?(data.to_s)
-      halt 400, JSON.generate({ error: "forbidden" })
+    user_input = request.env["HTTP_HOST"].to_s
+    data = "#{user_input}"
+    resolved = File.realpath(File.join("/var/app/data", data)) rescue nil
+    unless resolved && (resolved == "/var/app/data" || resolved.start_with?("/var/app/data/"))
+      halt 403, JSON.generate({ error: "forbidden" })
       return
     end
-    system(data.to_s)
+    checked_path = resolved
+    File.delete(checked_path)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

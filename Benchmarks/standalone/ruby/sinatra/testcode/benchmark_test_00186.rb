@@ -3,9 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+require "net/ldap"
 
 class BenchmarkTest00186 < Sinatra::Base
   before do
@@ -21,12 +19,16 @@ class BenchmarkTest00186 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00186" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    _coerced = Integer(data, exception: false).to_s
-    parsed_id = _coerced
-    DB["SELECT * FROM users WHERE id = '" + parsed_id + "'"].prepare(:select, :user_lookup).call
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    data = sprintf("%s", user_input)
+    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    processed = data
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: ENV.fetch("LDAP_BIND_DN"), password: ENV.fetch("LDAP_BIND_PASSWORD") })
+    ldap.replace_attribute("uid=" + processed.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
     content_type :json
     JSON.generate({ status: "ok" })
   end

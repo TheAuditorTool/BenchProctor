@@ -1,22 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-from sqlalchemy import text
+import ldap3
 from flask import Flask, request, jsonify
 import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
 
 app = Flask(__name__)
 
@@ -34,8 +20,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00134", methods=["POST"])
 def BenchmarkTest00134():
-    upload_name = request.files['upload'].filename
-    data = '%s' % str(upload_name)
-    with Session(_engine) as _session:
-        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
+    origin_value = request.headers.get('Origin', '')
+    parts = str(origin_value).split(',')
+    data = ' '.join(parts)
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
     return jsonify({"result": "success"})

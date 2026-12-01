@@ -1,9 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from lxml import etree
-import re
-from starlette.responses import JSONResponse
+from dataclasses import dataclass
+import base64
+import pickle
+from fastapi.responses import JSONResponse
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = FastAPI()
 
@@ -20,14 +26,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"error": "internal"})
 
 
-@app.post("/BenchmarkTest00020/{id}")
-async def BenchmarkTest00020(request: Request, id: str):
-    path_value = id
-    data = (lambda v: v.strip())(path_value)
-    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-    find_user(tree)
+@app.post("/BenchmarkTest00020")
+async def BenchmarkTest00020(request: Request):
+    user_id = request.query_params.get('id', '')
+    form = FormData(payload=user_id)
+    data = form.payload
+    pickle.loads(base64.b64decode(data))
     return {"updated": True}

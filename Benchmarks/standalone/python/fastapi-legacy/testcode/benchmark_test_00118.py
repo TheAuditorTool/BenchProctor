@@ -1,10 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import io
-import defusedxml.ElementTree
-from app_runtime import db
-from fastapi.responses import JSONResponse
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
+from starlette.responses import JSONResponse
+import os
+import hashlib
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = FastAPI()
 
@@ -23,8 +28,11 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00118")
 async def BenchmarkTest00118(request: Request):
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    data = '%s' % str(comment_value)
-    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
-        element.clear()
-    return {"updated": True}
+    origin_value = request.headers.get('origin', '')
+    reader = make_reader(origin_value)
+    data = reader()
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    algorithm = algorithms.ARC4(key)
+    encryptor = Cipher(algorithm, mode=None).encryptor()
+    ciphertext = encryptor.update(str(data).encode()) + encryptor.finalize()
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

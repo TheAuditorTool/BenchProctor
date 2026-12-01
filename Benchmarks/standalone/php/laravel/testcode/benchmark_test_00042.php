@@ -8,11 +8,9 @@ class BenchmarkTest00042Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $hashCtx = hash_init('sha256');
-        hash_update($hashCtx, (string)$data);
-        $digest = hash_final($hashCtx);
+        $userInput = $request->cookie('session_token', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        $content = file_get_contents('/var/app/data/' . (string)$data);
         return response()->json(['ok' => 1]);
     }
 }

@@ -16,6 +16,7 @@ unzip 2026.11.19.zip && (cd 2026.11.19 && sha256sum -c SHASUMS256.txt)
 
 | Release | Status | Notes |
 |---|---|---|
+| [2026.11.22.1](2026.11.22.1.zip) | Superseded by 2026.12.01 | The cases and answer keys of 2026.11.22 with both scorers fixed, as published. |
 | [2026.11.22](2026.11.22.zip) | Superseded by 2026.11.22.1 | All of 2026.11.22 as published. 2026.11.22.1 keeps its cases and answer keys and replaces its two scorers. |
 | [2026.11.19.1](2026.11.19.1.zip) | Superseded by 2026.11.22 | The deeper C (1,140 cases) and C++ (2,112 cases) draw published the same day as 2026.11.19. |
 | [2026.11.19](2026.11.19.zip) | Superseded by 2026.11.19.1 (C and C++) and 2026.11.22 (the rest) | All of 2026.11.19: its C (640 cases) and C++ (1,520 cases) folders, archived by 2026.11.19.1, and its other nine languages and applications, archived by 2026.11.22. |

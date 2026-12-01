@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const isoDompurify = require("isomorphic-dompurify");
-const marked = require("marked");
-const stream = require("node:stream");
+const childProcess = require("child_process");
 
 const BenchmarkTest00224 = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const processed = isoDompurify.sanitize(marked.parse(data));
-  ctx.type = "html";
-  ctx.body = stream.Readable.from(["<section>" + processed + "</section>"]);
+  const userInput = ctx.request.headers["user-agent"] || "";
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  childProcess.execFileSync("echo", [data]);
+  ctx.body = { ack: true };
 }
 
 module.exports = { BenchmarkTest00224 };

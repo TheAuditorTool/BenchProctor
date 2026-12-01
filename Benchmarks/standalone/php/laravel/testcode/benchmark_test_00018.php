@@ -8,10 +8,9 @@ class BenchmarkTest00018Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        $data = json_decode($userInput, true)['value'] ?? '';
-        $digestBytes = sodium_crypto_generichash((string)$data);
-        $digest = sodium_bin2hex($digestBytes);
+        $userInput = $request->query('id', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $data);
         return response()->json(['ok' => 1]);
     }
 }

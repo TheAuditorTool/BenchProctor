@@ -2,10 +2,8 @@
 package testcode
 
 import (
+	"io/ioutil"
 	"net/http"
-	"strings"
-
-	"github.com/antchfx/xmlquery"
 )
 
 func BenchmarkTest00021(w http.ResponseWriter, r *http.Request) {
@@ -13,14 +11,16 @@ func BenchmarkTest00021(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	data := func(v string) string { return strings.TrimSpace(v) }(authHeader)
-	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
-	if parseErr != nil {
-		http.Error(w, "malformed order", http.StatusBadRequest)
+	multipartValue := r.FormValue("multipart_field")
+	unpack := func(v string) (string, bool) { return v, v != "" }
+	data, _ := unpack(multipartValue)
+	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := fetchClient.Get(data)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	orderTotal := totalNode.InnerText()
-	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	w.Write(body)
 }

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-from flask import Flask, jsonify
+import re
+from urllib.parse import unquote
+from flask import Flask, request, jsonify
 from app_runtime import db
 
 
@@ -20,10 +21,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00191", methods=["POST"])
 def BenchmarkTest00191():
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    if comment_value:
-        data = comment_value
-    else:
-        data = ''
-    digest = hashlib.md5(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+    user_id = request.args.get('id', '')
+    data = unquote(user_id)
+    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    db.execute("SELECT * FROM users WHERE id = '" + str(processed) + "'")
+    return jsonify({"result": "success"})

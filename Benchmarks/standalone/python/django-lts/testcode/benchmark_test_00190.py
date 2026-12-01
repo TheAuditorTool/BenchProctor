@@ -1,16 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from app_runtime import db
+import hashlib
 
 
 def BenchmarkTest00190(request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = '%s' % str(db_value)
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid integer'}, status=400)
-    processed = _bounded
-    requested = int(processed)
-    allocated = min(requested + 1, 2147483647)
-    return JsonResponse({'allocated': allocated}, status=200)
+    host_value = request.META.get('HTTP_HOST', '')
+    kind = 'json' if str(host_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(host_value).strip()
+        case _:
+            data = str(host_value)
+    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

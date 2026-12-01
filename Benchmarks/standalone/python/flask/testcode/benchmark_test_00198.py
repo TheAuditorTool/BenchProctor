@@ -1,16 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
-from cryptography.hazmat.primitives.ciphers import Cipher
-from flask import Flask, jsonify
-import os
-import hashlib
-from app_runtime import db
+from flask import Flask, current_app
+from flask import request, jsonify
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 app = Flask(__name__)
 
@@ -28,11 +19,14 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00198", methods=["POST"])
 def BenchmarkTest00198():
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    reader = make_reader(db_value)
-    data = reader()
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    algorithm = ARC4(key)
-    encryptor = Cipher(algorithm, mode=None).encryptor()
-    ciphertext = encryptor.update(str(data).encode()) + encryptor.finalize()
-    return jsonify({'length': len(ciphertext)}), 200
+    field_value = request.form.get('field', '')
+    kind = 'json' if str(field_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(field_value).strip()
+        case _:
+            data = str(field_value)
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    current_app.config['ACTIVE_TENANT'] = str(processed)
+    return jsonify({"result": "success"})

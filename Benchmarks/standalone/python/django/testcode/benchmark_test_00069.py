@@ -1,14 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import json
 
 
 def BenchmarkTest00069(request):
-    upload_name = request.FILES['upload'].name
-    if upload_name:
-        data = upload_name
-    else:
-        data = ''
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    value = label.upper()
-    return JsonResponse({'plan': value}, status=200)
+    origin_value = request.META.get('HTTP_ORIGIN', '')
+    data = '{}'.format(origin_value)
+    parsed = json.loads(data)
+    return JsonResponse({'parsed': str(parsed)}, status=200)

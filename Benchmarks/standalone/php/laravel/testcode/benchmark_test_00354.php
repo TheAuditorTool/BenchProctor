@@ -8,8 +8,12 @@ class BenchmarkTest00354Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        json_decode($userInput, true);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->query('id', '');
+        [$data] = [$userInput, 'http'];
+        $_coerced = max(0, min((int)$data, 1048576));
+        $boundedVal = $_coerced;
+        $requested = (int) $boundedVal;
+        $allocated = (int) ($requested + 1);
+        return response()->json(['allocated' => $allocated], 200);
     }
 }

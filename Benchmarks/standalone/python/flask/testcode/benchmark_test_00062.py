@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
 import os
-from flask import Flask, jsonify
+from flask import Flask, make_response
+from flask import request, jsonify
 
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -20,8 +21,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00062", methods=["POST"])
 def BenchmarkTest00062():
-    env_value = os.environ.get('APP_INPUT', '')
-    data = env_value if env_value else 'default'
-    quantity = int(str(data))
-    total_cents = np.int32(quantity) * np.int32(1999)
-    return jsonify({'total_cents': int(total_cents)}), 200
+    raw_body = request.get_data(as_text=True)
+    data = '%s' % (raw_body,)
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
+    return resp

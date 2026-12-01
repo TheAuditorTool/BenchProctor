@@ -8,9 +8,8 @@ class BenchmarkTest00178Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        return response()->json(['ok' => 1])->cookie('session', (string)$data, 0, '/', null, false, true, false, 'Strict');
+        $userInput = $request->header('X-Forwarded-For', '');
+        file_put_contents('/var/uploads/' . $userInput, 'data');
+        return response()->json(['ok' => 1]);
     }
 }

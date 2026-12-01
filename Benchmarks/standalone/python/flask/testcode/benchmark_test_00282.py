@@ -1,14 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-from dataclasses import dataclass
+from urllib.parse import urlparse
 from flask import Flask, request, jsonify
-import base64
-import pickle
+import socket
+import urllib.parse
+import re
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 app = Flask(__name__)
 
@@ -26,8 +22,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00282", methods=["POST"])
 def BenchmarkTest00282():
-    raw_body = request.get_data(as_text=True)
-    form = FormData(payload=raw_body)
-    data = form.payload
-    pickle.loads(base64.b64decode(data))
+    header_value = request.headers.get('X-Custom-Header', '')
+    data = header_value if header_value else 'default'
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return jsonify({'error': 'forbidden host'}), 403
+    target_url = data
+    s = socket.create_connection((urllib.parse.urlparse(str(target_url)).hostname, 80))
+    s.close()
     return jsonify({"result": "success"})

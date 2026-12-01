@@ -1,10 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, jsonify
-import os
-from sqlalchemy import create_engine
+import ctypes
+from flask import Flask, request, jsonify
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 app = Flask(__name__)
 
@@ -20,10 +17,15 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00188/<path_param>", methods=["POST"])
-def BenchmarkTest00188(path_param):
-    path_value = path_param
-    data, _sep, _rest = str(path_value).partition('\x00')
-    with _engine.connect() as conn:
-        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(data) + "'")
-    return jsonify({"result": "success"})
+@app.route("/BenchmarkTest00188", methods=["POST"])
+def BenchmarkTest00188():
+    origin_value = request.headers.get('Origin', '')
+    data = '%s' % (origin_value,)
+    try:
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    processed = _bounded
+    count = int(processed)
+    records = ctypes.create_string_buffer(min(count, 65536) * 64)
+    return jsonify({'allocated': len(records)}), 200

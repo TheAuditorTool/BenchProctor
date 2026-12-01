@@ -2,14 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00020() {
-  user_input="$HTTP_AUTHORIZATION"
-  if _parsed=$(printf "%d" "${user_input}" 2>/dev/null); then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  coerced_float=$(printf "%.6f" "$data" 2>/dev/null) || { echo "invalid float" >&2; exit 1; }
-  xmllint --xpath "//user[name='$coerced_float']" /var/data/users.xml
+  user_input="$PATH_INFO"
+  printf -v data "%s" "${user_input}"
+  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  processed="$data"
+  timeout 10 sh -c "getent passwd -- $processed"
 }
 
 benchmark_test_00020 "$@"

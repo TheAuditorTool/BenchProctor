@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "socket"
+require "nokogiri"
 
 class BenchmarkTest00207Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,15 +12,15 @@ class BenchmarkTest00207Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00207
-    user_input = Comment.first&.text.to_s
-    data = "#{user_input}"
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      render json: { error: "forbidden host" }, status: 403
-      return
+    user_input = request.headers["X-Forwarded-For"].to_s
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
+      data = user_input
     end
-    target_url = data
-    TCPSocket.new(URI.parse(target_url.to_s).host, 80).close
-    render json: { status: "ok" }
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+    render json: { roles: roles.map(&:text) }
   end
 end

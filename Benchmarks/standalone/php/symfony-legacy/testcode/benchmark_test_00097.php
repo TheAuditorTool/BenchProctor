@@ -11,13 +11,10 @@ class BenchmarkTest00097Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $data . "']");
+        $userInput = $request->request->get('field', '');
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        system('gzip -f /var/app/reports/' . (string)$data);
         return new JsonResponse(["committed" => true]);
     }
 }

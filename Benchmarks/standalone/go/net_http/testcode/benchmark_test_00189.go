@@ -2,20 +2,13 @@
 package testcode
 
 import (
+	"context"
+	"fmt"
 	"net/http"
 )
 
 func BenchmarkTest00189(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
-	}
-	cookieValue := cookieObj.Value
-	var data string
-	if cookieValue != "" {
-		data = cookieValue
-	}
-	htmlOut := "<div>" + data + "</div>"
-	w.Write([]byte(htmlOut))
+	authHeader := r.Header.Get("Authorization")
+	data := fmt.Sprintf("%s", authHeader)
+	r = r.WithContext(context.WithValue(r.Context(), ctxKeyData, data))
 }

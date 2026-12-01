@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use tokio::process::Command;
 
-pub async fn benchmark_test_00064(headers: HeaderMap) -> impl IntoResponse {
-    let ua_value = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = if ua_value.len() <= 4096 { ua_value.clone() } else { ua_value.chars().take(4096).collect() };
-    if let Ok(mut _interp) = Command::new("bash").arg("-s").stdin(std::process::Stdio::piped()).spawn() {
-        if let Some(mut _script) = _interp.stdin.take() {
-            use tokio::io::AsyncWriteExt;
-            _script.write_all(format!("echo {}\n", data).as_bytes()).await.ok();
-        }
-        _interp.wait().await.ok();
-    }
+pub async fn benchmark_test_00064(body: Bytes) -> impl IntoResponse {
+    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let transform = |v: String| v.trim().to_string();
+    let data = transform(graphql_var.clone());
+    let base = std::path::Path::new("/var/app/data");
+    let candidate = tokio::fs::canonicalize(base.join(&data)).await.unwrap_or_default();
+    if !candidate.starts_with(base) { return (StatusCode::FORBIDDEN, "").into_response(); }
+    let checked_path = candidate.to_string_lossy().to_string();
+    let _ = tokio::fs::read_to_string(&checked_path).await;
     Json(serde_json::json!({"count": 0})).into_response()
 }

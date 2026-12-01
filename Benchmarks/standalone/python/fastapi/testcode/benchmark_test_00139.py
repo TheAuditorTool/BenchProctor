@@ -1,9 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+from lxml import etree
 from starlette.responses import JSONResponse
-import os
-import hashlib
 
 
 app = FastAPI()
@@ -23,9 +21,14 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00139")
 async def BenchmarkTest00139(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    data = multipart_value if multipart_value else 'default'
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+    auth_header = request.headers.get('authorization', '')
+    data = bytes.fromhex(auth_header).decode('utf-8', 'ignore')
+    try:
+        _coerced = float(data)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    processed = _coerced
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
+    find_user(tree)
+    return {"updated": True}

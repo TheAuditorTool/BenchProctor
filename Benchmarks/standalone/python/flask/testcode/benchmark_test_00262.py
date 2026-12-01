@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
+from Crypto.Hash import MD4
 from flask import Flask, request, jsonify
 
 
@@ -19,9 +19,6 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00262", methods=["POST"])
 def BenchmarkTest00262():
-    cookie_value = request.cookies.get('session_token', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(cookie_value)
-    subprocess.run('echo ' + str(data), shell=True)
-    return jsonify({"result": "success"})
+    xml_value = request.get_data(as_text=True)
+    digest = MD4.new(str(xml_value).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

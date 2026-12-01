@@ -11,13 +11,9 @@ class BenchmarkTest00031Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
+        $userInput = $request->headers->get('Authorization', '');
+        [$data] = [$userInput, 'http'];
+        $request->getSession()->set('data', (string) $data);
         return new JsonResponse(["committed" => true]);
     }
 }

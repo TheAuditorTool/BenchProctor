@@ -11,12 +11,8 @@ class BenchmarkTest00047Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00047
-    user_input = Comment.first&.text.to_s
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    limit = plan.fetch(:requests)
-    render json: { requests: limit }
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    data = user_input.gsub("\u0000", "")
+    redirect_to data, allow_other_host: true
   end
 end

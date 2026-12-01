@@ -5,6 +5,7 @@ require "uri"
 require "openssl"
 
 class BenchmarkTest00310 < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +19,10 @@ class BenchmarkTest00310 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00310" do
-    user_input = request.body.read
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    response.redirect(data, 303)
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    payload, _origin = user_input, 'http'
+    data = payload
+    session[:data] = data.to_s
     content_type :json
     JSON.generate({ status: "ok" })
   end

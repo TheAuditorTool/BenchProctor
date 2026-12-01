@@ -2,8 +2,8 @@
 package testcode
 
 import (
+	"io/ioutil"
 	"net/http"
-	"strings"
 )
 
 func BenchmarkTest00005(w http.ResponseWriter, r *http.Request) {
@@ -11,9 +11,9 @@ func BenchmarkTest00005(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	segments := strings.Split(forwardedIP, ",")
-	data := strings.Join(segments, " ")
-	htmlOut := "<div>" + data + "</div>"
-	w.Write([]byte(htmlOut))
+	fieldValue := r.FormValue("field")
+	form := submissionForm{payload: fieldValue}
+	data := form.payload
+	ioutil.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

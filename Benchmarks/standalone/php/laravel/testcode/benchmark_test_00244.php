@@ -8,8 +8,8 @@ class BenchmarkTest00244Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        eval((string)$userInput);
+        $userInput = $request->header('Origin', '');
+        $digest = md5((string)$userInput);
         return response()->json(['ok' => 1]);
     }
 }

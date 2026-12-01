@@ -2,16 +2,14 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00021() {
-  user_input="$HTTP_HOST"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  _url_re='^https?://[^[:space:]\]+$'
-  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
-  _authority=$(printf '%s' "$data" | sed -E 's|^[a-zA-Z]+://||; s|[/?#].*||')
-  _host="${_authority%%:*}"
-  _host_re='^(api\.example\.com|cdn\.example\.com)$'
-  if [[ "$_authority" == *@* || ! "$_host" =~ $_host_re ]]; then echo "forbidden host" >&2; exit 1; fi
-  target_url="$data"
-  curl -s --max-time 10 -- "$target_url"
+  user_input="$(cat /dev/stdin)"
+  _prefix="${user_input:0:1}"
+  case "$_prefix" in
+    h|H) data=$(printf '%s' "${user_input}" | tr '[:upper:]' '[:lower:]');;
+    f|F) data=$(printf '%s' "${user_input}" | tr '[:lower:]' '[:upper:]');;
+    *) data="${user_input}";;
+  esac
+  printf '%s' "$data" | sha512sum
 }
 
 benchmark_test_00021 "$@"

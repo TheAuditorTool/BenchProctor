@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const libxmljs = require("libxmljs");
+const jsYaml = require("js-yaml");
 
 async function BenchmarkTest00163(req, res) {
-  const userInput = (await db.query("SELECT text FROM comments WHERE post_id = $1", [1])).rows[0].text;
-  const capture = (v) => () => String(v).trim();
-  const readInput = capture(userInput);
-  const data = readInput();
-  await libxmljs.parseXmlAsync(String(data), { replaceEntities: false });
-  res.json({ done: true });
+  const userInput = req.body?.variables?.input || "";
+  const [data] = String(userInput).split(',');
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.JSON_SCHEMA });
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }
 
 module.exports = { BenchmarkTest00163 };

@@ -11,13 +11,14 @@ class BenchmarkTest00097Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $pipes = [];
-        $snippet = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $pipes);
-        $result = stream_get_contents($pipes[1]);
-        proc_close($snippet);
+        $userInput = $request->query->get('id', '');
+        $thunk = function () use ($userInput) { return trim($userInput); };
+        $data = $thunk();
+        $catalog = new \DOMDocument();
+        $catalog->load('/var/app/data/catalog.xml');
+        $item = $catalog->getElementById((string)$data);
+        if ($item === null) { return new JsonResponse(["error" => "not found"], 404); }
+        $price = $item->getAttribute('price');
         return new JsonResponse(["committed" => true]);
     }
 }

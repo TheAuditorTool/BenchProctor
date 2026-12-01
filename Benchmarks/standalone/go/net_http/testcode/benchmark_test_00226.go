@@ -2,18 +2,21 @@
 package testcode
 
 import (
+	"crypto/md5"
+	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 )
 
 func BenchmarkTest00226(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	var data string
-	for _, token := range strings.Split(fieldValue, ",") {
-		data = token
+	_, header, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
+		return
 	}
-	requested, _ := strconv.Atoi(data)
-	wrapped := int32(requested + 1)
-	w.Header().Set("X-Wrapped", strconv.Itoa(int(wrapped)))
+	uploadName := header.Filename
+	data := strings.Join(strings.FieldsFunc(uploadName, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	hash := md5.Sum([]byte(data))
+	hashStr := fmt.Sprintf("%x", hash)
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

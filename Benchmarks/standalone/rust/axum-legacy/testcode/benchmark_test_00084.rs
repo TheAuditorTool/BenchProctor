@@ -8,10 +8,7 @@ pub async fn benchmark_test_00084(headers: HeaderMap) -> impl IntoResponse {
     let captured = forwarded_ip.clone();
     let reader = move || captured.trim().to_string();
     let data = reader();
-    let _bounded = data.parse::<i64>().unwrap_or(0).clamp(0, 2147483647);
-    let processed = _bounded.to_string();
-    let requested: i64 = processed.parse().unwrap_or(0);
-    let count = requested.clamp(0, 4096) as usize;
-    let _buf: Vec<u8> = vec![0u8; count];
+    let _ciphertext = crate::shared::encrypt(&data);
+    tokio::fs::write("/var/data/cipher.bin", _ciphertext.as_bytes()).await.ok();
     Json(serde_json::json!({"count": 0})).into_response()
 }

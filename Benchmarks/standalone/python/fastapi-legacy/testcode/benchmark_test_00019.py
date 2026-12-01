@@ -1,16 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import Response
-from urllib.parse import urlparse
-import os
-from starlette.responses import JSONResponse
-import re
+import base64
+import pickle
+from fastapi.responses import JSONResponse
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 app = FastAPI()
 
@@ -29,11 +22,7 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00019")
 async def BenchmarkTest00019(request: Request):
-    env_value = os.environ.get('APP_INPUT', '')
-    reader = make_reader(env_value)
-    data = reader()
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = data
-    return Response(status_code=302, headers={'Location': str(target_url)})
+    multipart_value = (await request.form()).get('multipart_field', '')
+    data = '{}'.format(multipart_value)
+    pickle.loads(base64.b64decode(data))
+    return {"updated": True}

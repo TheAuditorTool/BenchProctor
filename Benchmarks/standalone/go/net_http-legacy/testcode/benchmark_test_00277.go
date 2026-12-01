@@ -2,9 +2,8 @@
 package testcode
 
 import (
-	"net"
 	"net/http"
-	"net/url"
+	"strings"
 )
 
 func BenchmarkTest00277(w http.ResponseWriter, r *http.Request) {
@@ -12,17 +11,15 @@ func BenchmarkTest00277(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(userID)
-	dialURL, dialErr := url.Parse(data)
-	if dialErr != nil {
-		http.Error(w, "invalid url", http.StatusBadRequest)
-		return
+	fieldValue := r.FormValue("field")
+	var data string
+	for _, token := range strings.Split(fieldValue, ",") {
+		data = token
 	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

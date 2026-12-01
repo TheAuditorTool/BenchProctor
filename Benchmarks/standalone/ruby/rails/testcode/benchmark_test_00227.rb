@@ -11,9 +11,11 @@ class BenchmarkTest00227Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00227
-    user_input = (params[:variables] || {})[:input].to_s
-    match = user_input.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    domain = match[:domain].downcase
-    render json: { domain: domain }
+    user_input = request.headers["X-Custom-Header"].to_s
+    data = user_input ? user_input : ''
+    _coerced = Integer(data, exception: false).to_s
+    parsed_id = _coerced
+    ActiveRecord::Base.connection.exec_query("SELECT * FROM users WHERE id = '" + parsed_id + "'", "SQL", [], prepare: true)
+    render json: { status: "ok" }
   end
 end

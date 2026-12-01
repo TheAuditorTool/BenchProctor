@@ -1,8 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, Response
-from app_runtime import db
-from flask import jsonify
+from sqlalchemy import text
+from flask import Flask, request, jsonify
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
 
 app = Flask(__name__)
 
@@ -20,11 +34,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00246", methods=["POST"])
 def BenchmarkTest00246():
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    parts = []
-    for token in str(db_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    resp = Response(mimetype='text/html')
-    resp.stream.write('<div>' + str(data) + '</div>')
-    return resp
+    raw_body = request.get_data(as_text=True)
+    data = '%s' % (raw_body,)
+    with Session(_engine) as _session:
+        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
+    return jsonify({"result": "success"})

@@ -2,21 +2,41 @@
 package testcode
 
 import (
-	"fmt"
-	"math/rand/v2"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-ldap/ldap/v3"
 )
 
 func BenchmarkTest00212(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	var data string
-	if uaValue != "" {
-		data = uaValue
+	forwardedIP := c.GetHeader("X-Forwarded-For")
+	relayPrefix := ""
+	if len(forwardedIP) > 0 {
+		relayPrefix = strings.ToLower(forwardedIP[:1])
 	}
-	otpValue := rand.Int32N(1000000)
-	otpCode := fmt.Sprintf("%06d", otpValue)
-	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", data, otpCode)
-	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
+	var data string
+	switch relayPrefix {
+	case "h":
+		data = forwardedIP
+	case "f":
+		data = forwardedIP
+	default:
+		data = forwardedIP
+	}
+	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if ldapErr != nil {
+		c.String(http.StatusInternalServerError, ldapErr.Error())
+		return
+	}
+	defer ldapConn.Close()
+	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
+	pagedResult, searchErr := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
+	if searchErr != nil {
+		c.String(http.StatusInternalServerError, searchErr.Error())
+		return
+	}
+	c.Header("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
+	c.JSON(200, gin.H{"code": "OK"})
 }

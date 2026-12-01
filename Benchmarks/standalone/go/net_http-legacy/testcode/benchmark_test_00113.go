@@ -2,9 +2,10 @@
 package testcode
 
 import (
-	"encoding/json"
 	"io/ioutil"
 	"net/http"
+	"path/filepath"
+	"strings"
 )
 
 func BenchmarkTest00113(w http.ResponseWriter, r *http.Request) {
@@ -12,29 +13,20 @@ func BenchmarkTest00113(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	fieldValue := r.FormValue("field")
+	capture := func() string { return strings.TrimSpace(fieldValue) }
+	data := capture()
+	baseDir := "/var/app/data"
+	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
+	if cleanPath != baseDir && !strings.HasPrefix(cleanPath, baseDir+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
 		return
 	}
-	jsonValue := reqBody.Payload
-	var parsed map[string]interface{}
-	json.Unmarshal([]byte(jsonValue), &parsed)
-	data, _ := parsed["value"].(string)
-	upstreamReq, err := http.NewRequest(http.MethodGet, data, nil)
+	checkedPath := cleanPath
+	content, err := ioutil.ReadFile(checkedPath)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	upstreamReq.Header.Set("Accept", "application/json")
-	resp, err := http.DefaultClient.Do(upstreamReq)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
+	w.Write(content)
 }

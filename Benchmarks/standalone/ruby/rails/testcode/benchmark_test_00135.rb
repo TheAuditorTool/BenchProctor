@@ -12,10 +12,12 @@ class BenchmarkTest00135Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00135
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    data = "%s" % user_input
-    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
-    values = reader.map { |node| node.value if node.value? }.compact
-    render json: { values: values }
+    user_input = request.body.read
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+    render json: { roles: roles.map(&:text) }
   end
 end

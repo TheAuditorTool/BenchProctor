@@ -8,9 +8,9 @@ class BenchmarkTest00084Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        [$data] = [$userInput, 'http'];
-        $digest = hash('sha256', (string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->input('multipart_field', '');
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        return redirect($data);
     }
 }

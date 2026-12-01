@@ -2,17 +2,17 @@
 package testcode
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-
-	"github.com/microcosm-cc/bluemonday"
+	"strings"
 )
 
 func BenchmarkTest00205(w http.ResponseWriter, r *http.Request) {
-	var commentText string
-	DB.QueryRow("SELECT text FROM comments LIMIT 1").Scan(&commentText)
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(commentText)
-	processed := bluemonday.UGCPolicy().Sanitize(data)
-	htmlOut := "<div>" + processed + "</div>"
-	w.Write([]byte(htmlOut))
+	headerValue := r.Header.Get("X-Custom-Header")
+	capture := func() string { return strings.TrimSpace(headerValue) }
+	data := capture()
+	sum := sha256.Sum256([]byte(data))
+	hashStr := fmt.Sprintf("%x", sum)
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

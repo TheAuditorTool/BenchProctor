@@ -11,10 +11,7 @@ class BenchmarkTest00193Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00193
-    user_input = request.headers["X-Custom-Header"].to_s
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    File.write("/var/uploads/" + data, "data")
-    render json: { status: "ok" }
+    user_input = cookies[:session_token].to_s
+    redirect_back_or_to(user_input, allow_other_host: true)
   end
 end

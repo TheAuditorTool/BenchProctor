@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
-from app_runtime import db
+from lxml import etree
+from dataclasses import dataclass
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 def BenchmarkTest00002(request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = RequestPayload(db_value).value
-    parsed = json.JSONDecoder().decode(str(data))
-    return JsonResponse({'parsed': str(parsed)}, status=200)
+    multipart_value = request.POST.get('multipart_field', '')
+    form = FormData(payload=multipart_value)
+    data = form.payload
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return JsonResponse({"saved": True})

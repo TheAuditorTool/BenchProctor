@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "cgi"
 
 class BenchmarkTest00203Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,18 +12,13 @@ class BenchmarkTest00203Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00203
-    user_input = request.referer.to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+    user_input = request.user_agent.to_s
+    def _normalize_local(v)
+      v.to_s.strip
     end
-    unless data =~ /\A[a-zA-Z0-9 _.%\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    IO.popen(["sh", "-c", "echo " + processed], &:read)
+    data = _normalize_local(user_input)
+    cookie_value = CGI.escape(data.to_s)
+    response.set_header("Set-Cookie", "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict")
     render json: { status: "ok" }
   end
 end

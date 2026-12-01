@@ -15,6 +15,7 @@ struct Response {
     void set_header(const std::string &key, const std::string &val);
     void set_redirect(const std::string &url, int status);
     int status;
+    std::string body;
 };
 struct Result {};
 struct Client {
@@ -33,12 +34,15 @@ extern "C" CURLU *curl_url(void);
 extern "C" int curl_url_set(CURLU *, int, const char *, unsigned int);
 extern "C" void curl_url_cleanup(CURLU *);
 enum { CURLOPT_CURLU = 10282, CURLUPART_URL = 0 };
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
+struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
 
 void benchmark_test_00083(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    std::string data = cpp_own(user_input);
+    std::string user_input = req.body;
+    HeldValue _held(user_input);
+    const ValueSource &_vs = _held;
+    std::string data = _vs.get();
     CURLU *_u = curl_url();
     curl_url_set(_u, CURLUPART_URL, data.c_str(), 0);
     CURL *_curl = curl_easy_init();

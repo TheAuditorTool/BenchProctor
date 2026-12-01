@@ -2,12 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00059() {
-  user_input="$HTTP_REFERER"
-  data=`printf "%s" "${user_input}" | tr -s " "`
-  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  user_input="$QUERY_STRING"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  _schema_re='^[a-zA-Z0-9%._]+$'
   if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
   processed="$data"
-  xmlstarlet sel -t -v "//user[name='$processed']/email" /var/data/users.xml
+  timeout 10 sh -c "getent passwd -- $processed"
 }
 
 benchmark_test_00059 "$@"

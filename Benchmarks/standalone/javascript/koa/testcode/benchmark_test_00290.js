@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+const vm = require("node:vm");
 
 const BenchmarkTest00290 = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  ctx.res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+  const userInput = ctx.request.headers["x-custom-header"] || "";
+  const payload = { get value() { return userInput; } };
+  const data = payload.value;
+  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  vm.runInNewContext(String(processed), { Math });
   ctx.body = { ack: true };
 }
 

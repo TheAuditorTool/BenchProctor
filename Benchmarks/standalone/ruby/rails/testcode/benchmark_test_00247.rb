@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "open3"
 
 class BenchmarkTest00247Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,9 +11,9 @@ class BenchmarkTest00247Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00247
-    user_input = request.body.read
-    data = sprintf("%s", user_input)
-    Open3.capture2e("echo " + data)
-    render json: { status: "ok" }
+    user_input = request.headers["X-Custom-Header"].to_s
+    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
+    response.set_header("Location", data)
+    head :found
   end
 end

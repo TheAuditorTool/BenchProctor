@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const stream = require("node:stream");
 
 async function BenchmarkTest00156(req, res) {
-  const userInput = process.env.APP_INPUT || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("sha256")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+  const userInput = req.body?.multipart_field || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const axios = require("axios");
+  const outbound = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
+  await axios.request(outbound);
   res.json({ done: true });
 }
 

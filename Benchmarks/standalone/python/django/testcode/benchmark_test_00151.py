@@ -1,16 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import random
-from app_runtime import db
+from django.http import HttpResponse
+import json
 
 
 def BenchmarkTest00151(request):
-    xml_value = request.body.decode('utf-8')
-    pending = list(str(xml_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    token = '%032x' % random.SystemRandom().getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JsonResponse({'token': str(token)}, status=200)
+    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    try:
+        data = json.loads(header_value).get('value', header_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = header_value
+    with open('/var/app/data/' + str(data), 'r') as fh:
+        content = fh.read()
+    return HttpResponse(content)

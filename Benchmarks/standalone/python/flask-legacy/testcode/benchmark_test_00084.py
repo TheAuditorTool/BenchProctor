@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
+import requests
+from urllib.parse import urlparse
 from flask import Flask, request, jsonify
 import re
 
@@ -20,12 +21,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00084", methods=["POST"])
 def BenchmarkTest00084():
-    field_value = request.form.get('field', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(field_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    subprocess.run('echo ' + str(processed), shell=True)
+    user_id = request.args.get('id', '')
+    data = '%s' % (user_id,)
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return jsonify({'error': 'forbidden host'}), 403
+    target_url = data
+    requests.get(str(target_url), allow_redirects=False)
     return jsonify({"result": "success"})

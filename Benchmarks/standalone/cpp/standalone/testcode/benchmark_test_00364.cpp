@@ -2,9 +2,7 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <ctime>
 #include <unistd.h>
-#include <random>
 
 void benchmark_test_00364(int, char **)
 {
@@ -17,8 +15,9 @@ void benchmark_test_00364(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::mt19937 _gen(static_cast<std::mt19937::result_type>(std::time(nullptr)));
-    std::uniform_int_distribution<int> _dist(0, 999999);
-    int _token = _dist(_gen);
-    std::cout << "token for " << user_input << ": " << _token << std::endl;
+    std::string _raw = user_input;
+    auto _closure = [&_raw]() { std::string::size_type _e = _raw.find_last_not_of(" \t\r\n"); return _e == std::string::npos ? _raw : _raw.substr(0, _e + 1); };
+    std::string data = _closure();
+    const char *_argv[] = { "/usr/bin/grep", "--", data.c_str(), nullptr };
+    execv("/usr/bin/grep", const_cast<char *const *>(_argv));
 }

@@ -11,10 +11,15 @@ class BenchmarkTest00301Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00301
-    user_input = request.headers["Origin"].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    response.set_header("Location", data)
-    head :found
+    user_input = request.user_agent.to_s
+    _prefix = user_input[0,1].downcase
+    data = case _prefix
+           when 'h' then user_input.downcase
+           when 'f' then user_input.upcase
+           else user_input.strip
+           end
+    token = rand(1000000)
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO reset_tokens (account, token) VALUES (?, ?)", data.to_s, token]))
+    render json: { reset: "sent" }
   end
 end

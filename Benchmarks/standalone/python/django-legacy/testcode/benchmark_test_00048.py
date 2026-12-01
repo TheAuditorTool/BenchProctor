@@ -1,10 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from pathlib import Path
+from dataclasses import dataclass
+import ctypes
 
 
-def BenchmarkTest00048(request):
-    raw_body = request.body.decode('utf-8')
-    data = raw_body.decode('utf-8', 'ignore') if isinstance(raw_body, bytes) else raw_body
-    Path('/var/app/data/' + str(data)).write_text('data')
-    return JsonResponse({"saved": True})
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
+
+def BenchmarkTest00048(request, path_param):
+    path_value = path_param
+    form = FormData(payload=path_value)
+    data = form.payload
+    requested = int(str(data))
+    wrapped = ctypes.c_int32(requested + 1).value
+    return JsonResponse({'wrapped': wrapped}, status=200)

@@ -1,9 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-import secrets
-import base64
+import os
+from dataclasses import dataclass
 from flask import Flask, request, jsonify
-from app_runtime import db
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = Flask(__name__)
 
@@ -21,8 +25,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00005", methods=["POST"])
 def BenchmarkTest00005():
-    auth_header = request.headers.get('Authorization', '')
-    data = base64.b64decode(auth_header).decode('utf-8', 'ignore')
-    token = secrets.token_bytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'token': str(token)}), 200
+    host_value = request.headers.get('Host', '')
+    form = FormData(payload=host_value)
+    data = form.payload
+    checked_path = os.path.join('/var/app/data', os.path.basename(data))
+    os.unlink(checked_path)
+    return jsonify({"result": "success"})

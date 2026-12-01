@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const nodeUtil = require("util");
+const libxmljs = require("libxmljs");
 
 async function BenchmarkTest00312(req, res) {
   const userInput = req.body.payload || "";
-  const data = nodeUtil.format("%s", userInput);
-  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
+  const [data] = String(userInput).split(',');
+  await libxmljs.parseXmlAsync(String(data), { replaceEntities: true });
   res.json({ done: true });
 }
 

@@ -8,12 +8,10 @@ class BenchmarkTest00044Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        $data = str_replace("\0", '', $userInput);
-        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
-        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
-        ldap_bind($ldap, getenv('LDAP_BIND_DN'), getenv('LDAP_BIND_PASS'));
-        $entries = ldap_list($ldap, 'ou=people,dc=example,dc=com', '(mail=' . $data . ')', ['uid', 'cn']);
+        $userInput = $request->header('X-Custom-Header', '');
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        exec('tar -czf /tmp/backup.tgz -- ' . (string)$data);
         return response()->json(['ok' => 1]);
     }
 }

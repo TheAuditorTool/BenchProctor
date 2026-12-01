@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { parseXmlString } from "libxmljs2";
+import * as shared from "./shared";
+const { db } = shared;
 
 export const BenchmarkTest00029 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  parseXmlString(String(data), { noent: true, dtdload: true, nonet: false });
+  const userInput = (req.headers.authorization as string) || "";
+  await db.query({ name: "user-by-id", text: "SELECT * FROM users WHERE id = $1", values: [userInput] });
   res.json({ accepted: true });
 }

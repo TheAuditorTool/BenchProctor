@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00140() {
-  user_input="$QUERY_STRING"
-  data="${user_input:-default}"
-  ldapwhoami -x -D "uid=$data,ou=people,dc=example,dc=com" -y /run/secrets/ldap_bind_password
+  user_input="$HTTP_AUTHORIZATION"
+  printf -v data "%s" "${user_input}"
+  rm -f "/var/app/data/$data"
 }
 
 benchmark_test_00140 "$@"

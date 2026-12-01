@@ -1,11 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, session
-from flask import request, jsonify
+import numpy as np
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -21,9 +19,18 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00186", methods=["POST"])
 def BenchmarkTest00186():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(forwarded_ip)
-    session.update({'data': str(data)})
-    return jsonify({"result": "success"})
+    user_id = request.args.get('id', '')
+    kind = 'json' if str(user_id).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(user_id).strip()
+        case _:
+            data = str(user_id)
+    try:
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    processed = _bounded
+    quantity = int(processed)
+    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
+    return jsonify({'total_cents': int(total_cents)}), 200

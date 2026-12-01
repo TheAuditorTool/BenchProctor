@@ -1,12 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from Crypto.Hash import SHA256
-from pydantic import BaseModel
+import os
+import jsonschema
+from fastapi import Form
 from starlette.responses import JSONResponse
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 app = FastAPI()
 
@@ -24,8 +22,14 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00220")
-async def BenchmarkTest00220(request: Request, req: UserInput):
-    json_value = req.payload
-    data = f'{json_value!s}'
-    digest = SHA256.new(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+async def BenchmarkTest00220(request: Request, field: str = Form('')):
+    field_value = field
+    strip_value = lambda v: v.strip()
+    data = strip_value(field_value)
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9_.%]+$"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    processed = data
+    os.system('echo ' + str(processed))
+    return {"updated": True}

@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "base64"
 
 class BenchmarkTest00175 < Sinatra::Base
   before do
@@ -19,12 +19,14 @@ class BenchmarkTest00175 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00175" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    data = sprintf("%s", user_input)
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: ENV.fetch("LDAP_BIND_DN"), password: ENV.fetch("LDAP_BIND_PASSWORD") })
-    ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
+    user_input = request.cookies["session_token"].to_s
+    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
+    aes = OpenSSL::Cipher::AES.new(256, :GCM)
+    aes.encrypt
+    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    nonce = aes.random_iv
+    ciphertext = nonce + aes.update(data.to_s) + aes.final + aes.auth_tag
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
   end
 end

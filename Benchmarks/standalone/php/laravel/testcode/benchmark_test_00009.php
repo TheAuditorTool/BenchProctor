@@ -8,9 +8,13 @@ class BenchmarkTest00009Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        $data = str_replace("\0", '', $userInput);
-        $digest = hash('sha256', (string)$data);
+        $userInput = $request->input('multipart_field', '');
+        $pending = explode(',', $userInput);
+        $data = '';
+        while (count($pending)) { $data = array_shift($pending); }
+        $hashCtx = hash_init('sha256');
+        hash_update($hashCtx, (string)$data);
+        $digest = hash_final($hashCtx);
         return response()->json(['ok' => 1]);
     }
 }

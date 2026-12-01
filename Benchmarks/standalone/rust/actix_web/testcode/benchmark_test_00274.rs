@@ -2,14 +2,14 @@
 use actix_web::{HttpResponse, web};
 
 #[actix_web::post("/benchmark_test_00274")]
-pub async fn benchmark_test_00274(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    let transform = |v: String| v.trim().to_string();
-    let data = transform(field_value.clone());
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        let _ = _ldap.compare(&format!("uid={},ou=people,dc=example,dc=com", data), "employeeType", "manager").await;
-        let _ = _ldap.unbind().await;
-    }
+pub async fn benchmark_test_00274(body: web::Bytes) -> HttpResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    fn normalize(value: String) -> String { value.trim().to_string() }
+    let data = normalize(raw_body.clone());
+    use rand::{RngExt, SeedableRng};
+    let _seed: u64 = data.bytes().fold(0u64, |a, b| a.wrapping_add(b as u64));
+    let mut _rng = rand::rngs::StdRng::seed_from_u64(_seed);
+    let _token: u64 = _rng.random();
+    crate::shared::store_session("csrf_token", &_token.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

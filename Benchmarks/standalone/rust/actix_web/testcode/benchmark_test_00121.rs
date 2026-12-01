@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use url::Url;
+use actix_web::{HttpRequest, HttpResponse};
+use tokio::process::Command;
 
-#[actix_web::post("/benchmark_test_00121")]
-pub async fn benchmark_test_00121() -> HttpResponse {
-    let api_value = crate::shared::fetch_url("https://api.partner.example.com/v1/records");
-    let data = api_value.replace("\t", " ");
-    let parsed = Url::parse(&data).unwrap_or_else(|_| Url::parse("http://invalid").unwrap());
-    static _RE_HOST: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(api\\.priv\\.local|cdn\\.edgecdn\\.io)$").unwrap());
-    if !_RE_HOST.is_match(parsed.host_str().unwrap_or("")) { return HttpResponse::Forbidden().finish(); }
-    let target_url = data.clone();
-    if let Ok(_target) = reqwest::Url::parse(&target_url) {
-        let _request = reqwest::Request::new(reqwest::Method::GET, _target);
-        let _client = reqwest::Client::new();
-        _client.execute(_request).await.ok();
+#[actix_web::post("/benchmark_test_00121/{id}")]
+pub async fn benchmark_test_00121(req: HttpRequest) -> HttpResponse {
+    let path_value = req.match_info().get("id").unwrap_or("").to_string();
+    let (payload, _origin) = (path_value.clone(), "http");
+    let data = payload;
+    if let Ok(mut _interp) = Command::new("bash").arg("-s").stdin(std::process::Stdio::piped()).spawn() {
+        if let Some(mut _script) = _interp.stdin.take() {
+            use tokio::io::AsyncWriteExt;
+            _script.write_all(format!("echo {}\n", data).as_bytes()).await.ok();
+        }
+        _interp.wait().await.ok();
     }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

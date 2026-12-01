@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "yaml"
 
 class BenchmarkTest00230Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,8 +12,9 @@ class BenchmarkTest00230Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00230
-    user_input = Profile.first&.bio.to_s
-    File.delete("/var/app/data/" + user_input)
+    user_input = request.user_agent.to_s
+    data = user_input ? user_input : ''
+    YAML.safe_load(data)
     render json: { status: "ok" }
   end
 end

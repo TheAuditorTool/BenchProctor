@@ -1,15 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap3
-import re
-from dataclasses import dataclass
-from flask import Flask, request, jsonify
-import os
+import bleach
+from flask import Flask, request
+from flask import jsonify
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 app = Flask(__name__)
 
@@ -27,12 +20,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00276", methods=["POST"])
 def BenchmarkTest00276():
-    xml_value = request.get_data(as_text=True)
-    form = FormData(payload=xml_value)
-    data = form.payload
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(processed) + ')', attributes=['cn'])
-    return jsonify({"result": "success"})
+    ua_value = request.headers.get('User-Agent', '')
+    data = str(ua_value).replace('\x00', '')
+    processed = bleach.clean(data)
+    return '<div>' + str(processed) + '</div>'

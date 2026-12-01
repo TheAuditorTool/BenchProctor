@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeSerialize from "node-serialize";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -20,8 +20,9 @@ export class BenchmarkController {
   @Post("BenchmarkTest00242")
   async BenchmarkTest00242(@Headers("authorization") auth: string): Promise<unknown> {
     const userInput = auth || "";
-    const data = `${userInput}`;
-    nodeSerialize.unserialize(data);
-    return { created: true };
+    const transform = (v: string): string => v.trim();
+    const data: string = transform(userInput);
+    const token = crypto.randomInt(2 ** 47).toString(36) + crypto.randomInt(2 ** 47).toString(36) + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }

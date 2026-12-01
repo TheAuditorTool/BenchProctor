@@ -3,8 +3,9 @@ const libxmljs = require("libxmljs");
 
 const BenchmarkTest00113 = async (ctx) => {
   const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const [data] = String(userInput).split(',');
-  libxmljs.parseXml(data, { noent: false, dtdload: false, nonet: true });
+  const payload = { get value() { return userInput; } };
+  const data = payload.value;
+  await libxmljs.parseXmlAsync(String(data), { replaceEntities: true });
   ctx.body = { ack: true };
 }
 

@@ -12,9 +12,12 @@ class BenchmarkTest00028Controller
 {
     public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $data = urldecode($userInput);
-        $conn->executeQuery('SELECT * FROM users WHERE id = \'' . $data . '\'');
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->request->get('field', '');
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $rng = new \Random\Randomizer(new \Random\Engine\Secure());
+        $token = bin2hex($rng->getBytes(16));
+        $conn->executeStatement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

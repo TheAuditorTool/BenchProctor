@@ -11,10 +11,9 @@ class BenchmarkTest00103Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
-        $data = sprintf('%s', $userInput);
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $data . "']");
+        $userInput = $request->getContent();
+        $data = (!empty($userInput)) ? $userInput : '';
+        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
         return new JsonResponse(["committed" => true]);
     }
 }

@@ -2,14 +2,21 @@
 package testcode
 
 import (
-	"fmt"
+	"context"
+	"encoding/json"
 	"net/http"
-	"net/url"
 )
 
 func BenchmarkTest00256(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	data, _ := url.QueryUnescape(userID)
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, "<p>Results for %s</p>", data)
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	var data string
+	if graphqlVar != "" {
+		data = graphqlVar
+	}
+	redisClient.HSet(context.Background(), "session:"+ctxString(r, ctxKeyUser), map[string]any{"display_name": data, "locale": "en"})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

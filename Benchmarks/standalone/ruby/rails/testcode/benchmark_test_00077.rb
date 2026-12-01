@@ -11,9 +11,10 @@ class BenchmarkTest00077Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00077
-    user_input = params[:id].to_s
-    data = user_input.gsub("\u0000", "")
-    cookies[:session] = { value: data, secure: true, httponly: true, same_site: :strict }
+    user_input = request.referer.to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    IO.popen(["sh", "-c", "echo " + data], &:read)
     render json: { status: "ok" }
   end
 end

@@ -11,12 +11,13 @@ class BenchmarkTest00172Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00172
-    user_input = request.body.read
-    def _normalize_local(v)
-      v.to_s.strip
+    user_input = request.headers["X-Custom-Header"].to_s
+    data = user_input.gsub("\u0000", "")
+    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    data = _normalize_local(user_input)
-    cookies[:session] = { value: data, httponly: true, same_site: :strict }
-    render json: { status: "ok" }
+    processed = data
+    send_data("<div>" + processed + "</div>", type: "text/html", disposition: "inline")
   end
 end

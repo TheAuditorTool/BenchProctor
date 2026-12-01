@@ -19,14 +19,13 @@ public class BenchmarkTest00042 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/BenchmarkTest00042")
-    public void BenchmarkTest00042(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("comment") String commentText, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String commentValue = java.util.Optional.ofNullable(commentText).orElse("");
-        java.util.function.Supplier<String> valueSupplier = () -> commentValue.strip();
-        String data = valueSupplier.get();
-        long randValue = java.util.concurrent.ThreadLocalRandom.current().nextLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping("/BenchmarkTest00042")
+    public void BenchmarkTest00042(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String userId = id != null ? id : "";
+        java.util.Map.Entry<String,String> entry = java.util.Map.entry(userId, "form");
+        String data = entry.getKey();
+        org.owasp.html.PolicyFactory policy = new org.owasp.html.HtmlPolicyBuilder().allowCommonInlineFormattingElements().toFactory();
+        String processed = policy.sanitize(data);
+        response.getWriter().print("<div>" + processed + "</div>");
     }
 }

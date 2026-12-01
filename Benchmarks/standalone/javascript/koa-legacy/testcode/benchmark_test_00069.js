@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 const BenchmarkTest00069 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  eval(data);
-  ctx.body = { ack: true };
+  const userInput = ctx.request.headers.host || "";
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  ctx.redirect(data);
 }
 
 module.exports = { BenchmarkTest00069 };

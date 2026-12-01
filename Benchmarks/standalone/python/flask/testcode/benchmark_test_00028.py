@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, current_app
-from flask import request, jsonify
-import json
+import re
+from flask import Flask, request, jsonify
+from app_runtime import db
 
 
 app = Flask(__name__)
@@ -20,15 +20,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00028", methods=["POST"])
 def BenchmarkTest00028():
-    raw_body = request.get_data(as_text=True)
-    try:
-        data = json.loads(raw_body).get('value', raw_body)
-    except (json.JSONDecodeError, AttributeError):
-        data = raw_body
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    processed = _coerced
-    current_app.config['ACTIVE_TENANT'] = str(processed)
+    auth_header = request.headers.get('Authorization', '')
+    data = bytes.fromhex(auth_header).decode('utf-8', 'ignore')
+    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    db.execute("SELECT * FROM users WHERE id = '" + str(processed) + "'")
     return jsonify({"result": "success"})

@@ -2,9 +2,10 @@
 package testcode
 
 import (
+	"crypto/sha512"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"os"
-	"strings"
 )
 
 func BenchmarkTest00286(w http.ResponseWriter, r *http.Request) {
@@ -12,13 +13,9 @@ func BenchmarkTest00286(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_, header, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
-		return
-	}
-	uploadName := header.Filename
-	data := strings.Join(strings.FieldsFunc(uploadName, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	os.Remove("/var/app/data/" + data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	userID := r.URL.Query().Get("id")
+	digest := sha512.New()
+	io.WriteString(digest, userID)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

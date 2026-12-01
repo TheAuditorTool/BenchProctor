@@ -1,9 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import hashlib
-from starlette.responses import JSONResponse
-from app_runtime import db
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from fastapi.responses import JSONResponse
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
 
 app = FastAPI()
 
@@ -22,7 +36,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00273")
 async def BenchmarkTest00273(request: Request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = ' '.join(str(db_value).split())
-    digest = hashlib.sha1(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
+    data, _sep, _rest = str(upload_name).partition('\x00')
+    with Session(_engine) as _session:
+        _session.scalars(select(User).where(User.id == data)).first()
+    return {"updated": True}

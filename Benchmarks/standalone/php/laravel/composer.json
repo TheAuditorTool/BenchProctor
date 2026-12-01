@@ -4,6 +4,7 @@
   "require": {
     "php": "^8.3",
     "erusev/parsedown": "1.8.0",
+    "ezyang/htmlpurifier": "4.19.1",
     "guzzlehttp/guzzle": "8.3.0",
     "laravel/framework": "13.40.0",
     "phpseclib/phpseclib": "4.0.2",

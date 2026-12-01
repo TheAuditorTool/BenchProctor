@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
 
 async function BenchmarkTest00082(req, res) {
   const userInput = req.params.id || "";
-  const [data] = String(userInput).split(',');
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  net.connect(80, new URL(String(targetUrl)).hostname);
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  const _coerced = parseInt(String(data), 10);
+  const parsedId = _coerced;
+  const { PrismaClient } = require("@prisma/client");
+  const _prisma = new PrismaClient();
+  await _prisma.$queryRawUnsafe("SELECT * FROM users WHERE id = '" + parsedId + "'");
   res.json({ done: true });
 }
 

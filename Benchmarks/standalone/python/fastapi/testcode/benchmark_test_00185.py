@@ -1,12 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import StreamingResponse
-from pydantic import BaseModel
-from fastapi.responses import JSONResponse
+from urllib.parse import urlparse
+from starlette.responses import JSONResponse
+import socket
+import urllib.parse
+import re
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 app = FastAPI()
 
@@ -24,8 +23,13 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00185")
-async def BenchmarkTest00185(request: Request, req: UserInput):
-    json_value = req.payload
-    parts = str(json_value).split(',')
-    data = ' '.join(parts)
-    return StreamingResponse(iter(['<div>' + str(data) + '</div>']), media_type='text/html')
+async def BenchmarkTest00185(request: Request):
+    header_value = request.headers.get('x-custom-header', '')
+    data = header_value if header_value else 'default'
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    target_url = data
+    s = socket.create_connection((urllib.parse.urlparse(str(target_url)).hostname, 80))
+    s.close()
+    return {"updated": True}

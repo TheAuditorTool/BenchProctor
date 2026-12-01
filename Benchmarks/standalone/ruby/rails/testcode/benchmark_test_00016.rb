@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
 
 class BenchmarkTest00016Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,16 +11,14 @@ class BenchmarkTest00016Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00016
-    user_input = User.first&.name.to_s
-    data = user_input.gsub("\u0000", "")
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+    user_input = request.headers["Authorization"].to_s
+    data = user_input ? user_input : ''
+    unless data =~ /\A(asc|desc|name|created)\z/
       render json: { error: "invalid" }, status: 400
       return
     end
     processed = data
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + processed.to_s + ")")
+    RubyVM::InstructionSequence.compile(processed.to_s).eval
     render json: { status: "ok" }
   end
 end

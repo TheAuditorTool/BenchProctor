@@ -1,6 +1,4 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import defusedxml.ElementTree
 from flask import Flask, request, jsonify
 
 
@@ -20,8 +18,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00122", methods=["POST"])
 def BenchmarkTest00122():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    data = (lambda v: v.strip())(json_value)
-    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
-        element.clear()
+    cookie_value = request.cookies.get('session_token', '')
+    parts = str(cookie_value).split(',')
+    data = ' '.join(parts)
+    exec(str(data))
     return jsonify({"result": "success"})

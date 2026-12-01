@@ -2,18 +2,20 @@
 package testcode
 
 import (
-	"net/http"
+	"context"
+	"os/exec"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00256(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	var data string
-	if len(authHeader) > 0 {
-		data = authHeader
-	} else {
-		data = "default"
-	}
-	c.Redirect(http.StatusFound, data)
+	pathValue := c.Param("id")
+	unpack := func(v string) (string, bool) { return v, v != "" }
+	data, _ := unpack(pathValue)
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
+	output, _ := cmd.CombinedOutput()
+	c.Data(200, "text/plain", output)
 }

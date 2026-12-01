@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "open3"
+require "rexml/document"
 
 class BenchmarkTest00233Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,10 +12,12 @@ class BenchmarkTest00233Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00233
-    user_input = ENV["APP_INPUT"] || ""
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    Open3.capture2e("echo " + data)
-    render json: { status: "ok" }
+    user_input = request.referer.to_s
+    data = "%s" % user_input
+    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    parsed_bool = _coerced
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + parsed_bool.to_s + "']")
+    render json: { found: !account.nil? }
   end
 end

@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
 
 async function BenchmarkTest00223(req, res) {
-  const userInput = req.headers.referer || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  if (!row) { res.status(404).json({error:"not found"}); return; }
-  const value = row.name;
+  const userInput = req.headers["x-forwarded-for"] || "";
+  const data = userInput != null ? userInput : '';
+  JSON.parse(data);
   res.json({ done: true });
 }
 

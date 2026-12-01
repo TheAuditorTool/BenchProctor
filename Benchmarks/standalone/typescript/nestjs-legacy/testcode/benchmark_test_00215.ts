@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { escapeIdentifier } from "pg";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -20,12 +17,13 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00215")
-  async BenchmarkTest00215(@Headers("referer") referer: string): Promise<unknown> {
-    const userInput = referer || "";
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { parts.push(token); }
-    const data: string = parts.join(',');
-    await db.query("SELECT * FROM users ORDER BY " + escapeIdentifier(String(data)));
+  async BenchmarkTest00215(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const userInput = xff || "";
+    const payload = { get value() { return userInput; } };
+    const data = payload.value;
+    const _coerced = parseFloat(String(data));
+    const parsedNum = _coerced;
+    eval(String(parsedNum));
     return { created: true };
   }
 }

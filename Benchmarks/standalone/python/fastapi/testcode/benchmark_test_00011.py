@@ -1,8 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from pathlib import Path
+from starlette.responses import HTMLResponse
 from fastapi.responses import JSONResponse
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = FastAPI()
 
@@ -21,7 +26,7 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00011")
 async def BenchmarkTest00011(request: Request):
-    referer_value = request.headers.get('referer', '')
-    data, _sep, _rest = str(referer_value).partition('\x00')
-    Path('/var/app/data/' + str(data)).write_text('data')
-    return {"updated": True}
+    auth_header = request.headers.get('authorization', '')
+    reader = make_reader(auth_header)
+    data = reader()
+    return HTMLResponse('<div>' + str(data) + '</div>')

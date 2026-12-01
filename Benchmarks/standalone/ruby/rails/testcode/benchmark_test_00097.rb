@@ -11,14 +11,10 @@ class BenchmarkTest00097Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00097
-    user_input = request.headers["Origin"].to_s
-    def _normalize_local(v)
-      v.to_s.strip
-    end
-    data = _normalize_local(user_input)
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    return render json: { error: "not found" }, status: 404 if match.nil?
-    domain = match[:domain].downcase
-    render json: { domain: domain }
+    user_input = cookies[:session_token].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    system("echo " + data)
+    render json: { status: "ok" }
   end
 end

@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
 
 const BenchmarkTest00029 = async (ctx) => {
-  const userInput = process.env.APP_INPUT || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  vm.runInNewContext(String(data), { Math });
-  ctx.body = { ack: true };
+  const userInput = ctx.request.headers.host || "";
+  const parts = [];
+  for (const token of String(userInput).split(',')) { parts.push(token); }
+  const data = parts.join(',');
+  const quantity = parseInt(String(data), 10);
+  const totalCents = Math.imul(quantity, 1999);
+  ctx.body = { quantity, totalCents }; return;
 }
 
 module.exports = { BenchmarkTest00029 };

@@ -11,12 +11,11 @@ class BenchmarkTest00287Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00287
-    user_input = request.headers["X-Forwarded-For"].to_s
-    def _normalize_local(v)
-      v.to_s.strip
-    end
-    data = _normalize_local(user_input)
-    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    data = format("%<value>s", value: user_input)
+    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    parsed_bool = _coerced
+    session[:data] = parsed_bool.to_s
     render json: { status: "ok" }
   end
 end

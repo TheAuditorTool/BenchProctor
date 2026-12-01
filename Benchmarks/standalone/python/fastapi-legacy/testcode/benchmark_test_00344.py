@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import os
+from Crypto.Hash import MD4
+from fastapi import Form
 from starlette.responses import JSONResponse
-import re
 
 
 app = FastAPI()
@@ -21,15 +21,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00344")
-async def BenchmarkTest00344(request: Request):
-    env_value = os.environ.get('APP_INPUT', '')
-    pending = list(str(env_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    eval(str(processed))
-    return {"updated": True}
+async def BenchmarkTest00344(request: Request, field: str = Form('')):
+    field_value = field
+    strip_value = lambda v: v.strip()
+    data = strip_value(field_value)
+    digest = MD4.new(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "open-uri"
 
 class BenchmarkTest00181 < Sinatra::Base
   before do
@@ -19,13 +19,16 @@ class BenchmarkTest00181 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00181" do
-    user_input = params[:multipart_field].to_s
-    aes = OpenSSL::Cipher::AES.new(256, :GCM)
-    aes.encrypt
-    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
-    nonce = aes.random_iv
-    ciphertext = nonce + aes.update(user_input.to_s) + aes.final + aes.auth_tag
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    data = format("%<value>s", value: user_input)
+    host = URI.parse(data).host rescue ""
+    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
+      halt 403, JSON.generate({ error: "forbidden host" })
+      return
+    end
+    target_url = data
+    URI.open(target_url, redirect: false).read
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
+    JSON.generate({ status: "ok" })
   end
 end

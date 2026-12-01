@@ -2,13 +2,15 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <cstring>
 
-void benchmark_test_00045(int argc, char **argv)
+void benchmark_test_00045(int, char **)
 {
-    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    const char _buf[16] = "fixedcontent12";
-    int _i = std::atoi(data.c_str());
-    if (_i >= 0 && _i < (int)sizeof(_buf)) std::cout << _buf[_i] << std::endl;
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    char *_dst = new char[16];
+    size_t _n = user_input.size();
+    std::memcpy(_dst, user_input.c_str(), _n + 1);
+    std::cout << _dst << std::endl;
+    delete[] _dst;
 }

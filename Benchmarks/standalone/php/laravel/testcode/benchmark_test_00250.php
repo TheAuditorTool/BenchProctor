@@ -8,11 +8,12 @@ class BenchmarkTest00250Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $data = str_replace("\0", '', $userInput);
-        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
-        \Illuminate\Support\Facades\Session::put(['data' => (string) $parsedBool, 'data_updated_at' => time()]);
+        $userInput = $request->getContent();
+        $data = sprintf('%s', $userInput);
+        $resolved = realpath('/var/app/data/' . $data);
+        if ($resolved === false || strpos($resolved, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
+        $checkedPath = $resolved;
+        unlink((string)$checkedPath);
         return response()->json(['ok' => 1]);
     }
 }

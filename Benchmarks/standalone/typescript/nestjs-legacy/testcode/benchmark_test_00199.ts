@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import * as zod from "zod";
+import * as net from "net";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -19,14 +18,11 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00199")
-  async BenchmarkTest00199(@Headers("referer") referer: string): Promise<unknown> {
-    const userInput = referer || "";
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const _parsed = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(String(data));
-    if (!_parsed.success) { throw new BadRequestException({error:"invalid"}); }
-    const processed = _parsed.data;
-    childProcess.execSync("echo " + processed);
+  async BenchmarkTest00199(@Headers("authorization") auth: string): Promise<unknown> {
+    const userInput = auth || "";
+    const transform = (v: string): string => v.trim();
+    const data: string = transform(userInput);
+    net.connect(80, new URL(String(data)).hostname);
     return { created: true };
   }
 }

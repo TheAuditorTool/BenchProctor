@@ -3,9 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00156 < Sinatra::Base
   before do
@@ -21,12 +18,16 @@ class BenchmarkTest00156 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00156" do
-    user_input = DB[:users].first&.fetch(:name, "").to_s
-    data = JSON.parse(user_input)["value"] rescue ""
-    alphabet = [*"a".."z", *"A".."Z", *"0".."9"]
-    token = alphabet.sample(24).join
-    DB[:reset_tokens].insert(account: data.to_s, token: token)
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    _prefix = user_input[0,1].downcase
+    data = case _prefix
+           when 'h' then user_input.downcase
+           when 'f' then user_input.upcase
+           else user_input.strip
+           end
+    cookie_value = Rack::Utils.escape(data.to_s)
+    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict"
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ status: "ok" })
   end
 end

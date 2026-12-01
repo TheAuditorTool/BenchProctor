@@ -1,8 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from lxml import etree
+import urllib.request
 from fastapi.responses import JSONResponse
 
+
+class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
 
 app = FastAPI()
 
@@ -22,7 +29,11 @@ async def _handle_unexpected(request: Request, exc: Exception):
 @app.post("/BenchmarkTest00288")
 async def BenchmarkTest00288(request: Request):
     upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    data = (lambda v: v.strip())(upload_name)
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(data) + '"]')
+    parts = []
+    for token in str(upload_name).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(outbound, timeout=10) as upstream:
+        upstream.read()
     return {"updated": True}

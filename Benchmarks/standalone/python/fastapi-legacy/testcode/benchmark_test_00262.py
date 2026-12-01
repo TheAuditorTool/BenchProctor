@@ -1,10 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from cryptography.hazmat.primitives import padding
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-from starlette.responses import JSONResponse
-import os
-import hashlib
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -24,11 +20,11 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00262")
 async def BenchmarkTest00262(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    data = '%s' % str(raw_body)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    padder = padding.PKCS7(128).padder()
-    padded = padder.update(str(data).encode()) + padder.finalize()
-    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-    ciphertext = encryptor.update(padded) + encryptor.finalize()
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+    header_value = request.headers.get('x-custom-header', '')
+    strip_value = lambda v: v.strip()
+    data = strip_value(header_value)
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    code = compile(str(processed), '<rule>', 'exec')
+    exec(code)
+    return {"updated": True}

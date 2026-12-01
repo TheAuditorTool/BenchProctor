@@ -8,11 +8,14 @@ class BenchmarkTest00102Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $response = response()->json(['ok' => 1]);
-        $response->header('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
-        return $response;
+        $userInput = $request->json('payload', '');
+        $scheme = strtolower((string) parse_url($userInput, PHP_URL_SCHEME));
+        $host = parse_url($userInput, PHP_URL_HOST) ?: '';
+        if (!in_array($scheme, ['http', 'https'], true) || preg_match('/[\x00-\x20\\\\]/', (string) $userInput) || !preg_match('#^(api\\.corp\\.lan|cdn\\.shopcdn\\.io)$#', $host)) { return response()->json(['error' => 'forbidden host'], 403); }
+        $targetUrl = $userInput;
+        $outbound = new \GuzzleHttp\Psr7\Request('GET', (string)$targetUrl);
+        $http = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
+        $upstream = $http->send($outbound);
+        return response()->json(['ok' => 1]);
     }
 }

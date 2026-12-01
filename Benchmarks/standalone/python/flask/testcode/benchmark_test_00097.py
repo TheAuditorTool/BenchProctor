@@ -1,7 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
+import io
+import xml.sax
+import defusedxml.sax
 from flask import Flask, request, jsonify
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = Flask(__name__)
 
@@ -19,10 +26,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00097", methods=["POST"])
 def BenchmarkTest00097():
-    user_id = request.args.get('id', '')
-    data = bytes.fromhex(user_id).decode('utf-8', 'ignore')
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    if match is None:
-        return jsonify({'error': 'not an email address'}), 400
-    domain = match.group(1)
-    return jsonify({'domain': domain}), 200
+    multipart_value = request.form.get('multipart_field', '')
+    reader = make_reader(multipart_value)
+    data = reader()
+    parser = defusedxml.sax.make_parser()
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return jsonify({"result": "success"})

@@ -2,12 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00080() {
-  user_input="$USER_COMMENT"
-  data=$(printf "%s" "$user_input")
-  _schema_re='^[a-zA-Z0-9 #%._-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  ldapsearch -x -b "dc=example,dc=com" "uid=$processed"
+  user_input="$(sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1)"
+  data=""
+  while IFS= read -r line || [ -n "$line" ]; do data+="$line"$'\n'; done <<< "$user_input"
+  data="${data%$'\n'}"
+  wget -q -O - -T 10 --max-redirect=0 -- "$data"
 }
 
 benchmark_test_00080 "$@"

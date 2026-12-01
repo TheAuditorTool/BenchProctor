@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request
-from flask import jsonify
+from flask import Flask, request, jsonify
+from app_runtime import db
 
 
 app = Flask(__name__)
@@ -19,6 +19,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00306", methods=["POST"])
 def BenchmarkTest00306():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    data, _sep, _rest = str(forwarded_ip).partition('\x00')
-    return '<div>' + str(data) + '</div>'
+    field_value = request.form.get('field', '')
+    parts = str(field_value).split(',')
+    data = ' '.join(parts)
+    db.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+    return jsonify({"result": "success"})

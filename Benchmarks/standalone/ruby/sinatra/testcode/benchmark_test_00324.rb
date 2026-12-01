@@ -3,7 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
+require "base64"
+require "digest"
 
 class BenchmarkTest00324 < Sinatra::Base
   before do
@@ -19,9 +20,10 @@ class BenchmarkTest00324 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00324" do
-    user_input = params[:field].to_s
-    data = "%s" % user_input
-    content_type :html
-    ERB::Util.html_escape(data)
+    user_input = request.cookies["session_token"].to_s
+    data = Base64.decode64(user_input)
+    digest = Digest::MD5.hexdigest(data.to_s)
+    content_type :json
+    JSON.generate({ digest: digest })
   end
 end

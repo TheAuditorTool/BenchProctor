@@ -19,12 +19,11 @@ class BenchmarkTest00168 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00168" do
-    user_input = request.cookies["session_token"].to_s
-    data = sprintf("%s", user_input)
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+    user_input = params[:multipart_field].to_s
+    data = user_input ? user_input : ''
+    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
+    values = reader.map { |node| node.value if node.value? }.compact
     content_type :json
-    JSON.generate({ roles: roles.map(&:text) })
+    JSON.generate({ values: values })
   end
 end

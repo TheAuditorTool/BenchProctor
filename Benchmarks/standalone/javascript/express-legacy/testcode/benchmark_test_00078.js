@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const fs = require("fs");
+const nodeUtil = require("util");
 
 async function BenchmarkTest00078(req, res) {
   const userInput = req.headers["user-agent"] || "";
-  const data = `${userInput}`;
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  const value = row.name;
+  const data = nodeUtil.format("%s", userInput);
+  fs.unlinkSync("/var/app/data/" + data);
   res.json({ done: true });
 }
 

@@ -1,14 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import subprocess
-import jsonschema
-from starlette.responses import JSONResponse
+from lxml import etree
+import json
+from pydantic import BaseModel
+from fastapi.responses import JSONResponse
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+class UserInput(BaseModel):
+    payload: str = ''
 
 app = FastAPI()
 
@@ -26,14 +25,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00181")
-async def BenchmarkTest00181(request: Request):
-    referer_value = request.headers.get('referer', '')
-    reader = make_reader(referer_value)
-    data = reader()
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%\\-]+$"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    processed = data
-    subprocess.Popen('echo ' + str(processed), shell=True).wait()
+async def BenchmarkTest00181(request: Request, req: UserInput):
+    json_value = req.payload
+    data = json.loads(json_value).get('value', '')
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    tree.xpath('/users/user[@name="' + str(data) + '"]')
     return {"updated": True}

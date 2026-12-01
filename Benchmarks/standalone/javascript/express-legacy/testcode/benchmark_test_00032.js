@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 async function BenchmarkTest00032(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)[1];
-  res.json({ domain }); return;
+  const userInput = req.headers.authorization || "";
+  const data = userInput != null ? userInput : '';
+  const { DataSource } = require("typeorm");
+  const _dataSource = new DataSource({ type: "sqlite", database: ":memory:" });
+  await _dataSource.initialize();
+  await _dataSource.query("SELECT * FROM users WHERE id = '" + data + "'");
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00032 };

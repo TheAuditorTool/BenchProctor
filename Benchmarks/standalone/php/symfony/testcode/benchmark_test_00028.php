@@ -11,13 +11,9 @@ class BenchmarkTest00028Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $resolved = realpath('/var/app/data/' . $data);
-        if ($resolved === false || strpos($resolved, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
-        $checkedPath = $resolved;
-        $content = file_get_contents($checkedPath);
+        $userInput = $request->getContent();
+        $data = sprintf('%s', $userInput);
+        json_decode($data, true);
         return new JsonResponse(["committed" => true]);
     }
 }

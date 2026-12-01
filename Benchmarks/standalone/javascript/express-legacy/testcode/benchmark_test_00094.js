@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
+const vm = require("node:vm");
 
 async function BenchmarkTest00094(req, res) {
-  const userInput = process.env.APP_INPUT || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const { PrismaClient } = require("@prisma/client");
-  const _prisma = new PrismaClient();
-  await _prisma.$queryRawUnsafe("SELECT * FROM users WHERE id = '" + processed + "'");
+  const userInput = req.headers["x-forwarded-for"] || "";
+  const formData = Object.freeze({ payload: userInput });
+  const data = formData.payload;
+  vm.runInNewContext(String(data), { Math });
   res.json({ done: true });
 }
 

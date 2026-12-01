@@ -1,12 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
 from flask import Flask, request, jsonify
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 app = Flask(__name__)
 
@@ -24,9 +18,13 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00021", methods=["POST"])
 def BenchmarkTest00021():
-    upload_name = request.files['upload'].filename
-    reader = make_reader(upload_name)
-    data = reader()
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
-    return jsonify({"result": "success"})
+    user_id = request.args.get('id', '')
+    data, _sep, _rest = str(user_id).partition('\x00')
+    try:
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    processed = _bounded
+    requested = int(processed)
+    allocated = min(requested + 1, 2147483647)
+    return jsonify({'allocated': allocated}), 200

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as nodeUtil from "util";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,9 +19,10 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00032")
-  async BenchmarkTest00032(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    new Function("return (" + String(userInput) + ");")();
+  async BenchmarkTest00032(@Headers("host") host: string): Promise<unknown> {
+    const userInput = host || "";
+    const data = nodeUtil.format("%s", userInput);
+    vm.runInNewContext(String(data), { Math });
     return { created: true };
   }
 }

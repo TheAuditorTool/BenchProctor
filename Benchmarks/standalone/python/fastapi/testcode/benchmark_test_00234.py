@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import os
+from starlette.responses import RedirectResponse
+import json
 from fastapi.responses import JSONResponse
 
 
@@ -21,7 +22,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00234")
 async def BenchmarkTest00234(request: Request):
-    origin_value = request.headers.get('origin', '')
-    data = '%s' % (origin_value,)
-    os.unlink('/var/app/data/' + str(data))
-    return {"updated": True}
+    header_value = request.headers.get('x-custom-header', '')
+    try:
+        data = json.loads(header_value).get('value', header_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = header_value
+    return RedirectResponse(url=str(data))

@@ -2,19 +2,24 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"bytes"
+	"fmt"
+	"html"
+	"html/template"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/md4"
 )
 
 func BenchmarkTest00192(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	data := strings.ReplaceAll(uaValue, "\x00", "")
-	legacyDigest := md4.New()
-	legacyDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	userID := c.Query("id")
+	data := fmt.Sprintf("%s", userID)
+	processed := html.EscapeString(data)
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Data(200, "text/html", bioPage.Bytes())
 }

@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
-use axum::response::Json;
 
-pub async fn benchmark_test_00095() -> impl IntoResponse {
-    let redis_value = redis::Client::open("redis://cache:6379").ok().and_then(|client| client.get_connection().ok()).and_then(|mut conn| redis::cmd("GET").arg("user_data").query::<String>(&mut conn).ok()).unwrap_or_default();
-    let data = serde_json::from_str::<serde_json::Value>(&redis_value)
-        .ok().and_then(|v| v["value"].as_str().map(|s| s.to_string())).unwrap_or_default();
-    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-        if let Ok(mut _stmt) = _conn.prepare(&format!("SELECT * FROM users WHERE name = '{}'", data)) {
-            let _ = _stmt.exists([]);
-        }
-    }
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn benchmark_test_00095(headers: HeaderMap) -> impl IntoResponse {
+    let cookie_value = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
+    let captured = cookie_value.clone();
+    let reader = move || captured.trim().to_string();
+    let data = reader();
+    let parser = pulldown_cmark::Parser::new(&data);
+    let mut md_rendered = String::new();
+    pulldown_cmark::html::push_html(&mut md_rendered, parser);
+    let processed = ammonia::clean(&md_rendered);
+    return ([("content-type", "text/html")], format!("<div>{}</div>", processed)).into_response();
 }

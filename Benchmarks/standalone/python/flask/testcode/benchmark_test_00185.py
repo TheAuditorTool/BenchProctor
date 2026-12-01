@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+import requests
 from flask import Flask, request, jsonify
 
 
@@ -18,12 +19,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00185", methods=["POST"])
 def BenchmarkTest00185():
-    upload_name = request.files['upload'].filename
-    if upload_name:
-        data = upload_name
-    else:
-        data = ''
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    value = label.upper()
-    return jsonify({'plan': value}), 200
+    multipart_value = request.form.get('multipart_field', '')
+    data, _sep, _rest = str(multipart_value).partition('\x00')
+    requests.get(str(data), allow_redirects=False)
+    return jsonify({"result": "success"})

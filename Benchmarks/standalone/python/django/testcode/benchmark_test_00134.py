@@ -1,15 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ctypes
+from app_runtime import db
 
 
 def BenchmarkTest00134(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    pending = list(str(auth_header).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    requested = int(str(data))
-    wrapped = ctypes.c_int32(requested + 1).value
-    return JsonResponse({'wrapped': wrapped}, status=200)
+    field_value = request.POST.get('field', '')
+    parts = str(field_value).split(',')
+    data = ' '.join(parts)
+    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    if result is None:
+        return JsonResponse({'error': 'not found'}, status=404)
+    value = result['name']
+    return JsonResponse({'name': str(value)}, status=200)

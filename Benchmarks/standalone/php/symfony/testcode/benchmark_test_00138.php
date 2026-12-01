@@ -5,19 +5,17 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
 #[Route('/BenchmarkTest00138', methods: ['POST'])]
 class BenchmarkTest00138Controller
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Host', '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $processed . "']");
+        $userInput = $request->headers->get('User-Agent', '');
+        $data = vsprintf('%1$s', [$userInput]);
+        $stmt = $conn->prepare('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        $rows = $stmt->executeQuery()->fetchAllAssociative();
         return new JsonResponse(["committed" => true]);
     }
 }

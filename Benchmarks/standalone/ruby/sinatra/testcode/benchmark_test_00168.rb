@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
 
 class BenchmarkTest00168 < Sinatra::Base
   before do
@@ -19,12 +18,11 @@ class BenchmarkTest00168 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00168" do
-    user_input = request.cookies["session_token"].to_s
-    _coerced = Float(user_input, exception: false).to_s
-    parsed_num = _coerced
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + parsed_num.to_s + "']")
+    user_input = params[:upload][:filename].to_s rescue ""
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    JSON::Parser.new(data, create_additions: false).parse
     content_type :json
-    JSON.generate({ found: !account.nil? })
+    JSON.generate({ status: "ok" })
   end
 end

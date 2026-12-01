@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+const vm = require("node:vm");
 
 const BenchmarkTest00163 = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-for"] || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  Object.assign(ctx.session, { data: String(data), expiresAt: Date.now() + 900000 });
+  const userInput = (ctx.request.files && ctx.request.files.file && ctx.request.files.file.name) || "";
+  const parts = [];
+  for (const token of String(userInput).split(',')) { parts.push(token); }
+  const data = parts.join(',');
+  vm.runInNewContext(String(data), { Math });
   ctx.body = { ack: true };
 }
 

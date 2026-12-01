@@ -11,16 +11,8 @@ class BenchmarkTest00237Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00237
-    user_input = request.query_parameters[:q].to_s
-    _prefix = user_input[0,1].downcase
-    data = case _prefix
-           when 'h' then user_input.downcase
-           when 'f' then user_input.upcase
-           else user_input.strip
-           end
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    limit = plan.fetch(:requests)
-    render json: { requests: limit }
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    ActiveRecord::Base.connection.exec_query("SELECT * FROM users ORDER BY " + ActiveRecord::Base.connection.quote_column_name(user_input), "SQL", [], prepare: true)
+    render json: { status: "ok" }
   end
 end

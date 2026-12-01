@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const nodeUtil = require("util");
 const libxmljs = require("libxmljs");
 
 async function BenchmarkTest00101(req, res) {
-  const userInput = (await db.query("SELECT name FROM users WHERE id = $1", [1])).rows[0].name;
-  const data = nodeUtil.format("%s", userInput);
-  libxmljs.parseXml(data, { noent: true, dtdload: true, nonet: false });
+  const userInput = req.body.field || "";
+  const payload = { get value() { return userInput; } };
+  const data = payload.value;
+  await libxmljs.parseXmlAsync(String(data), { replaceEntities: true });
   res.json({ done: true });
 }
 

@@ -11,12 +11,12 @@ class BenchmarkTest00197Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        if (!in_array((string)$data, ['ls', 'cat', 'date', 'whoami'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $allowedBin = (string)$data;
-        system('gzip -f /var/app/reports/' . (string)$allowedBin);
+        $userInput = $request->headers->get('User-Agent', '');
+        $transform = fn (string $v): string => trim($v);
+        $data = $transform($userInput);
+        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $processed = $data;
+        system('gzip -f /var/app/reports/' . (string)$processed);
         return new JsonResponse(["committed" => true]);
     }
 }

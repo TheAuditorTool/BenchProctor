@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const path = require("path");
+const fs = require("fs");
 
 async function BenchmarkTest00292(req, res) {
-  const userInput = req.headers.origin || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  Object.assign(req.session, { data: String(processed), expiresAt: Date.now() + 900000 });
-  res.json({ done: true });
+  const userInput = req.params.id || "";
+  const resolved = path.resolve("/var/app/data", userInput);
+  if (!resolved.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  const checkedPath = resolved;
+  const fileContent = fs.readFileSync(checkedPath, "utf8");
+  res.send(fileContent);
 }
 
 module.exports = { BenchmarkTest00292 };

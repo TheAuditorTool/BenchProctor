@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
+from django.http import HttpResponse
 
 
 def BenchmarkTest00158(request):
-    xml_value = request.body.decode('utf-8')
-    code = compile(str(xml_value), '<rule>', 'exec')
-    exec(code)
-    return JsonResponse({"saved": True})
+    upload_name = request.FILES['upload'].name
+    data = '{}'.format(upload_name)
+    resp = HttpResponse(status=302)
+    resp['Location'] = str(data)
+    return resp

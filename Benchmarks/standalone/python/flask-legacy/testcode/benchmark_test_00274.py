@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from Crypto.Hash import MD4
+import io
+from lxml import etree
 from flask import Flask, request, jsonify
 
 
@@ -19,12 +20,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00274", methods=["POST"])
 def BenchmarkTest00274():
-    user_id = request.args.get('id', '')
-    kind = 'json' if str(user_id).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(user_id).strip()
-        case _:
-            data = str(user_id)
-    digest = MD4.new(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+    raw_body = request.get_data(as_text=True)
+    if raw_body:
+        data = raw_body
+    else:
+        data = ''
+    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
+        element.clear()
+    return jsonify({"result": "success"})

@@ -11,15 +11,12 @@ class BenchmarkTest00225Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00225
-    user_input = request.query_parameters[:q].to_s
-    data = "%s" % user_input
-    resolved = File.realpath(File.join("/var/app/data", data)) rescue nil
-    unless resolved && (resolved == "/var/app/data" || resolved.start_with?("/var/app/data/"))
-      render json: { error: "forbidden" }, status: 403
-      return
+    user_input = request.headers["X-Custom-Header"].to_s
+    def _normalize_local(v)
+      v.to_s.strip
     end
-    checked_path = resolved
-    content = File.read(checked_path)
-    render json: { content: content }
+    data = _normalize_local(user_input)
+    ActiveRecord::Base.connection.exec_query("SELECT * FROM users WHERE id = '" + data + "'", "SQL", [], prepare: true)
+    render json: { status: "ok" }
   end
 end

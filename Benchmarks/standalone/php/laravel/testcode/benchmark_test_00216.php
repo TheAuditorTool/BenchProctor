@@ -9,13 +9,12 @@ class BenchmarkTest00216Controller
     public function __invoke(Request $request)
     {
         $userInput = $request->getContent();
-        $data = ($userInput !== null) ? $userInput : '';
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
+        $data = vsprintf('%1$s', [$userInput]);
+        $catalog = new \DOMDocument();
+        $catalog->load('/var/app/data/catalog.xml');
+        $item = $catalog->getElementById((string)$data);
+        if ($item === null) { return response()->json(["error" => "not found"], 404); }
+        $price = $item->getAttribute('price');
         return response()->json(['ok' => 1]);
     }
 }

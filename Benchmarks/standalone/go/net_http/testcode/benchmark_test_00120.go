@@ -2,21 +2,16 @@
 package testcode
 
 import (
+	"crypto/md5"
+	"fmt"
 	"net/http"
-	"strings"
-
-	"github.com/antchfx/xmlquery"
 )
 
 func BenchmarkTest00120(w http.ResponseWriter, r *http.Request) {
-	multipartValue := r.FormValue("multipart_field")
-	capture := func() string { return strings.TrimSpace(multipartValue) }
-	data := capture()
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']")
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	originValue := r.Header.Get("Origin")
+	unpack := func(v string) (string, bool) { return v, v != "" }
+	data, _ := unpack(originValue)
+	hash := md5.Sum([]byte(data))
+	hashStr := fmt.Sprintf("%x", hash)
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

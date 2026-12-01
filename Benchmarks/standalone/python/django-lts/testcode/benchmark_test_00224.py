@@ -1,19 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+import os
+import hashlib
 
 
 def BenchmarkTest00224(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    parts = []
-    for token in str(ua_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
-    return JsonResponse({"saved": True})
+    field_value = request.POST.get('field', '')
+    data = '%s' % (field_value,)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    nonce = os.urandom(12)
+    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
+    return JsonResponse({'length': len(ciphertext)}, status=200)

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import re
+import os
 from starlette.responses import JSONResponse
 
 
@@ -21,9 +21,15 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00331")
 async def BenchmarkTest00331(request: Request):
-    user_id = request.query_params.get('id', '')
-    match = re.match(r'^[^@]+@([^@]+)$', str(user_id))
-    if match is None:
-        return JSONResponse({'error': 'not an email address'}, status_code=400)
-    domain = match.group(1)
-    return JSONResponse({'domain': domain}, status_code=200)
+    forwarded_ip = request.headers.get('x-forwarded-for', '')
+    if forwarded_ip:
+        data = forwarded_ip
+    else:
+        data = ''
+    base_dir = '/var/app/data'
+    full_path = os.path.realpath(os.path.join(base_dir, data))
+    if not full_path.startswith(base_dir + os.sep):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    checked_path = full_path
+    os.unlink(checked_path)
+    return {"updated": True}

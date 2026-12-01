@@ -11,12 +11,9 @@ class BenchmarkTest00174Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00174
-    user_input = cookies[:session_token].to_s
+    user_input = request.headers["X-Custom-Header"].to_s
     data = user_input.gsub("\u0000", "")
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    return render json: { error: "not found" }, status: 404 if plan.nil?
-    limit = plan.fetch(:requests)
-    render json: { requests: limit }
+    ActiveRecord::Base.connection.exec_query("SELECT * FROM users WHERE id = '" + data + "'", "SQL", [], prepare: true)
+    render json: { status: "ok" }
   end
 end

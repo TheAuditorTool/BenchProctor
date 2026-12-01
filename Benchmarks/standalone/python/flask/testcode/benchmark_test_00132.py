@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
+from lxml import etree
 from flask import Flask, request, jsonify
-import os
 
 
 app = Flask(__name__)
@@ -20,8 +19,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00132", methods=["POST"])
 def BenchmarkTest00132():
-    header_value = request.headers.get('X-Custom-Header', '')
-    data = ' '.join(str(header_value).split())
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    auth_header = request.headers.get('Authorization', '')
+    data = f'{auth_header!s}'
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
     return jsonify({"result": "success"})

@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from cryptography.hazmat.primitives import padding
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-import os
-import hashlib
+import io
+import xml.sax
 
 
 def BenchmarkTest00028(request):
-    field_value = request.POST.get('field', '')
-    data = field_value if field_value else 'default'
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    padder = padding.PKCS7(128).padder()
-    padded = padder.update(str(data).encode()) + padder.finalize()
-    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-    ciphertext = encryptor.update(padded) + encryptor.finalize()
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+    xml_value = request.body.decode('utf-8')
+    parts = []
+    for token in str(xml_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, True)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return JsonResponse({"saved": True})

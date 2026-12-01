@@ -18,16 +18,13 @@ class BenchmarkTest00127 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00127" do
-    user_input = request.env["HTTP_HOST"].to_s
-    _prefix = user_input[0,1].downcase
-    data = case _prefix
-           when 'h' then user_input.downcase
-           when 'f' then user_input.upcase
-           else user_input.strip
-           end
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
+    user_input = request.body.read
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    hasher = OpenSSL::Digest.new("SHA256")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
     content_type :json
-    JSON.generate({ envelope: envelope.to_pem })
+    JSON.generate({ digest: digest })
   end
 end

@@ -2,23 +2,21 @@
 package testcode
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"net/url"
+	"strings"
 )
 
 func BenchmarkTest00283(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	var data string
-	if len(headerValue) > 0 {
-		data = headerValue
-	} else {
-		data = "default"
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
-	}
-	upstream := upstreams[data]
-	upstreamHost := upstream.Host
-	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", graphqlVar)
+	data := relayBuilder.String()
+	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

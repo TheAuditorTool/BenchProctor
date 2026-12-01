@@ -2,9 +2,8 @@
 import { Request, Response } from "express";
 
 export const BenchmarkTest00227 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body?.field as string) || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
-  res.json({ accepted: true });
+  const userInput = (req.headers.referer as string) || "";
+  const data = `${userInput}`;
+  const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)![1];
+  res.json({ domain }); return;
 }

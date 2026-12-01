@@ -9,11 +9,15 @@ class BenchmarkTest00222Controller
     public function __invoke(Request $request)
     {
         $userInput = $request->getContent();
-        $pending = explode(',', $userInput);
+        $_prefix = strtolower(substr($userInput, 0, 1));
         $data = '';
-        while (count($pending)) { $data = array_shift($pending); }
-        mt_srand(ctype_digit((string)$data) ? (int)$data : 42);
-        $token = mt_rand();
-        return response()->json(['token' => (string)$token], 200);
+        switch ($_prefix) {
+            case 'h': $data = strtolower($userInput); break;
+            case 'f': $data = strtoupper($userInput); break;
+            default: $data = trim($userInput); break;
+        }
+        ini_set('yaml.decode_php', '0');
+        $document = yaml_parse((string)$data);
+        return response()->json(['ok' => 1]);
     }
 }

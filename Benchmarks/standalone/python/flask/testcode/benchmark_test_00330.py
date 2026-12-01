@@ -1,23 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
-from flask import Flask, jsonify
+from cryptography.hazmat.primitives import padding
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from flask import Flask, request, jsonify
+import json
 import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+import hashlib
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
 
 app = Flask(__name__)
 
@@ -35,11 +23,14 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00330", methods=["POST"])
 def BenchmarkTest00330():
-    api_value = requests.get('https://api.partner.example.com/v1/profile').text
-    parts = []
-    for token in str(api_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    with Session(_engine) as _session:
-        _session.scalars(select(User).where(User.id == data)).first()
-    return jsonify({"result": "success"})
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    try:
+        data = json.loads(graphql_var).get('value', graphql_var)
+    except (json.JSONDecodeError, AttributeError):
+        data = graphql_var
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    padder = padding.PKCS7(128).padder()
+    padded = padder.update(str(data).encode()) + padder.finalize()
+    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+    ciphertext = encryptor.update(padded) + encryptor.finalize()
+    return jsonify({'length': len(ciphertext)}), 200

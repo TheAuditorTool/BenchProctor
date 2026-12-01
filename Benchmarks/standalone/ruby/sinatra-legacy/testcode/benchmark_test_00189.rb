@@ -18,11 +18,16 @@ class BenchmarkTest00189 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00189" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    data = "#{user_input}"
-    checked_path = "/var/app/data/" + File.basename(data)
-    content = File.read(checked_path)
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    _prefix = user_input[0,1].downcase
+    data = case _prefix
+           when 'h' then user_input.downcase
+           when 'f' then user_input.upcase
+           else user_input.strip
+           end
+    cookie_value = Rack::Utils.escape(data.to_s)
+    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict"
     content_type :json
-    JSON.generate({ content: content })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
 
 class BenchmarkTest00310 < Sinatra::Base
   before do
@@ -19,15 +18,17 @@ class BenchmarkTest00310 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00310" do
-    user_input = request.body.read
-    data = Base64.decode64(user_input)
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      halt 403, JSON.generate({ error: "forbidden host" })
-      return
-    end
-    target_url = data
-    headers["Location"] = target_url
-    halt 302
+    user_input = params[:field].to_s
+    _prefix = user_input[0,1].downcase
+    data = case _prefix
+           when 'h' then user_input.downcase
+           when 'f' then user_input.upcase
+           else user_input.strip
+           end
+    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    parsed_bool = _coerced
+    settings.set(:announcement, parsed_bool.to_s)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

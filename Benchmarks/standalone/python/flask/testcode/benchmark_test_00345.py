@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
+from lxml import etree
 from flask import Flask, request, jsonify
+from marshmallow import Schema, fields, validate, ValidationError
 
 
 app = Flask(__name__)
@@ -19,7 +20,14 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00345", methods=["POST"])
 def BenchmarkTest00345():
-    field_value = request.form.get('field', '')
-    data = str(field_value).replace('\x00', '')
-    digest = hashlib.md5(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+    ua_value = request.headers.get('User-Agent', '')
+    data = f'{ua_value!s}'
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.%~\\-]+$"))})().load({'value': str(data)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    processed = data
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
+    find_user(tree)
+    return jsonify({"result": "success"})

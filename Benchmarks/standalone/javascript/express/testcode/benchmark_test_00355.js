@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
 async function BenchmarkTest00355(req, res) {
-  const userInput = req.body || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const { Sequelize, DataTypes } = require("sequelize");
-  const _sequelize = new Sequelize("sqlite::memory:", { logging: false });
-  const User = _sequelize.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
-  const orderColumn = '"' + String(data).replace(/"/g, '""') + '"';
-  await User.findAll({ order: _sequelize.literal(orderColumn) });
+  const userInput = req.body?.field || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
   res.json({ done: true });
 }
 

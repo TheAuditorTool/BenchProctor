@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 async function BenchmarkTest00292(req, res) {
-  const userInput = req.headers.origin || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  req.session.data = String(data);
+  const userInput = req.body || "";
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  let _host = "";
+  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
+  const targetUrl = data;
+  const axios = require("axios");
+  const outbound = { method: "get", url: String(targetUrl), timeout: 5000, maxRedirects: 0 };
+  await axios.request(outbound);
   res.json({ done: true });
 }
 

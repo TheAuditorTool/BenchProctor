@@ -19,12 +19,10 @@ class BenchmarkTest00059 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00059" do
-    user_input = params[:q].to_s
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    session[:data] = parsed_bool.to_s
+    user_input = request.cookies["session_token"].to_s
+    data = ''
+    user_input.split(',').each { |token| data = token }
+    session[:data] = data.to_s
     content_type :json
     JSON.generate({ status: "ok" })
   end

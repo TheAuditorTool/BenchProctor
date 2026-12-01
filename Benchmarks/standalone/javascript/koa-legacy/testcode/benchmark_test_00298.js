@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 const BenchmarkTest00298 = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
+  const userInput = ctx.request.headers["x-forwarded-for"] || "";
   const [data] = String(userInput).split(',');
-  const recordCount = parseInt(String(data), 10);
-  const table = new ArrayBuffer((recordCount * 64) >>> 0);
-  ctx.body = { allocated: table.byteLength }; return;
+  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const { quota } = planQuotas.get(String(data));
+  ctx.body = { quota }; return;
 }
 
 module.exports = { BenchmarkTest00298 };

@@ -11,10 +11,10 @@ class BenchmarkTest00147Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $data = sprintf('%s', $userInput);
-        $pipes = [];
-        proc_open(['echo', (string)$data], [], $pipes);
+        $userInput = $request->getContent();
+        $doc = new \DOMDocument();
+        $doc->loadXML((string)$userInput, LIBXML_NONET);
+        $name = $doc->getElementsByTagName('name')->item(0)?->textContent;
         return new JsonResponse(["committed" => true]);
     }
 }

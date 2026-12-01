@@ -11,9 +11,12 @@ class BenchmarkTest00025Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        $data = (!empty($userInput)) ? $userInput : '';
-        $content = file_get_contents('/var/app/data/' . (string)$data);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $data = str_replace("\0", '', $userInput);
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
         return new JsonResponse(["committed" => true]);
     }
 }

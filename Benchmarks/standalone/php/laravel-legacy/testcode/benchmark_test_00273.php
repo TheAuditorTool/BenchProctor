@@ -3,16 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class BenchmarkTest00273Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        DB::select('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        $userInput = $request->header('User-Agent', '');
+        $transform = fn (string $v): string => trim($v);
+        $data = $transform($userInput);
+        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $processed = $data;
+        system('gzip -f /var/app/reports/' . (string)$processed);
         return response()->json(['ok' => 1]);
     }
 }

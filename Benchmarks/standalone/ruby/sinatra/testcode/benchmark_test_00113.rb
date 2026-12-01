@@ -3,7 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "sequel"
+
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00113 < Sinatra::Base
   before do
@@ -19,11 +21,13 @@ class BenchmarkTest00113 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00113" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    digest = Digest::SHA256.hexdigest(data.to_s)
+    user_input = request.env["HTTP_REFERER"].to_s
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    result = DB[:users].where(name: data).first
+    return halt 404, JSON.generate({ error: "not found" }) if result.nil?
+    value = result[:name]
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ name: value })
   end
 end

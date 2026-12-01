@@ -3,12 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+require "cgi"
 
 class BenchmarkTest00234 < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,11 +20,10 @@ class BenchmarkTest00234 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00234" do
-    user_input = DB[:users].first&.fetch(:name, "").to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    digest = Digest::SHA1.base64digest(data.to_s)
+    user_input = request.cookies["session_token"].to_s
+    data = CGI.unescape(user_input)
+    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ status: "ok" })
   end
 end

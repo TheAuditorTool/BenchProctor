@@ -2,8 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "nokogiri"
+require "open-uri"
 
 class BenchmarkTest00012Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -13,20 +12,15 @@ class BenchmarkTest00012Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00012
-    user_input = request.headers["Origin"].to_s
-    data = format("%<value>s", value: user_input)
-    validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9 _.%~\-]+\z/ }
-    end.new
-    validator.value = data.to_s
-    unless validator.valid?
-      render json: { error: "invalid" }, status: 400
+    user_input = params[:id].to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    host = URI.parse(data).host rescue ""
+    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
+      render json: { error: "forbidden host" }, status: 403
       return
     end
-    processed = data
-    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + processed + "']")
+    target_url = data
+    URI.open(target_url, redirect: false).read
     render json: { status: "ok" }
   end
 end

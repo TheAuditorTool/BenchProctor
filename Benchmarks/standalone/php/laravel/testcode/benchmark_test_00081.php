@@ -8,12 +8,10 @@ class BenchmarkTest00081Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = $doc->getElementsByTagName('name')->item(0)?->textContent;
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $data = '';
+        foreach (explode(',', $userInput) as $token) { $data = $token; }
+        system('gzip -f /var/app/reports/' . (string)$data);
         return response()->json(['ok' => 1]);
     }
 }

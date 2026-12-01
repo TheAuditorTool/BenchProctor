@@ -2,22 +2,28 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/md4"
 )
 
 func BenchmarkTest00051(c *gin.Context) {
-	hostValue := c.Request.Host
-	data := hostValue
-	if _, after, ok := strings.Cut(hostValue, ","); ok {
-		data = after
+	pathValue := c.Param("id")
+	var data string
+	for _, token := range strings.Split(pathValue, ",") {
+		data = token
 	}
-	legacyDigest := md4.New()
-	legacyDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	dialURL, dialErr := url.Parse(data)
+	if dialErr != nil {
+		c.String(http.StatusBadRequest, "invalid url")
+		return
+	}
+	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
+	if err == nil {
+		defer conn.Close()
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

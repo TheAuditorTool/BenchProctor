@@ -20,7 +20,7 @@ export class BenchmarkController {
   @Post("BenchmarkTest00119")
   async BenchmarkTest00119(@Req() req: Request): Promise<unknown> {
     const userInput = ((req as any).rawBody as string) || "";
-    const data = String(userInput).replace(/\u0000/g, "");
+    const data = String(userInput).split(/[ \t]+/).join(" ");
     parseXmlString(String(data), { noent: false, dtdload: false, nonet: true });
     return { created: true };
   }

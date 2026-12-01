@@ -1,6 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
+from dataclasses import dataclass
 from flask import Flask, request, jsonify
+import base64
+import pickle
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = Flask(__name__)
 
@@ -18,7 +26,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00065", methods=["POST"])
 def BenchmarkTest00065():
-    cookie_value = request.cookies.get('session_token', '')
-    data = bytes.fromhex(cookie_value).decode('utf-8', 'ignore')
-    exec(str(data))
+    user_id = request.args.get('id', '')
+    form = FormData(payload=user_id)
+    data = form.payload
+    pickle.loads(base64.b64decode(data))
     return jsonify({"result": "success"})

@@ -2,10 +2,11 @@
 const childProcess = require("child_process");
 
 async function BenchmarkTest00149(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  childProcess.execSync("echo " + data);
+  const userInput = req.headers.authorization || "";
+  const data = Buffer.from(userInput, "base64").toString();
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const processed = data;
+  childProcess.exec("echo " + processed, (_err, stdout) => console.log(stdout));
   res.json({ done: true });
 }
 

@@ -11,12 +11,10 @@ class BenchmarkTest00145Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$data, LIBXML_NONET);
-        $name = $doc->getElementsByTagName('name')->item(0)?->textContent;
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        file_put_contents('/var/uploads/' . $data, 'data');
         return new JsonResponse(["committed" => true]);
     }
 }

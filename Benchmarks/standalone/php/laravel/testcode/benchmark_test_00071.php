@@ -9,9 +9,9 @@ class BenchmarkTest00071Controller
     public function __invoke(Request $request)
     {
         $userInput = $request->header('Authorization', '');
-        $data = hex2bin($userInput);
-        $requested = (int) $data;
-        $wrapped = unpack('l', pack('l', $requested + 1))[1];
-        return response()->json(['wrapped' => $wrapped], 200);
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        eval((string)$data);
+        return response()->json(['ok' => 1]);
     }
 }

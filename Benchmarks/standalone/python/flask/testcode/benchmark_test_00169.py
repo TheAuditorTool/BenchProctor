@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
+from lxml import etree
+from dataclasses import dataclass
 from flask import Flask, request, jsonify
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = Flask(__name__)
 
@@ -24,9 +25,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00169", methods=["POST"])
 def BenchmarkTest00169():
-    multipart_value = request.form.get('multipart_field', '')
-    reader = make_reader(multipart_value)
-    data = reader()
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    domain = match.group(1)
-    return jsonify({'domain': domain}), 200
+    xml_value = request.get_data(as_text=True)
+    form = FormData(payload=xml_value)
+    data = form.payload
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
+    return jsonify({"result": "success"})

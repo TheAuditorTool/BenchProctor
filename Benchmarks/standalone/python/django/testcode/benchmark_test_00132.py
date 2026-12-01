@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
+import io
+import defusedxml.ElementTree
 
 
 def BenchmarkTest00132(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    data = ' '.join(str(json_value).split())
-    resp = JsonResponse({'status': 'ok'})
-    resp.cookies['session'] = str(data)
-    resp.cookies['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    return resp
+    xml_value = request.body.decode('utf-8')
+    strip_value = lambda v: v.strip()
+    data = strip_value(xml_value)
+    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
+        element.clear()
+    return JsonResponse({"saved": True})

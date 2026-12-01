@@ -11,11 +11,8 @@ class BenchmarkTest00198Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00198
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    data = JSON.parse(user_input)["value"] rescue ""
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    eval(parsed_bool)
-    render json: { status: "ok" }
+    user_input = cookies[:session_token].to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    render inline: "<p><%= raw comment %></p>", locals: { comment: data }
   end
 end

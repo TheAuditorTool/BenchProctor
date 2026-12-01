@@ -1,19 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import json
-from starlette.responses import JSONResponse
-import os
-import redis
-import importlib
+from fastapi.responses import JSONResponse
 
-
-redis_client = redis.Redis.from_url(os.environ.get("REDIS_URL", "redis://cache:6379"))
-def _revive_typed(fields):
-    type_name = fields.pop('__type__', None)
-    if type_name is None:
-        return fields
-    module_name, _, class_name = type_name.rpartition('.')
-    return getattr(importlib.import_module(module_name), class_name)(**fields)
 
 app = FastAPI()
 
@@ -32,7 +20,7 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00034")
 async def BenchmarkTest00034(request: Request):
-    redis_value = redis_client.get('user_data')
-    data = redis_value.decode('utf-8', 'ignore') if isinstance(redis_value, bytes) else redis_value
-    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
-    return JSONResponse({'parsed': str(parsed)}, status_code=200)
+    cookie_value = request.cookies.get('session_token', '')
+    data = bytes.fromhex(cookie_value).decode('utf-8', 'ignore')
+    request.app.state.active_tenant = str(data)
+    return {"updated": True}

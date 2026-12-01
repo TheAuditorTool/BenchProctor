@@ -1,13 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-import jsonschema
+import ctypes
 from flask import Flask, request, jsonify
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 app = Flask(__name__)
 
@@ -25,13 +19,15 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00313", methods=["POST"])
 def BenchmarkTest00313():
-    referer_value = request.headers.get('Referer', '')
-    reader = make_reader(referer_value)
-    data = reader()
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(json_value)
     try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%\\-]+$"})
-    except jsonschema.ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    processed = data
-    subprocess.Popen('echo ' + str(processed), shell=True).wait()
-    return jsonify({"result": "success"})
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    processed = _bounded
+    count = int(processed)
+    records = ctypes.create_string_buffer(min(count, 65536) * 64)
+    return jsonify({'allocated': len(records)}), 200

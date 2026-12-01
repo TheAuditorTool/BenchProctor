@@ -3,6 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "sequel"
+
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00003 < Sinatra::Base
   before do
@@ -19,12 +22,9 @@ class BenchmarkTest00003 < Sinatra::Base
   end
   post "/benchmark_test_00003" do
     user_input = JSON.parse(request.body.read).fetch("payload", "")
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    content_type :html
-    erb "<p><%= comment %></p>", locals: { comment: data }
+    data = user_input ? user_input : ''
+    DB.fetch("SELECT * FROM users WHERE id = '" + data + "'").all
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

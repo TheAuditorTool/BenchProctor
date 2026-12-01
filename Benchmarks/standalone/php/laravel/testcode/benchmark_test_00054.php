@@ -8,10 +8,13 @@ class BenchmarkTest00054Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $data = vsprintf('%1$s', [$userInput]);
-        $checkedPath = '/var/app/data/' . basename($data);
-        unlink((string)$checkedPath);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Host', '');
+        $thunk = function () use ($userInput) { return trim($userInput); };
+        $data = $thunk();
+        $_coerced = max(0, min((int)$data, 1048576));
+        $boundedVal = $_coerced;
+        $quantity = (int) $boundedVal;
+        $lineTotal = intval($quantity * 1999);
+        return response()->json(['line_total_cents' => $lineTotal], 200);
     }
 }

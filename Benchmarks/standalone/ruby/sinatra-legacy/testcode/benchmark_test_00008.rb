@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
 class BenchmarkTest00008 < Sinatra::Base
   before do
@@ -18,14 +19,15 @@ class BenchmarkTest00008 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00008" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    def _normalize_local(v)
-      v.to_s.strip
-    end
-    data = _normalize_local(user_input)
-    checked_path = "/var/app/data/" + File.basename(data)
-    File.delete(checked_path)
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    data = ''
+    user_input.split(',').each { |token| data = token }
+    aes = OpenSSL::Cipher::AES.new(256, :GCM)
+    aes.encrypt
+    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    nonce = aes.random_iv
+    ciphertext = nonce + aes.update(data.to_s) + aes.final + aes.auth_tag
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
   end
 end

@@ -2,9 +2,9 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"context"
 	"net/http"
-	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -13,20 +13,13 @@ func BenchmarkTest00269(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(uaValue)
-	baseDir := "/var/app/data"
-	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
-	if cleanPath != baseDir && !strings.HasPrefix(cleanPath, baseDir+"/") {
-		http.Error(w, "access denied", http.StatusForbidden)
+	forwardedIP := r.Header.Get("X-Forwarded-For")
+	data := strings.ReplaceAll(forwardedIP, "\x00", "")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	checkedPath := cleanPath
-	content, err := ioutil.ReadFile(checkedPath)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	w.Write(content)
+	processed := data
+	r = r.WithContext(context.WithValue(r.Context(), ctxKeyData, processed))
 }

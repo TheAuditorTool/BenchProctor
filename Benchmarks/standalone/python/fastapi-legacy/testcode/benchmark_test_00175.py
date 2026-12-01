@@ -1,10 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import ldap3
-import os
-from app_runtime import db
-from fastapi.responses import JSONResponse
+import subprocess
+from pydantic import BaseModel
+from starlette.responses import JSONResponse
+import re
 
+
+class UserInput(BaseModel):
+    payload: str = ''
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = FastAPI()
 
@@ -22,9 +29,12 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00175")
-async def BenchmarkTest00175(request: Request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data, _sep, _rest = str(db_value).partition('\x00')
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+async def BenchmarkTest00175(request: Request, req: UserInput):
+    json_value = req.payload
+    reader = make_reader(json_value)
+    data = reader()
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    subprocess.run('echo ' + str(processed), shell=True)
     return {"updated": True}

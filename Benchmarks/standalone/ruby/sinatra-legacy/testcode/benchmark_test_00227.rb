@@ -3,6 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "securerandom"
+require "sequel"
+
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00227 < Sinatra::Base
   before do
@@ -18,15 +22,12 @@ class BenchmarkTest00227 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00227" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    data = format("%<value>s", value: user_input)
-    unless data =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    content = File.read("/var/app/data/" + processed)
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    payload, _origin = user_input, 'http'
+    data = payload
+    token = SecureRandom.hex(32)
+    DB[:reset_tokens].insert(account: data.to_s, token: token)
     content_type :json
-    JSON.generate({ content: content })
+    JSON.generate({ reset: "sent" })
   end
 end

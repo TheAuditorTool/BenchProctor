@@ -2,20 +2,22 @@
 package testcode
 
 import (
-	"net/url"
-	"strings"
+	"net/http"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00129(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	pending := strings.Split(authHeader, ",")
-	var data string
-	for len(pending) > 0 {
-		data = pending[0]
-		pending = pending[1:]
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
-	c.JSON(200, gin.H{"code": "OK"})
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	jsonValue := reqBody.Payload
+	unpack := func(v string) (string, bool) { return v, v != "" }
+	data, _ := unpack(jsonValue)
+	c.Header("Location", data)
+	c.Status(http.StatusSeeOther)
 }

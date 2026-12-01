@@ -19,10 +19,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00044", methods=["POST"])
 def BenchmarkTest00044():
-    ua_value = request.headers.get('User-Agent', '')
-    parts = []
-    for token in str(ua_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
+    upload_name = request.files['upload'].filename
+    data, _sep, _rest = str(upload_name).partition('\x00')
+    digest = hashlib.sha1(str(data).encode()).hexdigest()
     return jsonify({'digest': str(digest)}), 200

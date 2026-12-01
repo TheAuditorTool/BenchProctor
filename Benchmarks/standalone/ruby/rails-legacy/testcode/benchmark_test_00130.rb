@@ -11,15 +11,14 @@ class BenchmarkTest00130Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00130
-    user_input = params[:id].to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    data = format("%<value>s", value: user_input)
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    RubyVM::InstructionSequence.compile(parsed_bool.to_s).eval
+    processed = data
+    Object.new.instance_eval(processed.to_s)
     render json: { status: "ok" }
   end
 end

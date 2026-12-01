@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
+import os
+import jsonschema
 from flask import Flask, request, jsonify
 
 
@@ -18,16 +20,13 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00207", methods=["POST"])
 def BenchmarkTest00207():
-    raw_body = request.get_data(as_text=True)
-    if raw_body:
-        data = raw_body
-    else:
-        data = ''
+    field_value = request.form.get('field', '')
+    strip_value = lambda v: v.strip()
+    data = strip_value(field_value)
     try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    processed = _coerced
-    code = compile(str(processed), '<rule>', 'exec')
-    exec(code)
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9_.%]+$"})
+    except jsonschema.ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    processed = data
+    os.system('echo ' + str(processed))
     return jsonify({"result": "success"})

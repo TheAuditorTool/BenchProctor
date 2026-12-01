@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post } from "@nestjs/common";
+import { Body, Controller, Post, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as http from "http";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,12 +16,11 @@ class FailureFilter implements ExceptionFilter {
 @Controller("benchmark")
 @UseFilters(FailureFilter)
 export class BenchmarkController {
-  @Post("BenchmarkTest00007/:id")
-  async BenchmarkTest00007(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const formData = Object.freeze({ payload: userInput });
-    const data = formData.payload;
-    http.get(data);
-    return { created: true };
+  @Post("BenchmarkTest00007")
+  async BenchmarkTest00007(@Body("multipart_field") mf: string, @Res() res: Response): Promise<unknown> {
+    const userInput = mf || "";
+    const _raw = userInput;
+    const data = (_raw && _raw.length > 0) ? _raw : 'default';
+    return res.redirect(303, String(data));
   }
 }

@@ -11,11 +11,12 @@ class BenchmarkTest00194Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = sprintf('%s', $userInput);
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = $doc->getElementsByTagName('name')->item(0)?->textContent;
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        $resolved = realpath('/var/app/data/' . $data);
+        if ($resolved === false || strpos($resolved, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
+        $checkedPath = $resolved;
+        unlink((string)$checkedPath);
         return new JsonResponse(["committed" => true]);
     }
 }

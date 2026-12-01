@@ -17,10 +17,10 @@ void benchmark_test_00479(int argc, char **argv)
     if (user_input == NULL) user_input = "";
     struct c_ctx _clx = { user_input };
     const char *data = c_capture(&_clx);
-    char _buf[16] = "fixedcontent12";
-    char _out[256];
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    if (_span > sizeof(_buf)) _span = sizeof(_buf);
-    memcpy(_out, _buf, _span);
-    printf("%.*s\n", (int)_span, _out);
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    char _first = _p[0];
+    free(_p);
+    printf("%c\n", _first);
 }

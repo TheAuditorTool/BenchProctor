@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
+import random
 from flask import Flask, request, jsonify
+from app_runtime import db
 
 
 app = Flask(__name__)
@@ -18,13 +20,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00170", methods=["POST"])
 def BenchmarkTest00170():
-    multipart_value = request.form.get('multipart_field', '')
-    data = '%s' % str(multipart_value)
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    processed = _coerced
-    code = compile(str(processed), '<rule>', 'exec')
-    exec(code)
-    return jsonify({"result": "success"})
+    auth_header = request.headers.get('Authorization', '')
+    data = auth_header if auth_header else 'default'
+    token = random.randbytes(16).hex()
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return jsonify({'reset': 'sent'}), 200

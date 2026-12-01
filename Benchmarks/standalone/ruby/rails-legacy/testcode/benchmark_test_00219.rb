@@ -11,10 +11,9 @@ class BenchmarkTest00219Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00219
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
+    user_input = request.headers["X-Forwarded-For"].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
     unless %w[config.json index.html readme.md].include?(data.to_s)
       render json: { error: "forbidden" }, status: 403
       return

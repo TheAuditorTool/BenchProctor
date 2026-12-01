@@ -2,14 +2,18 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
 	"strings"
 )
 
 func BenchmarkTest00056(w http.ResponseWriter, r *http.Request) {
-	uaValue := r.Header.Get("User-Agent")
-	segments := strings.Split(uaValue, ",")
-	data := strings.Join(segments, " ")
-	r = r.WithContext(context.WithValue(r.Context(), ctxKeyData, data))
+	_, header, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
+		return
+	}
+	uploadName := header.Filename
+	capture := func() string { return strings.TrimSpace(uploadName) }
+	data := capture()
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
 }

@@ -11,9 +11,10 @@ class BenchmarkTest00075Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $data = ($userInput !== null) ? $userInput : '';
-        $content = file_get_contents('/var/app/data/' . (string)$data);
+        $userInput = $request->getContent();
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $e) { $data = $userInput; }
+        json_decode($data, true);
         return new JsonResponse(["committed" => true]);
     }
 }

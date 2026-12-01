@@ -1,8 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import Flask, jsonify
-from app_runtime import db
+import ldap
+from dataclasses import dataclass
+from flask import Flask, request, jsonify
+import os
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = Flask(__name__)
 
@@ -20,8 +26,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00145", methods=["POST"])
 def BenchmarkTest00145():
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = ' '.join(str(db_value).split())
-    token = '%032x' % random.getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'token': str(token)}), 200
+    raw_body = request.get_data(as_text=True)
+    form = FormData(payload=raw_body)
+    data = form.payload
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return jsonify({"result": "success"})

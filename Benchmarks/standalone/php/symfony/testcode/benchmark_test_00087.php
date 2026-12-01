@@ -11,12 +11,12 @@ class BenchmarkTest00087Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = vsprintf('%1$s', [$userInput]);
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        $pending = explode(',', $userInput);
+        $data = '';
+        while (count($pending)) { $data = array_shift($pending); }
+        $upload = $request->files->get((string)$data);
+        $value = $upload->getClientOriginalName();
         return new JsonResponse(["committed" => true]);
     }
 }

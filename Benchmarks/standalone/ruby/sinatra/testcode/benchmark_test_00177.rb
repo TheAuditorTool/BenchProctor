@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open3"
+require "nokogiri"
 
 class BenchmarkTest00177 < Sinatra::Base
   before do
@@ -19,9 +19,9 @@ class BenchmarkTest00177 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00177" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
     data = user_input ? user_input : ''
-    Open3.capture2e("echo", data)
+    Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
     content_type :json
     JSON.generate({ status: "ok" })
   end

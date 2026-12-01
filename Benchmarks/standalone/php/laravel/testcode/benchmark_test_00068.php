@@ -3,16 +3,14 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class BenchmarkTest00068Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        [$data] = [$userInput, 'http'];
-        $result = DB::table('users')->where('id', $data)->first();
-        $value = $result->name;
+        $userInput = $request->header('X-Forwarded-For', '');
+        $data = "{$userInput}";
+        unserialize($data);
         return response()->json(['ok' => 1]);
     }
 }

@@ -11,12 +11,13 @@ class BenchmarkTest00176Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = sprintf('%s', $userInput);
-        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
-        $session = $request->getSession();
-        $session->replace(array_merge($session->all(), ['data' => (string) $parsedBool, 'data_updated_at' => time()]));
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        $data = '';
+        foreach (explode(',', $userInput) as $token) { $data = $token; }
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
         return new JsonResponse(["committed" => true]);
     }
 }

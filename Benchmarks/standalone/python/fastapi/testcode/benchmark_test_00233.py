@@ -1,10 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import io
-import xml.sax
-import defusedxml.sax
-from fastapi import Form
-from fastapi.responses import JSONResponse
+import subprocess
+from starlette.responses import JSONResponse
+import re
 
 
 app = FastAPI()
@@ -23,12 +21,12 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00233")
-async def BenchmarkTest00233(request: Request, field: str = Form('')):
-    field_value = field
-    def normalize(value):
-        return value.strip()
-    data = normalize(field_value)
-    parser = defusedxml.sax.make_parser()
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
+async def BenchmarkTest00233(request: Request):
+    cookie_value = request.cookies.get('session_token', '')
+    strip_value = lambda v: v.strip()
+    data = strip_value(cookie_value)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    subprocess.run('echo ' + str(processed), shell=True)
     return {"updated": True}

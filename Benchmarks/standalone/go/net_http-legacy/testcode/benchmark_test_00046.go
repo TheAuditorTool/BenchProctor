@@ -2,10 +2,11 @@
 package testcode
 
 import (
-	"context"
+	"crypto/sha1"
+	"encoding/hex"
+	"fmt"
+	"io"
 	"net/http"
-	"regexp"
-	"strings"
 )
 
 func BenchmarkTest00046(w http.ResponseWriter, r *http.Request) {
@@ -13,16 +14,10 @@ func BenchmarkTest00046(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var dbValue string
-	DB.QueryRow("SELECT name FROM users LIMIT 1").Scan(&dbValue)
-	var data string
-	for _, token := range strings.Split(dbValue, ",") {
-		data = token
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	processed := data
-	r = r.WithContext(context.WithValue(r.Context(), ctxKeyData, processed))
+	headerValue := r.Header.Get("X-Custom-Header")
+	data := fmt.Sprintf("%s", headerValue)
+	digest := sha1.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

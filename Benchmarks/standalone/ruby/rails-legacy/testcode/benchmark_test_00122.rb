@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
 
 class BenchmarkTest00122Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,9 +11,13 @@ class BenchmarkTest00122Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00122
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    data = "%s" % user_input
-    digest = Digest::SHA1.base64digest(data.to_s)
-    render json: { digest: digest }
+    user_input = cookies[:session_token].to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    content = File.read("/var/app/data/" + data)
+    render json: { content: content }
   end
 end

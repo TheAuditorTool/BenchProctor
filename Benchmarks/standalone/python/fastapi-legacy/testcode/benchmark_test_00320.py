@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
+import os
+from starlette.middleware.sessions import SessionMiddleware
 from fastapi import FastAPI, Request
-import defusedxml.ElementTree
-from app_runtime import db
+import json
 from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
+app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
 
 
 @app.middleware("http")
@@ -22,6 +24,7 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00320")
 async def BenchmarkTest00320(request: Request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    defusedxml.ElementTree.fromstring(str(db_value))
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    data = '%s' % str(graphql_var)
+    request.session['data'] = str(data)
     return {"updated": True}

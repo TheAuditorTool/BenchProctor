@@ -8,11 +8,9 @@ class BenchmarkTest00068Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = vsprintf('%1$s', [$userInput]);
-        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
-        $zone = $zones[(string)$data];
-        $zoneName = $zone->getName();
+        $userInput = $request->header('Authorization', '');
+        [$data] = [$userInput, 'http'];
+        session(['data' => (string) $data]);
         return response()->json(['ok' => 1]);
     }
 }

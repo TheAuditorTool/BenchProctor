@@ -8,11 +8,15 @@ class BenchmarkTest00260Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        $data = str_replace("\0", '', $userInput);
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        session(['data' => (string) $processed]);
+        $userInput = $request->getContent();
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $reader = new \XMLReader();
+        $reader->XML((string)$data, null, LIBXML_NONET);
+        $name = '';
+        while ($reader->read()) {
+            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
+        }
         return response()->json(['ok' => 1]);
     }
 }

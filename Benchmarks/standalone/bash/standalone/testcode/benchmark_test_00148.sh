@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00148() {
-  user_input="$(mysql -N -e 'SELECT name FROM users LIMIT 1')"
-  printf -v data "%s" "${user_input}"
-  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
+  user_input="$(cat /dev/stdin)"
+  data=$(printf "%s" "$user_input")
+  printf '%s' "$data" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo AES256 -o /var/app/run/record.gpg 3<<<"$DATA_ENC_KEY"
 }
 
 benchmark_test_00148 "$@"

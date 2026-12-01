@@ -3,10 +3,7 @@ use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 
 pub async fn benchmark_test_00207(headers: HeaderMap) -> impl IntoResponse {
-    let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let transform = |v: String| v.trim().to_string();
-    let data = transform(auth_header.clone());
-    let processed = ammonia::clean(&data);
-    let _chunk = format!("<div>{}</div>", processed);
-    return ([("content-type", "text/html; charset=utf-8")], axum::body::Body::from_stream(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }))).into_response();
+    let origin_value = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = if origin_value.len() <= 4096 { origin_value.clone() } else { origin_value.chars().take(4096).collect() };
+    axum::response::Redirect::temporary(data.as_str()).into_response()
 }

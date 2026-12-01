@@ -19,14 +19,11 @@ class BenchmarkTest00077 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00077" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + data + "']")
+    user_input = params[:multipart_field].to_s
+    data = user_input.gsub("\u0000", "")
+    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
+    values = reader.map { |node| node.value if node.value? }.compact
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ values: values })
   end
 end

@@ -2,37 +2,20 @@
 package testcode
 
 import (
+	"fmt"
+	"math/rand"
 	"net/http"
-	"net/url"
-	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00015(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	relayPrefix := ""
-	if len(multipartValue) > 0 {
-		relayPrefix = strings.ToLower(multipartValue[:1])
-	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = multipartValue
-	case "f":
-		data = multipartValue
-	default:
-		data = multipartValue
-	}
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
-	}
-	upstream := upstreams[data]
-	if upstream == nil {
-		c.String(http.StatusNotFound, "unknown service")
-		return
-	}
-	upstreamHost := upstream.Host
-	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
+	refererValue := c.GetHeader("Referer")
+	form := submissionForm{payload: refererValue}
+	data := form.payload
+	tokenRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
+	apiToken := fmt.Sprintf("%016x", tokenRNG.Uint64())
+	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
+	c.JSON(http.StatusOK, map[string]string{"token": apiToken})
 }

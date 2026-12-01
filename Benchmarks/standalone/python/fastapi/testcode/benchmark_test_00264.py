@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
+import yaml
 from starlette.responses import JSONResponse
-import re
-from pathlib import Path
+import json
 
 
 app = FastAPI()
@@ -22,9 +22,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00264")
 async def BenchmarkTest00264(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(cookie_value)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = cookie_value
-    Path('/var/app/data/' + str(processed)).write_text('data')
-    return {"updated": True}
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    parts = []
+    for token in str(graphql_var).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    parsed = yaml.safe_load(data)
+    return JSONResponse({'parsed': str(parsed)}, status_code=200)

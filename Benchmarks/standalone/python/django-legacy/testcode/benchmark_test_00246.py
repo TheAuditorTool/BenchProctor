@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
-from app_runtime import db
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+import os
+import hashlib
 
 
 def BenchmarkTest00246(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    data = str(json_value).replace('\x00', '')
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    value = result['name']
-    return JsonResponse({'name': str(value)}, status=200)
+    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    data = ' '.join(str(header_value).split())
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    nonce = os.urandom(12)
+    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
+    return JsonResponse({'length': len(ciphertext)}, status=200)

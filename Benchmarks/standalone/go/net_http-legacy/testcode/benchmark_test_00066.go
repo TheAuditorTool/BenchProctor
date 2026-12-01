@@ -2,14 +2,9 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"io/ioutil"
 	"net/http"
-	"os"
 	"strings"
-
-	"golang.org/x/crypto/chacha20poly1305"
 )
 
 func BenchmarkTest00066(w http.ResponseWriter, r *http.Request) {
@@ -17,29 +12,15 @@ func BenchmarkTest00066(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var dbValue string
-	DB.QueryRow("SELECT name FROM users LIMIT 1").Scan(&dbValue)
-	relayPrefix := ""
-	if len(dbValue) > 0 {
-		relayPrefix = strings.ToLower(dbValue[:1])
-	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = dbValue
-	case "f":
-		data = dbValue
-	default:
-		data = dbValue
-	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	aead, err := chacha20poly1305.NewX(keyHash[:])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	fieldValue := r.FormValue("field")
+	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
+	data := applyPolicy(fieldValue)
+	allowed := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
+	if !allowed[data] {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	nonce := make([]byte, aead.NonceSize())
-	rand.Read(nonce)
-	cipherOut := aead.Seal(nonce, nonce, []byte(data), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "xchacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
+	checkedPath := "/var/app/data/" + data
+	ioutil.WriteFile(checkedPath, []byte("data"), 0644)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

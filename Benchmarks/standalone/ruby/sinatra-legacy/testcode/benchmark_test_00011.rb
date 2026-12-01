@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "cgi"
 
 class BenchmarkTest00011 < Sinatra::Base
   before do
@@ -18,15 +19,13 @@ class BenchmarkTest00011 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00011" do
-    user_input = request.body.read
-    data = user_input.split(/[ \t]+/).join(" ")
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    eval(processed)
+    user_input = params[:q].to_s
+    data = CGI.unescape(user_input)
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans[data.to_s]
+    return halt 404, JSON.generate({ error: "not found" }) if plan.nil?
+    limit = plan.fetch(:requests)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ requests: limit })
   end
 end

@@ -11,9 +11,11 @@ class BenchmarkTest00287Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00287
-    user_input = request.body.read
-    data = format("%<value>s", value: user_input)
-    Rails.application.config.x.announcement = data.to_s
-    render json: { status: "ok" }
+    user_input = request.referer.to_s
+    data = sprintf("%s", user_input)
+    alphabet = [*"a".."z", *"A".."Z", *"0".."9"]
+    token = alphabet.sample(24).join
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO reset_tokens (account, token) VALUES (?, ?)", data.to_s, token]))
+    render json: { reset: "sent" }
   end
 end

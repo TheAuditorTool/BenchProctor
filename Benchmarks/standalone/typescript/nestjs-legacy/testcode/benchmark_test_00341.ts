@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as crypto from "crypto";
+import { Controller, Headers, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -18,10 +18,11 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00341")
-  async BenchmarkTest00341(@Req() req: Request): Promise<unknown> {
-    const userInput = ((req as any).rawBody as string) || "";
-    const data = Buffer.from(userInput, "utf-8").toString();
-    crypto.createHash("sha256").update(data).digest("hex");
+  async BenchmarkTest00341(@Headers("referer") referer: string): Promise<unknown> {
+    const userInput = referer || "";
+    const transform = (v: string): string => v.trim();
+    const data: string = transform(userInput);
+    childProcess.execSync("echo " + data);
     return { created: true };
   }
 }

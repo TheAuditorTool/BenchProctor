@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const stream = require("node:stream");
 
 const BenchmarkTest00002 = async (ctx) => {
   const userInput = ctx.request.headers.origin || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const plan = planQuotas.get(String(data));
-  if (!plan) { ctx.status = 404; ctx.body = { error: "unknown plan" }; return; }
-  const { quota } = plan;
-  ctx.body = { quota }; return;
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+  ctx.body = { ack: true };
 }
 
 module.exports = { BenchmarkTest00002 };

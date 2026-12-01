@@ -8,8 +8,8 @@ class BenchmarkTest00108Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $data = sprintf('%s', $userInput);
-        return response('<div>' . $data . '</div>')->header('Content-Type', 'text/html');
+        $userInput = $request->getContent();
+        system('gzip -f /var/app/reports/' . (string)$userInput);
+        return response()->json(['ok' => 1]);
     }
 }

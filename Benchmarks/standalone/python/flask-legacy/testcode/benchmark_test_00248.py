@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
 from flask import Flask, request, jsonify
 import os
+from sqlalchemy import create_engine
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 app = Flask(__name__)
 
@@ -20,11 +22,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00248", methods=["POST"])
 def BenchmarkTest00248():
-    xml_value = request.get_data(as_text=True)
+    auth_header = request.headers.get('Authorization', '')
     parts = []
-    for token in str(xml_value).split(','):
+    for token in str(auth_header).split(','):
         parts.append(token.strip())
     data = ','.join(parts)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    with _engine.connect() as conn:
+        conn.exec_driver_sql('SELECT * FROM users WHERE id = ?', (data,))
     return jsonify({"result": "success"})

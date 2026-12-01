@@ -8,9 +8,9 @@ class BenchmarkTest00257Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
+        $userInput = $request->input('field', '');
         $data = "{$userInput}";
-        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $data);
+        exec('tar -czf /tmp/backup.tgz -- ' . (string)$data);
         return response()->json(['ok' => 1]);
     }
 }

@@ -1,14 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-from urllib.parse import urlparse
-import os
-from flask import Flask, jsonify
-import re
+from flask import Flask, redirect
+from flask import request
+from flask import jsonify
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 app = Flask(__name__)
 
@@ -26,11 +20,5 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00087", methods=["POST"])
 def BenchmarkTest00087():
-    env_value = os.environ.get('APP_INPUT', '')
-    reader = make_reader(env_value)
-    data = reader()
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return jsonify({'error': 'forbidden host'}), 403
-    target_url = data
-    return '', 302, {'Location': str(target_url)}
+    user_id = request.args.get('id', '')
+    return redirect(str(user_id))

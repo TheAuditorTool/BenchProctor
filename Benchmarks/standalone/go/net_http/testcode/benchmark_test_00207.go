@@ -2,13 +2,21 @@
 package testcode
 
 import (
-	"context"
+	"bytes"
+	"html/template"
 	"net/http"
 	"strings"
 )
 
 func BenchmarkTest00207(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	data := strings.ReplaceAll(headerValue, "\x00", "")
-	r = r.WithContext(context.WithValue(r.Context(), ctxKeyData, data))
+	fieldValue := r.FormValue("field")
+	segments := strings.Split(fieldValue, ",")
+	data := strings.Join(segments, " ")
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Write(bioPage.Bytes())
 }

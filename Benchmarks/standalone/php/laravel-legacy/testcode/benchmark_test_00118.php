@@ -8,13 +8,12 @@ class BenchmarkTest00118Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $_coerced = max(0, min((int)$data, 1048576));
-        $boundedVal = $_coerced;
-        $quantity = (int) $boundedVal;
-        $lineTotal = intval($quantity * 1999);
-        return response()->json(['line_total_cents' => $lineTotal], 200);
+        $userInput = $request->header('Host', '');
+        $pending = explode(',', $userInput);
+        $data = '';
+        while (count($pending)) { $data = array_shift($pending); }
+        $checkedPath = '/var/app/data/' . basename($data);
+        file_put_contents((string)$checkedPath, 'data');
+        return response()->json(['ok' => 1]);
     }
 }

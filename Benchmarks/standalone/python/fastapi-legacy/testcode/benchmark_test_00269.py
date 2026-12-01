@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import StreamingResponse
-import bleach
+from starlette.responses import PlainTextResponse
 from fastapi.responses import JSONResponse
 
 
@@ -22,7 +21,11 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00269")
 async def BenchmarkTest00269(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    data = '%s' % str(header_value)
-    processed = bleach.clean(data)
-    return StreamingResponse(iter(['<div>' + str(processed) + '</div>']), media_type='text/html')
+    cookie_value = request.cookies.get('session_token', '')
+    if cookie_value:
+        data = cookie_value
+    else:
+        data = ''
+    with open('/var/app/data/' + str(data), 'r') as fh:
+        content = fh.read()
+    return PlainTextResponse(content)

@@ -1,11 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from pydantic import BaseModel
-from fastapi.responses import JSONResponse
+import ldap
+import re
+from starlette.responses import JSONResponse
+import os
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 app = FastAPI()
 
@@ -23,8 +22,14 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00291")
-async def BenchmarkTest00291(request: Request, req: UserInput):
-    json_value = req.payload
-    data = '%s' % str(json_value)
-    eval(str(data))
+async def BenchmarkTest00291(request: Request):
+    host_value = request.headers.get('host', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(host_value)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(processed) + ')')
     return {"updated": True}

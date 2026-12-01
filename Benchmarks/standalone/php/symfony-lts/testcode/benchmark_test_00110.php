@@ -11,10 +11,10 @@ class BenchmarkTest00110Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $digest = md5((string)$data);
+        $userInput = $request->query->get('id', '');
+        $data = hex2bin($userInput);
+        $quotedArg = escapeshellarg((string)$data);
+        exec('tar -czf /tmp/backup.tgz -- ' . (string)$quotedArg);
         return new JsonResponse(["committed" => true]);
     }
 }

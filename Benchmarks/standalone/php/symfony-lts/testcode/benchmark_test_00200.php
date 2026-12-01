@@ -11,11 +11,11 @@ class BenchmarkTest00200Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        $pending = explode(',', $userInput);
-        $data = '';
-        while (count($pending)) { $data = array_shift($pending); }
-        $digest = sha1((string)$data);
+        $userInput = $request->getContent();
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        ini_set('yaml.decode_php', '1');
+        $document = yaml_parse((string)$data);
         return new JsonResponse(["committed" => true]);
     }
 }

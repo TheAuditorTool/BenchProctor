@@ -2,24 +2,20 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"crypto/sha256"
 	"fmt"
-	"io"
 	"net/http"
-
-	"golang.org/x/crypto/md4"
 )
 
 func BenchmarkTest00055(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+	hostValue := r.Host
+	var data string
+	if len(hostValue) > 0 {
+		data = hostValue
+	} else {
+		data = "default"
 	}
-	rawBody := string(rawBytes)
-	data := fmt.Sprintf("%s", rawBody)
-	legacyDigest := md4.New()
-	legacyDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
+	sum := sha256.Sum256([]byte(data))
+	hashStr := fmt.Sprintf("%x", sum)
 	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

@@ -2,9 +2,11 @@
 package testcode
 
 import (
+	"crypto/sha512"
+	"encoding/hex"
+	"io"
+	"io/ioutil"
 	"net/http"
-	"os/exec"
-	"strings"
 )
 
 func BenchmarkTest00149(w http.ResponseWriter, r *http.Request) {
@@ -12,14 +14,18 @@ func BenchmarkTest00149(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	capture := func() string { return strings.TrimSpace(uaValue) }
-	data := capture()
-	cmd := exec.Command("sh", "-c", "echo "+data)
-	output, err := cmd.CombinedOutput()
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	w.Write(output)
+	rawBody := string(rawBytes)
+	var data string
+	if rawBody != "" {
+		data = rawBody
+	}
+	digest := sha512.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

@@ -1,8 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-import re
-from flask import Flask, request, jsonify
+import secrets
+from dataclasses import dataclass
+from flask import Flask, jsonify
+from app_runtime import db
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = Flask(__name__)
 
@@ -18,12 +24,11 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00218", methods=["POST"])
-def BenchmarkTest00218():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    data = json_value if json_value else 'default'
-    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    subprocess.Popen('echo ' + str(processed), shell=True).wait()
-    return jsonify({"result": "success"})
+@app.route("/BenchmarkTest00218/<path_param>", methods=["POST"])
+def BenchmarkTest00218(path_param):
+    path_value = path_param
+    form = FormData(payload=path_value)
+    data = form.payload
+    token = secrets.token_bytes(16).hex()
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return jsonify({'reset': 'sent'}), 200

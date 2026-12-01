@@ -1,14 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.utils.safestring import mark_safe
-from django.http import HttpResponse
-import html
+from django.http import JsonResponse
 
 
 def BenchmarkTest00052(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    parts = []
-    for token in str(header_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    processed = html.escape(data)
-    return HttpResponse(mark_safe('<div>' + str(processed) + '</div>'))
+    ua_value = request.META.get('HTTP_USER_AGENT', '')
+    data = '%s' % str(ua_value)
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    request.session.update({'data': str(processed)})
+    return JsonResponse({"saved": True})

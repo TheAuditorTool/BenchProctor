@@ -11,7 +11,11 @@ class BenchmarkTest00076Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00076
-    user_input = request.headers["Authorization"].to_s
-    render inline: "<p><%= raw comment %></p>", locals: { comment: user_input }
+    user_input = request.referer.to_s
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("aes-256-cbc"), OpenSSL::PKCS7::BINARY)
+    render json: { envelope: envelope.to_pem }
   end
 end

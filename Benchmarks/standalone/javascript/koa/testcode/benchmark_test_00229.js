@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const path = require("path");
 
 const BenchmarkTest00229 = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.parse("//user[name='" + parsedNum + "']").select({ node: usersDoc });
-  ctx.body = { ack: true };
+  const userInput = ctx.query.id || "";
+  const data = Buffer.from(userInput, "hex").toString();
+  const checkedPath = "/var/app/data/" + path.basename(data);
+  const fileContent = fs.readFileSync(checkedPath, "utf8");
+  ctx.body = fileContent;
 }
 
 module.exports = { BenchmarkTest00229 };

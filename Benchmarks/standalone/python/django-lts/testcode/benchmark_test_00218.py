@@ -1,12 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-import html
 from django.http import HttpResponse
 
 
 def BenchmarkTest00218(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    data = '%s' % (referer_value,)
-    processed = html.escape(data)
+    user_id = request.GET.get('id', '')
+    data = bytes.fromhex(user_id).decode('utf-8', 'ignore')
     resp = HttpResponse(content_type='text/html')
-    resp.write('<div>' + str(processed) + '</div>')
+    resp.write('<div>' + str(data) + '</div>')
     return resp

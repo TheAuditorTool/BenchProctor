@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Path;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use rand::rngs::OsRng;
 
-pub async fn benchmark_test_00144(Path(path_id): Path<String>) -> impl IntoResponse {
-    let path_value = path_id.clone();
-    let data = match path_value.chars().next() { Some(_) => path_value.clone(), None => "default".to_string() };
-    use rand::Rng;
-    let _token: u64 = OsRng.gen();
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+pub async fn benchmark_test_00144(headers: HeaderMap) -> impl IntoResponse {
+    let ua_value = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut data = String::new();
+    for token in ua_value.split(',') { data = token.to_string(); }
+    let _profile = std::collections::BTreeMap::from([("display_name".to_string(), data.clone()), ("profile_complete".to_string(), "true".to_string())]);
+    if let Ok(mut _session) = crate::shared::SESSION_STORE.lock() {
+        _session.extend(_profile);
+    }
     Json(serde_json::json!({"count": 0})).into_response()
 }

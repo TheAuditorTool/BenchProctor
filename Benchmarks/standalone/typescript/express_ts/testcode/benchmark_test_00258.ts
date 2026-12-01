@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import lodash from "lodash";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 
 export const BenchmarkTest00258 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const data = String(userInput).slice(0, 200);
-  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+  const userInput = (req.query.id as string) || "";
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  const _drizzle = drizzle({ client: new Database(":memory:") });
+  await _drizzle.all(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
+  res.json({ accepted: true });
 }

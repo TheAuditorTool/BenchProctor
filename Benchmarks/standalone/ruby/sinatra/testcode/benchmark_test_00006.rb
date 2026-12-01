@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open3"
+require "yaml"
 
 class BenchmarkTest00006 < Sinatra::Base
   before do
@@ -19,10 +19,9 @@ class BenchmarkTest00006 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00006" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    Open3.capture2e("echo " + data)
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    data = "#{user_input}"
+    YAML.unsafe_load(data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

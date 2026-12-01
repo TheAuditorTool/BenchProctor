@@ -2,16 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 namespace App\Http\Controllers;
 
-use Illuminate\Support\Facades\DB;
+use Illuminate\Http\Request;
 
 class BenchmarkTest00221Controller
 {
-    public function __invoke()
+    public function __invoke(Request $request)
     {
-        $userInput = file_get_contents('http://api.corp.lan/data');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        $rows = DB::table('users')->where('id', $data)->get();
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Custom-Header', '');
+        [$data] = [$userInput, 'http'];
+        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $processed = $data;
+        return response('<div>' . $processed . '</div>')->header('Content-Type', 'text/html');
     }
 }

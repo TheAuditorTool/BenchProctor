@@ -33,14 +33,11 @@ public class BenchmarkTest00187 {
     @GET
     @Path("/BenchmarkTest00187")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00187(@Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String envValue = java.util.Optional.ofNullable(System.getenv("APP_INPUT")).orElse("");
+    public Response BenchmarkTest00187(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String hostValue = host != null ? host : "";
         String data;
-        if (envValue.length() > 256) { data = envValue.substring(0, 256); }
-        else { data = envValue; }
-        ProcessBuilder pb = new ProcessBuilder(new String[]{"sh", "-c", "echo " + data});
-        pb.redirectErrorStream(true);
-        pb.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+        try { data = String.valueOf(Integer.parseInt(hostValue)); }
+        catch (NumberFormatException e) { data = hostValue; }
+        return Response.status(Response.Status.FOUND).header("Location", data).build();
     }
 }

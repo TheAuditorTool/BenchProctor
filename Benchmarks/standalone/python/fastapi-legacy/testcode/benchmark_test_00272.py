@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import HTMLResponse
-import html
+import io
+import xml.sax
 from fastapi.responses import JSONResponse
 
 
@@ -22,7 +22,13 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00272")
 async def BenchmarkTest00272(request: Request):
-    user_id = request.query_params.get('id', '')
-    data = str(user_id).replace('\x00', '')
-    processed = html.escape(data)
-    return HTMLResponse('<div>' + str(processed) + '</div>')
+    xml_value = (await request.body()).decode('utf-8')
+    parts = []
+    for token in str(xml_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, True)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return {"updated": True}

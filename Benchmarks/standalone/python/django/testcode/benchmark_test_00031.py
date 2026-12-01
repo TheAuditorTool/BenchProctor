@@ -1,12 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import urllib.request
+import io
+from lxml import etree
 
 
 def BenchmarkTest00031(request):
-    field_value = request.POST.get('field', '')
-    data = '{}'.format(field_value)
-    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
+    xml_value = request.body.decode('utf-8')
+    for _event, element in etree.iterparse(io.BytesIO(str(xml_value).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
+        element.clear()
     return JsonResponse({"saved": True})

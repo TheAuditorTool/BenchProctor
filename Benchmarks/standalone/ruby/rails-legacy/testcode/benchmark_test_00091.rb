@@ -12,9 +12,9 @@ class BenchmarkTest00091Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00091
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    reader = Nokogiri::XML::Reader(user_input) { |config| config.dtdload.noent }
-    values = reader.map { |node| node.value if node.value? }.compact
-    render json: { values: values }
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    data = format("%<value>s", value: user_input)
+    Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
+    render json: { status: "ok" }
   end
 end

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-from app_runtime import db
+import json
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -21,8 +21,7 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00097")
 async def BenchmarkTest00097(request: Request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = ' '.join(str(db_value).split())
-    resp = JSONResponse({'status': 'ok'})
-    resp.set_cookie('session', str(data), secure=True, httponly=True, samesite='Strict')
-    return resp
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    code = compile(str(graphql_var), '<rule>', 'exec')
+    exec(code)
+    return {"updated": True}

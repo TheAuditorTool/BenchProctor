@@ -2,9 +2,10 @@
 package testcode
 
 import (
-	"fmt"
+	"io/ioutil"
 	"net/http"
-	"net/url"
+	"path/filepath"
+	"strings"
 )
 
 func BenchmarkTest00155(w http.ResponseWriter, r *http.Request) {
@@ -12,18 +13,19 @@ func BenchmarkTest00155(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var dbValue string
-	DB.QueryRow("SELECT name FROM users LIMIT 1").Scan(&dbValue)
-	data := fmt.Sprintf("%s", dbValue)
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
-	}
-	upstream := upstreams[data]
-	if upstream == nil {
-		http.Error(w, "unknown service", http.StatusNotFound)
+	fieldValue := r.FormValue("field")
+	data := strings.ReplaceAll(fieldValue, "\x00", "")
+	baseDir := "/var/app/data"
+	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
+	if cleanPath != baseDir && !strings.HasPrefix(cleanPath, baseDir+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
 		return
 	}
-	upstreamHost := upstream.Host
-	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
+	checkedPath := cleanPath
+	content, err := ioutil.ReadFile(checkedPath)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Write(content)
 }

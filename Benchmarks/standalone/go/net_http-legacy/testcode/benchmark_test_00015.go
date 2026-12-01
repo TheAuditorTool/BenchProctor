@@ -2,6 +2,7 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
 	"strings"
 )
@@ -11,13 +12,7 @@ func BenchmarkTest00015(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	data := strings.Join(strings.FieldsFunc(authHeader, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
+	pathValue := strings.TrimPrefix(r.URL.Path, "/api/")
+	data := strings.ReplaceAll(pathValue, "\x00", "")
+	r = r.WithContext(context.WithValue(r.Context(), ctxKeyData, data))
 }

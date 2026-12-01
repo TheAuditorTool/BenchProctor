@@ -1,10 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, Response
-from flask import request
-from flask import jsonify
+import os
+from flask import Flask, make_response
+from dataclasses import dataclass
+from flask import request, jsonify
+import urllib.parse
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -20,8 +28,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00307", methods=["POST"])
 def BenchmarkTest00307():
-    cookie_value = request.cookies.get('session_token', '')
-    data = ' '.join(str(cookie_value).split())
-    resp = Response(mimetype='text/html')
-    resp.stream.write('<div>' + str(data) + '</div>')
+    field_value = request.form.get('field', '')
+    form = FormData(payload=field_value)
+    data = form.payload
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
     return resp

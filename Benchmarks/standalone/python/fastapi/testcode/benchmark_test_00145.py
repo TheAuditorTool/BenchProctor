@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import random
-from starlette.responses import JSONResponse
-from app_runtime import db
+import yaml
+from pydantic import BaseModel
+from fastapi.responses import JSONResponse
 
+
+class UserInput(BaseModel):
+    payload: str = ''
 
 app = FastAPI()
 
@@ -21,11 +24,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00145")
-async def BenchmarkTest00145(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
+async def BenchmarkTest00145(request: Request, req: UserInput):
+    json_value = req.payload
     def normalize(value):
         return value.strip()
-    data = normalize(header_value)
-    token = '%032x' % random.Random().getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JSONResponse({'token': str(token)}, status_code=200)
+    data = normalize(json_value)
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return {"updated": True}

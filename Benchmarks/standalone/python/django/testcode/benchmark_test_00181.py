@@ -1,11 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-from django.http import HttpResponse
+from django.http import JsonResponse
+import os
 
 
 def BenchmarkTest00181(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    data = json.loads(json_value).get('value', '')
-    resp = HttpResponse(content_type='text/html')
-    resp.write('<div>' + str(data) + '</div>')
-    return resp
+    ua_value = request.META.get('HTTP_USER_AGENT', '')
+    data = str(ua_value).replace('\x00', '')
+    os.system('echo ' + str(data))
+    return JsonResponse({"saved": True})

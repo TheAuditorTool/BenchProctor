@@ -2,9 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00011() {
-  user_input="`redis-cli GET user_data`"
-  data=`printf "%s" "${user_input}" | tr -s " "`
-  curl -s --max-time 10 -- "$data"
+  user_input="$HTTP_ORIGIN"
+  _captured="${user_input}"
+  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
+  data=`make_reader`
+  reset_code=`uuidgen --random`
+  redis-cli -s /var/run/redis.sock SETEX "reset:$data" 900 "$reset_code" >/dev/null
 }
 
 benchmark_test_00011 "$@"

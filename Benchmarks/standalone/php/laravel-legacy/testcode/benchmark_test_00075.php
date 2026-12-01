@@ -8,14 +8,12 @@ class BenchmarkTest00075Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        if ($item === null) { return response()->json(["error" => "not found"], 404); }
-        $price = $item->getAttribute('price');
+        $userInput = $request->header('Referer', '');
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $_coerced = (float)$data;
+        $processed = $_coerced;
+        session(['data' => (string) $processed]);
         return response()->json(['ok' => 1]);
     }
 }

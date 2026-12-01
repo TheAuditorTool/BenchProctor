@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
 class BenchmarkTest00038Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,11 +12,12 @@ class BenchmarkTest00038Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00038
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    cookies[:session] = { value: data, secure: true, httponly: true, same_site: :strict }
-    render json: { status: "ok" }
+    user_input = request.body.read
+    _cipher = OpenSSL::Cipher.new("des-ede3-cbc")
+    _cipher.encrypt
+    _cipher.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, _cipher.key_len]
+    iv = _cipher.random_iv
+    ciphertext = iv + _cipher.update(user_input.to_s) + _cipher.final
+    render json: { ciphertext: Base64.strict_encode64(ciphertext) }
   end
 end

@@ -11,12 +11,14 @@ class BenchmarkTest00322Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00322
-    user_input = request.query_parameters[:q].to_s
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    session[:data] = parsed_bool.to_s
+    user_input = request.body.read
+    def _normalize_local(v)
+      v.to_s.strip
+    end
+    data = _normalize_local(user_input)
+    _coerced = Float(data, exception: false).to_s
+    parsed_num = _coerced
+    eval(parsed_num)
     render json: { status: "ok" }
   end
 end

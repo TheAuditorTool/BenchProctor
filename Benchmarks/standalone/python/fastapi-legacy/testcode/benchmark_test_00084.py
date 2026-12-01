@@ -1,15 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import json
+from starlette.responses import Response
 from fastapi.responses import JSONResponse
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = FastAPI()
 
@@ -28,8 +26,7 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00084")
 async def BenchmarkTest00084(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    data = RequestPayload(graphql_var).value
-    code = compile(str(data), '<rule>', 'exec')
-    exec(code)
-    return {"updated": True}
+    host_value = request.headers.get('host', '')
+    reader = make_reader(host_value)
+    data = reader()
+    return Response(status_code=302, headers={'Location': str(data)})

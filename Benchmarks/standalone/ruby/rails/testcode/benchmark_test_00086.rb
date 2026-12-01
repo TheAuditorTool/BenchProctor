@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "cgi/escape"
 
 class BenchmarkTest00086Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,8 +12,9 @@ class BenchmarkTest00086Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00086
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    content = File.read("/var/app/data/" + user_input)
-    render json: { content: content }
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    data = CGI.unescape(user_input)
+    JSON.parse(data, create_additions: true)
+    render json: { status: "ok" }
   end
 end

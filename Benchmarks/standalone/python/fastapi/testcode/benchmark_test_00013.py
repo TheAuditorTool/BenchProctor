@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import PlainTextResponse
-from fastapi.responses import JSONResponse
+import numpy as np
+from starlette.responses import JSONResponse
 
 
 app = FastAPI()
@@ -21,9 +21,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00013")
 async def BenchmarkTest00013(request: Request):
-    referer_value = request.headers.get('referer', '')
-    parts = str(referer_value).split(',')
-    data = ' '.join(parts)
-    with open('/var/app/data/' + str(data), 'r') as fh:
-        content = fh.read()
-    return PlainTextResponse(content)
+    xml_value = (await request.body()).decode('utf-8')
+    data, _sep, _rest = str(xml_value).partition('\x00')
+    quantity = int(str(data))
+    total_cents = np.int32(quantity) * np.int32(1999)
+    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)

@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "cgi/escape"
 
 class BenchmarkTest00018Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,9 +11,12 @@ class BenchmarkTest00018Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00018
-    user_input = params[:id].to_s
-    data = CGI.unescape(user_input)
-    JSON.parse(data)
-    render json: { status: "ok" }
+    user_input = request.headers["X-Custom-Header"].to_s
+    data = sprintf("%s", user_input)
+    unless %w[ls cat date whoami].include?(data.to_s)
+      render json: { error: "forbidden" }, status: 400
+      return
+    end
+    system(data.to_s)
   end
 end

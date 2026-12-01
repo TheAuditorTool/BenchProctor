@@ -11,13 +11,12 @@ class BenchmarkTest00146Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00146
-    user_input = ENV["APP_INPUT"] || ""
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    Rails.application.config.x.announcement = parsed_num.to_s
-    render json: { status: "ok" }
+    user_input = (params[:variables] || {})[:input].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    hasher = OpenSSL::Digest.new("SHA256")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
+    render json: { digest: digest }
   end
 end

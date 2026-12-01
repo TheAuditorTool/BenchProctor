@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
+import os
+from starlette.middleware.sessions import SessionMiddleware
 from fastapi import FastAPI, Request
-import random
-from starlette.responses import JSONResponse
-from app_runtime import db
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
+app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
 
 
 @app.middleware("http")
@@ -22,8 +23,12 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00150")
 async def BenchmarkTest00150(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    data = '%s' % str(ua_value)
-    token = random.randbytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JSONResponse({'token': str(token)}, status_code=200)
+    auth_header = request.headers.get('authorization', '')
+    kind = 'json' if str(auth_header).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(auth_header).strip()
+        case _:
+            data = str(auth_header)
+    request.session['data'] = str(data)
+    return {"updated": True}

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import java.sql.*;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
@@ -29,20 +30,20 @@ public class BenchmarkTest00207 {
             }
         } catch (java.sql.SQLException ignored) {}
     }
+    private static final class EntityManagers {
+        static final javax.persistence.EntityManagerFactory FACTORY = javax.persistence.Persistence.createEntityManagerFactory("appPU");
+    }
 
-    @PostMapping(path="/BenchmarkTest00207", consumes="multipart/form-data")
-    public void BenchmarkTest00207(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        String data = java.net.URLDecoder.decode(multipartValue, java.nio.charset.StandardCharsets.UTF_8);
-        String fetched;
-        try (java.sql.PreparedStatement ps = connection.prepareStatement("SELECT name FROM users WHERE id = ?")) {
-            ps.setString(1, data);
-            try (java.sql.ResultSet rs = ps.executeQuery()) {
-                fetched = rs.next() ? rs.getString("name") : null;
-            }
-        }
-        if (fetched == null) { response.sendError(404); return; }
-        response.setHeader("X-Name-Length", String.valueOf(fetched.length()));
+    @GetMapping("/BenchmarkTest00207")
+    public void BenchmarkTest00207(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String userId = id != null ? id : "";
+        java.io.StringWriter sw = new java.io.StringWriter();
+        new java.io.PrintWriter(sw).printf("%s", userId);
+        String data = sw.toString();
+        javax.persistence.EntityManager em = EntityManagers.FACTORY.createEntityManager();
+        em.createQuery("FROM User WHERE id = :id", Object.class)
+            .setParameter("id", data)
+            .getResultList();
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

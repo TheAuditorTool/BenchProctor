@@ -8,8 +8,14 @@ class BenchmarkTest00111Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $data = (!empty($userInput)) ? $userInput : '';
+        $userInput = $request->cookie('session_token', '');
+        $_prefix = strtolower(substr($userInput, 0, 1));
+        $data = '';
+        switch ($_prefix) {
+            case 'h': $data = strtolower($userInput); break;
+            case 'f': $data = strtoupper($userInput); break;
+            default: $data = trim($userInput); break;
+        }
         unlink('/var/app/data/' . $data);
         return response()->json(['ok' => 1]);
     }

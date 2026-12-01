@@ -9,20 +9,13 @@
 
 void benchmark_test_00099(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
+    const char *user_input = (argc > 1) ? argv[1] : "";
     char data[512];
     size_t _len = strlen(user_input);
     size_t _w = 0;
     while (_w < _len && _w < sizeof(data) - 1) { data[_w] = user_input[_w]; ++_w; }
     data[_w] = '\0';
-    const int _rec_size = 64;
-    int _count = atoi(data);
-    int _bytes = _count * _rec_size;
-    char *_recs = malloc((size_t)_bytes);
-    if (_recs) free(_recs);
+    unsigned int _seed = (unsigned int)time(NULL);
+    int _token = rand_r(&_seed);
+    printf("token for %s: %d\n", data, _token);
 }

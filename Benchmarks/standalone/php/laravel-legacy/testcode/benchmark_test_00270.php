@@ -8,10 +8,9 @@ class BenchmarkTest00270Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        eval((string)$data);
+        $userInput = $request->json('payload', '');
+        $data = str_replace("\0", '', $userInput);
+        json_decode($data, true);
         return response()->json(['ok' => 1]);
     }
 }

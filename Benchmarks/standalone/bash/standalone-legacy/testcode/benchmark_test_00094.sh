@@ -2,11 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00094() {
-  user_input="$HTTP_REFERER"
-  data=""
-  while IFS= read -r line || [ -n "$line" ]; do data+="$line"$'\n'; done <<< "$user_input"
-  data="${data%$'\n'}"
-  printf '%s' "$data" | openssl enc -aes-256-ecb -pbkdf2 -iter 600000 -pass env:DATA_ENC_KEY -out /var/app/run/record.enc
+  user_input="$1"
+  _first_line() { IFS= read -r _line; printf '%s' "$_line"; }
+  data=`printf "%s\n" "${user_input}" | _first_line`
+  cat "/var/app/data/$data"
 }
 
 benchmark_test_00094 "$@"

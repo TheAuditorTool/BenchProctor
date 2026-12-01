@@ -2,8 +2,7 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstring>
-#include <unistd.h>
+#include <regex>
 #include <unordered_map>
 
 namespace httplib {
@@ -18,6 +17,7 @@ struct Response {
     void set_header(const std::string &key, const std::string &val);
     void set_redirect(const std::string &url, int status);
     int status;
+    std::string body;
 };
 struct Result {};
 struct Client {
@@ -26,23 +26,12 @@ struct Client {
 };
 }
 
-void benchmark_test_00313(const httplib::Request &, httplib::Response &res)
+void benchmark_test_00313(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input;
-    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(_fp);
-    }
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) data.push_back(_c);
-    char *_dst = new char[16];
-    std::strncpy(_dst, data.c_str(), 15);
-    _dst[15] = '\0';
-    delete[] _dst;
+    std::string user_input = req.path_params.at("id");
+    static const std::regex _re("^[a-zA-Z0-9 _.#~\\-]+$");
+    std::string arg = std::regex_match(user_input, _re) ? user_input : std::string("default");
+    std::string _path = std::string("/var/app/data/") + arg;
+    std::remove(_path.c_str());
     res.set_content("ok", "text/plain");
 }

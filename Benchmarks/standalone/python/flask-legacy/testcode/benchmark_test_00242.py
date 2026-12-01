@@ -1,7 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from app_runtime import db
 from flask import Flask, jsonify
+import os
+import hashlib
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = Flask(__name__)
 
@@ -17,8 +25,11 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00242", methods=["POST"])
-def BenchmarkTest00242():
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = bytes.fromhex(db_value).decode('utf-8', 'ignore')
-    return '<div>' + str(data) + '</div>'
+@app.route("/BenchmarkTest00242/<path_param>", methods=["POST"])
+def BenchmarkTest00242(path_param):
+    path_value = path_param
+    reader = make_reader(path_value)
+    data = reader()
+    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
+    return jsonify({'length': len(ciphertext)}), 200

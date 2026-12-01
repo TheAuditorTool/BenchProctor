@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask import Flask, request, jsonify
-import json
+from app_runtime import db
 
 
 app = Flask(__name__)
@@ -19,15 +19,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00200", methods=["POST"])
 def BenchmarkTest00200():
-    upload_name = request.files['upload'].filename
-    try:
-        data = json.loads(upload_name).get('value', upload_name)
-    except (json.JSONDecodeError, AttributeError):
-        data = upload_name
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    processed = _coerced
-    exec(str(processed))
+    auth_header = request.headers.get('Authorization', '')
+    strip_value = lambda v: v.strip()
+    data = strip_value(auth_header)
+    db.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
     return jsonify({"result": "success"})

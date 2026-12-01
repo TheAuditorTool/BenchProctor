@@ -1,8 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import base64
-import pickle
+from dataclasses import dataclass
+from flask import Flask, jsonify
+import ctypes
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = Flask(__name__)
 
@@ -18,9 +23,11 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00206", methods=["POST"])
-def BenchmarkTest00206():
-    referer_value = request.headers.get('Referer', '')
-    data = '%s' % str(referer_value)
-    pickle.loads(base64.b64decode(data))
-    return jsonify({"result": "success"})
+@app.route("/BenchmarkTest00206/<path_param>", methods=["POST"])
+def BenchmarkTest00206(path_param):
+    path_value = path_param
+    form = FormData(payload=path_value)
+    data = form.payload
+    requested = int(str(data))
+    wrapped = ctypes.c_int32(requested + 1).value
+    return jsonify({'wrapped': wrapped}), 200

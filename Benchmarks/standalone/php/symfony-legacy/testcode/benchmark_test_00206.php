@@ -3,7 +3,7 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
 #[Route('/BenchmarkTest00206', methods: ['POST'])]
@@ -11,10 +11,12 @@ class BenchmarkTest00206Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
+        $userInput = $request->request->get('field', '');
+        $pending = explode(',', $userInput);
         $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        $processed = htmlspecialchars($data, ENT_QUOTES, 'UTF-8');
-        return new Response('<div>' . $processed . '</div>', 200, ['Content-Type' => 'text/html']);
+        while (count($pending)) { $data = array_shift($pending); }
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $data . "']");
+        return new JsonResponse(["committed" => true]);
     }
 }

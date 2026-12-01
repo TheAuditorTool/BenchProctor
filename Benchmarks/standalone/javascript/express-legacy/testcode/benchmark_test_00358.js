@@ -1,16 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
 
 async function BenchmarkTest00358(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
-  xpath.select("//user[name='" + data + "']", xmlDoc);
-  res.json({ done: true });
+  const userInput = req.headers["x-custom-header"] || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  res.set("Content-Type", "text/html; charset=utf-8");
+  res.end("<section>" + data + "</section>"); return;
 }
 
 module.exports = { BenchmarkTest00358 };

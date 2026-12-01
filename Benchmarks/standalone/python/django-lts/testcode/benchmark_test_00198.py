@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import hashlib
-from app_runtime import db
+from django.http import HttpResponse
 
 
 def BenchmarkTest00198(request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = bytes.fromhex(db_value).decode('utf-8', 'ignore')
-    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+    raw_body = request.body.decode('utf-8')
+    parts = str(raw_body).split(',')
+    data = ' '.join(parts)
+    resp = HttpResponse(status=302)
+    resp['Location'] = str(data)
+    return resp

@@ -6,9 +6,8 @@ import re
 
 
 def BenchmarkTest00242(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    parts = str(header_value).split(',')
-    data = ' '.join(parts)
+    origin_value = request.META.get('HTTP_ORIGIN', '')
+    data = '%s' % (origin_value,)
     parsed = urlparse(data)
     if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
         return JsonResponse({'error': 'forbidden host'}, status=403)

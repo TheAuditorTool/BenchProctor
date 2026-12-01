@@ -2,15 +2,21 @@
 package testcode
 
 import (
+	"crypto/sha512"
+	"encoding/hex"
+	"io"
 	"net/http"
 	"strings"
 )
 
 func BenchmarkTest00198(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	capture := func() string { return strings.TrimSpace(authHeader) }
-	data := capture()
-	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	w.Header().Add("Set-Cookie", sessionCookie.String())
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	pathValue := strings.TrimPrefix(r.URL.Path, "/api/")
+	var data string
+	if pathValue != "" {
+		data = pathValue
+	}
+	digest := sha512.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

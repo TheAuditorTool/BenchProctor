@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
 
 export const BenchmarkTest00011 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.cookies?.session_token as string) || "";
-  const data = decodeURIComponent(userInput);
-  fs.unlinkSync("/var/app/data/" + data);
-  res.json({ accepted: true });
+  const userInput = (req.query.id as string) || "";
+  const data = nodeUtil.format("%s", userInput);
+  const token = crypto.randomInt(2 ** 47).toString(36) + crypto.randomInt(2 ** 47).toString(36) + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }

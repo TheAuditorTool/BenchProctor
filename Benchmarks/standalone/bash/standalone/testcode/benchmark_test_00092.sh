@@ -2,13 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00092() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  user_input="$HTTP_COOKIE"
   if _parsed=$(printf "%d" "${user_input}" 2>/dev/null); then
     data="$_parsed"
   else
     data="${user_input}"
   fi
-  printf '%s' "$data" | xmllint --stream --noent --nonet -
+  printf '%s' "$data" | sha1sum
 }
 
 benchmark_test_00092 "$@"

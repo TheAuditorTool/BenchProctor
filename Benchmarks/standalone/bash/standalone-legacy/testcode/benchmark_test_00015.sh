@@ -2,10 +2,14 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00015() {
-  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
-  normalize() { local _v="$1"; printf "%s" "$_v" | tr -d "\r\n"; }
-  data=`normalize "$user_input"`
-  printf '%s' "$data" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo AES256 -o /var/app/run/record.gpg 3<<<"$DATA_ENC_KEY"
+  user_input="$HTTP_AUTHORIZATION"
+  data=""
+  IFS="," read -ra _tokens <<< "${user_input}"
+  for token in "${_tokens[@]}"; do data="$token"; done
+  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
+  quantity=$data
+  local -i total_cents=quantity*1299
+  printf 'order total: %d cents\n' "$total_cents"
 }
 
 benchmark_test_00015 "$@"

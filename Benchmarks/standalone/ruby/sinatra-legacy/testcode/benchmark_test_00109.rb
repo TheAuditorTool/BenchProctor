@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "cgi"
 
 class BenchmarkTest00109 < Sinatra::Base
   before do
@@ -18,9 +19,9 @@ class BenchmarkTest00109 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00109" do
-    user_input = request.body.read
-    data = user_input ? user_input : ''
-    JSON.parse(data, create_additions: true)
+    user_input = params[:field].to_s
+    data = CGI.unescape(user_input)
+    Object.new.instance_eval(data.to_s)
     content_type :json
     JSON.generate({ status: "ok" })
   end

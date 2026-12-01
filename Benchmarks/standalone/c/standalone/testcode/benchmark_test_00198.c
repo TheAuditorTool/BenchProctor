@@ -6,6 +6,7 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
 typedef struct ldap LDAP;
 typedef struct ldapmsg LDAPMessage;
@@ -21,16 +22,26 @@ extern int ldap_search_ext(LDAP *_ld, const char *_base, int _scope, const char 
 extern int ldap_result(LDAP *_ld, int _msgid, int _all, void *_tmo, LDAPMessage **_res);
 extern int ldap_msgfree(LDAPMessage *_msg);
 extern int ldap_unbind_ext_s(LDAP *_ld, void *_sc, void *_cc);
-struct c_payload { const char *value; };
 
 void benchmark_test_00198(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
-    if (user_input == NULL) user_input = "";
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    const char *user_input = user_input_buf;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    regex_t _re;
+    const char *arg = data;
+    if (regcomp(&_re, "^[a-zA-Z0-9 #%._-]+$", REG_EXTENDED) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) != 0) arg = "config";
+        regfree(&_re);
+    }
     LDAP *_ld = NULL;
     const char *_ldap_url = getenv("LDAP_URL");
     ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
@@ -38,7 +49,7 @@ void benchmark_test_00198(int argc, char **argv)
     ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
     ldap_simple_bind_s(_ld, NULL, NULL);
     char _filter[512];
-    snprintf(_filter, sizeof(_filter), "(mail=%s)", data);
+    snprintf(_filter, sizeof(_filter), "(mail=%s)", arg);
     int _msgid = 0;
     ldap_search_ext(_ld, "ou=people,dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter, NULL, 0, NULL, NULL, NULL, 0, &_msgid);
     LDAPMessage *_res = NULL;

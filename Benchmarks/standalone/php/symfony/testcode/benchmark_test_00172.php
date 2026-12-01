@@ -11,8 +11,10 @@ class BenchmarkTest00172Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $content = file_get_contents('/var/app/data/' . (string)$userInput);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        [$data] = [$userInput, 'http'];
+        $quantity = (int) $data;
+        $lineTotal = intval($quantity * 1999);
+        return new JsonResponse(['line_total_cents' => $lineTotal], 200);
     }
 }

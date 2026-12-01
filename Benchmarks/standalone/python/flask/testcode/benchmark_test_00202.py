@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+from flask import Flask, abort
+from flask import redirect
+from flask import request
+from flask import jsonify
 
 
 app = Flask(__name__)
@@ -18,7 +21,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00202", methods=["POST"])
 def BenchmarkTest00202():
-    xml_value = request.get_data(as_text=True)
-    code = compile(str(xml_value), '<rule>', 'exec')
-    exec(code)
-    return jsonify({"result": "success"})
+    raw_body = request.get_data(as_text=True)
+    strip_value = lambda v: v.strip()
+    data = strip_value(raw_body)
+    abort(redirect(str(data)))

@@ -8,10 +8,13 @@ class BenchmarkTest00316Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        system('gzip -f /var/app/reports/' . (string)$data);
+        $userInput = $request->json('payload', '');
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        $catalog = new \DOMDocument();
+        $catalog->load('/var/app/data/catalog.xml');
+        $item = $catalog->getElementById((string)$data);
+        $price = $item->getAttribute('price');
         return response()->json(['ok' => 1]);
     }
 }

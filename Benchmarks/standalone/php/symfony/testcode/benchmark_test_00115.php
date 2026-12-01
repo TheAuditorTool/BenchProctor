@@ -12,8 +12,14 @@ class BenchmarkTest00115Controller
     public function __invoke(Request $request)
     {
         $userInput = $request->headers->get('Host', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        eval((string)$data);
+        [$data] = [$userInput, 'http'];
+        $_coerced = (float)$data;
+        $processed = $_coerced;
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $processed . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
         return new JsonResponse(["committed" => true]);
     }
 }

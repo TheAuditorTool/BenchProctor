@@ -1,17 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, session
-from dataclasses import dataclass
-from flask import request, jsonify
+import markdown
+import bleach
+from flask import Flask, request
+from flask import render_template_string
+from flask import jsonify
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -27,10 +22,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00283", methods=["POST"])
 def BenchmarkTest00283():
-    user_id = request.args.get('id', '')
-    form = FormData(payload=user_id)
-    data = form.payload
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    session['data'] = str(processed)
-    return jsonify({"result": "success"})
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    data = '%s' % (json_value,)
+    processed = bleach.clean(markdown.markdown(data))
+    return render_template_string('<div>{{ value|safe }}</div>', value=str(processed))

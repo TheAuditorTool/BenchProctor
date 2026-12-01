@@ -12,8 +12,13 @@ class BenchmarkTest00261Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00261
-    user_input = Comment.first&.text.to_s
-    data = format("%<value>s", value: user_input)
+    user_input = request.body.read
+    _prefix = user_input[0,1].downcase
+    data = case _prefix
+           when 'h' then user_input.downcase
+           when 'f' then user_input.upcase
+           else user_input.strip
+           end
     reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
     values = reader.map { |node| node.value if node.value? }.compact
     render json: { values: values }

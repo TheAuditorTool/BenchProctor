@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "yaml"
 
 class BenchmarkTest00264Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,13 +11,11 @@ class BenchmarkTest00264Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00264
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    YAML.unsafe_load(data)
-    render json: { status: "ok" }
+    user_input = request.query_parameters[:q].to_s
+    data = ''
+    user_input.split(',').each { |token| data = token }
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
+    render json: { envelope: envelope.to_pem }
   end
 end

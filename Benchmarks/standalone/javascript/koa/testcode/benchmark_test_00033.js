@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const http = require("http");
+const libxmljs = require("libxmljs");
 
 const BenchmarkTest00033 = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  http.get(data);
+  const userInput = ctx.request.rawBody || "";
+  const data = `${userInput}`;
+  await libxmljs.parseXmlAsync(String(data), { replaceEntities: false });
   ctx.body = { ack: true };
 }
 

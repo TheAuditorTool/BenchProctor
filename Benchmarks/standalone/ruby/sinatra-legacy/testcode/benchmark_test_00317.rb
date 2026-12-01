@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "socket"
 
 class BenchmarkTest00317 < Sinatra::Base
   before do
@@ -18,17 +19,11 @@ class BenchmarkTest00317 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00317" do
-    user_input = params[:q].to_s
-    _prefix = user_input[0,1].downcase
-    data = case _prefix
-           when 'h' then user_input.downcase
-           when 'f' then user_input.upcase
-           else user_input.strip
-           end
-    hasher = OpenSSL::Digest.new("MD5")
-    hasher.update(data.to_s)
-    digest = hasher.hexdigest
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    TCPSocket.new(URI.parse(data.to_s).host, 80).close
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ status: "ok" })
   end
 end

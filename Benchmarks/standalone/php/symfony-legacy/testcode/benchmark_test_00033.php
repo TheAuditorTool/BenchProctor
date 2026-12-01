@@ -11,9 +11,12 @@ class BenchmarkTest00033Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $data = str_replace("\0", '', $userInput);
-        shell_exec('bash -c "grep -r ' . $data . ' /var/app/logs"');
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $data = json_decode($userInput, true)['value'] ?? '';
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $data . "']");
         return new JsonResponse(["committed" => true]);
     }
 }

@@ -2,23 +2,30 @@
 package testcode
 
 import (
+	"bytes"
 	"fmt"
+	"html/template"
 	"net/http"
 	"regexp"
 	"strings"
 )
 
 func BenchmarkTest00218(w http.ResponseWriter, r *http.Request) {
-	var dbValue string
-	DB.QueryRow("SELECT name FROM users LIMIT 1").Scan(&dbValue)
+	uaValue := r.Header.Get("User-Agent")
 	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", dbValue)
+	fmt.Fprintf(&relayBuilder, "%s", uaValue)
 	data := relayBuilder.String()
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
 	processed := data
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, "<p>Results for %s</p>", processed)
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Write(bioPage.Bytes())
 }

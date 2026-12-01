@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import secrets
-from app_runtime import db
+import subprocess
 
 
 def BenchmarkTest00199(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    parts = str(header_value).split(',')
-    data = ' '.join(parts)
-    token = secrets.token_hex(32)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JsonResponse({'token': str(token)}, status=200)
+    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+    if auth_header:
+        data = auth_header
+    else:
+        data = ''
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
+    return JsonResponse({"saved": True})

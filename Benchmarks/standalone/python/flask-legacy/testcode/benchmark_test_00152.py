@@ -1,13 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from dataclasses import dataclass
-from flask import Flask, jsonify
+import requests
+from urllib.parse import urlparse
+from flask import Flask, request, jsonify
+import re
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 app = Flask(__name__)
 
@@ -23,13 +19,18 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00152/<path_param>", methods=["POST"])
-def BenchmarkTest00152(path_param):
-    path_value = path_param
-    form = FormData(payload=path_value)
-    data = form.payload
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
+@app.route("/BenchmarkTest00152", methods=["POST"])
+def BenchmarkTest00152():
+    referer_value = request.headers.get('Referer', '')
+    kind = 'json' if str(referer_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(referer_value).strip()
+        case _:
+            data = str(referer_value)
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return jsonify({'error': 'forbidden host'}), 403
+    target_url = data
+    requests.get(str(target_url), allow_redirects=False)
     return jsonify({"result": "success"})

@@ -11,11 +11,12 @@ class BenchmarkTest00307Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00307
-    user_input = request.headers["X-Forwarded-For"].to_s
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    JSON.parse(data, create_additions: true)
+    user_input = request.body.read
+    def _normalize_local(v)
+      v.to_s.strip
+    end
+    data = _normalize_local(user_input)
+    response.set_cookie("session", { value: data, httponly: true, same_site: :strict })
     render json: { status: "ok" }
   end
 end

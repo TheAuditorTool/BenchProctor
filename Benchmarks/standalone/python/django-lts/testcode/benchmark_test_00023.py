@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import secrets
-from app_runtime import db
+import json
+from pathlib import Path
 
 
 def BenchmarkTest00023(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    data = f'{cookie_value!s}'
-    token = secrets.token_bytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JsonResponse({'token': str(token)}, status=200)
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(json_value)
+    Path('/var/app/data/' + str(data)).write_text('data')
+    return JsonResponse({"saved": True})

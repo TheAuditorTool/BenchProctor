@@ -1,10 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from Crypto.Hash import SHA256
-from app_runtime import db
+import re
+import json
 
 
 def BenchmarkTest00104(request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    digest = SHA256.new(str(db_value).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    data = graphql_var if graphql_var else 'default'
+    match = re.match(r'^[^@]+@([^@]+)$', str(data))
+    if match is None:
+        return JsonResponse({'error': 'not an email address'}, status=400)
+    domain = match.group(1)
+    return JsonResponse({'domain': domain}, status=200)

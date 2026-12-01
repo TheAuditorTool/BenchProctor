@@ -1,13 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
 
 const BenchmarkTest00212 = async (ctx) => {
-  const userInput = (await require("./shared").mq.receive("app-events"));
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  net.connect(80, new URL(String(data)).hostname);
+  const userInput = ctx.request.headers.authorization || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  new Function("return (" + String(data) + ");")();
   ctx.body = { ack: true };
 }
 

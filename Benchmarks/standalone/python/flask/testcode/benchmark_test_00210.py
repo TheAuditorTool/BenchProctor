@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-import re
 from flask import Flask, request, jsonify
+import os
+from sqlalchemy import create_engine
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 app = Flask(__name__)
 
@@ -20,11 +22,13 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00210", methods=["POST"])
 def BenchmarkTest00210():
-    upload_name = request.files['upload'].filename
-    data = (lambda v: v.strip())(upload_name)
-    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(processed) + '"]')
+    header_value = request.headers.get('X-Custom-Header', '')
+    data = header_value if header_value else 'default'
+    try:
+        _coerced = int(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    processed = _coerced
+    with _engine.connect() as conn:
+        conn.exec_driver_sql('SELECT * FROM users WHERE id = ' + str(processed))
     return jsonify({"result": "success"})

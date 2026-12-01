@@ -2,14 +2,17 @@
 // SPDX-License-Identifier: Apache-2.0
 namespace App\Http\Controllers;
 
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class BenchmarkTest00338Controller
 {
-    public function __invoke()
+    public function __invoke(Request $request)
     {
-        $userInput = DB::selectOne('SELECT name FROM users LIMIT 1')->name;
-        $sessionCookie = cookie('session', (string)$userInput, 0, '/', null, false, true, false, 'strict');
-        return response()->json(['ok' => 1])->withCookie($sessionCookie);
+        $userInput = $request->json('payload', '');
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        DB::select('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        return response()->json(['ok' => 1]);
     }
 }

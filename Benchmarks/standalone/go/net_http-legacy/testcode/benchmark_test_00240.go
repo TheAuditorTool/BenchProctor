@@ -2,10 +2,10 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"crypto/rand"
+	"fmt"
+	"math/big"
 	"net/http"
-	"net/url"
-	"regexp"
 	"strings"
 )
 
@@ -14,23 +14,19 @@ func BenchmarkTest00240(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	data := authHeader
-	if _, after, ok := strings.Cut(authHeader, ","); ok {
-		data = after
-	}
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	cookieObj, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	targetUrl := data
-	resp, err := http.Get(targetUrl)
+	cookieValue := cookieObj.Value
+	data := strings.ReplaceAll(cookieValue, "\x00", "")
+	otpValue, err := rand.Int(rand.Reader, big.NewInt(1000000))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
+	otpCode := fmt.Sprintf("%06d", otpValue.Int64())
+	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", data, otpCode)
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
 }

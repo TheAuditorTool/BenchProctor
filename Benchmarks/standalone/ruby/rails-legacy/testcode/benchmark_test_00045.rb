@@ -11,9 +11,10 @@ class BenchmarkTest00045Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00045
-    user_input = Profile.first&.bio.to_s
-    data = user_input.gsub("\u0000", "")
-    content = File.read("/var/app/data/" + data)
-    render json: { content: content }
+    user_input = request.host.to_s
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    Object.new.instance_eval(data.to_s)
+    render json: { status: "ok" }
   end
 end

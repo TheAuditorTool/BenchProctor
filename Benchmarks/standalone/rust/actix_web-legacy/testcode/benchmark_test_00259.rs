@@ -2,11 +2,12 @@
 use actix_web::{HttpResponse, web};
 
 #[actix_web::post("/benchmark_test_00259")]
-pub async fn benchmark_test_00259(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    let mut pending: std::collections::VecDeque<String> = field_value.split(',').map(String::from).collect();
-    let mut data = String::new();
-    while let Some(item) = pending.pop_front() { data = item; }
-    tokio::fs::remove_file(format!("/var/app/data/{}", data)).await.ok();
+pub async fn benchmark_test_00259(body: web::Bytes) -> HttpResponse {
+    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    struct FormData { payload: String }
+    let data = FormData { payload: graphql_var.clone() }.payload;
+    let Some(at) = data.find('@') else { return HttpResponse::BadRequest().finish(); };
+    let mail_domain = &data[at + 1..];
+    let _ = mail_domain;
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

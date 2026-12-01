@@ -8,11 +8,10 @@ class BenchmarkTest00078Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+$#', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        shell_exec('bash -c "grep -r ' . $processed . ' /var/app/logs"');
+        $userInput = $request->cookie('session_token', '');
+        $outbound = new \GuzzleHttp\Psr7\Request('GET', (string)$userInput);
+        $http = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
+        $upstream = $http->send($outbound);
         return response()->json(['ok' => 1]);
     }
 }

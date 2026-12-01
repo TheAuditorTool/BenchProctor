@@ -8,13 +8,9 @@ class BenchmarkTest00229Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->input('multipart_field', '');
         [$data] = [$userInput, 'http'];
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        if ($item === null) { return response()->json(["error" => "not found"], 404); }
-        $price = $item->getAttribute('price');
+        file_get_contents((string)$data, false, stream_context_create(['http' => ['follow_location' => 0]]));
         return response()->json(['ok' => 1]);
     }
 }

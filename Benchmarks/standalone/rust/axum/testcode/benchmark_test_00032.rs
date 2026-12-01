@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
 pub async fn benchmark_test_00032(headers: HeaderMap) -> impl IntoResponse {
-    let ua_value = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = ua_value.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    let parser = pulldown_cmark::Parser::new(&data);
-    let mut md_rendered = String::new();
-    pulldown_cmark::html::push_html(&mut md_rendered, parser);
-    let processed = ammonia::clean(&md_rendered);
-    return ([("content-type", "text/html")], format!("<div>{}</div>", processed)).into_response();
+    let origin_value = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = origin_value.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !_RE_ENUM.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let processed = data.clone();
+    crate::shared::xpath_eval(&format!("//user[@id='{}']", processed));
+    Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
+import numpy as np
 from flask import Flask, request, jsonify
 
 
@@ -19,9 +19,13 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00277", methods=["POST"])
 def BenchmarkTest00277():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(forwarded_ip)
-    yaml.load(data, Loader=yaml.UnsafeLoader)
-    return jsonify({"result": "success"})
+    xml_value = request.get_data(as_text=True)
+    data = str(xml_value).replace('\x00', '')
+    try:
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    processed = _bounded
+    quantity = int(processed)
+    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
+    return jsonify({'total_cents': int(total_cents)}), 200

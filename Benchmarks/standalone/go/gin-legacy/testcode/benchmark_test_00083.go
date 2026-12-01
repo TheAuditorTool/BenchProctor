@@ -2,21 +2,27 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
-	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00083(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	headerValue := c.GetHeader("X-Custom-Header")
+	data := headerValue
+	if _, after, ok := strings.Cut(headerValue, ","); ok {
+		data = after
+	}
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if scanErr := row.Scan(&name); scanErr == nil {
+		result = &name
+	}
+	if result == nil {
+		c.String(404, "not found")
 		return
 	}
-	rawBody := string(rawBytes)
-	requested, _ := strconv.Atoi(rawBody)
-	wrapped := int32(requested + 1)
-	c.Header("X-Wrapped", strconv.Itoa(int(wrapped)))
+	c.JSON(http.StatusOK, map[string]string{"name": *result})
 }

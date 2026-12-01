@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
 
 class BenchmarkTest00245 < Sinatra::Base
   before do
@@ -19,16 +18,14 @@ class BenchmarkTest00245 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00245" do
-    user_input = params[:field].to_s
-    data = sprintf("%s", user_input)
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    data = user_input ? user_input : ''
+    unless data =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
     processed = data
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + processed.to_s + ")")
+    File.delete("/var/app/data/" + processed)
     content_type :json
     JSON.generate({ status: "ok" })
   end

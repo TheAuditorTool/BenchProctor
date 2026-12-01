@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import subprocess
 from fastapi.responses import JSONResponse
 
 
@@ -21,7 +20,7 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00049")
 async def BenchmarkTest00049(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    data = '{}'.format(header_value)
-    subprocess.run(['echo', data], shell=False)
+    auth_header = request.headers.get('authorization', '')
+    data = '%s' % str(auth_header)
+    eval(str(data))
     return {"updated": True}

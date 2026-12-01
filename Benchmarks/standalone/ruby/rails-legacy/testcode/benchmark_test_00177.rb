@@ -11,11 +11,9 @@ class BenchmarkTest00177Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00177
-    user_input = User.first&.name.to_s
-    data = sprintf("%s", user_input)
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    RubyVM::InstructionSequence.compile(parsed_bool.to_s).eval
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    data = "#{user_input}"
+    system("echo " + data)
     render json: { status: "ok" }
   end
 end

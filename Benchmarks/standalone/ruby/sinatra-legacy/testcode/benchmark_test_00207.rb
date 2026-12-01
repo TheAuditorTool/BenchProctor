@@ -3,9 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+require "digest"
 
 class BenchmarkTest00207 < Sinatra::Base
   before do
@@ -21,16 +19,11 @@ class BenchmarkTest00207 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00207" do
-    user_input = DB[:comments].first&.fetch(:text, "").to_s
-    data = "#{user_input}"
-    resolved = File.realpath(File.join("/var/app/data", data)) rescue nil
-    unless resolved && (resolved == "/var/app/data" || resolved.start_with?("/var/app/data/"))
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
-    end
-    checked_path = resolved
-    File.delete(checked_path)
+    user_input = params[:id].to_s
+    payload, _origin = user_input, 'http'
+    data = payload
+    digest = Digest::MD5.hexdigest(data.to_s)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ digest: digest })
   end
 end

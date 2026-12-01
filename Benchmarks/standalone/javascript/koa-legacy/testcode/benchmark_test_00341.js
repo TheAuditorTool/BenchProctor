@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 
 const BenchmarkTest00341 = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const data = decodeURIComponent(userInput);
-  const _desKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest().subarray(0, 24);
-  crypto.createCipheriv("des-ede3-ecb", _desKey, null).update(String(data));
+  const userInput = ctx.request.headers.authorization || "";
+  const { serialize } = require("cookie");
+  ctx.append(
+    "Set-Cookie",
+    serialize("session", String(userInput), { path: "/", httpOnly: true, sameSite: "strict", secure: true }),
+  );
   ctx.body = { ack: true };
 }
 

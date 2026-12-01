@@ -2,23 +2,23 @@
 package testcode
 
 import (
-	"crypto/sha1"
 	"encoding/hex"
-	"io"
+	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00157(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	var data string
-	for _, token := range strings.Split(uaValue, ",") {
-		data = token
+	userID := c.Query("id")
+	hexBytes, _ := hex.DecodeString(userID)
+	data := string(hexBytes)
+	query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
+	rows, err := DB.Query(query)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	digest := sha1.New()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	defer rows.Close()
+	c.JSON(200, gin.H{"code": "OK"})
 }

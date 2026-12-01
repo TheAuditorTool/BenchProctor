@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
+import yaml
 from flask import Flask, request, jsonify
-import ctypes
 
 
 app = Flask(__name__)
@@ -19,8 +19,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00319", methods=["POST"])
 def BenchmarkTest00319():
-    origin_value = request.headers.get('Origin', '')
-    data = origin_value if origin_value else 'default'
-    requested = int(str(data))
-    wrapped = ctypes.c_int32(requested + 1).value
-    return jsonify({'wrapped': wrapped}), 200
+    ua_value = request.headers.get('User-Agent', '')
+    data = ua_value if ua_value else 'default'
+    parsed = yaml.safe_load(data)
+    return jsonify({'parsed': str(parsed)}), 200

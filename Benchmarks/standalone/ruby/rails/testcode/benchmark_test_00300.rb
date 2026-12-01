@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
 
 class BenchmarkTest00300Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,12 +11,14 @@ class BenchmarkTest00300Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00300
-    user_input = request.referer.to_s
-    uri = URI.parse(user_input.to_s)
-    outbound = Net::HTTP::Get.new(uri)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = uri.scheme == "https"
-    reply = http.request(outbound)
-    render json: { upstream_status: reply.code.to_i }
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    def _normalize_local(v)
+      v.to_s.strip
+    end
+    data = _normalize_local(user_input)
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans[data.to_s]
+    limit = plan.fetch(:requests)
+    render json: { requests: limit }
   end
 end

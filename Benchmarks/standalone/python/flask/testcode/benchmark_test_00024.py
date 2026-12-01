@@ -1,11 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import base64
-from flask import Flask, request, jsonify
+import ldap
+from flask import Flask, jsonify
 import os
-from sqlalchemy import create_engine
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
 
@@ -21,10 +25,10 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00024", methods=["POST"])
-def BenchmarkTest00024():
-    cookie_value = request.cookies.get('session_token', '')
-    data = base64.b64decode(cookie_value).decode('utf-8', 'ignore')
-    with _engine.connect() as conn:
-        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(data) + "'")
+@app.route("/BenchmarkTest00024/<path_param>", methods=["POST"])
+def BenchmarkTest00024(path_param):
+    path_value = path_param
+    data = RequestPayload(path_value).value
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
     return jsonify({"result": "success"})

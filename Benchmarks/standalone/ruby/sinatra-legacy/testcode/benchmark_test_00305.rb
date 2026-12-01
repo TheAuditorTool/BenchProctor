@@ -18,10 +18,10 @@ class BenchmarkTest00305 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00305" do
-    user_input = params[:field].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    system("echo " + data)
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    settings.set(:announcement, data.to_s)
     content_type :json
     JSON.generate({ status: "ok" })
   end

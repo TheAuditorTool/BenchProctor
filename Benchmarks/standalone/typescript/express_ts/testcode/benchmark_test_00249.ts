@@ -2,7 +2,9 @@
 import { Request, Response } from "express";
 
 export const BenchmarkTest00249 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.host as string) || "";
-  const data = userInput != null ? userInput : '';
-  return res.status(302).set("Location", String(data)).end();
+  const userInput = (req.body?.payload as string) || "";
+  const transform = (v: string): string => v.trim();
+  const data: string = transform(userInput);
+  Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+  res.json({ accepted: true });
 }

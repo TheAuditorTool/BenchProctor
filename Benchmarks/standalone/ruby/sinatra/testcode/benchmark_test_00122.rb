@@ -18,9 +18,9 @@ class BenchmarkTest00122 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00122" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    data = "#{user_input}"
-    response.set_cookie(:session, { value: data, httponly: true, same_site: :strict })
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    data = JSON.parse(user_input)["value"] rescue ""
+    File.delete("/var/app/data/" + data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

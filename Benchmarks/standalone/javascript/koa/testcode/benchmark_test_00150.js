@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const libxmljs = require("libxmljs");
+const { db } = require("./shared");
 
 const BenchmarkTest00150 = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const data = Buffer.from(userInput, "utf-8").toString();
-  libxmljs.parseXml(data, { noent: true, dtdload: true, nonet: false });
+  const userInput = (ctx.request.files && ctx.request.files.file && ctx.request.files.file.name) || "";
+  const data = `${userInput}`;
+  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+  if (!row) { ctx.status = 404; ctx.body = {error:"not found"}; return; }
+  const value = row.name;
   ctx.body = { ack: true };
 }
 

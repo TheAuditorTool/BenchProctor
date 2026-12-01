@@ -11,10 +11,14 @@ class BenchmarkTest00088Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $data = sprintf('%s', $userInput);
-        $quotedArg = escapeshellarg((string)$data);
-        exec('tar -czf /tmp/backup.tgz ' . (string)$quotedArg);
+        $userInput = $request->cookies->get('session_token', '');
+        $_coerced = (float)$userInput;
+        $processed = $_coerced;
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $processed . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
         return new JsonResponse(["committed" => true]);
     }
 }

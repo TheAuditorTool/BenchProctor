@@ -2,9 +2,8 @@
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
-	"os"
-	"strconv"
 	"strings"
 
 	"github.com/antchfx/xmlquery"
@@ -15,26 +14,19 @@ func BenchmarkTest00034(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var commentText string
-	DB.QueryRow("SELECT text FROM comments LIMIT 1").Scan(&commentText)
-	capture := func() string { return strings.TrimSpace(commentText) }
-	data := capture()
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
+	jsonValue := reqBody.Payload
+	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
 	if xmlErr != nil {
 		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
 		return
 	}
-	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
-	if queryErr != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
+	xmlquery.FindOne(xmlDoc, "//user[@name='"+jsonValue+"']")
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

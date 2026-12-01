@@ -18,12 +18,15 @@ class BenchmarkTest00075 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00075" do
-    user_input = params[:q].to_s
-    data = "#{user_input}"
-    unless %w[ls cat date whoami].include?(data.to_s)
-      halt 400, JSON.generate({ error: "forbidden" })
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    data = user_input ? user_input : ''
+    unless data =~ /\A[a-zA-Z0-9_.%]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    IO.popen(["sh", "-c", data.to_s], &:read)
+    processed = data
+    system("echo " + processed)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

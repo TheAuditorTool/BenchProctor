@@ -18,12 +18,9 @@ class BenchmarkTest00334 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00334" do
-    user_input = request.body.read
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    domain = match[:domain].downcase
-    content_type :json
-    JSON.generate({ domain: domain })
+    user_input = request.cookies["session_token"].to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    content_type :html
+    erb "<p><%= comment %></p>", locals: { comment: data }
   end
 end

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
 #[actix_web::post("/benchmark_test_00133")]
-pub async fn benchmark_test_00133(req: HttpRequest) -> HttpResponse {
-    let referer_value = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    use std::fmt::Write;
+pub async fn benchmark_test_00133(body: web::Bytes) -> HttpResponse {
+    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let mut pending: std::collections::VecDeque<String> = graphql_var.split(',').map(String::from).collect();
     let mut data = String::new();
-    write!(&mut data, "{}", referer_value).ok();
-    use actix_web::Responder;
-    actix_web::web::Redirect::to(data.clone()).respond_to(&req).map_into_boxed_body()
+    while let Some(item) = pending.pop_front() { data = item; }
+    tokio::fs::remove_file(format!("/var/app/data/{}", data)).await.ok();
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

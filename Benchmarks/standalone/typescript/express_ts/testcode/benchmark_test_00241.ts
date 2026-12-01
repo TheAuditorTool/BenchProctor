@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeSerialize from "node-serialize";
+import * as shared from "./shared";
+const { db } = shared;
+import * as nodeUtil from "util";
 
 export const BenchmarkTest00241 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  nodeSerialize.unserialize(data);
+  const userInput = (req.headers["x-custom-header"] as string) || "";
+  const data = nodeUtil.format("%s", userInput);
+  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+  const value = (row as any).name;
   res.json({ accepted: true });
 }

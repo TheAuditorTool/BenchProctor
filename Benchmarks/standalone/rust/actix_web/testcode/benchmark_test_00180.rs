@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
-use url::Url;
+use actix_web::{HttpResponse, web};
 
 #[actix_web::post("/benchmark_test_00180")]
-pub async fn benchmark_test_00180(req: HttpRequest) -> HttpResponse {
-    let api_value = crate::shared::fetch_url("https://api.partner.example.com/v1/records");
-    let data = api_value.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    let parsed = Url::parse(&data).unwrap_or_else(|_| Url::parse("http://invalid").unwrap());
-    static _RE_HOST: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(api\\.priv\\.local|cdn\\.edgecdn\\.io)$").unwrap());
-    if !_RE_HOST.is_match(parsed.host_str().unwrap_or("")) { return HttpResponse::Forbidden().finish(); }
-    let target_url = data.clone();
-    use actix_web::Responder;
-    actix_web::web::Redirect::to(target_url.clone()).respond_to(&req).map_into_boxed_body()
+pub async fn benchmark_test_00180(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let field_value = form.get("field").cloned().unwrap_or_default();
+    let _prefix: String = field_value.chars().next().map(|c| c.to_lowercase().to_string()).unwrap_or_default();
+    let data = match _prefix.as_str() {
+        "h" => field_value.to_lowercase(),
+        "f" => field_value.to_uppercase(),
+        _ => field_value.trim().to_string(),
+    };
+    tokio::fs::remove_file(format!("/var/app/data/{}", data)).await.ok();
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

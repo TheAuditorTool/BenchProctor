@@ -18,16 +18,12 @@ class BenchmarkTest00029 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00029" do
-    user_input = request.body.read
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    unless data =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    data = sprintf("%s", user_input)
+    unless %w[ls cat date whoami].include?(data.to_s)
+      halt 400, JSON.generate({ error: "forbidden" })
       return
     end
-    processed = data
-    content = File.read("/var/app/data/" + processed)
-    content_type :json
-    JSON.generate({ content: content })
+    system(data.to_s)
   end
 end

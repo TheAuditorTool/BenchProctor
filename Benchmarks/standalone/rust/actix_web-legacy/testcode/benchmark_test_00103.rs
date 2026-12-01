@@ -13,10 +13,9 @@ pub async fn benchmark_test_00103(mut payload: actix_multipart::Multipart) -> Ht
         }
         _fname
     };
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(upload_name.clone());
-    let result: Option<String> = std::env::var(data.as_str()).ok();
-    let value = match result { Some(v) => v, None => return HttpResponse::NotFound().finish() };
-    let _ = value;
+    let (payload, _origin) = (upload_name.clone(), "http");
+    let data = payload;
+    use sha2::Digest;
+    let _ = sha2::Sha256::digest(data.as_bytes());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

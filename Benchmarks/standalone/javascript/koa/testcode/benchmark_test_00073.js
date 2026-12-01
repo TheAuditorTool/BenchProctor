@@ -2,13 +2,11 @@
 const fs = require("fs");
 
 const BenchmarkTest00073 = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const allowedFiles = new Set(["config.json", "index.html", "readme.md"]);
-  if (!allowedFiles.has(data)) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  const checkedPath = "/var/app/data/" + data;
-  fs.unlinkSync(checkedPath);
-  ctx.body = { ack: true };
+  const userInput = ctx.params.id || "";
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
+  ctx.body = fileContent;
 }
 
 module.exports = { BenchmarkTest00073 };

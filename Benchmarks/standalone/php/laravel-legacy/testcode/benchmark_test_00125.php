@@ -8,9 +8,10 @@ class BenchmarkTest00125Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
+        $userInput = $request->getContent();
         $transform = fn (string $v): string => trim($v);
         $data = $transform($userInput);
-        return response('<div>' . $data . '</div>')->header('Content-Type', 'text/html');
+        $claims = openssl_decrypt((string)$data, 'aes-256-ecb', getenv('DATA_ENC_KEY'));
+        return response()->json(['ok' => 1]);
     }
 }

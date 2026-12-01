@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import subprocess
-import re
+from django.http import HttpResponse
 
 
-def BenchmarkTest00179(request):
-    user_id = request.GET.get('id', '')
-    data = (lambda v: v.strip())(user_id)
-    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    subprocess.Popen('echo ' + str(processed), shell=True).wait()
-    return JsonResponse({"saved": True})
+def BenchmarkTest00179(request, path_param):
+    path_value = path_param
+    pending = list(str(path_value).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    resp = HttpResponse(status=302)
+    resp['Location'] = str(data)
+    return resp

@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import random
 from starlette.responses import JSONResponse
-from app_runtime import db
+from pydantic import Field, ValidationError, create_model
 
 
 app = FastAPI()
@@ -22,12 +21,16 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00149")
 async def BenchmarkTest00149(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    pending = list(str(xml_value).split(','))
+    ua_value = request.headers.get('user-agent', '')
+    pending = list(str(ua_value).split(','))
     collected = []
     while pending:
         collected.append(pending.pop(0).strip())
     data = ','.join(collected)
-    token = '%032x' % random.getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JSONResponse({'token': str(token)}, status_code=200)
+    try:
+        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.\\-]+$")))(value=str(data))
+    except ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    processed = data
+    request.app.state.active_tenant = str(processed)
+    return {"updated": True}

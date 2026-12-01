@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import secrets
+import io
+from lxml import etree
 from flask import Flask, request, jsonify
-import json
-from app_runtime import db
 
 
 app = Flask(__name__)
@@ -22,10 +21,6 @@ def _handle_unexpected(exc):
 @app.route("/BenchmarkTest00140", methods=["POST"])
 def BenchmarkTest00140():
     xml_value = request.get_data(as_text=True)
-    try:
-        data = json.loads(xml_value).get('value', xml_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = xml_value
-    token = secrets.token_bytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'token': str(token)}), 200
+    for _event, element in etree.iterparse(io.BytesIO(str(xml_value).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
+        element.clear()
+    return jsonify({"result": "success"})

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const vm = require("node:vm");
 
 async function BenchmarkTest00131(req, res) {
-  const userInput = req.headers.host || "";
-  const data = `${userInput}`;
-  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
-  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
+  const userInput = req.headers["x-custom-header"] || "";
+  const [data] = String(userInput).split(',');
+  vm.runInNewContext(String(data), { Math });
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00131 };

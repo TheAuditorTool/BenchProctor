@@ -2,26 +2,27 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
 	"os"
-	"strconv"
+	"regexp"
+	"strings"
 )
 
 func BenchmarkTest00106(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	var data string
-	if refererValue != "" {
-		data = refererValue
-	}
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	fieldValue := r.FormValue("field")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", fieldValue)
+	data := relayBuilder.String()
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	procState, err := proc.Wait()
+	processed := data
+	content, err := os.ReadFile("/var/app/data/" + processed)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	w.Write(content)
 }

@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
+require "nokogiri"
 
 class BenchmarkTest00080 < Sinatra::Base
   before do
@@ -20,9 +20,12 @@ class BenchmarkTest00080 < Sinatra::Base
   end
   post "/benchmark_test_00080" do
     user_input = request.body.read
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + user_input.to_s + "']")
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
     content_type :json
-    JSON.generate({ found: !account.nil? })
+    JSON.generate({ roles: roles.map(&:text) })
   end
 end

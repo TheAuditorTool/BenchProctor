@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import subprocess
-import base64
+import ctypes
 
 
 def BenchmarkTest00133(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    data = base64.b64decode(auth_header).decode('utf-8', 'ignore')
-    subprocess.run('echo ' + str(data), shell=True)
-    return JsonResponse({"saved": True})
+    multipart_value = request.POST.get('multipart_field', '')
+    data, _sep, _rest = str(multipart_value).partition('\x00')
+    count = int(str(data))
+    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
+    return JsonResponse({'allocated': len(records)}, status=200)

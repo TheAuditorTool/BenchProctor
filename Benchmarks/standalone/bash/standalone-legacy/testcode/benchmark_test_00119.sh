@@ -2,10 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00119() {
-  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
-  normalize() { local _v="$1"; printf "%s" "$_v" | tr -d "\r\n"; }
-  data=`normalize "$user_input"`
-  printf '%s' "$data" | xmllint --stream --nonet -
+  user_input="$HTTP_AUTHORIZATION"
+  printf -v data "%s" "${user_input}"
+  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  processed="$data"
+  ldapsearch -x -b "dc=example,dc=com" "uid=$processed"
 }
 
 benchmark_test_00119 "$@"

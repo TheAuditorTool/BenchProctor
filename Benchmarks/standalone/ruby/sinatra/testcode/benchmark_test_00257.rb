@@ -18,11 +18,12 @@ class BenchmarkTest00257 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00257" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    _coerced = %w[true 1 yes on].include?(user_input.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    RubyVM::InstructionSequence.compile(parsed_bool.to_s).eval
+    user_input = request.body.read
+    data = sprintf("%s", user_input)
+    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+    return halt 404, JSON.generate({ error: "not found" }) if match.nil?
+    domain = match[:domain].downcase
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ domain: domain })
   end
 end

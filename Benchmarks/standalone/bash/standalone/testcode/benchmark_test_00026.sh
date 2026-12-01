@@ -2,13 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00026() {
-  user_input="$(jq -r '.variables.input // empty' 2>/dev/null)"
-  if _parsed=$(printf "%d" "${user_input}" 2>/dev/null); then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  echo "data" > "/var/uploads/$data"
+  user_input="$(sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1)"
+  data=$(printf "%s" "$user_input")
+  printf '%s' "$data" | openssl dgst -md4 -provider legacy -provider default
 }
 
 benchmark_test_00026 "$@"

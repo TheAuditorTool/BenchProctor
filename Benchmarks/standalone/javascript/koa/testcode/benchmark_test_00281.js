@@ -2,11 +2,11 @@
 const childProcess = require("child_process");
 
 const BenchmarkTest00281 = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
+  const userInput = ctx.request.headers["x-custom-header"] || "";
   const data = `${userInput}`;
-  if (!["ls", "cat", "date", "whoami"].includes(data)) { ctx.status = 403; ctx.body = {error:'forbidden'}; return; }
-  const allowedBin = data;
-  childProcess.exec("echo " + allowedBin, (_err, stdout) => console.log(stdout));
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = data;
+  childProcess.spawn("echo " + processed, { shell: true, stdio: "inherit" });
   ctx.body = { ack: true };
 }
 

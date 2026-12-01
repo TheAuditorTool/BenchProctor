@@ -2,7 +2,13 @@
 from fastapi import FastAPI, Request
 from Crypto.Hash import SHA256
 from starlette.responses import JSONResponse
+import json
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = FastAPI()
 
@@ -21,7 +27,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00052")
 async def BenchmarkTest00052(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    data = '{}'.format(forwarded_ip)
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    reader = make_reader(graphql_var)
+    data = reader()
     digest = SHA256.new(str(data).encode()).hexdigest()
     return JSONResponse({'digest': str(digest)}, status_code=200)

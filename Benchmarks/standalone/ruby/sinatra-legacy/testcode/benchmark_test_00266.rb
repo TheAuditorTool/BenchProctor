@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
 class BenchmarkTest00266 < Sinatra::Base
   before do
@@ -18,16 +19,18 @@ class BenchmarkTest00266 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00266" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    data = "#{user_input}"
-    resolved = File.realpath(File.join("/var/app/data", data)) rescue nil
-    unless resolved && (resolved == "/var/app/data" || resolved.start_with?("/var/app/data/"))
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
-    end
-    checked_path = resolved
-    File.write(checked_path, "data")
+    user_input = request.body.read
+    data = ''
+    user_input.split(',').each { |token| data = token }
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      attr_reader :text
+      def characters(string)
+        (@text ||= +"") << string
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse(data) { |ctx| ctx.replace_entities = true }
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ text: handler.text })
   end
 end

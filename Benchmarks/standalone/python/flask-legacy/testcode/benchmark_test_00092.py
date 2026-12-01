@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, request, jsonify
+from flask import Flask, current_app
+from flask import request, jsonify
 
 
 app = Flask(__name__)
@@ -19,12 +19,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00092", methods=["POST"])
 def BenchmarkTest00092():
-    field_value = request.form.get('field', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(field_value)
-    if data not in ('ls', 'cat', 'date', 'whoami'):
-        return jsonify({'error': 'forbidden'}), 403
-    processed = data
-    os.system('echo ' + str(processed))
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    data = '%s' % (json_value,)
+    current_app.config['ACTIVE_TENANT'] = str(data)
     return jsonify({"result": "success"})

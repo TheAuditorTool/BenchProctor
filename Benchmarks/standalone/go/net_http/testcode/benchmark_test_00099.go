@@ -3,15 +3,12 @@ package testcode
 
 import (
 	"net/http"
-	"os"
+	"strings"
 )
 
 func BenchmarkTest00099(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	content, err := os.ReadFile("/var/app/data/" + authHeader)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	w.Write(content)
+	userID := r.URL.Query().Get("id")
+	data := strings.ReplaceAll(userID, "\x00", "")
+	trustedSettings.Store("partner_callback_host", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

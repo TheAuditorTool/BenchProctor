@@ -1,7 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+import urllib.request
+from urllib.parse import urlparse
+from flask import Flask, jsonify
 import re
 
+
+class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
 
 app = Flask(__name__)
 
@@ -17,12 +26,14 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00263", methods=["POST"])
-def BenchmarkTest00263():
-    user_id = request.args.get('id', '')
-    data = '{}'.format(user_id)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    exec(str(processed))
+@app.route("/BenchmarkTest00263/<path_param>", methods=["POST"])
+def BenchmarkTest00263(path_param):
+    path_value = path_param
+    parsed = urlparse(path_value)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", path_value) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return jsonify({'error': 'forbidden host'}), 403
+    target_url = path_value
+    outbound = urllib.request.Request(str(target_url), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(outbound, timeout=10) as upstream:
+        upstream.read()
     return jsonify({"result": "success"})

@@ -8,8 +8,12 @@ class BenchmarkTest00293Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        $data = vsprintf('%1$s', [$userInput]);
-        return redirect($data);
+        $userInput = $request->header('Referer', '');
+        $data = sprintf('%s', $userInput);
+        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $parsedBool = $_coerced;
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $parsedBool . "']");
+        return response()->json(['ok' => 1]);
     }
 }

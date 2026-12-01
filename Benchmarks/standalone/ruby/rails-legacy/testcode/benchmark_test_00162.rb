@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
 class BenchmarkTest00162Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,21 +11,11 @@ class BenchmarkTest00162Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00162
-    user_input = request.referer.to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9 _.%\-]+\z/ }
-    end.new
-    validator.value = data.to_s
-    unless validator.valid?
-      render json: { error: "invalid" }, status: 400
-      return
+    user_input = request.headers["X-Custom-Header"].to_s
+    def _normalize_local(v)
+      v.to_s.strip
     end
-    processed = data
-    IO.popen(["sh", "-c", "echo " + processed], &:read)
-    render json: { status: "ok" }
+    data = _normalize_local(user_input)
+    redirect_to data, allow_other_host: true
   end
 end

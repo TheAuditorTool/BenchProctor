@@ -11,13 +11,12 @@ class BenchmarkTest00230Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00230
-    user_input = request.headers["X-Forwarded-For"].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    content = File.read("/var/app/data/" + data)
-    render json: { content: content }
+    user_input = request.body.read
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans[data.to_s]
+    limit = plan.fetch(:requests)
+    render json: { requests: limit }
   end
 end

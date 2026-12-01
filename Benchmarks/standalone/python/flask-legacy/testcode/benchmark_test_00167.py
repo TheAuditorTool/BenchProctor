@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, jsonify
-from app_runtime import db
+from flask import Flask, request, jsonify
+from lxml import etree
 
 
 app = Flask(__name__)
@@ -19,8 +19,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00167", methods=["POST"])
 def BenchmarkTest00167():
-    with open('/tmp/data', 'r') as fh:
-        file_value = fh.read()
-    data = '%s' % str(file_value)
-    db.execute('SELECT * FROM "' + str(data).replace('"', '""') + '"')
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    data = f'{json_value!s}'
+    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
+    etree.fromstring(str(data).encode(), _parser)
     return jsonify({"result": "success"})

@@ -2,12 +2,12 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
 
 void benchmark_test_00030(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
+    const char *user_input_env = std::getenv("HTTP_REFERER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const char *_argv[] = { "/usr/bin/grep", user_input.c_str(), nullptr };
-    execv("/usr/bin/grep", const_cast<char *const *>(_argv));
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    std::cout << "Content-Type: text/html\r\n\r\n" << (std::string("<div class=\"comment\" data-author=\"") + data + "\">" + data + "</div>") << std::endl;
 }

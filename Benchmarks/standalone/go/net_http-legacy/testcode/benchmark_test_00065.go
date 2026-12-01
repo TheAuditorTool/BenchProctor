@@ -2,9 +2,8 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"net/url"
+	"os/exec"
 	"strings"
 )
 
@@ -13,15 +12,14 @@ func BenchmarkTest00065(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	hostValue := r.Host
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", hostValue)
-	data := relayBuilder.String()
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
+	fieldValue := r.FormValue("field")
+	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
+	data := applyPolicy(fieldValue)
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	upstream := upstreams[data]
-	upstreamHost := upstream.Host
-	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
+	w.Write(output)
 }

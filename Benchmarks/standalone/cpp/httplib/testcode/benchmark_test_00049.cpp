@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
+#include <cstdio>
+#include <unistd.h>
+#include <filesystem>
 #include <unordered_map>
 
 namespace httplib {
@@ -16,6 +18,7 @@ struct Response {
     void set_header(const std::string &key, const std::string &val);
     void set_redirect(const std::string &url, int status);
     int status;
+    std::string body;
 };
 struct Result {};
 struct Client {
@@ -24,16 +27,10 @@ struct Client {
 };
 }
 
-void benchmark_test_00049(const httplib::Request &, httplib::Response &res)
+void benchmark_test_00049(const httplib::Request &req, httplib::Response &res)
 {
-    const char *user_input_env = std::getenv("DB_ROW_VALUE");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = !user_input.empty() ? user_input : std::string();
-    const size_t _rec_size = 64;
-    long _count = std::strtol(data.c_str(), nullptr, 10);
-    if (_count <= 0 || _count > 65536) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    size_t _bytes = (size_t)_count * _rec_size;
-    char *_recs = new (std::nothrow) char[_bytes];
-    delete[] _recs;
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::string arg = std::string("/var/app/data/") + std::filesystem::path(user_input).filename().string();
+    if (FILE *_f = std::fopen(arg.c_str(), "w")) std::fclose(_f);
     res.set_content("ok", "text/plain");
 }

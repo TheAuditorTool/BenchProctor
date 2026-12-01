@@ -11,11 +11,10 @@ class BenchmarkTest00142Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        $data = str_replace("\0", '', $userInput);
+        $requested = (int) $data;
+        $allocated = (int) ($requested + 1);
+        return new JsonResponse(['allocated' => $allocated], 200);
     }
 }

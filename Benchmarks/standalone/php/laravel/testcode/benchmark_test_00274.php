@@ -9,8 +9,12 @@ class BenchmarkTest00274Controller
     public function __invoke(Request $request)
     {
         $userInput = $request->getContent();
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $userInput . "']");
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $data . "']");
         return response()->json(['ok' => 1]);
     }
 }

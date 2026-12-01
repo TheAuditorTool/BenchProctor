@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 import os
-from flask import Flask, request, jsonify
+from http.cookies import SimpleCookie
+from flask import Flask, make_response
+from flask import request, jsonify
 
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -19,11 +22,16 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00239", methods=["POST"])
 def BenchmarkTest00239():
-    cookie_value = request.cookies.get('session_token', '')
-    pending = list(str(cookie_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    os.unlink('/var/app/data/' + str(data))
-    return jsonify({"result": "success"})
+    origin_value = request.headers.get('Origin', '')
+    kind = 'json' if str(origin_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(origin_value).strip()
+        case _:
+            data = str(origin_value)
+    cookie = SimpleCookie()
+    cookie['session'] = str(data)
+    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.headers.add('Set-Cookie', cookie['session'].OutputString())
+    return resp

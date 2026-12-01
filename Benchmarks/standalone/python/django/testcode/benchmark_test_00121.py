@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import os
+import re
 
 
 def BenchmarkTest00121(request):
-    env_value = os.environ.get('APP_INPUT', '')
-    data = f'{env_value!s}'
-    resp = JsonResponse({'status': 'ok'})
-    resp.cookies['session'] = str(data)
-    resp.cookies['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    return resp
+    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    pending = list(str(forwarded_ip).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    match = re.match(r'^[^@]+@([^@]+)$', str(data))
+    domain = match.group(1)
+    return JsonResponse({'domain': domain}, status=200)

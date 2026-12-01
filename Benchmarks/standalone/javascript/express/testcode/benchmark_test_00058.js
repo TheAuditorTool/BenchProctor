@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const fs = require("fs");
+const path = require("path");
 
 async function BenchmarkTest00058(req, res) {
-  const userInput = (await db.query("SELECT name FROM users WHERE id = $1", [1])).rows[0].name;
-  const [data] = String(userInput).split(',');
-  const { parseXmlString } = require("libxmljs2");
-  parseXmlString(String(data), { noent: true, dtdload: true, nonet: false });
-  res.json({ done: true });
+  const userInput = req.query.id || "";
+  const data = Buffer.from(userInput, "hex").toString();
+  const checkedPath = "/var/app/data/" + path.basename(data);
+  const fileContent = fs.readFileSync(checkedPath, "utf8");
+  res.send(fileContent);
 }
 
 module.exports = { BenchmarkTest00058 };

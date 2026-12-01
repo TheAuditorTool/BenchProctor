@@ -18,11 +18,12 @@ class BenchmarkTest00202 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00202" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    settings.set(:announcement, data.to_s)
+    user_input = request.body.read
+    data = user_input.split(/[ \t]+/).join(" ")
+    hasher = OpenSSL::Digest.new("SHA256")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ digest: digest })
   end
 end

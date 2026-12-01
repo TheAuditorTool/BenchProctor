@@ -11,10 +11,12 @@ class BenchmarkTest00189Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00189
-    user_input = User.first&.name.to_s
+    user_input = request.body.read
     tokens = user_input.split(',')
     data = tokens.join(' ')
-    ActiveRecord::Base.connection.exec_query("SELECT * FROM users WHERE id = ?", "SQL", [ActiveRecord::Relation::QueryAttribute.new(nil, data, ActiveRecord::Type::Value.new)])
-    render json: { status: "ok" }
+    hasher = OpenSSL::Digest.new("SHA256")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
+    render json: { digest: digest }
   end
 end

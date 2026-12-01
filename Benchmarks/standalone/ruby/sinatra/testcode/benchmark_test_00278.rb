@@ -18,10 +18,16 @@ class BenchmarkTest00278 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00278" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
-    system("echo " + data)
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
+      data = user_input
+    end
+    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+    return halt 404, JSON.generate({ error: "not found" }) if match.nil?
+    domain = match[:domain].downcase
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ domain: domain })
   end
 end

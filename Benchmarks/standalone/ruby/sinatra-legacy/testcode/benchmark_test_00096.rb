@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "cgi"
 
 class BenchmarkTest00096 < Sinatra::Base
   before do
@@ -19,11 +18,11 @@ class BenchmarkTest00096 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00096" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    processed = CGI.escapeHTML(data)
-    content_type :html
-    "<div>" + processed + "</div>"
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    response.set_cookie(:session, { value: data, httponly: true, same_site: :strict })
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

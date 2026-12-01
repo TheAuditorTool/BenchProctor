@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request
-from flask import jsonify
+import ldap
+from flask import Flask, request, jsonify
+import os
 
 
 app = Flask(__name__)
@@ -19,6 +20,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00160", methods=["POST"])
 def BenchmarkTest00160():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    data = '%s' % str(graphql_var)
-    return '', 302, {'Location': str(data)}
+    user_id = request.args.get('id', '')
+    data = str(user_id).replace('\x00', '')
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return jsonify({"result": "success"})

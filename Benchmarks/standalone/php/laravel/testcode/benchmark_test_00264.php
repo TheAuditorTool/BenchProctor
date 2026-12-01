@@ -8,9 +8,10 @@ class BenchmarkTest00264Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $content = file_get_contents('/var/app/data/' . (string)$data);
+        $userInput = $request->json('variables.input', '');
+        $data = '';
+        foreach (explode(',', $userInput) as $token) { $data = $token; }
+        file_put_contents('/var/uploads/' . $data, 'data');
         return response()->json(['ok' => 1]);
     }
 }

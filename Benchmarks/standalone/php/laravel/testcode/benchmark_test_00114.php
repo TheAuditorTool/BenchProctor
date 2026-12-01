@@ -8,14 +8,10 @@ class BenchmarkTest00114Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        $pending = explode(',', $userInput);
+        $userInput = $request->json('variables.input', '');
         $data = '';
-        while (count($pending)) { $data = array_shift($pending); }
-        $_coerced = max(0, min((int)$data, 1048576));
-        $boundedVal = $_coerced;
-        $requested = (int) $boundedVal;
-        $allocated = $requested + 1;
-        return response()->json(['allocated' => $allocated], 200);
+        foreach (explode(',', $userInput) as $token) { $data = $token; }
+        \Symfony\Component\Yaml\Yaml::parse((string)$data);
+        return response()->json(['ok' => 1]);
     }
 }

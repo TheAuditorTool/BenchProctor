@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 async function BenchmarkTest00250(req, res) {
-  const userInput = req.params.id || "";
+  const userInput = req.headers.authorization || "";
   const data = `${userInput}`;
-  res.cookie("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const processed = data;
+  Object.assign(req.session, { data: String(processed), expiresAt: Date.now() + 900000 });
   res.json({ done: true });
 }
 

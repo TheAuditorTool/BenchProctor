@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 async function BenchmarkTest00007(req, res) {
-  const userInput = req.body.multipart_field || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  res.json({ done: true });
+  const userInput = req.params.id || "";
+  const _input = String(userInput);
+  let data;
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
+  return res.status(302).set("Location", String(data)).end();
 }
 
 module.exports = { BenchmarkTest00007 };

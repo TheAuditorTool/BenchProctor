@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
-from urllib.parse import urlparse
+import ldap
 from flask import Flask, request, jsonify
+import os
 import re
 
 
@@ -21,11 +21,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00199", methods=["POST"])
 def BenchmarkTest00199():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    data = f'{graphql_var!s}'
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return jsonify({'error': 'forbidden host'}), 403
-    target_url = data
-    requests.get(str(target_url))
+    ua_value = request.headers.get('User-Agent', '')
+    data = '%s' % str(ua_value)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(processed) + ')')
     return jsonify({"result": "success"})

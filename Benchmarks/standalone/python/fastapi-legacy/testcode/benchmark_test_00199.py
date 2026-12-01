@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import os
+import io
+import xml.sax
+import defusedxml.sax
 from fastapi import Form
-from starlette.responses import JSONResponse
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -23,11 +25,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 @app.post("/BenchmarkTest00199")
 async def BenchmarkTest00199(request: Request, field: str = Form('')):
     field_value = field
-    def normalize(value):
-        return value.strip()
-    data = normalize(field_value)
-    if data not in ('ls', 'cat', 'date', 'whoami'):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    processed = data
-    os.system('echo ' + str(processed))
+    strip_value = lambda v: v.strip()
+    data = strip_value(field_value)
+    parser = defusedxml.sax.make_parser()
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
     return {"updated": True}

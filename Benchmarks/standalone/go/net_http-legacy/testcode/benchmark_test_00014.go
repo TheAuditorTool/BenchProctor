@@ -3,8 +3,7 @@ package testcode
 
 import (
 	"net/http"
-	"net/url"
-	"regexp"
+	"os/exec"
 	"strings"
 )
 
@@ -13,13 +12,14 @@ func BenchmarkTest00014(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	data := func(v string) string { return strings.TrimSpace(v) }(userID)
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	refererValue := r.Header.Get("Referer")
+	trimField := func(v string) string { return strings.TrimSpace(v) }
+	data := trimField(refererValue)
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	targetUrl := data
-	http.Redirect(w, r, targetUrl, http.StatusFound)
+	w.Write(output)
 }

@@ -1,12 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from starlette.middleware.sessions import SessionMiddleware
 from fastapi import FastAPI, Request
+import os
 from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
-app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
 
 
 @app.middleware("http")
@@ -23,11 +21,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00215")
 async def BenchmarkTest00215(request: Request):
-    user_id = request.query_params.get('id', '')
-    pending = list(str(user_id).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    request.session['data'] = str(data)
+    auth_header = request.headers.get('authorization', '')
+    parts = []
+    for token in str(auth_header).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    os.system('echo ' + str(data))
     return {"updated": True}

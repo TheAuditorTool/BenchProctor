@@ -2,12 +2,13 @@
 use actix_web::{HttpResponse, web};
 
 #[actix_web::post("/benchmark_test_00171")]
-pub async fn benchmark_test_00171(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let user_id = query.get("id").cloned().unwrap_or_default();
-    let data = match user_id.chars().next() { Some(_) => user_id.clone(), None => "default".to_string() };
-    let parser = pulldown_cmark::Parser::new(&data);
-    let mut md_rendered = String::new();
-    pulldown_cmark::html::push_html(&mut md_rendered, parser);
-    let processed = ammonia::clean(&md_rendered);
-    return HttpResponse::Ok().content_type("text/html").body(format!("<div>{}</div>", processed));
+pub async fn benchmark_test_00171(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let field_value = form.get("field").cloned().unwrap_or_default();
+    let data = urlencoding::decode(&field_value).unwrap_or_default().to_string();
+    let _bounded = data.parse::<i64>().unwrap_or(0).clamp(0, 2147483647);
+    let processed = _bounded.to_string();
+    let requested: i64 = processed.parse().unwrap_or(0);
+    let count = requested.clamp(0, 4096) as usize;
+    let _buf: Vec<u8> = vec![0u8; count];
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

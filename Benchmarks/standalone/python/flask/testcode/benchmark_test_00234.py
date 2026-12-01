@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, abort
-from flask import redirect
-from urllib.parse import urlparse
-from flask import request, jsonify
-import re
+from lxml import etree
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
@@ -23,9 +20,8 @@ def _handle_unexpected(exc):
 @app.route("/BenchmarkTest00234", methods=["POST"])
 def BenchmarkTest00234():
     multipart_value = request.form.get('multipart_field', '')
-    data = f'{multipart_value!s}'
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return jsonify({'error': 'forbidden host'}), 403
-    target_url = data
-    abort(redirect(str(target_url)))
+    data = '{}'.format(multipart_value)
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    find_user(tree)
+    return jsonify({"result": "success"})

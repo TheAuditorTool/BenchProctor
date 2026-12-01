@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "yaml"
 
 class BenchmarkTest00289 < Sinatra::Base
   before do
@@ -19,10 +18,10 @@ class BenchmarkTest00289 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00289" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    data = "%s" % user_input
-    YAML.safe_load(data)
-    content_type :json
-    JSON.generate({ status: "ok" })
+    user_input = request.env["HTTP_HOST"].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    headers["Location"] = data
+    halt 302
   end
 end

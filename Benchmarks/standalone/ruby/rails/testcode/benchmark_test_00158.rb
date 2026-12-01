@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "cgi/escape"
 
 class BenchmarkTest00158Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,11 +11,14 @@ class BenchmarkTest00158Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00158
-    user_input = request.host.to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    cookie_value = CGI.escape(data.to_s)
-    response.set_header("Set-Cookie", "session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    data = "%s" % user_input
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    ActiveRecord::Base.connection.exec_query("SELECT * FROM users ORDER BY #{processed}", "SQL", [], prepare: true)
     render json: { status: "ok" }
   end
 end

@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
 #[actix_web::post("/benchmark_test_00053")]
-pub async fn benchmark_test_00053(body: web::Bytes) -> HttpResponse {
-    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", graphql_var).ok();
-    let _token = fastrand::u64(..);
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn benchmark_test_00053(req: HttpRequest) -> HttpResponse {
+    let cookie_value = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
+    let captured = cookie_value.clone();
+    let reader = move || captured.trim().to_string();
+    let data = reader();
+    let parser = pulldown_cmark::Parser::new(&data);
+    let mut md_rendered = String::new();
+    pulldown_cmark::html::push_html(&mut md_rendered, parser);
+    let processed = ammonia::clean(&md_rendered);
+    return HttpResponse::Ok().content_type("text/html").body(format!("<div>{}</div>", processed));
 }

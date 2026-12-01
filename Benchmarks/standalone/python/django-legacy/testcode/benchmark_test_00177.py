@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import random
-from app_runtime import db
+import os
+import re
 
 
 def BenchmarkTest00177(request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = ' '.join(str(db_value).split())
-    token = '%032x' % random.getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JsonResponse({'token': str(token)}, status=200)
+    origin_value = request.META.get('HTTP_ORIGIN', '')
+    data = origin_value if origin_value else 'default'
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    processed = data
+    os.unlink('/var/app/data/' + str(processed))
+    return JsonResponse({"saved": True})

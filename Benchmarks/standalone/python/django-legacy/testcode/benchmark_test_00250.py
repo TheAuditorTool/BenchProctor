@@ -1,13 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import hashlib
+from django.http import HttpResponse
 
 
-def BenchmarkTest00250(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    parts = []
-    for token in str(referer_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    digest = hashlib.sha256(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+def BenchmarkTest00250(request, path_param):
+    path_value = path_param
+    data = '{}'.format(path_value)
+    resp = HttpResponse(content_type='text/html')
+    resp.write('<div>' + str(data) + '</div>')
+    return resp

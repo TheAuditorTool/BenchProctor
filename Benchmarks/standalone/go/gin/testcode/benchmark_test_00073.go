@@ -2,17 +2,23 @@
 package testcode
 
 import (
-	"fmt"
-	"strings"
+	"net/http"
+	"os/exec"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00073(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", authHeader)
-	data := relayBuilder.String()
-	trustedSettings.Store("partner_callback_host", data)
-	c.JSON(200, gin.H{"code": "OK"})
+	uaValue := c.GetHeader("User-Agent")
+	var data string
+	if uaValue != "" {
+		data = uaValue
+	}
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Data(200, "text/plain", output)
 }

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 
 const BenchmarkTest00086 = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const token = crypto.randomInt(2 ** 47).toString(36) + crypto.randomInt(2 ** 47).toString(36) + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+  const userInput = ctx.request.headers.referer || "";
+  const data = userInput != null ? userInput : '';
+  const quantity = parseInt(String(data), 10);
+  const totalCents = Math.imul(quantity, 1999);
+  ctx.body = { quantity, totalCents }; return;
 }
 
 module.exports = { BenchmarkTest00086 };

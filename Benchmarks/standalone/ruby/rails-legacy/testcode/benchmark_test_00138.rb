@@ -11,11 +11,10 @@ class BenchmarkTest00138Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00138
-    user_input = request.query_parameters[:q].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("aes-256-cbc"), OpenSSL::PKCS7::BINARY)
-    render json: { envelope: envelope.to_pem }
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+    domain = match[:domain].downcase
+    render json: { domain: domain }
   end
 end

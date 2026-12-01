@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
 #[actix_web::post("/benchmark_test_00122")]
-pub async fn benchmark_test_00122(req: HttpRequest) -> HttpResponse {
-    let ua_value = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    crate::shared::set_cookie(&format!("session={}; HttpOnly; SameSite=Strict", ua_value));
+pub async fn benchmark_test_00122(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let field_value = form.get("field").cloned().unwrap_or_default();
+    let data = if field_value.len() <= 4096 { field_value.clone() } else { field_value.chars().take(4096).collect() };
+    crate::shared::store_session("data", &data);
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

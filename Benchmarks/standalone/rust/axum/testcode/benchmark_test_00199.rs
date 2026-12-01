@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Path;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
+use url::Url;
 
-pub async fn benchmark_test_00199() -> impl IntoResponse {
-    let comment_value = crate::shared::db_fetch_one("SELECT text FROM comments LIMIT 1");
-    let mut data = String::new();
-    for token in comment_value.split(',') { data = token.to_string(); }
-    crate::shared::store_session("data", &data);
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn benchmark_test_00199(Path(path_id): Path<String>) -> impl IntoResponse {
+    let path_value = path_id.clone();
+    let (payload, _origin) = (path_value.clone(), "http");
+    let data = payload;
+    let parsed = Url::parse(&data).unwrap_or_else(|_| Url::parse("http://invalid").unwrap());
+    static _RE_HOST: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(api\\.priv\\.local|cdn\\.edgecdn\\.io)$").unwrap());
+    if !_RE_HOST.is_match(parsed.host_str().unwrap_or("")) { return (StatusCode::FORBIDDEN, "").into_response(); }
+    let target_url = data.clone();
+    axum::response::Redirect::temporary(target_url.as_str()).into_response()
 }

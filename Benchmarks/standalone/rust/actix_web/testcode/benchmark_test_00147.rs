@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
 #[actix_web::post("/benchmark_test_00147")]
-pub async fn benchmark_test_00147(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let user_id = query.get("id").cloned().unwrap_or_default();
-    let (payload, _origin) = (user_id.clone(), "http");
-    let data = payload;
-    use sha2::Digest;
-    let mut _hasher = sha2::Sha256::new();
-    _hasher.update(data.as_bytes());
-    let _ = _hasher.finalize();
+pub async fn benchmark_test_00147(req: HttpRequest) -> HttpResponse {
+    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = auth_header.to_string();
+    let result: Option<String> = std::env::var(data.as_str()).ok();
+    let value = match result { Some(v) => v, None => return HttpResponse::NotFound().finish() };
+    let _ = value;
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

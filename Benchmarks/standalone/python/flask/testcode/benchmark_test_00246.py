@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request
-from flask import render_template_string
-from flask import jsonify
+import io
+import defusedxml.ElementTree
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
@@ -20,9 +20,13 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00246", methods=["POST"])
 def BenchmarkTest00246():
-    header_value = request.headers.get('X-Custom-Header', '')
-    parts = []
-    for token in str(header_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    return render_template_string('{{ value }}', value=data)
+    raw_body = request.get_data(as_text=True)
+    kind = 'json' if str(raw_body).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(raw_body).strip()
+        case _:
+            data = str(raw_body)
+    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
+        element.clear()
+    return jsonify({"result": "success"})

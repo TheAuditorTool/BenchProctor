@@ -8,13 +8,12 @@ class BenchmarkTest00130Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $data . "']");
+        $userInput = $request->header('Origin', '');
+        $data = ($userInput !== null) ? $userInput : '';
+        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
+        $zone = $zones[(string)$data] ?? null;
+        if ($zone === null) { return response()->json(["error" => "not found"], 404); }
+        $zoneName = $zone->getName();
         return response()->json(['ok' => 1]);
     }
 }

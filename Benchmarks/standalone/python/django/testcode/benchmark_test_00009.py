@@ -5,10 +5,8 @@ from app_runtime import db
 
 
 def BenchmarkTest00009(request):
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    try:
-        data = json.loads(comment_value).get('value', comment_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = comment_value
-    parsed = json.loads(data)
-    return JsonResponse({'parsed': str(parsed)}, status=200)
+    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    data, _sep, _rest = str(graphql_var).partition('\x00')
+    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    value = result['name']
+    return JsonResponse({'name': str(value)}, status=200)

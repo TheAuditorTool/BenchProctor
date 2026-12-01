@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
+from Crypto.Hash import SHA256
 from flask import Flask, request, jsonify
 
 
@@ -19,7 +19,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00265", methods=["POST"])
 def BenchmarkTest00265():
-    field_value = request.form.get('field', '')
-    data, _sep, _rest = str(field_value).partition('\x00')
-    os.system('echo ' + str(data))
-    return jsonify({"result": "success"})
+    xml_value = request.get_data(as_text=True)
+    parts = str(xml_value).split(',')
+    data = ' '.join(parts)
+    digest = SHA256.new(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

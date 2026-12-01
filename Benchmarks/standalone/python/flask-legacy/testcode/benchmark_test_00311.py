@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-import ctypes
+import os
 from flask import Flask, request, jsonify
 
 
@@ -19,8 +19,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00311", methods=["POST"])
 def BenchmarkTest00311():
-    referer_value = request.headers.get('Referer', '')
-    data = f'{referer_value!s}'
-    count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return jsonify({'allocated': len(records)}), 200
+    header_value = request.headers.get('X-Custom-Header', '')
+    parts = str(header_value).split(',')
+    data = ' '.join(parts)
+    os.system('echo ' + str(data))
+    return jsonify({"result": "success"})

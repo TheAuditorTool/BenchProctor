@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask import Flask, request, jsonify
-from pathlib import Path
+from lxml import etree
 
 
 app = Flask(__name__)
@@ -19,11 +19,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00172", methods=["POST"])
 def BenchmarkTest00172():
-    origin_value = request.headers.get('Origin', '')
-    data = f'{origin_value!s}'
-    allowed = {'config.json', 'index.html', 'readme.md'}
-    if data not in allowed:
-        return jsonify({'error': 'forbidden'}), 403
-    checked_path = '/var/app/data/' + data
-    Path(checked_path).write_text('data')
+    xml_value = request.get_data(as_text=True)
+    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
+    etree.fromstring(str(xml_value).encode(), _parser)
     return jsonify({"result": "success"})

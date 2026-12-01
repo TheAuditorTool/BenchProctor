@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
 
 class BenchmarkTest00226 < Sinatra::Base
   before do
@@ -20,9 +19,10 @@ class BenchmarkTest00226 < Sinatra::Base
   end
   post "/benchmark_test_00226" do
     user_input = request.body.read
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: ENV.fetch("LDAP_BIND_DN"), password: ENV.fetch("LDAP_BIND_PASSWORD") })
-    ldap.replace_attribute("uid=" + user_input.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
+    pending = user_input.split(',')
+    data = ''
+    data = pending.shift until pending.empty?
+    RubyVM::InstructionSequence.compile(data.to_s).eval
     content_type :json
     JSON.generate({ status: "ok" })
   end

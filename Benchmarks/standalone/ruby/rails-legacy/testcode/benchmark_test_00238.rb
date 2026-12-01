@@ -11,14 +11,10 @@ class BenchmarkTest00238Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00238
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    return render json: { error: "not found" }, status: 404 if plan.nil?
-    limit = plan.fetch(:requests)
-    render json: { requests: limit }
+    user_input = request.headers["X-Custom-Header"].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    IO.popen(["sh", "-c", "echo " + data], &:read)
+    render json: { status: "ok" }
   end
 end

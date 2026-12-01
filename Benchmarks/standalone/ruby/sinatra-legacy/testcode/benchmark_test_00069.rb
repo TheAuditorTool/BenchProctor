@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
 class BenchmarkTest00069 < Sinatra::Base
   before do
@@ -18,10 +19,9 @@ class BenchmarkTest00069 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00069" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    redirect data
+    user_input = request.body.read
+    data = sprintf("%s", user_input)
+    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + data + "']")
     content_type :json
     JSON.generate({ status: "ok" })
   end

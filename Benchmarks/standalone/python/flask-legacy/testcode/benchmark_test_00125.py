@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
-from flask import Flask, request, jsonify
 import os
-import hashlib
+from http.cookies import SimpleCookie
+from flask import Flask, make_response
+from flask import request, jsonify
 
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -21,15 +22,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00125", methods=["POST"])
 def BenchmarkTest00125():
-    host_value = request.headers.get('Host', '')
-    kind = 'json' if str(host_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(host_value).strip()
-        case _:
-            data = str(host_value)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    algorithm = algorithms.ARC4(key)
-    encryptor = Cipher(algorithm, mode=None).encryptor()
-    ciphertext = encryptor.update(str(data).encode()) + encryptor.finalize()
-    return jsonify({'length': len(ciphertext)}), 200
+    multipart_value = request.form.get('multipart_field', '')
+    data, _sep, _rest = str(multipart_value).partition('\x00')
+    cookie = SimpleCookie()
+    cookie['session'] = str(data)
+    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.headers.add('Set-Cookie', cookie['session'].OutputString())
+    return resp

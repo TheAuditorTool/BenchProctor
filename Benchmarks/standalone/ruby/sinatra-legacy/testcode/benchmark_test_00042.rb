@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "digest"
 
 class BenchmarkTest00042 < Sinatra::Base
   before do
@@ -19,12 +19,10 @@ class BenchmarkTest00042 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00042" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    _doc = Nokogiri::XML(data) { |config| config.nonet.nodtdload }
-    _ = _doc
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    data = user_input ? user_input : ''
+    digest = Digest::SHA256.base64digest(data.to_s)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ digest: digest })
   end
 end

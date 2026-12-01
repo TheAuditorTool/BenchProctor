@@ -8,11 +8,8 @@ class BenchmarkTest00188Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $requested = (int) $data;
-        $wrapped = unpack('l', pack('l', $requested + 1))[1];
-        return response()->json(['wrapped' => $wrapped], 200);
+        $userInput = $request->cookie('session_token', '');
+        $data = str_replace("\0", '', $userInput);
+        return redirect($data);
     }
 }

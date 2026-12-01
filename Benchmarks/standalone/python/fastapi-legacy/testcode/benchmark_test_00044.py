@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
-from starlette.responses import JSONResponse
-import os
-import hashlib
+import io
+import defusedxml.ElementTree
+from pydantic import BaseModel
+from fastapi.responses import JSONResponse
 
+
+class UserInput(BaseModel):
+    payload: str = ''
 
 app = FastAPI()
 
@@ -22,15 +25,13 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00044")
-async def BenchmarkTest00044(request: Request):
-    origin_value = request.headers.get('origin', '')
-    pending = list(str(origin_value).split(','))
+async def BenchmarkTest00044(request: Request, req: UserInput):
+    json_value = req.payload
+    pending = list(str(json_value).split(','))
     collected = []
     while pending:
         collected.append(pending.pop(0).strip())
     data = ','.join(collected)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    algorithm = algorithms.ARC4(key)
-    encryptor = Cipher(algorithm, mode=None).encryptor()
-    ciphertext = encryptor.update(str(data).encode()) + encryptor.finalize()
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
+        element.clear()
+    return {"updated": True}

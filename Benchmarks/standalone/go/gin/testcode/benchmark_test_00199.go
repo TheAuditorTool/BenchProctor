@@ -2,30 +2,34 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"fmt"
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00199(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	relayPrefix := ""
-	if len(authHeader) > 0 {
-		relayPrefix = strings.ToLower(authHeader[:1])
+	pathValue := c.Param("id")
+	data := strings.ReplaceAll(pathValue, "\x00", "")
+	directoryFile, openErr := os.Open("/var/app/data/users.xml")
+	if openErr != nil {
+		c.String(http.StatusInternalServerError, openErr.Error())
+		return
 	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = authHeader
-	case "f":
-		data = authHeader
-	default:
-		data = authHeader
+	defer directoryFile.Close()
+	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
+	if xmlErr != nil {
+		c.String(http.StatusInternalServerError, xmlErr.Error())
+		return
 	}
-	sum := sha256.Sum256([]byte(data))
-	hashStr := fmt.Sprintf("%x", sum)
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
+	if queryErr != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
+		return
+	}
+	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
+	c.JSON(200, gin.H{"code": "OK"})
 }

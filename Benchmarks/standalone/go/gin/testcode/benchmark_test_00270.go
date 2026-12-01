@@ -2,7 +2,7 @@
 package testcode
 
 import (
-	"net/http"
+	"fmt"
 	"os"
 	"strings"
 
@@ -10,17 +10,10 @@ import (
 )
 
 func BenchmarkTest00270(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	data := originValue
-	if _, after, ok := strings.Cut(originValue, ","); ok {
-		data = after
-	}
-	allowed := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !allowed[data] {
-		c.String(http.StatusForbidden, "forbidden")
-		return
-	}
-	checkedPath := "/var/app/data/" + data
-	os.WriteFile(checkedPath, []byte("data"), 0644)
+	refererValue := c.GetHeader("Referer")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", refererValue)
+	data := relayBuilder.String()
+	os.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
 	c.JSON(200, gin.H{"code": "OK"})
 }

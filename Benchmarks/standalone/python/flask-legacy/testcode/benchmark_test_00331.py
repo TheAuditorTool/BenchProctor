@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
+import re
 from flask import Flask, request, jsonify
-from pathlib import Path
 
 
 app = Flask(__name__)
@@ -19,7 +19,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00331", methods=["POST"])
 def BenchmarkTest00331():
-    host_value = request.headers.get('Host', '')
-    data = '{}'.format(host_value)
-    Path('/var/app/data/' + str(data)).write_text('data')
-    return jsonify({"result": "success"})
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(graphql_var)
+    match = re.match(r'^[^@]+@([^@]+)$', str(data))
+    domain = match.group(1)
+    return jsonify({'domain': domain}), 200

@@ -2,20 +2,30 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"bytes"
+	"html/template"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/md4"
 )
 
 func BenchmarkTest00157(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	segments := strings.Split(forwardedIP, ",")
+	headerValue := c.GetHeader("X-Custom-Header")
+	segments := strings.Split(headerValue, ",")
 	data := strings.Join(segments, " ")
-	legacyDigest := md4.New()
-	legacyDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	processed := data
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Data(200, "text/html", bioPage.Bytes())
 }

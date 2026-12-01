@@ -8,11 +8,10 @@ class BenchmarkTest00342Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $data = json_decode($userInput, true)['value'] ?? '';
-        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
-        eval((string)$parsedBool);
+        $userInput = $request->getContent();
+        $data = vsprintf('%1$s', [$userInput]);
+        $sealed = base64_decode((string)$data, true) ?: '';
+        $claims = openssl_decrypt(substr($sealed, 28), 'aes-256-gcm', getenv('DATA_ENC_KEY'), OPENSSL_RAW_DATA, substr($sealed, 0, 12), substr($sealed, 12, 16));
         return response()->json(['ok' => 1]);
     }
 }

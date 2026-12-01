@@ -2,27 +2,19 @@
 package testcode
 
 import (
-	"encoding/json"
+	"encoding/hex"
 	"net/http"
-	"regexp"
-	"strings"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/sha3"
 )
 
 func BenchmarkTest00085(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	data := strings.ReplaceAll(graphqlVar, "\x00", "")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	processed := data
-	trustedSettings.Store("partner_callback_host", processed)
-	c.JSON(200, gin.H{"code": "OK"})
+	pathValue := c.Param("id")
+	unpack := func(v string) (string, bool) { return v, v != "" }
+	data, _ := unpack(pathValue)
+	strongDigest := sha3.New256()
+	strongDigest.Write([]byte(data))
+	hashStr := hex.EncodeToString(strongDigest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

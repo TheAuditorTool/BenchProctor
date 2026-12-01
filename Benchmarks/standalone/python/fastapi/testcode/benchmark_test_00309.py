@@ -1,14 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import re
-from dataclasses import dataclass
+import random
 from starlette.responses import JSONResponse
+from app_runtime import db
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 app = FastAPI()
 
@@ -27,9 +22,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00309")
 async def BenchmarkTest00309(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    form = FormData(payload=raw_body)
-    data = form.payload
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    domain = match.group(1)
-    return JSONResponse({'domain': domain}, status_code=200)
+    forwarded_ip = request.headers.get('x-forwarded-for', '')
+    data = ' '.join(str(forwarded_ip).split())
+    token = random.randbytes(16).hex()
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

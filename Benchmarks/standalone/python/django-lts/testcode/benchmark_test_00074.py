@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.utils.safestring import mark_safe
-from django.http import HttpResponse
+from django.http import JsonResponse
+import yaml
 import json
-from app_runtime import db
 
 
 def BenchmarkTest00074(request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = json.loads(db_value).get('value', '')
-    return HttpResponse(mark_safe('<div>' + str(data) + '</div>'))
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    data, _sep, _rest = str(json_value).partition('\x00')
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return JsonResponse({"saved": True})

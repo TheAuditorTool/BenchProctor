@@ -2,7 +2,8 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
+
+extern "C" unsigned char *SHA256(const unsigned char *d, unsigned long n, unsigned char *md);
 
 void benchmark_test_00457(int, char **)
 {
@@ -17,7 +18,7 @@ void benchmark_test_00457(int, char **)
             data = user_input;
             break;
     }
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
+    unsigned char _digest[32];
+    SHA256(reinterpret_cast<const unsigned char *>(data.c_str()), data.size(), _digest);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
 }

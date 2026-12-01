@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
+import requests
+from urllib.parse import urlparse
+from urllib.parse import unquote
 from flask import Flask, request, jsonify
-from app_runtime import db
+import re
 
 
 app = Flask(__name__)
@@ -20,8 +22,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00254", methods=["POST"])
 def BenchmarkTest00254():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    data, _sep, _rest = str(forwarded_ip).partition('\x00')
-    token = '%032x' % random.getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'token': str(token)}), 200
+    cookie_value = request.cookies.get('session_token', '')
+    data = unquote(cookie_value)
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return jsonify({'error': 'forbidden host'}), 403
+    target_url = data
+    requests.get(str(target_url), allow_redirects=False)
+    return jsonify({"result": "success"})

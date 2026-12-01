@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "cgi"
 
 class BenchmarkTest00136 < Sinatra::Base
   before do
@@ -19,9 +18,13 @@ class BenchmarkTest00136 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00136" do
-    user_input = params[:field].to_s
-    data = CGI.unescape(user_input)
-    content_type :html
-    erb "<p><%= Rack::Utils.escape_html(comment) %></p>", locals: { comment: data }
+    user_input = request.env["HTTP_HOST"].to_s
+    pending = user_input.split(',')
+    data = ''
+    data = pending.shift until pending.empty?
+    checked_path = "/var/app/data/" + File.basename(data)
+    File.write(checked_path, "data")
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

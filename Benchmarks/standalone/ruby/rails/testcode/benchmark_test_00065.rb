@@ -11,8 +11,14 @@ class BenchmarkTest00065Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00065
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    data = JSON.parse(user_input)["value"] rescue ""
-    send_data("<div>" + data + "</div>", type: "text/html", disposition: "inline")
+    user_input = request.headers["Authorization"].to_s
+    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
+    unless data =~ /\A[a-zA-Z0-9_.#\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    ActiveRecord::Base.connection.execute("SELECT * FROM users WHERE id = '" + processed + "'")
+    render json: { status: "ok" }
   end
 end

@@ -2,25 +2,24 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"fmt"
-	"io/ioutil"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00038(c *gin.Context) {
-	_fileBytes, _ := ioutil.ReadFile("/var/app/data.txt")
-	fileValue := string(_fileBytes)
-	decodedBytes, _ := base64.StdEncoding.DecodeString(fileValue)
-	data := string(decodedBytes)
-	query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
-	rows, err := DB.Query(query)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+	originValue := c.GetHeader("Origin")
+	var data string
+	if len(originValue) > 0 {
+		data = originValue
+	} else {
+		data = "default"
 	}
-	defer rows.Close()
-	c.JSON(200, gin.H{"code": "OK"})
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if scanErr := row.Scan(&name); scanErr == nil {
+		result = &name
+	}
+	c.JSON(http.StatusOK, map[string]string{"name": *result})
 }

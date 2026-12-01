@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const nodeUtil = require("util");
+const net = require("net");
 
 const BenchmarkTest00086 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.multipart_field) || "";
-  const data = nodeUtil.format("%s", userInput);
-  const token = crypto.randomUUID() + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+  const userInput = (ctx.request.body && ctx.request.body.field) || "";
+  const parts = [];
+  for (const token of String(userInput).split(',')) { parts.push(token); }
+  const data = parts.join(',');
+  net.connect(80, new URL(String(data)).hostname);
+  ctx.body = { ack: true };
 }
 
 module.exports = { BenchmarkTest00086 };

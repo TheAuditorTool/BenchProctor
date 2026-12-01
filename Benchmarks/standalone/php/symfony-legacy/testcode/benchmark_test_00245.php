@@ -11,9 +11,13 @@ class BenchmarkTest00245Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = mb_convert_encoding($userInput, 'UTF-8');
-        file_put_contents('/var/uploads/' . $data, 'data');
+        $userInput = $request->headers->get('Referer', '');
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
+        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
+        ldap_bind($ldap, getenv('LDAP_BIND_DN'), getenv('LDAP_BIND_PASS'));
+        $entries = ldap_list($ldap, 'ou=people,dc=example,dc=com', '(mail=' . $data . ')', ['uid', 'cn']);
         return new JsonResponse(["committed" => true]);
     }
 }

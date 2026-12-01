@@ -3,9 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00306 < Sinatra::Base
   before do
@@ -21,13 +18,12 @@ class BenchmarkTest00306 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00306" do
-    user_input = params[:multipart_field].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    result = DB[:users].where(name: data).first
-    return halt 404, JSON.generate({ error: "not found" }) if result.nil?
-    value = result[:name]
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    pending = user_input.split(',')
+    data = ''
+    data = pending.shift until pending.empty?
+    JSON::Parser.new(data, create_additions: false).parse
     content_type :json
-    JSON.generate({ name: value })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
+import { Body, Controller, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -18,11 +17,13 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00063")
-  async BenchmarkTest00063(@Headers("host") host: string): Promise<unknown> {
-    const userInput = host || "";
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    fs.writeFileSync("/var/uploads/" + data, "data");
+  async BenchmarkTest00063(@Body("field") field: string, @Req() req: Request): Promise<unknown> {
+    const userInput = field || "";
+    const payload = { get value() { return userInput; } };
+    const data = payload.value;
+    const _coerced = parseFloat(String(data));
+    const parsedNum = _coerced;
+    req.session.data = String(parsedNum);
     return { created: true };
   }
 }

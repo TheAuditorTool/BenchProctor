@@ -11,19 +11,8 @@ class BenchmarkTest00075Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00075
-    user_input = params[:id].to_s
-    _prefix = user_input[0,1].downcase
-    data = case _prefix
-           when 'h' then user_input.downcase
-           when 'f' then user_input.upcase
-           else user_input.strip
-           end
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    File.write("/var/uploads/" + processed, "data")
-    render json: { status: "ok" }
+    user_input = cookies[:session_token].to_s
+    data = user_input.gsub("\u0000", "")
+    redirect_to data, allow_other_host: true
   end
 end

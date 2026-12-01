@@ -1,17 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 const BenchmarkTest00198 = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const targetUrl = data;
-  ctx.set("Location", String(targetUrl));
-  ctx.status = 302;
+  const userInput = ctx.request.headers.authorization || "";
+  const data = `${userInput}`;
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = data;
+  Object.assign(ctx.session, { data: String(processed), expiresAt: Date.now() + 900000 });
+  ctx.body = { ack: true };
 }
 
 module.exports = { BenchmarkTest00198 };

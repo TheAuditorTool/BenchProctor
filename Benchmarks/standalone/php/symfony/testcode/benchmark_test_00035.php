@@ -11,11 +11,12 @@ class BenchmarkTest00035Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $data = json_decode($userInput, true)['value'] ?? '';
-        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
-        eval((string)$parsedBool);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        $data = "{$userInput}";
+        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $processed = $data;
+        $session = $request->getSession();
+        $session->replace(array_merge($session->all(), ['data' => (string) $processed, 'data_updated_at' => time()]));
         return new JsonResponse(["committed" => true]);
     }
 }

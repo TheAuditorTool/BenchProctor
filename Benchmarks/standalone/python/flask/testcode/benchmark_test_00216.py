@@ -1,9 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import xml.sax
-import defusedxml.sax
 from flask import Flask, request, jsonify
 
+
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
 
@@ -21,9 +25,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00216", methods=["POST"])
 def BenchmarkTest00216():
-    field_value = request.form.get('field', '')
-    data = '%s' % str(field_value)
-    parser = defusedxml.sax.make_parser()
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    data = RequestPayload(graphql_var).value
+    eval(str(data))
     return jsonify({"result": "success"})

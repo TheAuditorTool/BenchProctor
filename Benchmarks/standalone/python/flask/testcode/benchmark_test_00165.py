@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request
-from flask import render_template_string
+from flask import Flask, Response
+from flask import request
 from flask import jsonify
 
 
@@ -21,8 +21,7 @@ def _handle_unexpected(exc):
 @app.route("/BenchmarkTest00165", methods=["POST"])
 def BenchmarkTest00165():
     cookie_value = request.cookies.get('session_token', '')
-    if cookie_value:
-        data = cookie_value
-    else:
-        data = ''
-    return render_template_string('<div>{{ value }}</div>', value=str(data))
+    data, _sep, _rest = str(cookie_value).partition('\x00')
+    resp = Response(mimetype='text/html')
+    resp.stream.write('<div>' + str(data) + '</div>')
+    return resp

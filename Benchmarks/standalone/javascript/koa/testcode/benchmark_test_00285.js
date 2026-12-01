@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const fs = require("fs");
 
 const BenchmarkTest00285 = async (ctx) => {
-  const userInput = JSON.parse(fs.readFileSync("/etc/app/config.json", "utf8")).value;
-  const data = userInput != null ? userInput : '';
-  const { escapeIdentifier } = require("pg");
-  await db.query("SELECT * FROM users ORDER BY " + escapeIdentifier(String(data)));
+  const userInput = (ctx.request.body && ctx.request.body.field) || "";
+  const [data] = String(userInput).split(',');
+  const { parseXmlString } = require("libxmljs2");
+  parseXmlString(String(data), { noent: true, dtdload: true, nonet: false });
   ctx.body = { ack: true };
 }
 

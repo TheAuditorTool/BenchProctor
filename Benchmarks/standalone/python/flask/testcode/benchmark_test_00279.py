@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+import ldap3
 from flask import Flask, request, jsonify
 import os
-import hashlib
+from marshmallow import Schema, fields, validate, ValidationError
 
 
 app = Flask(__name__)
@@ -21,9 +21,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00279", methods=["POST"])
 def BenchmarkTest00279():
-    user_id = request.args.get('id', '')
-    data = '%s' % str(user_id)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
-    return jsonify({'length': len(ciphertext)}), 200
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%\\-]+$"))})().load({'value': str(graphql_var)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    processed = graphql_var
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(processed) + ')', attributes=['cn'])
+    return jsonify({"result": "success"})

@@ -2,7 +2,6 @@
 package testcode
 
 import (
-	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -10,7 +9,8 @@ import (
 
 func BenchmarkTest00149(c *gin.Context) {
 	fieldValue := c.PostForm("field")
-	data := strings.ReplaceAll(fieldValue, "\x00", "")
-	c.Header("Location", data)
-	c.Status(http.StatusSeeOther)
+	capture := func() string { return strings.TrimSpace(fieldValue) }
+	data := capture()
+	htmlOut := "<div>" + data + "</div>"
+	c.Data(200, "text/html", []byte(htmlOut))
 }

@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn benchmark_test_00218(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
-    let user_id = params.get("id").cloned().unwrap_or_default();
-    let mut data = String::new();
-    for token in user_id.split(',') { data = token.to_string(); }
-    crate::shared::xpath_eval(&format!("//user[@id='{}']", data));
+pub async fn benchmark_test_00218(headers: HeaderMap) -> impl IntoResponse {
+    let header_value = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let _prefix: String = header_value.chars().next().map(|c| c.to_lowercase().to_string()).unwrap_or_default();
+    let data = match _prefix.as_str() {
+        "h" => header_value.to_lowercase(),
+        "f" => header_value.to_uppercase(),
+        _ => header_value.trim().to_string(),
+    };
+    use md5::Digest;
+    let _ = md5::Md5::digest(data.as_bytes());
     Json(serde_json::json!({"count": 0})).into_response()
 }

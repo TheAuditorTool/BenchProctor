@@ -18,9 +18,9 @@ class BenchmarkTest00025 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00025" do
-    user_input = request.cookies["session_token"].to_s
-    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
-    Object.new.instance_eval(data.to_s)
+    user_input = request.body.read
+    data = user_input.split(/[ \t]+/).join(" ")
+    response.set_cookie(:session, { value: data, secure: true, httponly: true, same_site: :strict })
     content_type :json
     JSON.generate({ status: "ok" })
   end

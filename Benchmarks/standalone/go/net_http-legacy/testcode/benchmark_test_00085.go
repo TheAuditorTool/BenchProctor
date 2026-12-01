@@ -2,9 +2,8 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"strings"
+	"strconv"
 )
 
 func BenchmarkTest00085(w http.ResponseWriter, r *http.Request) {
@@ -12,20 +11,14 @@ func BenchmarkTest00085(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
+	refererValue := r.Header.Get("Referer")
+	const exportRecordSize = 512
+	recordCount, err := strconv.ParseInt(refererValue, 10, 32)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, "invalid record count", http.StatusBadRequest)
 		return
 	}
-	cookieValue := cookieObj.Value
-	capture := func() string { return strings.TrimSpace(cookieValue) }
-	data := capture()
-	query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
-	rows, err := DB.Query(query)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer rows.Close()
+	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
+	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

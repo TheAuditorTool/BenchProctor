@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeSerialize = require("node-serialize");
 
 const BenchmarkTest00166 = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  const data = Buffer.from(userInput, "base64").toString();
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const quantity = boundedVal;
-  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { ctx.status = 400; ctx.body = { error: "quantity out of range" }; return; }
-  const totalCents = Math.imul(quantity, 1999);
-  ctx.body = { quantity, totalCents }; return;
+  const userInput = ctx.request.headers["x-custom-header"] || "";
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  nodeSerialize.unserialize(data);
+  ctx.body = { ack: true };
 }
 
 module.exports = { BenchmarkTest00166 };

@@ -2,9 +2,9 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
-	"regexp"
+	"os"
+	"strings"
 )
 
 func BenchmarkTest00156(w http.ResponseWriter, r *http.Request) {
@@ -12,17 +12,9 @@ func BenchmarkTest00156(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_, header, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
-		return
-	}
-	uploadedName := header.Filename
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(uploadedName) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	processed := uploadedName
-	ioutil.WriteFile("/var/app/data/"+processed, []byte("data"), 0644)
+	pathValue := strings.TrimPrefix(r.URL.Path, "/api/")
+	form := submissionForm{payload: pathValue}
+	data := form.payload
+	os.Remove("/var/app/data/" + data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 async function BenchmarkTest00128(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const _coerced = Math.max(0, Math.min(parseInt(String(userInput), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const recordCount = boundedVal;
-  if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { res.status(400).json({ error: "too many records" }); return; }
-  const table = new ArrayBuffer(recordCount * 64);
-  res.json({ allocated: table.byteLength }); return;
+  const userInput = req.body || "";
+  const data = Buffer.from(userInput, "utf-8").toString();
+  const { stringifySetCookie } = require("cookie");
+  res.append(
+    "Set-Cookie",
+    stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict", secure: true }),
+  );
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00128 };

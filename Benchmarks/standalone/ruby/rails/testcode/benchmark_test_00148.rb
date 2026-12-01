@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "redcarpet"
 
 class BenchmarkTest00148Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,11 +12,10 @@ class BenchmarkTest00148Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00148
-    user_input = request.query_parameters[:q].to_s
-    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
-    hasher = OpenSSL::Digest.new("SHA256")
-    hasher.update(data.to_s)
-    digest = hasher.hexdigest
-    render json: { digest: digest }
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    processed = Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(data)
+    render inline: "<p><%= raw comment %></p>", locals: { comment: processed }
   end
 end

@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "open3"
 
 class BenchmarkTest00245Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,14 +11,9 @@ class BenchmarkTest00245Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00245
-    user_input = request.headers["X-Custom-Header"].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    unless data =~ /\A[a-zA-Z0-9 _.%\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    Open3.capture2e("echo " + processed)
+    user_input = cookies[:session_token].to_s
+    data = "%s" % user_input
+    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
     render json: { status: "ok" }
   end
 end

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const stream = require("node:stream");
 
 async function BenchmarkTest00144(req, res) {
-  const userInput = req.headers.authorization || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const { Sequelize } = require("sequelize");
-  const _sequelize = new Sequelize("sqlite::memory:", { logging: false });
-  await _sequelize.query("SELECT * FROM users WHERE id = '" + data + "'");
+  const userInput = req.body.multipart_field || "";
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  stream.Readable.from([String(data)]).pipe(crypto.createHash("sha256")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
   res.json({ done: true });
 }
 

@@ -8,10 +8,11 @@ class BenchmarkTest00315Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        $claims = openssl_decrypt((string)$data, 'aes-256-ecb', getenv('DATA_ENC_KEY'));
+        $userInput = $request->header('Host', '');
+        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $form->payload;
+        $checkedPath = '/var/app/data/' . basename($data);
+        unlink((string)$checkedPath);
         return response()->json(['ok' => 1]);
     }
 }

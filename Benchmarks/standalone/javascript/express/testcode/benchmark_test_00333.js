@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 async function BenchmarkTest00333(req, res) {
-  const userInput = req.headers.referer || "";
-  const axios = require("axios");
-  const outbound = { method: "get", url: String(userInput), timeout: 5000 };
-  await axios.request(outbound);
-  res.json({ done: true });
+  const userInput = req.headers["user-agent"] || "";
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  res.send("<div>" + data + "</div>");
 }
 
 module.exports = { BenchmarkTest00333 };

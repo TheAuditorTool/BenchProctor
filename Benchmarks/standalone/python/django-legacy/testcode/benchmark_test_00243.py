@@ -4,7 +4,6 @@ import hashlib
 
 
 def BenchmarkTest00243(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    data = '%s' % str(referer_value)
-    digest = hashlib.sha256(str(data).encode()).hexdigest()
+    upload_name = request.FILES['upload'].name
+    digest = hashlib.sha256(str(upload_name).encode()).hexdigest()
     return JsonResponse({'digest': str(digest)}, status=200)

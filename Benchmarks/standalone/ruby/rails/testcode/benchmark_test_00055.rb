@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
 
 class BenchmarkTest00055Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -13,8 +12,8 @@ class BenchmarkTest00055Controller < ApplicationController
   end
   def benchmark_test_00055
     user_input = request.headers["Authorization"].to_s
-    data = Base64.decode64(user_input)
-    Marshal.load(data)
-    render json: { status: "ok" }
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    render html: ("<div>" + data + "</div>").html_safe
   end
 end

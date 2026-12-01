@@ -8,8 +8,9 @@ class BenchmarkTest00191Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        eval((string)$userInput);
+        $userInput = $request->input('field', '');
+        $data = sprintf('%s', $userInput);
+        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $data);
         return response()->json(['ok' => 1]);
     }
 }

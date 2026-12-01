@@ -1,12 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 from flask import Flask, request, jsonify
+import os
+import hashlib
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 app = Flask(__name__)
 
@@ -24,10 +21,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00021", methods=["POST"])
 def BenchmarkTest00021():
-    host_value = request.headers.get('Host', '')
-    reader = make_reader(host_value)
-    data = reader()
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    find_user(tree)
-    return jsonify({"result": "success"})
+    user_id = request.args.get('id', '')
+    parts = str(user_id).split(',')
+    data = ' '.join(parts)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    nonce = os.urandom(12)
+    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
+    return jsonify({'length': len(ciphertext)}), 200

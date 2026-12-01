@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
 
 class BenchmarkTest00318Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -13,9 +12,10 @@ class BenchmarkTest00318Controller < ApplicationController
   end
   def benchmark_test_00318
     user_input = request.headers["Authorization"].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    digest = Digest::SHA256.hexdigest(data.to_s)
-    render json: { digest: digest }
+    data = user_input.gsub("\u0000", "")
+    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    parsed_bool = _coerced
+    session[:data] = parsed_bool.to_s
+    render json: { status: "ok" }
   end
 end

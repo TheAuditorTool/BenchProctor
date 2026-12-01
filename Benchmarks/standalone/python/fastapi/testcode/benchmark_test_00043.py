@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
+from Crypto.Hash import SHA256
 from starlette.responses import JSONResponse
-import json
-from app_runtime import db
 
 
 app = FastAPI()
@@ -22,14 +21,11 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00043")
 async def BenchmarkTest00043(request: Request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    try:
-        data = json.loads(db_value).get('value', db_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = db_value
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    if label is None:
-        return JSONResponse({'error': 'unknown plan'}, status_code=404)
-    value = label.upper()
-    return JSONResponse({'plan': value}, status_code=200)
+    multipart_value = (await request.form()).get('multipart_field', '')
+    pending = list(str(multipart_value).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    digest = SHA256.new(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

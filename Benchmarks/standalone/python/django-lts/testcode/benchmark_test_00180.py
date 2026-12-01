@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.core.cache import cache
+import random
+from app_runtime import db
 
 
 def BenchmarkTest00180(request):
     field_value = request.POST.get('field', '')
     parts = str(field_value).split(',')
     data = ' '.join(parts)
-    cache.set('active_tenant', str(data), None)
-    return JsonResponse({"saved": True})
+    token = '%032x' % random.SystemRandom().getrandbits(128)
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return JsonResponse({'reset': 'sent'}, status=200)

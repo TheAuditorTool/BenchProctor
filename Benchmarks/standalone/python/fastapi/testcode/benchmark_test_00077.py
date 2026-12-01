@@ -1,16 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import random
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from starlette.responses import JSONResponse
-from app_runtime import db
+import os
+import hashlib
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 app = FastAPI()
 
@@ -30,7 +24,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 @app.post("/BenchmarkTest00077")
 async def BenchmarkTest00077(request: Request):
     user_id = request.query_params.get('id', '')
-    data = RequestPayload(user_id).value
-    token = random.randbytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JSONResponse({'token': str(token)}, status_code=200)
+    data = '{}'.format(user_id)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    nonce = os.urandom(12)
+    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

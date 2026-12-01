@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ctypes
+import io
+from lxml import etree
 
 
 def BenchmarkTest00076(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    parts = []
-    for token in str(forwarded_ip).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return JsonResponse({'allocated': len(records)}, status=200)
+    raw_body = request.body.decode('utf-8')
+    if raw_body:
+        data = raw_body
+    else:
+        data = ''
+    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
+        element.clear()
+    return JsonResponse({"saved": True})

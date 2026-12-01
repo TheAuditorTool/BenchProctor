@@ -3,9 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+require "redcarpet"
 
 class BenchmarkTest00171 < Sinatra::Base
   before do
@@ -21,11 +19,10 @@ class BenchmarkTest00171 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00171" do
-    user_input = DB[:comments].first&.fetch(:text, "").to_s
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    response.redirect(data, 303)
-    content_type :json
-    JSON.generate({ status: "ok" })
+    user_input = params[:q].to_s
+    data = "#{user_input}"
+    processed = Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(data)
+    content_type :html
+    erb "<p><%= comment %></p>", locals: { comment: processed }
   end
 end

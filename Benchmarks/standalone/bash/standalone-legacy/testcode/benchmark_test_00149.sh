@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00149() {
-  user_input="$HTTP_X_FORWARDED_FOR"
-  data="${user_input//$'\x00'/}"
-  checked_path="/var/app/data/`basename -- "$data"`"
-  echo "data" > "$checked_path"
+  user_input="$HTTP_REFERER"
+  normalize() { local _v="$1"; printf "%s" "$_v" | tr -d "\r\n"; }
+  data=`normalize "$user_input"`
+  printf '%s' "$data" | sha1sum
 }
 
 benchmark_test_00149 "$@"

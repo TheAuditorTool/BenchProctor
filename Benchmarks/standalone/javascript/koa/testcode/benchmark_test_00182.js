@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
+const childProcess = require("child_process");
 
 const BenchmarkTest00182 = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-for"] || "";
-  const data = `${userInput}`;
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-  ctx.body = page;
+  const userInput = ctx.query.id || "";
+  const capture = (v) => () => String(v).trim();
+  const readInput = capture(userInput);
+  const data = readInput();
+  childProcess.execSync("echo " + data);
+  ctx.body = { ack: true };
 }
 
 module.exports = { BenchmarkTest00182 };

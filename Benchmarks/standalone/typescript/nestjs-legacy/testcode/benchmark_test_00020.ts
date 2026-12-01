@@ -2,7 +2,6 @@
 import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
 import * as crypto from "crypto";
-import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -21,8 +20,10 @@ export class BenchmarkController {
   @Post("BenchmarkTest00020")
   async BenchmarkTest00020(@Body("variables") vars: { input?: string }): Promise<unknown> {
     const userInput = (vars?.input as string) || "";
-    const data = nodeUtil.format("%s", userInput);
-    const token = crypto.randomBytes(16).toString("hex");
-    return { token, label: String(data) };
+    function normalize(value: string): string { return value.normalize("NFC"); }
+    const data: string = normalize(userInput);
+    const _desKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest().subarray(0, 24);
+    crypto.createCipheriv("des-ede3-ecb", _desKey, null).update(String(data));
+    return { created: true };
   }
 }

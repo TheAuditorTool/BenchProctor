@@ -19,13 +19,18 @@ public class BenchmarkTest00103 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/BenchmarkTest00103")
-    public void BenchmarkTest00103(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
+    @PostMapping(path="/BenchmarkTest00103", consumes="text/plain")
+    public void BenchmarkTest00103(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String rawData = rawBody != null ? rawBody : "";
         java.util.Properties box = new java.util.Properties();
-        box.setProperty("value", fieldValue);
+        box.setProperty("value", rawData);
         String data = box.getProperty("value", "");
-        response.setStatus(HttpServletResponse.SC_FOUND);
-        response.setHeader("Location", data);
+        String processed = data.matches("^(noop|identity|passthrough|echo)$") ? data : "noop";
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(processed);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+        }
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

@@ -1,9 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from lxml import etree
-import jsonschema
-from starlette.responses import JSONResponse
-import json
+import requests
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -23,17 +21,7 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00158")
 async def BenchmarkTest00158(request: Request):
-    referer_value = request.headers.get('referer', '')
-    try:
-        data = json.loads(referer_value).get('value', referer_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = referer_value
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%~\\-]+$"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-    find_user(tree)
+    cookie_value = request.cookies.get('session_token', '')
+    data = '%s' % (cookie_value,)
+    requests.get(str(data), allow_redirects=False)
     return {"updated": True}

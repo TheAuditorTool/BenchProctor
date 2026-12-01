@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import subprocess
-from starlette.responses import JSONResponse
+from starlette.responses import StreamingResponse
+import bleach
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -21,11 +22,7 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00006")
 async def BenchmarkTest00006(request: Request):
-    referer_value = request.headers.get('referer', '')
-    parts = str(referer_value).split(',')
-    data = ' '.join(parts)
-    if data not in ('ls', 'cat', 'date', 'whoami'):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    processed = data
-    subprocess.run('echo ' + str(processed), shell=True)
-    return {"updated": True}
+    user_id = request.query_params.get('id', '')
+    data, _sep, _rest = str(user_id).partition('\x00')
+    processed = bleach.clean(data)
+    return StreamingResponse(iter(['<div>' + str(processed) + '</div>']), media_type='text/html')

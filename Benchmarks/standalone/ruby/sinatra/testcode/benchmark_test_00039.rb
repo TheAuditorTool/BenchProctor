@@ -19,16 +19,16 @@ class BenchmarkTest00039 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00039" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
+      data = user_input
     end
-    processed = data
-    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + processed + "']")
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ roles: roles.map(&:text) })
   end
 end

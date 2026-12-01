@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -17,16 +17,12 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00053")
-  async BenchmarkTest00053(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
+  async BenchmarkTest00053(@Headers("authorization") auth: string): Promise<unknown> {
+    const userInput = auth || "";
     const capture = (v: string) => (): string => v.trim();
     const readInput = capture(userInput);
     const data: string = readInput();
-    const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-    const boundedVal = _coerced;
-    const recordCount = boundedVal;
-    if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { throw new BadRequestException({ error: "too many records" }); }
-    const table = new ArrayBuffer(recordCount * 64);
-    return { allocated: table.byteLength };
+    JSON.parse(data);
+    return { created: true };
   }
 }

@@ -8,11 +8,11 @@ class BenchmarkTest00162Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        $pending = explode(',', $userInput);
-        $data = '';
-        while (count($pending)) { $data = array_shift($pending); }
-        $sessionCookie = cookie('session', (string)$data, 0, '/', null, true, true, false, 'strict');
-        return response()->json(['ok' => 1])->withCookie($sessionCookie);
+        $userInput = $request->input('field', '');
+        $data = sprintf('%s', $userInput);
+        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $parsedBool = $_coerced;
+        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $parsedBool);
+        return response()->json(['ok' => 1]);
     }
 }

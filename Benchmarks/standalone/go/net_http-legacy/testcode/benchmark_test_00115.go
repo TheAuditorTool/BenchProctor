@@ -2,10 +2,10 @@
 package testcode
 
 import (
-	"crypto/sha1"
-	"encoding/hex"
-	"io"
+	"fmt"
 	"net/http"
+	"net/url"
+	"strings"
 )
 
 func BenchmarkTest00115(w http.ResponseWriter, r *http.Request) {
@@ -19,10 +19,18 @@ func BenchmarkTest00115(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cookieValue := cookieObj.Value
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(cookieValue)
-	digest := sha1.New()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	data, _ := url.QueryUnescape(cookieValue)
+	lookupStmt, err := DB.Prepare(fmt.Sprintf(`SELECT id, name FROM "%s"`, strings.ReplaceAll(data, `"`, `""`)))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer lookupStmt.Close()
+	rows, err := lookupStmt.Query()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from urllib.parse import urlparse
-import os
-from django.http import HttpResponse
-import re
+import numpy as np
+from dataclasses import dataclass
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 def BenchmarkTest00174(request):
-    env_value = os.environ.get('APP_INPUT', '')
-    data = str(env_value).replace('\x00', '')
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    target_url = data
-    resp = HttpResponse(status=302)
-    resp['Location'] = str(target_url)
-    return resp
+    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    form = FormData(payload=forwarded_ip)
+    data = form.payload
+    quantity = int(str(data))
+    total_cents = np.int32(quantity) * np.int32(1999)
+    return JsonResponse({'total_cents': int(total_cents)}, status=200)

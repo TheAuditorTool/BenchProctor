@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "cgi/escape"
-require "nokogiri"
+require "sequel"
+
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00070 < Sinatra::Base
   before do
@@ -20,17 +21,12 @@ class BenchmarkTest00070 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00070" do
-    user_input = params[:multipart_field].to_s
-    data = CGI.unescape(user_input)
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      attr_reader :text
-      def characters(string)
-        (@text ||= +"") << string
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::Parser.new(handler)
-    parser.parse(data) { |ctx| ctx.replace_entities = false }
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    data = format("%<value>s", value: user_input)
+    prng = Random.new
+    token = prng.bytes(16).unpack1("H*")
+    DB[:reset_tokens].insert(account: data.to_s, token: token)
     content_type :json
-    JSON.generate({ text: handler.text })
+    JSON.generate({ reset: "sent" })
   end
 end

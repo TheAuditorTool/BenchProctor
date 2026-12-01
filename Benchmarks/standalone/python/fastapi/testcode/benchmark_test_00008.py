@@ -1,15 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import yaml
+from starlette.responses import HTMLResponse
 from fastapi.responses import JSONResponse
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = FastAPI()
 
@@ -28,7 +26,7 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00008")
 async def BenchmarkTest00008(request: Request):
-    origin_value = request.headers.get('origin', '')
-    data = RequestPayload(origin_value).value
-    yaml.load(data, Loader=yaml.UnsafeLoader)
-    return {"updated": True}
+    forwarded_ip = request.headers.get('x-forwarded-for', '')
+    reader = make_reader(forwarded_ip)
+    data = reader()
+    return HTMLResponse('<div>' + str(data) + '</div>')

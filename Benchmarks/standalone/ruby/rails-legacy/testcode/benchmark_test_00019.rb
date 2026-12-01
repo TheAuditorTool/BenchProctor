@@ -11,10 +11,13 @@ class BenchmarkTest00019Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00019
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    IO.popen(["sh", "-c", "echo " + data], &:read)
-    render json: { status: "ok" }
+    user_input = request.user_agent.to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans[data.to_s]
+    return render json: { error: "not found" }, status: 404 if plan.nil?
+    limit = plan.fetch(:requests)
+    render json: { requests: limit }
   end
 end

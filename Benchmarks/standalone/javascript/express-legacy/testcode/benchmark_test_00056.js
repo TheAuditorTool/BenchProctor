@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeUtil = require("util");
 
 async function BenchmarkTest00056(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
-  res.json({ done: true });
+  const userInput = req.headers.referer || "";
+  const data = nodeUtil.format("%s", userInput);
+  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const { quota } = planQuotas.get(String(data));
+  res.json({ quota }); return;
 }
 
 module.exports = { BenchmarkTest00056 };

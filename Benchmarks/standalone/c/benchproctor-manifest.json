@@ -7,20 +7,20 @@
   "language": "c",
   "scorer": {
     "file": "score_sarif.py",
-    "sha256": "623a8246152def2407fbb3157628d4ce6e6917f7dc6e32f95c8f106ca06b5111"
+    "sha256": "1419ac1af7a9dd9551aba9a2cc2ae6fb093abc8727b6c13e8c1b79a52d90d937"
   },
   "suites": {
     "standalone": {
       "categories": 19,
-      "csv_sha256": "795dffee5cbe3569d5e60b31d82ef9ec361979993a61fe9e264129f109c02c87",
-      "expectedresults_csv": "expectedresults-2026.11.22.csv",
+      "csv_sha256": "507559bc9c2190a9d79f5a040ed593f2ea5b421b917b8e63f85f49e712ffe128",
+      "expectedresults_csv": "expectedresults-2026.12.01.csv",
       "generation": "modern",
       "line": "C17",
       "prerequisites": [
         {
           "debian": "libssl-dev",
           "fedora": "openssl-devel",
-          "files": 69,
+          "files": 70,
           "headers": [
             "openssl/evp.h",
             "openssl/hmac.h",
@@ -42,7 +42,7 @@
         {
           "debian": "libcurl4-openssl-dev",
           "fedora": "libcurl-devel",
-          "files": 20,
+          "files": 21,
           "headers": [
             "curl/curl.h"
           ],
@@ -56,8 +56,8 @@
     },
     "standalone-legacy": {
       "categories": 19,
-      "csv_sha256": "14620a16b26f3a449ad9c583111fadfce5d953e15c22c165fdb7917cf8dcdee9",
-      "expectedresults_csv": "expectedresults-2026.11.22.csv",
+      "csv_sha256": "123e09085135c16fb9103239c3703de3414d3ae7f800eca39b0c314359e2838c",
+      "expectedresults_csv": "expectedresults-2026.12.01.csv",
       "generation": "legacy",
       "line": "C99",
       "prerequisites": [
@@ -86,7 +86,7 @@
         {
           "debian": "libcurl4-openssl-dev",
           "fedora": "libcurl-devel",
-          "files": 20,
+          "files": 19,
           "headers": [
             "curl/curl.h"
           ],
@@ -100,5 +100,5 @@
     }
   },
   "tier": "curated",
-  "version": "2026.11.22.1"
+  "version": "2026.12.01"
 }

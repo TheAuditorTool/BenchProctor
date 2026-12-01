@@ -2,29 +2,18 @@
 #include <iostream>
 #include <string>
 #include <cstring>
-#include <unistd.h>
-#include <sys/socket.h>
-#include <netdb.h>
-#include <hiredis/hiredis.h>
 
-void benchmark_test_00128(int, char **)
+struct Payload { std::string value; };
+
+void benchmark_test_00128(int argc, char **argv)
 {
-    std::string user_input;
-    redisContext *_redis = redisConnect("cache", 6379);
-    if (_redis != nullptr && _redis->err == 0) {
-        redisReply *_reply = static_cast<redisReply *>(redisCommand(_redis, "GET %s", "user_data"));
-        if (_reply != nullptr && _reply->type == REDIS_REPLY_STRING) user_input.assign(_reply->str, _reply->len);
-        if (_reply != nullptr) freeReplyObject(_reply);
-    }
-    if (_redis != nullptr) redisFree(_redis);
-    struct addrinfo _hints;
-    std::memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    struct addrinfo *_res = nullptr;
-    if (getaddrinfo(user_input.c_str(), "80", &_hints, &_res) == 0 && _res) {
-        int _sock = socket(_res->ai_family, _res->ai_socktype, _res->ai_protocol);
-        if (_sock >= 0) { connect(_sock, _res->ai_addr, _res->ai_addrlen); close(_sock); }
-        freeaddrinfo(_res);
-    }
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
+    Payload _pd{user_input};
+    std::string data = _pd.value;
+    size_t _n = data.size();
+    char *_p = new char[_n + 1];
+    std::memcpy(_p, data.c_str(), _n + 1);
+    std::cout << _p << std::endl;
+    delete[] _p;
+    std::memset(_p, 0, _n + 1);
 }

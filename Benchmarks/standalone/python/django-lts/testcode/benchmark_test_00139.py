@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import os
-import re
+import hashlib
 
 
 def BenchmarkTest00139(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    data = '%s' % (header_value,)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    os.unlink('/var/app/data/' + str(processed))
-    return JsonResponse({"saved": True})
+    field_value = request.POST.get('field', '')
+    pending = list(str(field_value).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    digest = hashlib.sha256(str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

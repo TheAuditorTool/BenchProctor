@@ -1,21 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
-import json
+import ldap
+import os
+import re
 
 
 def BenchmarkTest00197(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    try:
-        data = json.loads(cookie_value).get('value', cookie_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = cookie_value
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-    find_user(tree)
+    raw_body = request.body.decode('utf-8')
+    data = ' '.join(str(raw_body).split())
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    processed = data
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
     return JsonResponse({"saved": True})

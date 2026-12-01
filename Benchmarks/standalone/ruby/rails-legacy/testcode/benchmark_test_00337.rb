@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "open3"
 
 class BenchmarkTest00337Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,10 +11,8 @@ class BenchmarkTest00337Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00337
-    user_input = request.body.read
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    Open3.capture2e("echo " + data)
+    user_input = request.user_agent.to_s
+    File.delete("/var/app/data/" + user_input)
     render json: { status: "ok" }
   end
 end

@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
+import os
+import re
 from starlette.responses import JSONResponse
-from app_runtime import db
 
 
 app = FastAPI()
@@ -21,10 +22,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00212")
 async def BenchmarkTest00212(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    data = (lambda v: v.strip())(multipart_value)
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    if result is None:
-        return JSONResponse({'error': 'not found'}, status_code=404)
-    value = result['name']
-    return JSONResponse({'name': str(value)}, status_code=200)
+    user_id = request.query_params.get('id', '')
+    data = ' '.join(str(user_id).split())
+    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    os.system('echo ' + str(processed))
+    return {"updated": True}

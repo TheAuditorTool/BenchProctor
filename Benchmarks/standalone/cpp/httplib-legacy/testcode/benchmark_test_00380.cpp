@@ -15,6 +15,7 @@ struct Response {
     void set_header(const std::string &key, const std::string &val);
     void set_redirect(const std::string &url, int status);
     int status;
+    std::string body;
 };
 struct Result {};
 struct Client {
@@ -27,19 +28,12 @@ struct RatePlan { int limit; };
 void benchmark_test_00380(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.body;
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
+    std::string data = user_input;
+    for (char &_c : data) if (_c == '\n') _c = ' ';
     static const RatePlan _basic{10}, _pro{100};
     std::unordered_map<std::string, const RatePlan *> _plans{{"basic", &_basic}, {"pro", &_pro}};
     const RatePlan *_plan = _plans[data];
-    int _limit = _plan->limit;
+    int _limit = _plan ? _plan->limit : 0;
     std::cout << "limit " << _limit << std::endl;
     res.set_content("ok", "text/plain");
 }

@@ -19,15 +19,12 @@ public class BenchmarkTest00104 {
         return ResponseEntity.status(500).body("request failed");
     }
 
+    private static String normalize(String v) { return v.strip(); }
+
     @GetMapping("/BenchmarkTest00104")
-    public void BenchmarkTest00104(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        String data = String.join(" ", userId.split("[ \\t]+"));
-        String processed = data.matches("^(status|info|list|show)$") ? data : "status";
-        ProcessBuilder pb = new ProcessBuilder(new String[]{"sh", "-c", "echo " + processed});
-        pb.redirectErrorStream(true);
-        pb.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    public void BenchmarkTest00104(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String uaValue = userAgent != null ? userAgent : "";
+        String data = normalize(uaValue);
+        response.getWriter().print("<div>" + data + "</div>");
     }
 }

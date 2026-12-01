@@ -1,23 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from sqlalchemy import text
 import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+from dataclasses import dataclass
 from fastapi.responses import JSONResponse
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = FastAPI()
 
@@ -36,8 +27,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00045")
 async def BenchmarkTest00045(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    data = '%s' % str(upload_name)
-    with Session(_engine) as _session:
-        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
+    host_value = request.headers.get('host', '')
+    form = FormData(payload=host_value)
+    data = form.payload
+    checked_path = os.path.join('/var/app/data', os.path.basename(data))
+    os.unlink(checked_path)
     return {"updated": True}

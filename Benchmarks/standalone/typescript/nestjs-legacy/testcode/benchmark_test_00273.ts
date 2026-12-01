@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post } from "@nestjs/common";
+import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -17,11 +24,13 @@ class FailureFilter implements ExceptionFilter {
 @Controller("benchmark")
 @UseFilters(FailureFilter)
 export class BenchmarkController {
-  @Post("BenchmarkTest00273/:id")
-  async BenchmarkTest00273(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const data = `${userInput}`;
-    fs.unlinkSync("/var/app/data/" + data);
+  @Post("BenchmarkTest00273")
+  @UsePipes(new ValidationPipe())
+  async BenchmarkTest00273(@Body() dto: UserInputDto): Promise<unknown> {
+    const userInput = dto.payload;
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
     return { created: true };
   }
 }

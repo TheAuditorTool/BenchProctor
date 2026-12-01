@@ -3,20 +3,25 @@ package testcode
 
 import (
 	"net/http"
-	"strconv"
+	"os/exec"
+	"regexp"
+	"strings"
 )
 
 func BenchmarkTest00006(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(refererValue)
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseInt(data, 10, 32)
-	if err != nil {
-		http.Error(w, "invalid record count", http.StatusBadRequest)
+	headerValue := r.Header.Get("X-Custom-Header")
+	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
+	data := applyPolicy(headerValue)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
-	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	processed := data
+	cmd := exec.Command("sh", "-c", "echo "+processed)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Write(output)
 }

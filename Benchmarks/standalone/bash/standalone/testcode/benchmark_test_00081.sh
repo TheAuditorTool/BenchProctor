@@ -2,12 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00081() {
-  user_input="$HTTP_X_CUSTOM_HEADER"
-  printf -v data "%s" "${user_input}"
-  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  timeout 10 sh -c "getent passwd $processed"
+  user_input="$(sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1)"
+  data=""
+  while IFS= read -r line || [ -n "$line" ]; do data+="$line"$'\n'; done <<< "$user_input"
+  data="${data%$'\n'}"
+  echo -n "$data" | sha256sum
 }
 
 benchmark_test_00081 "$@"

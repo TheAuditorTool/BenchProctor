@@ -2,7 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "cgi"
+require "active_model"
+require "nokogiri"
 
 class BenchmarkTest00192Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -13,10 +14,23 @@ class BenchmarkTest00192Controller < ApplicationController
   end
   def benchmark_test_00192
     user_input = cookies[:session_token].to_s
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    cookie_value = CGI.escape(data.to_s)
-    response.set_header("Set-Cookie", "session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
+      data = user_input
+    end
+    validator = Class.new do
+      include ActiveModel::Validations
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.%~\-]+\z/ }
+    end.new
+    validator.value = data.to_s
+    unless validator.valid?
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + processed + "']")
     render json: { status: "ok" }
   end
 end

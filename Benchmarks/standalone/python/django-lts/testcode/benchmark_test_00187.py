@@ -1,13 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+from app_runtime import db
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 def BenchmarkTest00187(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    data = '%s' % (auth_header,)
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    if label is None:
-        return JsonResponse({'error': 'unknown plan'}, status=404)
-    value = label.upper()
-    return JsonResponse({'plan': value}, status=200)
+    referer_value = request.META.get('HTTP_REFERER', '')
+    reader = make_reader(referer_value)
+    data = reader()
+    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    if result is None:
+        return JsonResponse({'error': 'not found'}, status=404)
+    value = result['name']
+    return JsonResponse({'name': str(value)}, status=200)

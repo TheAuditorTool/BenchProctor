@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn benchmark_test_00206() -> impl IntoResponse {
-    let db_value = crate::shared::db_fetch_one("SELECT name FROM users LIMIT 1");
-    let captured = db_value.clone();
-    let reader = move || captured.trim().to_string();
-    let data = reader();
-    use sha1::Digest;
-    let _ = sha1::Sha1::new().chain_update(data.as_bytes()).finalize();
+pub async fn benchmark_test_00206(body: Bytes) -> impl IntoResponse {
+    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    struct FormData { payload: String }
+    let data = FormData { payload: json_value.clone() }.payload;
+    crate::shared::xpath_eval(&format!("//user[@id='{}']", data));
     Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
+import ctypes
 from flask import Flask, request, jsonify
-from app_runtime import db
 
 
 app = Flask(__name__)
@@ -20,7 +19,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00260", methods=["POST"])
 def BenchmarkTest00260():
-    multipart_value = request.form.get('multipart_field', '')
-    token = '%032x' % random.SystemRandom().getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(multipart_value), token))
-    return jsonify({'token': str(token)}), 200
+    origin_value = request.headers.get('Origin', '')
+    data, _sep, _rest = str(origin_value).partition('\x00')
+    count = int(str(data))
+    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
+    return jsonify({'allocated': len(records)}), 200

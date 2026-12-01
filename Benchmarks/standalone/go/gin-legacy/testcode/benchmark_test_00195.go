@@ -2,39 +2,34 @@
 package testcode
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"net/http"
-	"os"
-	"strconv"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00195(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	var _num float64
-	if _, _err := fmt.Sscanf(headerValue, "%f", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
+	cookieValue, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
-		return
+	relayPrefix := ""
+	if len(cookieValue) > 0 {
+		relayPrefix = strings.ToLower(cookieValue[:1])
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
+	var data string
+	switch relayPrefix {
+	case "h":
+		data = cookieValue
+	case "f":
+		data = cookieValue
+	default:
+		data = cookieValue
 	}
-	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+boundedVal+"']")
-	if queryErr != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
-	c.JSON(200, gin.H{"code": "OK"})
+	sum := sha256.Sum256([]byte(data))
+	hashStr := fmt.Sprintf("%x", sum)
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

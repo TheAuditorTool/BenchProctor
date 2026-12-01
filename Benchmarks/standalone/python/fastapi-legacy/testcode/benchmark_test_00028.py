@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import ldap3
-import os
+from starlette.responses import StreamingResponse
 from fastapi.responses import JSONResponse
 
 
@@ -22,8 +21,6 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00028")
 async def BenchmarkTest00028(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    data = '{}'.format(header_value)
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-    return {"updated": True}
+    ua_value = request.headers.get('user-agent', '')
+    data, _sep, _rest = str(ua_value).partition('\x00')
+    return StreamingResponse(iter(['<div>' + str(data) + '</div>']), media_type='text/html')

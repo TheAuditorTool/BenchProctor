@@ -11,14 +11,10 @@ class BenchmarkTest00076Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        $data = sprintf('%s', $userInput);
+        $session = $request->getSession();
+        $session->replace(array_merge($session->all(), ['data' => (string) $data, 'data_updated_at' => time()]));
         return new JsonResponse(["committed" => true]);
     }
 }

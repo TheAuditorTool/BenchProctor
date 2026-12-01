@@ -2,23 +2,21 @@
 package testcode
 
 import (
-	"net"
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
 	"net/http"
-	"net/url"
+	"strings"
 )
 
 func BenchmarkTest00058(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(headerValue)
-	dialURL, dialErr := url.Parse(data)
-	if dialErr != nil {
-		http.Error(w, "invalid url", http.StatusBadRequest)
-		return
-	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	authHeader := r.Header.Get("Authorization")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", authHeader)
+	data := relayBuilder.String()
+	buf := make([]byte, 32)
+	rand.Read(buf)
+	resetToken := hex.EncodeToString(buf)
+	DB.Exec("UPDATE users SET token_hash = $1 WHERE email = $2", resetToken, data)
+	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
 }

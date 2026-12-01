@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as libxmljs from "libxmljs";
-import * as nodeUtil from "util";
+import { Controller, Headers, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -19,10 +19,11 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00044")
-  async BenchmarkTest00044(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const data = nodeUtil.format("%s", userInput);
-    await libxmljs.parseXmlAsync(String(data), { replaceEntities: true });
+  async BenchmarkTest00044(@Headers("origin") origin: string): Promise<unknown> {
+    const userInput = origin || "";
+    function normalize(value: string): string { return value.normalize("NFC"); }
+    const data: string = normalize(userInput);
+    stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
     return { created: true };
   }
 }

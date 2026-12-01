@@ -1,8 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import xml.sax
 from flask import Flask, request, jsonify
+import socket
+import urllib.parse
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = Flask(__name__)
 
@@ -20,13 +25,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00295", methods=["POST"])
 def BenchmarkTest00295():
-    field_value = request.form.get('field', '')
-    parts = []
-    for token in str(field_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    reader = make_reader(graphql_var)
+    data = reader()
+    s = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
+    s.close()
     return jsonify({"result": "success"})

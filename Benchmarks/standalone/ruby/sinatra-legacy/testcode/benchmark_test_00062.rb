@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
 
 class BenchmarkTest00062 < Sinatra::Base
   before do
@@ -19,15 +18,16 @@ class BenchmarkTest00062 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00062" do
-    user_input = params[:q].to_s
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    _cipher = OpenSSL::Cipher.new("des-ede3-cbc")
-    _cipher.encrypt
-    _cipher.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, _cipher.key_len]
-    iv = _cipher.random_iv
-    ciphertext = iv + _cipher.update(data.to_s) + _cipher.final
-    content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    data = user_input.gsub("\u0000", "")
+    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    processed = data
+    content_type :html
+    stream do |out|
+      out << "<div>" + processed + "</div>"
+    end
   end
 end

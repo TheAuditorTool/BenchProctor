@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 
 const BenchmarkTest00167 = async (ctx) => {
-  const userInput = process.env.APP_INPUT || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  const token = crypto.randomUUID() + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+  const userInput = (ctx.request.files && ctx.request.files.file && ctx.request.files.file.name) || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  ctx.res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+  ctx.body = { ack: true };
 }
 
 module.exports = { BenchmarkTest00167 };

@@ -2,10 +2,9 @@
 const jsYaml = require("js-yaml");
 
 async function BenchmarkTest00008(req, res) {
-  const userInput = req.headers["x-forwarded-for"] || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  const userInput = req.query.id || "";
+  const data = `${userInput}`;
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.JSON_SCHEMA });
   res.json({ title: String(reportSpec?.title ?? "") }); return;
 }
 

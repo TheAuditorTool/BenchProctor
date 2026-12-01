@@ -1,18 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from dataclasses import dataclass
+from django.contrib.auth.models import User
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 def BenchmarkTest00098(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    form = FormData(payload=cookie_value)
-    data = form.payload
-    resp = JsonResponse({'status': 'ok'})
-    resp.cookies['session'] = str(data)
-    resp.cookies['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    return resp
+    upload_name = request.FILES['upload'].name
+    data, _sep, _rest = str(upload_name).partition('\x00')
+    User.objects.filter(id=data).first()
+    return JsonResponse({"saved": True})

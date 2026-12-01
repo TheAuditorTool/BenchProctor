@@ -12,11 +12,9 @@ class BenchmarkTest00251Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00251
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    def _normalize_local(v)
-      v.to_s.strip
-    end
-    data = _normalize_local(user_input)
+    user_input = request.user_agent.to_s
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
     unless data =~ /\A(asc|desc|name|created)\z/
       render json: { error: "invalid" }, status: 400
       return

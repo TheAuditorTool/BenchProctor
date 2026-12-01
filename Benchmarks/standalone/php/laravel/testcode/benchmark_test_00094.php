@@ -2,17 +2,18 @@
 // SPDX-License-Identifier: Apache-2.0
 namespace App\Http\Controllers;
 
-use Illuminate\Support\Facades\DB;
+use Illuminate\Http\Request;
 
 class BenchmarkTest00094Controller
 {
-    public function __invoke()
+    public function __invoke(Request $request)
     {
-        $userInput = DB::selectOne('SELECT text FROM comments LIMIT 1')->text;
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        \Illuminate\Support\Facades\Session::put(['data' => (string) $processed, 'data_updated_at' => time()]);
+        $userInput = $request->getContent();
+        $data = ($userInput !== null) ? $userInput : '';
+        $macKey = (string) getenv('PAYLOAD_MAC_KEY');
+        [$mac, $serialized] = array_pad(explode('.', (string)$data, 2), 2, '');
+        if ($macKey === '' || !hash_equals(hash_hmac('sha256', $serialized, $macKey), $mac)) { return response()->json(['error' => 'payload signature mismatch'], 403); }
+        unserialize($serialized);
         return response()->json(['ok' => 1]);
     }
 }

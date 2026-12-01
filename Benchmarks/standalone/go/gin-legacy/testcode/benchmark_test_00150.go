@@ -2,26 +2,24 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00150(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+	refererValue := c.GetHeader("Referer")
+	var data string
+	for _, token := range strings.Split(refererValue, ",") {
+		data = token
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
 	}
-	jsonValue := reqBody.Payload
-	data := strings.Join(strings.FieldsFunc(jsonValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	tmpl, _ := template.New("view").Parse("{{.}}")
-	var buf bytes.Buffer
-	tmpl.Execute(&buf, data)
-	c.Data(200, "text/html", buf.Bytes())
+	upstream := upstreams[data]
+	upstreamHost := upstream.Host
+	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
 }

@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
 
 class BenchmarkTest00299Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,10 +11,11 @@ class BenchmarkTest00299Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00299
-    user_input = User.first&.name.to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    digest = Digest::SHA1.base64digest(data.to_s)
-    render json: { digest: digest }
+    user_input = cookies[:session_token].to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    prng = Random.new
+    token = prng.bytes(16).unpack1("H*")
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO reset_tokens (account, token) VALUES (?, ?)", data.to_s, token]))
+    render json: { reset: "sent" }
   end
 end

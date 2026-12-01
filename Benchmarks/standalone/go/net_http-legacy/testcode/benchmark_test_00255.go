@@ -2,10 +2,8 @@
 package testcode
 
 import (
-	"fmt"
-	"math/rand"
+	"io/ioutil"
 	"net/http"
-	"strings"
 )
 
 func BenchmarkTest00255(w http.ResponseWriter, r *http.Request) {
@@ -13,11 +11,22 @@ func BenchmarkTest00255(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	segments := strings.Split(userID, ",")
-	data := strings.Join(segments, " ")
-	otpValue := rand.Int31n(1000000)
-	otpCode := fmt.Sprintf("%06d", otpValue)
-	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", data, otpCode)
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
+	fieldValue := r.FormValue("field")
+	unpack := func(v string) (string, bool) { return v, v != "" }
+	data, _ := unpack(fieldValue)
+	upstreamReq, err := http.NewRequest(http.MethodGet, data, nil)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	upstreamReq.Header.Set("Accept", "application/json")
+	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := upstreamClient.Do(upstreamReq)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	w.Write(body)
 }

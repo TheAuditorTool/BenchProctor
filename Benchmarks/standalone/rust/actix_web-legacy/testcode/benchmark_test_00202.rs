@@ -3,9 +3,7 @@ use actix_web::{HttpRequest, HttpResponse};
 
 #[actix_web::post("/benchmark_test_00202")]
 pub async fn benchmark_test_00202(req: HttpRequest) -> HttpResponse {
-    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let _coerced = header_value.parse::<f64>().unwrap_or(0.0);
-    let processed = _coerced.to_string();
-    crate::shared::store_session("data", &processed);
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    let forwarded_ip = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = match forwarded_ip.chars().next() { Some(_) => forwarded_ip.clone(), None => "default".to_string() };
+    return HttpResponse::Ok().content_type("text/html").body(format!("<div>{}</div>", data));
 }

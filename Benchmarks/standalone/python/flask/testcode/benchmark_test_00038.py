@@ -1,14 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.request
-from flask import Flask, request, jsonify
+from flask import Flask, current_app
+from flask import request, jsonify
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
 
@@ -26,9 +19,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00038", methods=["POST"])
 def BenchmarkTest00038():
-    referer_value = request.headers.get('Referer', '')
-    data = RequestPayload(referer_value).value
-    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
+    field_value = request.form.get('field', '')
+    data = field_value if field_value else 'default'
+    current_app.config['ACTIVE_TENANT'] = str(data)
     return jsonify({"result": "success"})

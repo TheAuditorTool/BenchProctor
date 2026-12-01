@@ -33,11 +33,14 @@ public class BenchmarkTest00018 {
     @GET
     @Path("/BenchmarkTest00018")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00018(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        java.util.Map.Entry<String,String> kv = java.util.Map.entry(headerValue, "form");
-        String data = kv.getKey();
-        Runtime.getRuntime().exec(new String[]{"echo", data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response BenchmarkTest00018(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String userId = id != null ? id : "";
+        String data = userId.replace("\u0000", "");
+        try { Double.parseDouble(data); }
+        catch (NumberFormatException e) { return Response.status(400).build(); }
+        String boundedVal = data;
+        Object codeResult = new javax.el.ELProcessor().eval(boundedVal);
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

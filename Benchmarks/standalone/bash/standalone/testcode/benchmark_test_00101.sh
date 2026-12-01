@@ -2,10 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00101() {
-  user_input="$HTTP_COOKIE"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  case $data in config.json|index.html|readme.md) checked_path="/var/app/data/$data";; *) echo "forbidden"; exit 1;; esac
-  echo "data" > "$checked_path"
+  user_input="$1"
+  mapfile -t _mapped < <(printf "%s\n" "${user_input}")
+  data="${_mapped[0]}"
+  _schema_re='^[a-zA-Z0-9%._]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  processed="$data"
+  eval echo "~$processed"
 }
 
 benchmark_test_00101 "$@"

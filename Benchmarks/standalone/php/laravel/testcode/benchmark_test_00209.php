@@ -8,11 +8,10 @@ class BenchmarkTest00209Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $pending = explode(',', $userInput);
-        $data = '';
-        while (count($pending)) { $data = array_shift($pending); }
-        \Illuminate\Support\Facades\Session::put(['data' => (string) $data, 'data_updated_at' => time()]);
+        $userInput = $request->cookie('session_token', '');
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        exec('tar -czf /tmp/backup.tgz -- ' . (string)$data);
         return response()->json(['ok' => 1]);
     }
 }

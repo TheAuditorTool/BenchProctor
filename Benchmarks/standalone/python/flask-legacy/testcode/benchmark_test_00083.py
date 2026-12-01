@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import xml.sax
-import defusedxml.sax
 from flask import Flask, request, jsonify
+import base64
+import pickle
 
 
 app = Flask(__name__)
@@ -21,11 +20,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00083", methods=["POST"])
 def BenchmarkTest00083():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(json_value)
-    parser = defusedxml.sax.make_parser()
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
+    multipart_value = request.form.get('multipart_field', '')
+    data = '{}'.format(multipart_value)
+    pickle.loads(base64.b64decode(data))
     return jsonify({"result": "success"})

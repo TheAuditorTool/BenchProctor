@@ -3,38 +3,23 @@ package testcode
 
 import (
 	"net/http"
-	"strconv"
+	"net/url"
 	"strings"
-
-	"github.com/go-ldap/ldap/v3"
 )
 
 func BenchmarkTest00232(w http.ResponseWriter, r *http.Request) {
-	originValue := r.Header.Get("Origin")
-	relayPrefix := ""
-	if len(originValue) > 0 {
-		relayPrefix = strings.ToLower(originValue[:1])
+	pathValue := strings.TrimPrefix(r.URL.Path, "/api/")
+	trimField := func(v string) string { return strings.TrimSpace(v) }
+	data := trimField(pathValue)
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
 	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = originValue
-	case "f":
-		data = originValue
-	default:
-		data = originValue
-	}
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
+	upstream := upstreams[data]
+	if upstream == nil {
+		http.Error(w, "unknown service", http.StatusNotFound)
 		return
 	}
-	defer ldapConn.Close()
-	isAdmin, cmpErr := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if cmpErr != nil {
-		http.Error(w, cmpErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	upstreamHost := upstream.Host
+	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
 }

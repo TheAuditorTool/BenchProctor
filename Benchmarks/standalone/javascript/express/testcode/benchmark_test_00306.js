@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const crypto = require("crypto");
+const nodeUtil = require("util");
+const stream = require("node:stream");
 
 async function BenchmarkTest00306(req, res) {
-  const userInput = req.cookies.session_token || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+  const userInput = req.params.id || "";
+  const data = nodeUtil.format("%s", userInput);
+  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
   res.json({ done: true });
 }
 

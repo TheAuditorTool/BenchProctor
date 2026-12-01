@@ -19,9 +19,12 @@ class BenchmarkTest00079 < Sinatra::Base
   end
   post "/benchmark_test_00079" do
     user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    cookie_value = Rack::Utils.escape(data.to_s)
-    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict"
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    File.write("/var/uploads/" + data, "data")
     content_type :json
     JSON.generate({ status: "ok" })
   end

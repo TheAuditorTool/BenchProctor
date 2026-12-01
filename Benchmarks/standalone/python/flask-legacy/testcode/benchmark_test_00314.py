@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+from lxml import etree
+import re
 from flask import Flask, request, jsonify
-import os
-import hashlib
 
 
 def make_reader(raw):
@@ -26,10 +25,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00314", methods=["POST"])
 def BenchmarkTest00314():
-    ua_value = request.headers.get('User-Agent', '')
-    reader = make_reader(ua_value)
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    reader = make_reader(json_value)
     data = reader()
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
-    return jsonify({'length': len(ciphertext)}), 200
+    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
+    return jsonify({"result": "success"})

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-from app_runtime import db
+import yaml
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -21,12 +21,7 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00316")
 async def BenchmarkTest00316(request: Request):
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    parts = []
-    for token in str(comment_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    value = label.upper()
-    return JSONResponse({'plan': value}, status_code=200)
+    auth_header = request.headers.get('authorization', '')
+    data = auth_header if auth_header else 'default'
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return {"updated": True}

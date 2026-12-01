@@ -2,10 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00056() {
-  user_input="$QUERY_STRING"
-  normalize() { local _v="$1"; printf "%s" "$_v" | tr -d "\r\n"; }
-  data=$(normalize "$user_input")
-  printf '%s' "$data" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo CAST5 --allow-old-cipher-algos -o /var/app/run/record.gpg 3<<<"$DATA_ENC_KEY"
+  user_input="$1"
+  _enum_re='^(asc|desc|name|created)$'
+  if [[ ! "$user_input" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
+  processed="$user_input"
+  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users ORDER BY $processed; EXECUTE user_lookup;"
 }
 
 benchmark_test_00056 "$@"

@@ -2,23 +2,17 @@
 package testcode
 
 import (
-	"io"
+	"fmt"
+	"math/rand"
 	"net/http"
+	"strings"
 )
 
 func BenchmarkTest00086(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	rawBody := string(rawBytes)
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(rawBody)
-	var matched []User
-	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	refererValue := r.Header.Get("Referer")
+	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
+	data := applyPolicy(refererValue)
+	resetToken := fmt.Sprintf("%d", rand.Intn(1000000))
+	DB.Exec("UPDATE users SET token_hash = $1 WHERE email = $2", resetToken, data)
+	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
 }

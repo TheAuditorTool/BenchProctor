@@ -7,13 +7,13 @@
   "language": "bash",
   "scorer": {
     "file": "score_sarif.py",
-    "sha256": "623a8246152def2407fbb3157628d4ce6e6917f7dc6e32f95c8f106ca06b5111"
+    "sha256": "1419ac1af7a9dd9551aba9a2cc2ae6fb093abc8727b6c13e8c1b79a52d90d937"
   },
   "suites": {
     "standalone": {
       "categories": 11,
-      "csv_sha256": "58f949957ed9825be3423133deaee61c44c322cdf23cbabf3e52c659e6ed8383",
-      "expectedresults_csv": "expectedresults-2026.11.22.csv",
+      "csv_sha256": "b73beaa80bb2417ee61ea7ac7ee4dfab0902be8e4b8d926528b32aaea7f862fb",
+      "expectedresults_csv": "expectedresults-2026.12.01.csv",
       "generation": "modern",
       "line": "bash 5 ([[ ]], $(( )), mapfile)",
       "published_files": 220,
@@ -23,8 +23,8 @@
     },
     "standalone-legacy": {
       "categories": 11,
-      "csv_sha256": "459a21fcda0801ae7d93d5a4720ec41c308a9a2d3c03dce1dbf460ebf9f879d6",
-      "expectedresults_csv": "expectedresults-2026.11.22.csv",
+      "csv_sha256": "625e273fb43284d640c3a119b7fe5fb48f6768ff017121e22cb419d27f3f6792",
+      "expectedresults_csv": "expectedresults-2026.12.01.csv",
       "generation": "legacy",
       "line": "POSIX sh and bash 3.2 idioms (backticks, [ ], expr)",
       "published_files": 220,
@@ -34,5 +34,5 @@
     }
   },
   "tier": "curated",
-  "version": "2026.11.22.1"
+  "version": "2026.12.01"
 }

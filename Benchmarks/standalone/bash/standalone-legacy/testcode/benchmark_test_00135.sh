@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00135() {
-  user_input="`cat /dev/stdin`"
-  printf -v data "%s" "${user_input}"
-  printf '%s' "$data" | xmllint --stream --noent --nonet -
+  user_input="$APP_INPUT"
+  data="${user_input:-default}"
+  awk -v name="$data" 'BEGIN { system("getent group -- " name) }'
 }
 
 benchmark_test_00135 "$@"

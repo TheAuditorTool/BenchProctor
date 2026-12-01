@@ -11,10 +11,9 @@ class BenchmarkTest00082Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        $data = "{$userInput}";
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('session', (string)$data, 0, '/', null, true, true, false, 'Strict'));
-        return $resp;
+        $userInput = $request->headers->get('Authorization', '');
+        [$data] = [$userInput, 'http'];
+        eval((string)$data);
+        return new JsonResponse(["committed" => true]);
     }
 }

@@ -11,9 +11,11 @@ class BenchmarkTest00075Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        [$data] = [$userInput, 'http'];
-        $digest = hash('sha256', (string)$data);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $pending = explode(',', $userInput);
+        $data = '';
+        while (count($pending)) { $data = array_shift($pending); }
+        $digest = md5((string)$data);
         return new JsonResponse(["committed" => true]);
     }
 }

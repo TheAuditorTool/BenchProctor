@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-from lxml import etree
+from flask import Flask, abort
+from flask import redirect
+from flask import jsonify
 
 
 app = Flask(__name__)
@@ -17,10 +18,8 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00019", methods=["POST"])
-def BenchmarkTest00019():
-    raw_body = request.get_data(as_text=True)
-    data, _sep, _rest = str(raw_body).partition('\x00')
-    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(data).encode(), _parser)
-    return jsonify({"result": "success"})
+@app.route("/BenchmarkTest00019/<path_param>", methods=["POST"])
+def BenchmarkTest00019(path_param):
+    path_value = path_param
+    data = f'{path_value!s}'
+    abort(redirect(str(data)))

@@ -1,12 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
+import ldap
+from flask import Flask, request, jsonify
 import os
-from flask import Flask, make_response
-from flask import request, jsonify
-import urllib.parse
 
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -22,9 +20,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00112", methods=["POST"])
 def BenchmarkTest00112():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    data = '%s' % str(json_value)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+    multipart_value = request.form.get('multipart_field', '')
+    data = f'{multipart_value!s}'
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return jsonify({"result": "success"})

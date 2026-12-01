@@ -1,10 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+import re
 from flask import Flask, request, jsonify
-import json
-import os
-import hashlib
 
+
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
 
@@ -22,12 +26,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00052", methods=["POST"])
 def BenchmarkTest00052():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    try:
-        data = json.loads(graphql_var).get('value', graphql_var)
-    except (json.JSONDecodeError, AttributeError):
-        data = graphql_var
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
-    return jsonify({'length': len(ciphertext)}), 200
+    user_id = request.args.get('id', '')
+    data = RequestPayload(user_id).value
+    match = re.match(r'^[^@]+@([^@]+)$', str(data))
+    if match is None:
+        return jsonify({'error': 'not an email address'}), 400
+    domain = match.group(1)
+    return jsonify({'domain': domain}), 200

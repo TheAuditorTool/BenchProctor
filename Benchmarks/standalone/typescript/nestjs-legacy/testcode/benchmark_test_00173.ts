@@ -1,13 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Param, Post } from "@nestjs/common";
 import { Response } from "express";
-import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,14 +16,16 @@ class FailureFilter implements ExceptionFilter {
 @Controller("benchmark")
 @UseFilters(FailureFilter)
 export class BenchmarkController {
-  @Post("BenchmarkTest00173")
-  @UsePipes(new ValidationPipe())
-  async BenchmarkTest00173(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
+  @Post("BenchmarkTest00173/:id")
+  async BenchmarkTest00173(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const _input = String(userInput);
     let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    eval(data);
+    switch (_input.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = _input.normalize('NFC'); break;
+      default: data = _input; break;
+    }
+    JSON.parse(data);
     return { created: true };
   }
 }

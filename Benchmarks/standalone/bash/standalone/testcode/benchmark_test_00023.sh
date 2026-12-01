@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00023() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  printf '%s' "$data" | xsltproc --nonet /etc/app/order_summary.xsl -
+  user_input="$(cat /dev/stdin)"
+  data="${user_input:-default}"
+  echo "$data" | xmllint --noent --nonet - > /dev/null 2>&1
 }
 
 benchmark_test_00023 "$@"

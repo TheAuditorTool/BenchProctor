@@ -2,12 +2,9 @@
 package testcode
 
 import (
-	"fmt"
-	"io/ioutil"
 	"net/http"
+	"net/url"
 	"strings"
-
-	"github.com/microcosm-cc/bluemonday"
 )
 
 func BenchmarkTest00243(w http.ResponseWriter, r *http.Request) {
@@ -15,17 +12,18 @@ func BenchmarkTest00243(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	uaValue := r.Header.Get("User-Agent")
+	capture := func() string { return strings.TrimSpace(uaValue) }
+	data := capture()
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
+	}
+	upstream := upstreams[data]
+	if upstream == nil {
+		http.Error(w, "unknown service", http.StatusNotFound)
 		return
 	}
-	rawBody := string(rawBytes)
-	var data string
-	for _, token := range strings.Split(rawBody, ",") {
-		data = token
-	}
-	processed := bluemonday.UGCPolicy().Sanitize(data)
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, "<p>Results for %s</p>", processed)
+	upstreamHost := upstream.Host
+	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
 }

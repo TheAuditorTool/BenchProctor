@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const joi = require("joi");
 
 async function BenchmarkTest00301(req, res) {
-  const userInput = process.env.APP_INPUT || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const digest = await crypto.subtle.digest("SHA-256", Buffer.from(String(data)));
-  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
+  const userInput = req.headers["x-custom-header"] || "";
+  const data = Buffer.from(userInput, "hex").toString();
+  const _schema = joi.string().pattern(/^[a-zA-Z0-9 _.%~\-]+$/).required();
+  const { error: _schemaErr, value: _schemaVal } = _schema.validate(data);
+  if (_schemaErr) { res.status(400).json({error:"invalid"}); return; }
+  const processed = _schemaVal;
+  const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
+  xpath.select("//user[name='" + processed + "']", xmlDoc);
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00301 };

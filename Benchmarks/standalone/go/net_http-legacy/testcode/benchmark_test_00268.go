@@ -2,10 +2,10 @@
 package testcode
 
 import (
+	"fmt"
+	"math/rand"
 	"net/http"
 	"strings"
-
-	"github.com/antchfx/xmlquery"
 )
 
 func BenchmarkTest00268(w http.ResponseWriter, r *http.Request) {
@@ -13,14 +13,17 @@ func BenchmarkTest00268(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
-	capture := func() string { return strings.TrimSpace(fieldValue) }
-	data := capture()
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
+	_, header, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']")
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	uploadName := header.Filename
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", uploadName)
+	data := relayBuilder.String()
+	otpValue := rand.Int31n(1000000)
+	otpCode := fmt.Sprintf("%06d", otpValue)
+	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", data, otpCode)
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
 }

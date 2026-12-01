@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
-use tokio::process::Command;
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/benchmark_test_00078/{id}")]
-pub async fn benchmark_test_00078(req: HttpRequest) -> HttpResponse {
-    let path_value = req.match_info().get("id").unwrap_or("").to_string();
-    let data = match path_value.chars().next() { Some(_) => path_value.clone(), None => "default".to_string() };
-    Command::new("echo").arg(&data).output().await.ok();
+#[actix_web::post("/benchmark_test_00078")]
+pub async fn benchmark_test_00078(body: web::Bytes) -> HttpResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    let data = String::from_utf8_lossy(raw_body.as_bytes()).to_string();
+    use md5::Digest;
+    let mut _hasher = md5::Md5::new();
+    _hasher.update(data.as_bytes());
+    let _ = _hasher.finalize();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

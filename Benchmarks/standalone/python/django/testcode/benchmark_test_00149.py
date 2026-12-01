@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import hashlib
+import json
 
 
 def BenchmarkTest00149(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    digest = hashlib.sha3_256(str(ua_value).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    data = '%s' % str(forwarded_ip)
+    parsed = json.JSONDecoder().decode(str(data))
+    return JsonResponse({'parsed': str(parsed)}, status=200)

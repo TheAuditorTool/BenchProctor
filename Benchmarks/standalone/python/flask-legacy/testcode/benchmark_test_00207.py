@@ -1,12 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-from dataclasses import dataclass
+import ctypes
 from flask import Flask, request, jsonify
+import json
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 app = Flask(__name__)
 
@@ -24,10 +20,16 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00207", methods=["POST"])
 def BenchmarkTest00207():
-    referer_value = request.headers.get('Referer', '')
-    form = FormData(payload=referer_value)
-    data = form.payload
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    exec(str(processed))
-    return jsonify({"result": "success"})
+    xml_value = request.get_data(as_text=True)
+    try:
+        data = json.loads(xml_value).get('value', xml_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = xml_value
+    try:
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    processed = _bounded
+    count = int(processed)
+    records = ctypes.create_string_buffer(min(count, 65536) * 64)
+    return jsonify({'allocated': len(records)}), 200

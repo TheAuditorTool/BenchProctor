@@ -11,12 +11,10 @@ class BenchmarkTest00115Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        $request->getSession()->set('data', (string) $processed);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        $data = str_replace("\0", '', $userInput);
+        $quantity = (int) $data;
+        $lineTotal = intval($quantity * 1999);
+        return new JsonResponse(['line_total_cents' => $lineTotal], 200);
     }
 }

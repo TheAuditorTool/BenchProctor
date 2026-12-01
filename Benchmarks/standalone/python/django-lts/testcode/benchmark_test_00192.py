@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from app_runtime import db
 
 
 def BenchmarkTest00192(request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = '%s' % (db_value,)
+    upload_name = request.FILES['upload'].name
+    if upload_name:
+        data = upload_name
+    else:
+        data = ''
     resp = JsonResponse({'status': 'ok'})
-    resp.set_cookie('session', str(data), secure=True, httponly=True, samesite='Strict')
+    resp.cookies['session'] = str(data)
+    resp.cookies['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
     return resp

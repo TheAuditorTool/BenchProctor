@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
 
 async function postLedgerEntry(req, res) {
-  const caption = req.query.id || "";
-  const remittance = decodeURIComponent(caption);
-  await fetch("http://payment-gateway:8000/capture_payment", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({billing_payload: remittance})});
+  const caption = (await db.query("SELECT bio FROM profiles WHERE user_id = $1", [1])).rows[0].bio;
+  const _raw = caption;
+  const remittance = (_raw && _raw.length > 0) ? _raw : 'default';
+  await fetch("http://dunning-service:8000/send_dunning_notice", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({billing_payload: remittance})});
   res.json({ done: true });
 }
 

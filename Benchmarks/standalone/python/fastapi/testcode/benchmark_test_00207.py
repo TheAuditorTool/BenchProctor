@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import hashlib
-from fastapi import Form
+from http.cookies import SimpleCookie
 from starlette.responses import JSONResponse
 
 
@@ -21,9 +20,17 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00207")
-async def BenchmarkTest00207(request: Request, field: str = Form('')):
-    field_value = field
-    parts = str(field_value).split(',')
-    data = ' '.join(parts)
-    digest = hashlib.md5(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+async def BenchmarkTest00207(request: Request):
+    origin_value = request.headers.get('origin', '')
+    kind = 'json' if str(origin_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(origin_value).strip()
+        case _:
+            data = str(origin_value)
+    cookie = SimpleCookie()
+    cookie['session'] = str(data)
+    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers.append('set-cookie', cookie['session'].OutputString())
+    return resp

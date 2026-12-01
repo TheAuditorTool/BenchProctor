@@ -11,10 +11,17 @@ class BenchmarkTest00037Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00037
-    user_input = (params[:variables] || {})[:input].to_s
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    RubyVM::InstructionSequence.compile(data.to_s).eval
+    user_input = request.headers["Authorization"].to_s
+    def _normalize_local(v)
+      v.to_s.strip
+    end
+    data = _normalize_local(user_input)
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    IO.popen(["sh", "-c", "echo " + processed], &:read)
     render json: { status: "ok" }
   end
 end

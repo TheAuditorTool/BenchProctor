@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
+const http = require("http");
+const nodeUtil = require("util");
 
 async function BenchmarkTest00140(req, res) {
-  const userInput = req.headers.authorization || "";
-  const data = `${userInput}`;
-  nodeSerialize.unserialize(data);
+  const userInput = req.body.payload || "";
+  const data = nodeUtil.format("%s", userInput);
+  let _host = "";
+  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
+  const targetUrl = data;
+  http.get(targetUrl);
   res.json({ done: true });
 }
 

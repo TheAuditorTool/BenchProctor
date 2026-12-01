@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Header, Post, Query } from "@nestjs/common";
+import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,10 +19,12 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00008")
-  @Header("Content-Type", "text/html")
-  async BenchmarkTest00008(@Query("id") id: string): Promise<unknown> {
-    const userInput = id || "";
-    const data = userInput != null ? userInput : '';
-    return "<div>" + data + "</div>";
+  async BenchmarkTest00008(@Headers("authorization") auth: string): Promise<unknown> {
+    const userInput = auth || "";
+    const data = nodeUtil.format("%s", userInput);
+    if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const processed = data;
+    fs.unlinkSync("/var/app/data/" + processed);
+    return { created: true };
   }
 }

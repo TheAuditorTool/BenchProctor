@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import hashlib
-from starlette.responses import JSONResponse
-from app_runtime import db
+from starlette.responses import HTMLResponse
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -22,7 +21,6 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00273")
 async def BenchmarkTest00273(request: Request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = f'{db_value!s}'
-    digest = hashlib.sha1(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+    forwarded_ip = request.headers.get('x-forwarded-for', '')
+    data = '%s' % str(forwarded_ip)
+    return HTMLResponse('<div>' + str(data) + '</div>')

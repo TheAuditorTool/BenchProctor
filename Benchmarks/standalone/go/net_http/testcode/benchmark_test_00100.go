@@ -4,24 +4,36 @@ package testcode
 import (
 	"net/http"
 	"strconv"
-
-	"github.com/go-ldap/ldap/v3"
+	"strings"
 )
 
 func BenchmarkTest00100(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
+	_, header, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	defer ldapConn.Close()
-	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + authHeader + "))"
-	pagedResult, searchErr := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
-	if searchErr != nil {
-		http.Error(w, searchErr.Error(), http.StatusInternalServerError)
+	uploadName := header.Filename
+	relayPrefix := ""
+	if len(uploadName) > 0 {
+		relayPrefix = strings.ToLower(uploadName[:1])
+	}
+	var data string
+	switch relayPrefix {
+	case "h":
+		data = uploadName
+	case "f":
+		data = uploadName
+	default:
+		data = uploadName
+	}
+	const exportRecordSize = 512
+	recordCount, err := strconv.ParseInt(data, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid record count", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
+	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
+	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

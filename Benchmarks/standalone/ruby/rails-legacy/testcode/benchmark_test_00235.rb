@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "cgi"
 
 class BenchmarkTest00235Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,9 +11,11 @@ class BenchmarkTest00235Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00235
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    data = CGI.unescape(user_input)
-    Rails.application.config.x.announcement = data.to_s
+    user_input = request.body.read
+    pending = user_input.split(',')
+    data = ''
+    data = pending.shift until pending.empty?
+    RubyVM::InstructionSequence.compile(data.to_s).eval
     render json: { status: "ok" }
   end
 end

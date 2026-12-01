@@ -1,18 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
-import re
+import requests
 
 
 def BenchmarkTest00149(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(ua_value)
-    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-    find_user(tree)
+    upload_name = request.FILES['upload'].name
+    pending = list(str(upload_name).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    requests.get(str(data), allow_redirects=False)
     return JsonResponse({"saved": True})

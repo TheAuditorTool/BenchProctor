@@ -1,9 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-from app_runtime import db
+import os
+from flask import Flask, make_response
+from flask import request, jsonify
 
+
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -19,7 +28,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00214", methods=["POST"])
 def BenchmarkTest00214():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    data, _sep, _rest = str(json_value).partition('\x00')
-    db.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
-    return jsonify({"result": "success"})
+    referer_value = request.headers.get('Referer', '')
+    data = RequestPayload(referer_value).value
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
+    return resp

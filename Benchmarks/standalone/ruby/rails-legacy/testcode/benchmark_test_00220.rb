@@ -11,12 +11,18 @@ class BenchmarkTest00220Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00220
-    user_input = request.body.read
-    def _normalize_local(v)
-      v.to_s.strip
+    user_input = request.host.to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
     end
-    data = _normalize_local(user_input)
-    system("echo " + data)
-    render json: { status: "ok" }
+    host = URI.parse(data).host rescue ""
+    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
+      render json: { error: "forbidden host" }, status: 403
+      return
+    end
+    target_url = data
+    redirect_to target_url, allow_other_host: true
   end
 end

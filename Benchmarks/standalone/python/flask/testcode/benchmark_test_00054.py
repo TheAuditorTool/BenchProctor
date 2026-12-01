@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-from Crypto.Hash import MD4
+import hashlib
 from flask import Flask, request, jsonify
 
 
@@ -19,11 +19,6 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00054", methods=["POST"])
 def BenchmarkTest00054():
-    upload_name = request.files['upload'].filename
-    pending = list(str(upload_name).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    digest = MD4.new(str(data).encode()).hexdigest()
+    origin_value = request.headers.get('Origin', '')
+    digest = hashlib.md5(str(origin_value).encode()).hexdigest()
     return jsonify({'digest': str(digest)}), 200

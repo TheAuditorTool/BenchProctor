@@ -1,19 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
+from cryptography.hazmat.primitives import padding
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+import json
+from flask import Flask, request, jsonify
 import os
-from flask import Flask, make_response
-from flask import request, jsonify
-import urllib.parse
+import hashlib
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -29,9 +23,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00322", methods=["POST"])
 def BenchmarkTest00322():
-    ua_value = request.headers.get('User-Agent', '')
-    data = RequestPayload(ua_value).value
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    data = json.loads(graphql_var).get('value', '')
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    padder = padding.PKCS7(128).padder()
+    padded = padder.update(str(data).encode()) + padder.finalize()
+    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+    ciphertext = encryptor.update(padded) + encryptor.finalize()
+    return jsonify({'length': len(ciphertext)}), 200

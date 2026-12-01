@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
 class BenchmarkTest00146Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,21 +11,13 @@ class BenchmarkTest00146Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00146
-    user_input = User.first&.name.to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9 _.\-]+\z/ }
-    end.new
-    validator.value = data.to_s
-    unless validator.valid?
-      render json: { error: "invalid" }, status: 400
-      return
+    user_input = (params[:variables] || {})[:input].to_s
+    def _normalize_local(v)
+      v.to_s.strip
     end
-    processed = data
-    Rails.application.config.x.announcement = processed.to_s
-    render json: { status: "ok" }
+    data = _normalize_local(user_input)
+    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+    domain = match[:domain].downcase
+    render json: { domain: domain }
   end
 end

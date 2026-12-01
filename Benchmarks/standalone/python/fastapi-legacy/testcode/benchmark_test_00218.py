@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import os
-from fastapi.responses import JSONResponse
+import random
+from starlette.responses import JSONResponse
+from app_runtime import db
 
 
 app = FastAPI()
@@ -21,9 +22,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00218")
 async def BenchmarkTest00218(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    def normalize(value):
-        return value.strip()
-    data = normalize(raw_body)
-    os.system('echo ' + str(data))
-    return {"updated": True}
+    ua_value = request.headers.get('user-agent', '')
+    strip_value = lambda v: v.strip()
+    data = strip_value(ua_value)
+    token = random.randbytes(16).hex()
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

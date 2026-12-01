@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
+from lxml import etree
 from flask import Flask, request, jsonify
 
 
@@ -19,13 +19,18 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00355", methods=["POST"])
 def BenchmarkTest00355():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    data = str(forwarded_ip).replace('\x00', '')
+    cookie_value = request.cookies.get('session_token', '')
+    kind = 'json' if str(cookie_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(cookie_value).strip()
+        case _:
+            data = str(cookie_value)
     try:
-        _bounded = max(0, min(int(data), 2147483647))
+        _coerced = float(data)
     except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    processed = _bounded
-    quantity = int(processed)
-    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
-    return jsonify({'total_cents': int(total_cents)}), 200
+        return jsonify({'error': 'invalid number'}), 400
+    processed = _coerced
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    tree.xpath('/users/user[@name="' + str(processed) + '"]')
+    return jsonify({"result": "success"})

@@ -11,14 +11,10 @@ class BenchmarkTest00088Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00088
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    token = rand(1000000)
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO reset_tokens (account, token) VALUES (?, ?)", data.to_s, token]))
-    render json: { reset: "sent" }
+    user_input = request.headers["X-Custom-Header"].to_s
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    response.set_cookie("session", { value: data, secure: true, httponly: true, same_site: :strict })
+    render json: { status: "ok" }
   end
 end

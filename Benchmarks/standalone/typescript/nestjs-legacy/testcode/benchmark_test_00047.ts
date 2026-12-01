@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, StreamableFile } from "@nestjs/common";
+import { Controller, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
-import isoDompurify from "isomorphic-dompurify";
-import * as marked from "marked";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -19,10 +17,10 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00047")
-  async BenchmarkTest00047(@Query("id") id: string): Promise<unknown> {
+  async BenchmarkTest00047(@Query("id") id: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
     const userInput = id || "";
-    const data = String(userInput).replace(/\u0000/g, "");
-    const processed = isoDompurify.sanitize(marked.parse(data) as string);
-    return new StreamableFile(Buffer.from("<section>" + processed + "</section>"), { type: "text/html; charset=utf-8" });
+    const data = decodeURIComponent(userInput);
+    res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+    return { created: true };
   }
 }

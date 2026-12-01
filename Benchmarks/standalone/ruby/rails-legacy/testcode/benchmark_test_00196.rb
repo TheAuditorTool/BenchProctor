@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
 class BenchmarkTest00196Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,9 +12,16 @@ class BenchmarkTest00196Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00196
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    data = format("%<value>s", value: user_input)
-    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
-    render json: { status: "ok" }
+    user_input = request.body.read
+    data = user_input.gsub("\u0000", "")
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      attr_reader :text
+      def characters(string)
+        (@text ||= +"") << string
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse(data) { |ctx| ctx.replace_entities = true }
+    render json: { text: handler.text }
   end
 end

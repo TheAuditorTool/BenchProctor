@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "redis"
 
 class BenchmarkTest00232Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,9 +11,14 @@ class BenchmarkTest00232Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00232
-    user_input = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).get("user_data").to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    ActiveRecord::Base.connection.execute("SELECT * FROM " + ActiveRecord::Base.connection.quote_column_name(data))
+    user_input = request.body.read
+    _prefix = user_input[0,1].downcase
+    data = case _prefix
+           when 'h' then user_input.downcase
+           when 'f' then user_input.upcase
+           else user_input.strip
+           end
+    JSON::Parser.new(data, create_additions: false).parse
     render json: { status: "ok" }
   end
 end

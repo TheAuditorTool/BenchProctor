@@ -2,22 +2,21 @@
 package testcode
 
 import (
+	"crypto/md5"
+	"fmt"
 	"net/http"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00255(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	data := func(v string) string { return strings.TrimSpace(v) }(authHeader)
-	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
-	if parseErr != nil {
-		c.String(http.StatusBadRequest, "malformed order")
-		return
+	uaValue := c.GetHeader("User-Agent")
+	data := uaValue
+	if _, after, ok := strings.Cut(uaValue, ","); ok {
+		data = after
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	orderTotal := totalNode.InnerText()
-	c.JSON(http.StatusOK, map[string]string{"total": orderTotal})
+	hash := md5.Sum([]byte(data))
+	hashStr := fmt.Sprintf("%x", hash)
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

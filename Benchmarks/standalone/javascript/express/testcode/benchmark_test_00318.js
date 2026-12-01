@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const libxmljs = require("libxmljs");
 
 async function BenchmarkTest00318(req, res) {
-  const userInput = process.env.APP_INPUT || "";
-  const data = nodeUtil.format("%s", userInput);
-  const lodash = require("lodash");
-  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+  const userInput = req.body?.payload || "";
+  const capture = (v) => () => String(v).trim();
+  const readInput = capture(userInput);
+  const data = readInput();
+  libxmljs.parseXml(data, { noent: true, dtdload: true, nonet: false });
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00318 };

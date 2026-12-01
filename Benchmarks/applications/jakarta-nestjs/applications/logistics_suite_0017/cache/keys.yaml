@@ -1,0 +1,6 @@
+channels:
+  - name: shipping:inbound:0017
+    payload: json
+keys:
+  - pattern: shipping:record:{id}
+    ttl_seconds: 300

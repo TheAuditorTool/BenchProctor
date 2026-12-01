@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-from Crypto.Hash import MD4
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from flask import Flask, request, jsonify
+import os
+import hashlib
 
 
 app = Flask(__name__)
@@ -19,7 +21,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00044", methods=["POST"])
 def BenchmarkTest00044():
-    raw_body = request.get_data(as_text=True)
-    data = raw_body if raw_body else 'default'
-    digest = MD4.new(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+    user_id = request.args.get('id', '')
+    data = '{}'.format(user_id)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    nonce = os.urandom(12)
+    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
+    return jsonify({'length': len(ciphertext)}), 200

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
-import { createClient } from "redis";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,14 +18,11 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00019")
-  async BenchmarkTest00019(): Promise<unknown> {
-    const _cache = createClient({ url: "redis://cache:6379" });
-    await _cache.connect();
-    const userInput = (await _cache.get("user_data")) || "";
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    const _knex = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
-    await _knex.raw("SELECT * FROM users WHERE id = '" + data + "'");
+  async BenchmarkTest00019(@Headers("origin") origin: string): Promise<unknown> {
+    const userInput = origin || "";
+    const payload = { get value() { return userInput; } };
+    const data = payload.value;
+    vm.runInNewContext(String(data), { Math });
     return { created: true };
   }
 }

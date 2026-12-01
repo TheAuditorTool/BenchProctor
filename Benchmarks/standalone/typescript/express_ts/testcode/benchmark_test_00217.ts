@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as fs from "fs";
 
 export const BenchmarkTest00217 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (await db.query("SELECT name FROM users WHERE id = $1", [1])).rows[0].name;
-  const data = Buffer.from(userInput, "hex").toString();
-  eval(data);
+  const userInput = (req.body?.multipart_field as string) || "";
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  fs.unlinkSync("/var/app/data/" + data);
   res.json({ accepted: true });
 }

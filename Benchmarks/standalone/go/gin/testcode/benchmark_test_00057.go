@@ -2,17 +2,23 @@
 package testcode
 
 import (
-	"os"
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00057(c *gin.Context) {
 	authHeader := c.GetHeader("Authorization")
-	var data string
-	if authHeader != "" {
-		data = authHeader
-	}
-	os.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
-	c.JSON(200, gin.H{"code": "OK"})
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", authHeader)
+	data := relayBuilder.String()
+	buf := make([]byte, 32)
+	rand.Read(buf)
+	resetToken := hex.EncodeToString(buf)
+	DB.Exec("UPDATE users SET token_hash = $1 WHERE email = $2", resetToken, data)
+	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
 }

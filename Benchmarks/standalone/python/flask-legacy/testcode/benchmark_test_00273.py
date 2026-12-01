@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, abort
-from flask import redirect
-from urllib.parse import urlparse
+from flask import Flask, current_app
 from flask import request, jsonify
-import re
 
 
 app = Flask(__name__)
@@ -22,14 +19,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00273", methods=["POST"])
 def BenchmarkTest00273():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    pending = list(str(json_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return jsonify({'error': 'forbidden host'}), 403
-    target_url = data
-    abort(redirect(str(target_url)))
+    multipart_value = request.form.get('multipart_field', '')
+    data = '%s' % (multipart_value,)
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    current_app.config['ACTIVE_TENANT'] = str(processed)
+    return jsonify({"result": "success"})

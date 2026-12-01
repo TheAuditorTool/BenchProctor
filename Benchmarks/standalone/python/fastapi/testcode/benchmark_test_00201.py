@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import defusedxml.ElementTree
-from app_runtime import db
+import requests
 from fastapi.responses import JSONResponse
 
 
@@ -22,7 +21,7 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00201")
 async def BenchmarkTest00201(request: Request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = (lambda v: v.strip())(db_value)
-    defusedxml.ElementTree.fromstring(str(data))
+    multipart_value = (await request.form()).get('multipart_field', '')
+    data, _sep, _rest = str(multipart_value).partition('\x00')
+    requests.get(str(data), allow_redirects=False)
     return {"updated": True}

@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
 class BenchmarkTest00017Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,16 +12,17 @@ class BenchmarkTest00017Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00017
-    user_input = params[:id].to_s
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
     payload, _origin = user_input, 'http'
     data = payload
-    resolved = File.realpath(File.join("/var/app/data", data)) rescue nil
-    unless resolved && (resolved == "/var/app/data" || resolved.start_with?("/var/app/data/"))
-      render json: { error: "forbidden" }, status: 403
-      return
-    end
-    checked_path = resolved
-    File.write(checked_path, "data")
-    render json: { status: "ok" }
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      attr_reader :text
+      def characters(string)
+        (@text ||= +"") << string
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse(data) { |ctx| ctx.replace_entities = false }
+    render json: { text: handler.text }
   end
 end

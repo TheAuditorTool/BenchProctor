@@ -18,10 +18,13 @@ class BenchmarkTest00313 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00313" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    Marshal.load(data)
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
+      data = user_input
+    end
+    redirect data
     content_type :json
     JSON.generate({ status: "ok" })
   end

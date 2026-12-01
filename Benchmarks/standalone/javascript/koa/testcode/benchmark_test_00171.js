@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 const BenchmarkTest00171 = async (ctx) => {
-  const userInput = (ctx.request.files && ctx.request.files.file && ctx.request.files.file.name) || "";
-  const data = `${userInput}`;
-  ctx.res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
-  ctx.body = { ack: true };
+  const userInput = ctx.request.headers.authorization || "";
+  const parts = [];
+  for (const token of String(userInput).split(',')) { parts.push(token); }
+  const data = parts.join(',');
+  const requested = parseInt(data, 10);
+  const wrapped = (requested + 1) | 0;
+  const buf = Buffer.alloc(wrapped);
+  ctx.body = { allocated: buf.length }; return;
 }
 
 module.exports = { BenchmarkTest00171 };

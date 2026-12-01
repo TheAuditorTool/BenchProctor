@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request
-from flask import jsonify
+import numpy as np
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
@@ -19,8 +19,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00326", methods=["POST"])
 def BenchmarkTest00326():
-    upload_name = request.files['upload'].filename
-    data = f'{upload_name!s}'
-    with open('/var/app/data/' + str(data), 'r') as fh:
-        content = fh.read()
-    return content
+    xml_value = request.get_data(as_text=True)
+    data, _sep, _rest = str(xml_value).partition('\x00')
+    quantity = int(str(data))
+    total_cents = np.int32(quantity) * np.int32(1999)
+    return jsonify({'total_cents': int(total_cents)}), 200

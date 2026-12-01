@@ -1,21 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
-use futures_util::StreamExt;
+use actix_web::{HttpResponse, web};
 
 #[actix_web::post("/benchmark_test_00075")]
-pub async fn benchmark_test_00075(req: HttpRequest, mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let upload_name = {
-        let mut _fname = String::new();
-        while let Some(Ok(_field)) = payload.next().await {
-            if let Some(_cd) = _field.content_disposition() {
-                if let Some(_f) = _cd.get_filename() { _fname = _f.to_string(); break; }
-            }
-        }
-        _fname
-    };
-    let captured = upload_name.clone();
-    let reader = move || captured.trim().to_string();
-    let data = reader();
-    use actix_web::Responder;
-    actix_web::web::Redirect::to(data.clone()).respond_to(&req).map_into_boxed_body()
+pub async fn benchmark_test_00075(body: web::Bytes) -> HttpResponse {
+    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let (payload, _origin) = (json_value.clone(), "http");
+    let data = payload;
+    let _cmdline = std::ffi::CString::new(format!("grep -- {} /var/log/app.log", data)).unwrap_or_default();
+    unsafe { libc::system(_cmdline.as_ptr()) };
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -11,10 +11,11 @@ class BenchmarkTest00170Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00170
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    ActiveRecord::Base.connection.execute("SELECT * FROM users WHERE id = '" + data + "'")
-    render json: { status: "ok" }
+    user_input = request.query_parameters[:q].to_s
+    data = sprintf("%s", user_input)
+    prng = Random.new
+    token = prng.bytes(16).unpack1("H*")
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO reset_tokens (account, token) VALUES (?, ?)", data.to_s, token]))
+    render json: { reset: "sent" }
   end
 end

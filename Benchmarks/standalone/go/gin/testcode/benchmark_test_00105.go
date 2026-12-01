@@ -2,7 +2,6 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
 	"strings"
 
@@ -10,17 +9,15 @@ import (
 )
 
 func BenchmarkTest00105(c *gin.Context) {
-	var commentText string
-	DB.QueryRow("SELECT text FROM comments LIMIT 1").Scan(&commentText)
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", commentText)
-	data := relayBuilder.String()
-	query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
-	rows, err := DB.Query(query)
-	if err != nil {
+	fieldValue := c.PostForm("field")
+	var data string
+	for _, token := range strings.Split(fieldValue, ",") {
+		data = token
+	}
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE id = ?", data).Scan(&matched).Error; err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer rows.Close()
 	c.JSON(200, gin.H{"code": "OK"})
 }

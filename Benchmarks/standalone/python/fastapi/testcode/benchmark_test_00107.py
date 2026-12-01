@@ -1,9 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-from starlette.responses import JSONResponse
-import os
-import hashlib
+from pathlib import Path
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -23,9 +21,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00107")
 async def BenchmarkTest00107(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    data = ' '.join(str(forwarded_ip).split())
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+    header_value = request.headers.get('x-custom-header', '')
+    if header_value:
+        data = header_value
+    else:
+        data = ''
+    Path('/var/app/data/' + str(data)).write_text('data')
+    return {"updated": True}

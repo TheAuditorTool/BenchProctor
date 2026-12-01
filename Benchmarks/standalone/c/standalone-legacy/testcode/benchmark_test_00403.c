@@ -10,17 +10,15 @@
 void benchmark_test_00403(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    char *_p = malloc(16);
+    size_t _n = strlen(data);
+    char *_p = malloc(_n + 1);
     if (_p == NULL) return;
-    strcpy(_p, "pending");
-    printf("%s\n", _p);
-    _p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
+    memcpy(_p, data, _n + 1);
     printf("%s\n", _p);
     free(_p);
+    memset(_p, 0, _n + 1);
 }

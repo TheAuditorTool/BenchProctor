@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "digest"
 
 class BenchmarkTest00257 < Sinatra::Base
   before do
@@ -18,10 +19,12 @@ class BenchmarkTest00257 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00257" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
-    RubyVM::InstructionSequence.compile(data.to_s).eval
+    user_input = request.body.read
+    pending = user_input.split(',')
+    data = ''
+    data = pending.shift until pending.empty?
+    digest = Digest::SHA256.base64digest(data.to_s)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ digest: digest })
   end
 end

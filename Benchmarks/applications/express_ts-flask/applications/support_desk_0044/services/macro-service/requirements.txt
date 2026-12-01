@@ -1,0 +1,4 @@
+flask==2.3.3
+jsonschema==4.26.0
+pika==1.4.4
+requests==2.34.2

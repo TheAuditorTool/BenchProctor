@@ -2,9 +2,10 @@
 package testcode
 
 import (
+	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -16,17 +17,10 @@ func BenchmarkTest00058(c *gin.Context) {
 	}
 	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
 	graphqlVar := gqlReq.Variables["input"]
-	capture := func() string { return strings.TrimSpace(graphqlVar) }
-	data := capture()
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
-	}
-	upstream := upstreams[data]
-	if upstream == nil {
-		c.String(http.StatusNotFound, "unknown service")
-		return
-	}
-	upstreamHost := upstream.Host
-	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", graphqlVar)
+	data := relayBuilder.String()
+	apiToken := rand.Text()
+	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
+	c.JSON(http.StatusOK, map[string]string{"token": apiToken})
 }

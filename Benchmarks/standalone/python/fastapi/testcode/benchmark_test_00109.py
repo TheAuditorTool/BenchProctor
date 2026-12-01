@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import hashlib
+from Crypto.Hash import SHA256
 from starlette.responses import JSONResponse
+import json
 
 
 app = FastAPI()
@@ -21,10 +22,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00109")
 async def BenchmarkTest00109(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    if upload_name:
-        data = upload_name
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    if graphql_var:
+        data = graphql_var
     else:
         data = ''
-    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
+    digest = SHA256.new(str(data).encode()).hexdigest()
     return JSONResponse({'digest': str(digest)}, status_code=200)

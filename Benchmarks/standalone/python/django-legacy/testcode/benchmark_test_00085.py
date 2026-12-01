@@ -1,18 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from dataclasses import dataclass
+from lxml import etree
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 def BenchmarkTest00085(request):
-    host_value = request.META.get('HTTP_HOST', '')
-    form = FormData(payload=host_value)
-    data = form.payload
-    resp = JsonResponse({'status': 'ok'})
-    resp.cookies['session'] = str(data)
-    resp.cookies['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    return resp
+    ua_value = request.META.get('HTTP_USER_AGENT', '')
+    data = RequestPayload(ua_value).value
+    try:
+        _coerced = float(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    processed = _coerced
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
+    find_user(tree)
+    return JsonResponse({"saved": True})

@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "cgi/escape"
 
 class BenchmarkTest00119Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,14 +12,9 @@ class BenchmarkTest00119Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00119
-    user_input = request.headers["Origin"].to_s
-    data = format("%<value>s", value: user_input)
-    unless %w[config.json index.html readme.md].include?(data.to_s)
-      render json: { error: "forbidden" }, status: 403
-      return
-    end
-    checked_path = data
-    File.write(checked_path, "data")
+    user_input = cookies[:session_token].to_s
+    cookie_value = CGI.escape(user_input.to_s)
+    response.set_header("Set-Cookie", "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict")
     render json: { status: "ok" }
   end
 end

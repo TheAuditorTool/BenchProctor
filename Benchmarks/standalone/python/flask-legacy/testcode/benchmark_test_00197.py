@@ -1,10 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import secrets
-from flask import Flask, request, jsonify
-from app_runtime import db
+import os
+from flask import Flask, session
+import jsonschema
+from dataclasses import dataclass
+from flask import request, jsonify
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -20,11 +28,13 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00197", methods=["POST"])
 def BenchmarkTest00197():
-    raw_body = request.get_data(as_text=True)
-    parts = []
-    for token in str(raw_body).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    token = secrets.token_bytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'token': str(token)}), 200
+    cookie_value = request.cookies.get('session_token', '')
+    form = FormData(payload=cookie_value)
+    data = form.payload
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.\\-]+$"})
+    except jsonschema.ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    processed = data
+    session.update({'data': str(processed)})
+    return jsonify({"result": "success"})

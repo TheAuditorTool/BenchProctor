@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+import yaml
 from flask import Flask, request, jsonify
 
 
@@ -18,15 +19,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00169", methods=["POST"])
 def BenchmarkTest00169():
-    multipart_value = request.form.get('multipart_field', '')
-    pending = list(str(multipart_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    if label is None:
-        return jsonify({'error': 'unknown plan'}), 404
-    value = label.upper()
-    return jsonify({'plan': value}), 200
+    host_value = request.headers.get('Host', '')
+    data = '%s' % (host_value,)
+    parsed = yaml.safe_load(data)
+    return jsonify({'parsed': str(parsed)}), 200

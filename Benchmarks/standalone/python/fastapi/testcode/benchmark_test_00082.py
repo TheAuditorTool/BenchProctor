@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import StreamingResponse
-from app_runtime import db
+from fastapi import Form
 from fastapi.responses import JSONResponse
 
 
@@ -21,10 +20,11 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00082")
-async def BenchmarkTest00082(request: Request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    parts = []
-    for token in str(db_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    return StreamingResponse(iter(['<div>' + str(data) + '</div>']), media_type='text/html')
+async def BenchmarkTest00082(request: Request, field: str = Form('')):
+    field_value = field
+    data = f'{field_value!s}'
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    code = compile(str(processed), '<rule>', 'exec')
+    exec(code)
+    return {"updated": True}

@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
+import { Controller, Post, Req, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { escapeIdentifier } from "pg";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -21,10 +17,12 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00342")
-  async BenchmarkTest00342(): Promise<unknown> {
-    const userInput = JSON.parse(fs.readFileSync("/etc/app/config.json", "utf8")).value;
+  async BenchmarkTest00342(@Req() req: Request): Promise<unknown> {
+    const userInput = ((req as any).rawBody as string) || "";
     const data = userInput != null ? userInput : '';
-    await db.query("SELECT * FROM users ORDER BY " + escapeIdentifier(String(data)));
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const processed = data;
+    eval(processed);
     return { created: true };
   }
 }

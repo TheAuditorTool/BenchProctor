@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post } from "@nestjs/common";
+import { Body, Controller, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -19,10 +17,15 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00236")
-  async BenchmarkTest00236(): Promise<unknown> {
-    const userInput = (await shared.mq.receive("app-events"));
-    const data = String(userInput).replace(/\u0000/g, "");
-    await db.query("SELECT * FROM users WHERE id = $1", [data]);
-    return { created: true };
+  async BenchmarkTest00236(@Body("field") field: string): Promise<unknown> {
+    const userInput = field || "";
+    const formData = Object.freeze({ payload: userInput });
+    const data = formData.payload;
+    const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+    const boundedVal = _coerced;
+    const quantity = boundedVal;
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { throw new BadRequestException({ error: "quantity out of range" }); }
+    const totalCents = Math.imul(quantity, 1999);
+    return { quantity, totalCents };
   }
 }

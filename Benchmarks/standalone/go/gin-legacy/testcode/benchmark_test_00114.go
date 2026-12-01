@@ -2,32 +2,21 @@
 package testcode
 
 import (
-	"context"
+	"encoding/base64"
 	"net/http"
-	"os/exec"
-	"regexp"
-	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00114(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	cookieValue, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	jsonValue := reqBody.Payload
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(jsonValue) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	processed := jsonValue
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", processed)
-	output, _ := cmd.CombinedOutput()
-	c.Data(200, "text/plain", output)
+	decodedBytes, _ := base64.StdEncoding.DecodeString(cookieValue)
+	data := string(decodedBytes)
+	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	c.JSON(200, gin.H{"code": "OK"})
 }

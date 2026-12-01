@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 const BenchmarkTest00122 = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const data = userInput != null ? userInput : '';
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  eval(processed);
-  ctx.body = { ack: true };
+  const userInput = ctx.request.rawBody || "";
+  const data = String(userInput).slice(0, 200);
+  const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)[1];
+  ctx.body = { domain }; return;
 }
 
 module.exports = { BenchmarkTest00122 };

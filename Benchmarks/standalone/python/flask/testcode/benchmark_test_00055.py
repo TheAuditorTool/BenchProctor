@@ -1,11 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, session
-from flask import jsonify
+import random
+from flask import Flask, request, jsonify
+from app_runtime import db
 
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -19,13 +18,15 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00055/<path_param>", methods=["POST"])
-def BenchmarkTest00055(path_param):
-    path_value = path_param
-    pending = list(str(path_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    session.update({'data': str(data)})
-    return jsonify({"result": "success"})
+@app.route("/BenchmarkTest00055", methods=["POST"])
+def BenchmarkTest00055():
+    upload_name = request.files['upload'].filename
+    kind = 'json' if str(upload_name).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(upload_name).strip()
+        case _:
+            data = str(upload_name)
+    token = '%032x' % random.Random().getrandbits(128)
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return jsonify({'reset': 'sent'}), 200

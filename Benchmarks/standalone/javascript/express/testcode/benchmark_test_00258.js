@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 async function BenchmarkTest00258(req, res) {
-  const userInput = req.body || "";
-  const _coerced = Math.max(0, Math.min(parseInt(String(userInput), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const requested = boundedVal;
-  if (!Number.isFinite(requested) || requested < 0 || requested > 1048576) { res.status(400).json({ error: "out of range" }); return; }
-  const buf = Buffer.alloc(requested + 1);
-  res.json({ allocated: buf.length }); return;
+  const userInput = req.body?.variables?.input || "";
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  eval(data);
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00258 };

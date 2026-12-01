@@ -2,8 +2,10 @@
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
-	"strings"
+	"os"
+	"regexp"
 )
 
 func BenchmarkTest00047(w http.ResponseWriter, r *http.Request) {
@@ -11,18 +13,22 @@ func BenchmarkTest00047(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
-	segments := strings.Split(fieldValue, ",")
-	data := strings.Join(segments, " ")
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	if result == nil {
-		http.Error(w, "not found", 404)
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
+	jsonValue := reqBody.Payload
+	form := submissionForm{payload: jsonValue}
+	data := form.payload
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	processed := data
+	os.Remove("/var/app/data/" + processed)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import re
-from starlette.responses import JSONResponse
+import ldap
+import os
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -19,12 +20,13 @@ async def _handle_unexpected(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"error": "internal"})
 
 
-@app.post("/BenchmarkTest00144")
-async def BenchmarkTest00144(request: Request):
-    referer_value = request.headers.get('referer', '')
-    data, _sep, _rest = str(referer_value).partition('\x00')
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    if match is None:
-        return JSONResponse({'error': 'not an email address'}, status_code=400)
-    domain = match.group(1)
-    return JSONResponse({'domain': domain}, status_code=200)
+@app.post("/BenchmarkTest00144/{id}")
+async def BenchmarkTest00144(request: Request, id: str):
+    path_value = id
+    if path_value:
+        data = path_value
+    else:
+        data = ''
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return {"updated": True}

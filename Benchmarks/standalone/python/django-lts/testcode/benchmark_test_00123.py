@@ -1,20 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import subprocess
-import os
+from lxml import etree
+import re
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 def BenchmarkTest00123(request):
-    env_value = os.environ.get('APP_INPUT', '')
-    reader = make_reader(env_value)
-    data = reader()
-    if data not in ('ls', 'cat', 'date', 'whoami'):
-        return JsonResponse({'error': 'forbidden'}, status=403)
+    user_id = request.GET.get('id', '')
+    data = '%s' % (user_id,)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
     processed = data
-    subprocess.run('echo ' + str(processed), shell=True)
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    tree.xpath('/users/user[@name="' + str(processed) + '"]')
     return JsonResponse({"saved": True})

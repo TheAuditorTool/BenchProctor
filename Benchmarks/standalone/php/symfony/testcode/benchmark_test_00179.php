@@ -11,10 +11,9 @@ class BenchmarkTest00179Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = (!empty($userInput)) ? $userInput : '';
+        $userInput = $request->cookies->get('session_token', '');
         $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->set('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
+        $resp->headers->set('Set-Cookie', 'session=' . rawurlencode((string)$userInput) . '; Path=/; HttpOnly; SameSite=Strict');
         return $resp;
     }
 }

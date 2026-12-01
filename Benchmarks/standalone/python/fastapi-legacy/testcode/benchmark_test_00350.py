@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from lxml import etree
+from urllib.parse import unquote
+from fastapi import Form
 from fastapi.responses import JSONResponse
 
 
@@ -20,13 +21,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00350")
-async def BenchmarkTest00350(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(forwarded_ip)
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
+async def BenchmarkTest00350(request: Request, field: str = Form('')):
+    field_value = field
+    data = unquote(field_value)
+    exec(str(data))
     return {"updated": True}

@@ -11,12 +11,13 @@ class BenchmarkTest00227Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00227
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    result = User.find_by(name: data)
-    return render json: { error: "not found" }, status: 404 if result.nil?
-    value = result.name
-    render json: { name: value }
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
+      data = user_input
+    end
+    File.write("/var/uploads/" + data, "data")
+    render json: { status: "ok" }
   end
 end

@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const crypto = require("crypto");
+const stream = require("node:stream");
 
 const BenchmarkTest00035 = async (ctx) => {
-  const userInput = ctx.request.headers.host || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data = parts.join(',');
-  fs.writeFileSync("/var/uploads/" + data, "data");
+  const userInput = ctx.request.headers.referer || "";
+  const data = decodeURIComponent(userInput);
+  stream.Readable.from([String(data)]).pipe(crypto.createHash("sha256")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
   ctx.body = { ack: true };
 }
 

@@ -2,7 +2,7 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
+#include <ctime>
 #include <unistd.h>
 
 void benchmark_test_00473(int, char **)
@@ -16,9 +16,10 @@ void benchmark_test_00473(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    char *_dst = new char[16];
-    size_t _n = user_input.size();
-    std::memcpy(_dst, user_input.c_str(), _n + 1);
-    std::cout << _dst << std::endl;
-    delete[] _dst;
+    std::string _raw = user_input;
+    auto _closure = [&_raw]() { std::string::size_type _e = _raw.find_last_not_of(" \t\r\n"); return _e == std::string::npos ? _raw : _raw.substr(0, _e + 1); };
+    std::string data = _closure();
+    srand48(static_cast<long>(std::time(nullptr)));
+    long _token = lrand48();
+    std::cout << "token for " << data << ": " << _token << std::endl;
 }

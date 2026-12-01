@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 require "net/ldap"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00259 < Sinatra::Base
   before do
@@ -22,9 +20,10 @@ class BenchmarkTest00259 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00259" do
-    user_input = DB[:users].first&.fetch(:name, "").to_s
-    data = user_input.gsub("\u0000", "")
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    data = sprintf("%s", user_input)
+    schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%\-]+\z/) }
+    unless schema.call(value: data.to_s).success?
       halt 400, JSON.generate({ error: "invalid" })
       return
     end

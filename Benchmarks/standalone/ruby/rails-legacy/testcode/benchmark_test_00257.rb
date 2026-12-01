@@ -11,10 +11,11 @@ class BenchmarkTest00257Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00257
-    user_input = request.user_agent.to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    cookies[:session] = { value: data, secure: true, httponly: true, same_site: :strict }
-    render json: { status: "ok" }
+    user_input = request.headers["Origin"].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
+    render json: { envelope: envelope.to_pem }
   end
 end

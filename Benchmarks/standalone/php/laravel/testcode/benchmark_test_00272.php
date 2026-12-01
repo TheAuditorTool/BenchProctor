@@ -3,15 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class BenchmarkTest00272Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        [$data] = [$userInput, 'http'];
-        DB::select('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        $userInput = $request->json('variables.input', '');
+        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $payload->value();
+        eval((string)$data);
         return response()->json(['ok' => 1]);
     }
 }

@@ -1,16 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
-from starlette.responses import JSONResponse
+import ldap
+import json
 import os
-import hashlib
-from app_runtime import db
+from fastapi.responses import JSONResponse
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 app = FastAPI()
 
@@ -29,11 +23,13 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00182")
 async def BenchmarkTest00182(request: Request):
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    reader = make_reader(comment_value)
-    data = reader()
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    algorithm = algorithms.ARC4(key)
-    encryptor = Cipher(algorithm, mode=None).encryptor()
-    ciphertext = encryptor.update(str(data).encode()) + encryptor.finalize()
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    kind = 'json' if str(graphql_var).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(graphql_var).strip()
+        case _:
+            data = str(graphql_var)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return {"updated": True}

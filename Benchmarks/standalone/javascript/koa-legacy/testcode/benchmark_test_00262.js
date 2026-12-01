@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const path = require("path");
 
 const BenchmarkTest00262 = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  const { parseXmlString } = require("libxmljs2");
-  parseXmlString(String(data), { noent: false, dtdload: false, nonet: true });
+  const userInput = ctx.request.headers.referer || "";
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const checkedPath = "/var/app/data/" + path.basename(data);
+  fs.unlinkSync(checkedPath);
   ctx.body = { ack: true };
 }
 

@@ -2,8 +2,9 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"strings"
+	"strconv"
 )
 
 func BenchmarkTest00175(w http.ResponseWriter, r *http.Request) {
@@ -13,7 +14,14 @@ func BenchmarkTest00175(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	uploadName := header.Filename
-	data := func(v string) string { return strings.TrimSpace(v) }(uploadName)
-	w.Header().Set("Location", data)
-	w.WriteHeader(http.StatusSeeOther)
+	data := fmt.Sprintf("%s", uploadName)
+	var _num int
+	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
+		http.Error(w, "invalid integer", http.StatusBadRequest)
+		return
+	}
+	boundedVal := strconv.Itoa(max(0, min(_num, 2147483647)))
+	requested, _ := strconv.Atoi(boundedVal)
+	allocated := requested + 1
+	w.Header().Set("X-Alloc-Size", strconv.Itoa(allocated))
 }

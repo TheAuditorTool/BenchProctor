@@ -1,16 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-import jsonschema
-from dataclasses import dataclass
-from flask import Flask, jsonify
-import os
-from app_runtime import db
+from urllib.parse import urlparse
+from flask import Flask, request, jsonify
+import re
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 app = Flask(__name__)
 
@@ -28,14 +20,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00248", methods=["POST"])
 def BenchmarkTest00248():
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    form = FormData(payload=comment_value)
-    data = form.payload
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+$"})
-    except jsonschema.ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(processed) + ')')
-    return jsonify({"result": "success"})
+    xml_value = request.get_data(as_text=True)
+    def normalize(value):
+        return value.strip()
+    data = normalize(xml_value)
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return jsonify({'error': 'forbidden host'}), 403
+    target_url = data
+    return '', 302, {'Location': str(target_url)}

@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import secrets
+import random
 from flask import Flask, request, jsonify
-import json
 from app_runtime import db
 
 
@@ -21,11 +20,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00260", methods=["POST"])
 def BenchmarkTest00260():
-    multipart_value = request.form.get('multipart_field', '')
-    try:
-        data = json.loads(multipart_value).get('value', multipart_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = multipart_value
-    token = secrets.token_hex(32)
+    ua_value = request.headers.get('User-Agent', '')
+    strip_value = lambda v: v.strip()
+    data = strip_value(ua_value)
+    token = random.randbytes(16).hex()
     db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'token': str(token)}), 200
+    return jsonify({'reset': 'sent'}), 200

@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
 
 class BenchmarkTest00123 < Sinatra::Base
   before do
@@ -19,13 +18,12 @@ class BenchmarkTest00123 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00123" do
-    user_input = request.env["HTTP_HOST"].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    aes = OpenSSL::Cipher::AES.new(256, :ECB)
-    aes.encrypt
-    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
-    ciphertext = aes.update(data.to_s) + aes.final
-    content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    def _normalize_local(v)
+      v.to_s.strip
+    end
+    data = _normalize_local(user_input)
+    headers["Location"] = data
+    halt 302
   end
 end

@@ -8,10 +8,10 @@ class BenchmarkTest00157Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $requested = (int) $data;
-        $wrapped = unpack('l', pack('l', $requested + 1))[1];
-        return response()->json(['wrapped' => $wrapped], 200);
+        $userInput = $request->header('X-Forwarded-For', '');
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $e) { $data = $userInput; }
+        $digest = hash('sha256', (string)$data);
+        return response()->json(['ok' => 1]);
     }
 }

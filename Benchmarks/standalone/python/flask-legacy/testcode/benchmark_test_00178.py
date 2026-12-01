@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+from flask import Flask, abort
+from flask import redirect
+from flask import jsonify
 
 
 app = Flask(__name__)
@@ -16,17 +18,13 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00178", methods=["POST"])
-def BenchmarkTest00178():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(graphql_var)
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    processed = _bounded
-    requested = int(processed)
-    allocated = min(requested + 1, 2147483647)
-    return jsonify({'allocated': allocated}), 200
+@app.route("/BenchmarkTest00178/<path_param>", methods=["POST"])
+def BenchmarkTest00178(path_param):
+    path_value = path_param
+    kind = 'json' if str(path_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(path_value).strip()
+        case _:
+            data = str(path_value)
+    abort(redirect(str(data)))

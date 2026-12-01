@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, redirect
-from app_runtime import db
-from flask import jsonify
+import os
+import re
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
@@ -20,6 +20,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00219", methods=["POST"])
 def BenchmarkTest00219():
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = bytes.fromhex(db_value).decode('utf-8', 'ignore')
-    return redirect(str(data))
+    ua_value = request.headers.get('User-Agent', '')
+    data = ua_value if ua_value else 'default'
+    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    os.system('echo ' + str(processed))
+    return jsonify({"result": "success"})

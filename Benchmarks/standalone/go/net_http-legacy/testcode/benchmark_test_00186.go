@@ -3,7 +3,6 @@ package testcode
 
 import (
 	"net/http"
-	"os/exec"
 	"strings"
 )
 
@@ -12,14 +11,9 @@ func BenchmarkTest00186(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
+	fieldValue := r.FormValue("field")
 	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(userID)
-	cmd := exec.Command("echo", data)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Write(output)
+	data := applyPolicy(fieldValue)
+	w.Header().Set("Location", data)
+	w.WriteHeader(http.StatusSeeOther)
 }

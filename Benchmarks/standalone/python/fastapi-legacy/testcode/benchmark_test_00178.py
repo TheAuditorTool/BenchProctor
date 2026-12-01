@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import ldap
-from starlette.responses import JSONResponse
-import os
-from pydantic import Field, ValidationError, create_model
+import subprocess
+from fastapi import Form
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -22,14 +21,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00178")
-async def BenchmarkTest00178(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    data = f'{raw_body!s}'
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.#%\\-]+$")))(value=str(data))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+async def BenchmarkTest00178(request: Request, field: str = Form('')):
+    field_value = field
+    data = str(field_value).replace('\x00', '')
+    subprocess.run('echo ' + str(data), shell=True)
     return {"updated": True}

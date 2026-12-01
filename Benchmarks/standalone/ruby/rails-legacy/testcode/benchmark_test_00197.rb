@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
 
 class BenchmarkTest00197Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,9 +11,15 @@ class BenchmarkTest00197Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00197
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    data = "#{user_input}"
-    digest = Digest::MD5.hexdigest(data.to_s)
-    render json: { digest: digest }
+    user_input = request.headers["Origin"].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    host = URI.parse(data).host rescue ""
+    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
+      render json: { error: "forbidden host" }, status: 403
+      return
+    end
+    target_url = data
+    redirect_back_or_to(target_url, allow_other_host: true)
   end
 end

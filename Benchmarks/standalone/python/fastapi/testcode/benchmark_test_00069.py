@@ -1,11 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import urllib.request
-from urllib.parse import urlparse
-from fastapi import Form
-from starlette.responses import JSONResponse
-import re
+import markdown
+import bleach
+from pydantic import BaseModel
+from starlette.responses import HTMLResponse
+from jinja2 import Environment
+from fastapi.responses import JSONResponse
 
+
+class UserInput(BaseModel):
+    payload: str = ''
 
 app = FastAPI()
 
@@ -23,14 +27,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00069")
-async def BenchmarkTest00069(request: Request, field: str = Form('')):
-    field_value = field
-    data = f'{field_value!s}'
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = data
-    outbound = urllib.request.Request(str(target_url), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
-    return {"updated": True}
+async def BenchmarkTest00069(request: Request, req: UserInput):
+    json_value = req.payload
+    strip_value = lambda v: v.strip()
+    data = strip_value(json_value)
+    processed = bleach.clean(markdown.markdown(data))
+    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(processed))
+    return HTMLResponse(page)

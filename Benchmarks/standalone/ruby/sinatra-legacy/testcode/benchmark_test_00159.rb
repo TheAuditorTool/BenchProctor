@@ -3,7 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
+require "sequel"
+
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00159 < Sinatra::Base
   before do
@@ -20,19 +22,9 @@ class BenchmarkTest00159 < Sinatra::Base
   end
   post "/benchmark_test_00159" do
     user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    _prefix = user_input[0,1].downcase
-    data = case _prefix
-           when 'h' then user_input.downcase
-           when 'f' then user_input.upcase
-           else user_input.strip
-           end
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      halt 403, JSON.generate({ error: "forbidden host" })
-      return
-    end
-    target_url = data
-    URI.open(target_url).read
+    data = ''
+    user_input.split(',').each { |token| data = token }
+    DB[:users].where(id: :$id).prepare(:select, :user_lookup).call(id: data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

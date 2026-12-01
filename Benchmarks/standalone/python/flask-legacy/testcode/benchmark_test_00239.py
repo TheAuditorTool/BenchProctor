@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request
-from flask import jsonify
+from lxml import etree
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
@@ -19,11 +19,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00239", methods=["POST"])
 def BenchmarkTest00239():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    if graphql_var:
-        data = graphql_var
-    else:
-        data = ''
-    with open('/var/app/data/' + str(data), 'r') as fh:
-        content = fh.read()
-    return content
+    cookie_value = request.cookies.get('session_token', '')
+    data = f'{cookie_value!s}'
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
+    return jsonify({"result": "success"})

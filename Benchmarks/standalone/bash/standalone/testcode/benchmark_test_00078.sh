@@ -2,9 +2,14 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00078() {
-  user_input="$HTTP_HOST"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
+  user_input="$(sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1)"
+  data=""
+  while IFS= read -r line || [ -n "$line" ]; do data+="$line"$'\n'; done <<< "$user_input"
+  data="${data%$'\n'}"
+  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "not a number" >&2; exit 1; fi
+  requested=$data
+  alloc_size=$((requested + 1))
+  echo "alloc:$alloc_size"
 }
 
 benchmark_test_00078 "$@"

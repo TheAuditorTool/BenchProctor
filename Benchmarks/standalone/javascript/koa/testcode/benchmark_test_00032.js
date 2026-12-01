@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const nunjucks = require("nunjucks");
 
 const BenchmarkTest00032 = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const formData = Object.freeze({ payload: userInput });
-  const data = formData.payload;
-  const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)[1];
-  ctx.body = { domain }; return;
+  const userInput = ctx.cookies.get("session_token") || "";
+  const data = userInput != null ? userInput : '';
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = data;
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
+  ctx.body = page;
 }
 
 module.exports = { BenchmarkTest00032 };

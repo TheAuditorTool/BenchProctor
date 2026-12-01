@@ -11,8 +11,9 @@ class BenchmarkTest00268Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00268
-    user_input = params[:id].to_s
-    JSON.parse(user_input)
+    user_input = request.query_parameters[:q].to_s
+    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
+    JSON::Parser.new(data, create_additions: false).parse
     render json: { status: "ok" }
   end
 end

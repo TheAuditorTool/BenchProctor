@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
+import os
 from flask import Flask, request, jsonify
-from app_runtime import db
+from pathlib import Path
 
 
 app = Flask(__name__)
@@ -19,13 +20,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00153", methods=["POST"])
 def BenchmarkTest00153():
-    multipart_value = request.form.get('multipart_field', '')
-    parts = []
-    for token in str(multipart_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    if result is None:
-        return jsonify({'error': 'not found'}), 404
-    value = result['name']
-    return jsonify({'name': str(value)}), 200
+    host_value = request.headers.get('Host', '')
+    pending = list(str(host_value).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    checked_path = os.path.join('/var/app/data', os.path.basename(data))
+    Path(checked_path).write_text('data')
+    return jsonify({"result": "success"})

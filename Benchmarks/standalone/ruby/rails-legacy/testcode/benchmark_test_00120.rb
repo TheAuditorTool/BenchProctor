@@ -11,11 +11,13 @@ class BenchmarkTest00120Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00120
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    data = "#{user_input}"
-    alphabet = [*"a".."z", *"A".."Z", *"0".."9"]
-    token = alphabet.sample(24).join
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO reset_tokens (account, token) VALUES (?, ?)", data.to_s, token]))
-    render json: { reset: "sent" }
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
+      data = user_input
+    end
+    JSON.parse(data, create_additions: true)
+    render json: { status: "ok" }
   end
 end

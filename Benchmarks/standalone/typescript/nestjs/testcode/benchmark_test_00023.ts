@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
+import { Body, Controller, Post, Req, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Request, Response } from "express";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { DataTypes, Sequelize } from "sequelize";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -18,16 +22,12 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00023")
-  async BenchmarkTest00023(): Promise<unknown> {
-    const userInput = process.env.APP_INPUT || "";
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { parts.push(token); }
-    const data: string = parts.join(',');
-    if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const _sequelize = new Sequelize("sqlite::memory:", { logging: false });
-    const User = _sequelize.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
-    await User.findAll({ where: _sequelize.literal("name = '" + processed + "'") });
+  @UsePipes(new ValidationPipe())
+  async BenchmarkTest00023(@Body() dto: UserInputDto, @Req() req: Request): Promise<unknown> {
+    const userInput = dto.payload;
+    const transform = (v: string): string => v.trim();
+    const data: string = transform(userInput);
+    Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
     return { created: true };
   }
 }

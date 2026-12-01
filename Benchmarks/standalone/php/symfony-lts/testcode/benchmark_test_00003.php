@@ -2,21 +2,22 @@
 // SPDX-License-Identifier: Apache-2.0
 namespace App\Controller;
 
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
 #[Route('/BenchmarkTest00003', methods: ['POST'])]
 class BenchmarkTest00003Controller
 {
-    public function __invoke(Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = (new \Redis())->get('user_data');
-        $data = (!empty($userInput)) ? $userInput : '';
-        $_coerced = (int)$data;
-        $parsedId = $_coerced;
-        $stmt = $conn->prepare('SELECT * FROM users WHERE id = \'' . $parsedId . '\'');
-        $rows = $stmt->executeQuery()->fetchAllAssociative();
+        $userInput = $request->headers->get('Referer', '');
+        $data = sprintf('%s', $userInput);
+        $catalog = new \DOMDocument();
+        $catalog->load('/var/app/data/catalog.xml');
+        $item = $catalog->getElementById((string)$data);
+        if ($item === null) { return new JsonResponse(["error" => "not found"], 404); }
+        $price = $item->getAttribute('price');
         return new JsonResponse(["committed" => true]);
     }
 }

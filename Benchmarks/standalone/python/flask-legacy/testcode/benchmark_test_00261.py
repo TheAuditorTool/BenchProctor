@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import defusedxml.ElementTree
-from flask import Flask, request, jsonify
+import os
+from flask import Flask, make_response
+from flask import request, jsonify
 
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -20,11 +21,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00261", methods=["POST"])
 def BenchmarkTest00261():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    parts = []
-    for token in str(json_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
-        element.clear()
-    return jsonify({"result": "success"})
+    upload_name = request.files['upload'].filename
+    data = str(upload_name).replace('\x00', '')
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('session', str(data), secure=True, httponly=True, samesite='Strict')
+    return resp

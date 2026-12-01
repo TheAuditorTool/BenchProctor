@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
+import base64
+import pickle
+from fastapi.responses import JSONResponse
 
 
 app = FastAPI()
@@ -20,13 +22,6 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00343")
 async def BenchmarkTest00343(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    data, _sep, _rest = str(forwarded_ip).partition('\x00')
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    processed = _bounded
-    requested = int(processed)
-    allocated = min(requested + 1, 2147483647)
-    return JSONResponse({'allocated': allocated}, status_code=200)
+    header_value = request.headers.get('x-custom-header', '')
+    pickle.loads(base64.b64decode(header_value))
+    return {"updated": True}

@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "rexml/document"
 
 class BenchmarkTest00061 < Sinatra::Base
   before do
@@ -18,16 +19,13 @@ class BenchmarkTest00061 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00061" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    data = sprintf("%s", user_input)
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    content_type :html
-    stream do |out|
-      out << "<div>" + processed + "</div>"
-    end
+    user_input = request.cookies["session_token"].to_s
+    data = format("%<value>s", value: user_input)
+    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    parsed_bool = _coerced
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + parsed_bool.to_s + "']")
+    content_type :json
+    JSON.generate({ found: !account.nil? })
   end
 end

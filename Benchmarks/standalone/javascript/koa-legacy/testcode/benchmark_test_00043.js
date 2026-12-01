@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
 
 const BenchmarkTest00043 = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.JSON_SCHEMA });
-  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
+  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = data;
+  ctx.body = "<div>" + processed + "</div>";
 }
 
 module.exports = { BenchmarkTest00043 };

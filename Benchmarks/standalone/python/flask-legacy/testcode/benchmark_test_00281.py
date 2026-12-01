@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
+import re
 from flask import Flask, request, jsonify
-import json
 
 
 app = Flask(__name__)
@@ -19,12 +19,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00281", methods=["POST"])
 def BenchmarkTest00281():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    kind = 'json' if str(graphql_var).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(graphql_var).strip()
-        case _:
-            data = str(graphql_var)
-    parsed = json.loads(data)
-    return jsonify({'parsed': str(parsed)}), 200
+    referer_value = request.headers.get('Referer', '')
+    data = ' '.join(str(referer_value).split())
+    match = re.match(r'^[^@]+@([^@]+)$', str(data))
+    domain = match.group(1)
+    return jsonify({'domain': domain}), 200

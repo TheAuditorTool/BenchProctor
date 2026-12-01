@@ -2,20 +2,30 @@
 package testcode
 
 import (
-	"io"
+	"fmt"
 	"net/http"
 	"strings"
 )
 
 func BenchmarkTest00293(w http.ResponseWriter, r *http.Request) {
-	hostValue := r.Host
-	data := strings.ReplaceAll(hostValue, "\x00", "")
-	resp, err := http.Get(data)
+	cookieObj, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	cookieValue := cookieObj.Value
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", cookieValue)
+	data := relayBuilder.String()
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if scanErr := row.Scan(&name); scanErr == nil {
+		result = &name
+	}
+	if result == nil {
+		http.Error(w, "not found", 404)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
 }

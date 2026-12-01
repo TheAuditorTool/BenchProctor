@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
+require "digest"
 
 class BenchmarkTest00143 < Sinatra::Base
   before do
@@ -19,14 +19,11 @@ class BenchmarkTest00143 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00143" do
-    user_input = params[:id].to_s
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + parsed_bool.to_s + "']")
+    user_input = params[:upload][:filename].to_s rescue ""
+    payload, _origin = user_input, 'http'
+    data = payload
+    digest = Digest::SHA1.base64digest(data.to_s)
     content_type :json
-    JSON.generate({ found: !account.nil? })
+    JSON.generate({ digest: digest })
   end
 end

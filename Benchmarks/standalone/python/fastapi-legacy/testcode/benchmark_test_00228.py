@@ -1,9 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import ldap3
-import os
+from dataclasses import dataclass
 from fastapi.responses import JSONResponse
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = FastAPI()
 
@@ -23,12 +27,7 @@ async def _handle_unexpected(request: Request, exc: Exception):
 @app.post("/BenchmarkTest00228")
 async def BenchmarkTest00228(request: Request):
     ua_value = request.headers.get('user-agent', '')
-    kind = 'json' if str(ua_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(ua_value).strip()
-        case _:
-            data = str(ua_value)
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    form = FormData(payload=ua_value)
+    data = form.payload
+    request.app.state.active_tenant = str(data)
     return {"updated": True}

@@ -1,19 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-from cryptography.fernet import Fernet
-import os
-from app_runtime import db
+import markdown
+import bleach
+from django.http import HttpResponse
+from django.template import Template, Context
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def BenchmarkTest00036(request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = RequestPayload(db_value).value
-    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+def BenchmarkTest00036(request, path_param):
+    path_value = path_param
+    data, _sep, _rest = str(path_value).partition('\x00')
+    processed = bleach.clean(markdown.markdown(data))
+    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(processed)}))
+    return HttpResponse(page)

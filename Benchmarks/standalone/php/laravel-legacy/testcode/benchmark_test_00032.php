@@ -8,13 +8,10 @@ class BenchmarkTest00032Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $data . "']");
+        $userInput = $request->header('X-Custom-Header', '');
+        $thunk = function () use ($userInput) { return trim($userInput); };
+        $data = $thunk();
+        eval((string)$data);
         return response()->json(['ok' => 1]);
     }
 }

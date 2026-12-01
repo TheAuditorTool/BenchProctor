@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"fmt"
+	"io/ioutil"
 	"net/http"
 	"os"
 	"strings"
@@ -14,9 +15,13 @@ import (
 )
 
 func BenchmarkTest00151(c *gin.Context) {
-	var dbValue string
-	DB.QueryRow("SELECT name FROM users LIMIT 1").Scan(&dbValue)
-	data := strings.ReplaceAll(dbValue, "\x00", "")
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	rawBody := string(rawBytes)
+	data := strings.ReplaceAll(rawBody, "\x00", "")
 	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
 	aead, err := chacha20poly1305.NewX(keyHash[:])
 	if err != nil {

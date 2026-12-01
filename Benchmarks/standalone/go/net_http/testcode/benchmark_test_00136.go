@@ -2,21 +2,26 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"strconv"
-	"strings"
 )
 
 func BenchmarkTest00136(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	data := func(v string) string { return strings.TrimSpace(v) }(headerValue)
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseInt(data, 10, 32)
+	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "invalid record count", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
-	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	xmlBody := string(rawBytes)
+	var data string
+	if xmlBody != "" {
+		data = xmlBody
+	}
+	buf := make([]byte, 32)
+	rand.Read(buf)
+	resetToken := hex.EncodeToString(buf)
+	DB.Exec("UPDATE users SET token_hash = $1 WHERE email = $2", resetToken, data)
+	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
 }

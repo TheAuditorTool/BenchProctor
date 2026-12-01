@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.request
-from flask import Flask, request, jsonify
+import os
+from flask import Flask, session
+from flask import request, jsonify
+import re
 
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -19,9 +22,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00109", methods=["POST"])
 def BenchmarkTest00109():
-    field_value = request.form.get('field', '')
-    data = '{}'.format(field_value)
-    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
+    upload_name = request.files['upload'].filename
+    data = '{}'.format(upload_name)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    session.update({'data': str(processed)})
     return jsonify({"result": "success"})

@@ -18,10 +18,17 @@ class BenchmarkTest00167 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00167" do
-    user_input = request.body.read
-    payload, _origin = user_input, 'http'
-    data = payload
-    eval(data)
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    def _normalize_local(v)
+      v.to_s.strip
+    end
+    data = _normalize_local(user_input)
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    processed = data
+    IO.popen(["sh", "-c", "echo " + processed], &:read)
     content_type :json
     JSON.generate({ status: "ok" })
   end

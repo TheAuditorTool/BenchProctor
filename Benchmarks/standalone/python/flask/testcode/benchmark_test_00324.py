@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
+from urllib.parse import urlparse
 from flask import Flask, request, jsonify
-import ctypes
+import socket
+import urllib.parse
+import re
 
 
 app = Flask(__name__)
@@ -19,12 +22,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00324", methods=["POST"])
 def BenchmarkTest00324():
-    auth_header = request.headers.get('Authorization', '')
-    pending = list(str(auth_header).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    requested = int(str(data))
-    wrapped = ctypes.c_int32(requested + 1).value
-    return jsonify({'wrapped': wrapped}), 200
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    data = f'{json_value!s}'
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return jsonify({'error': 'forbidden host'}), 403
+    target_url = data
+    s = socket.create_connection((urllib.parse.urlparse(str(target_url)).hostname, 80))
+    s.close()
+    return jsonify({"result": "success"})

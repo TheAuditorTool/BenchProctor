@@ -2,8 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00073() {
-  reset_code=$(uuidgen --random)
-  echo "$reset_code"
+  user_input="$(cat /dev/stdin)"
+  mapfile -t _mapped < <(printf "%s\n" "${user_input}")
+  data="${_mapped[0]}"
+  cat "/var/app/data/$data"
 }
 
 benchmark_test_00073 "$@"

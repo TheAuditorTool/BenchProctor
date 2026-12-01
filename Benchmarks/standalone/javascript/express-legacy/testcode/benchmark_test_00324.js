@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
 
 async function BenchmarkTest00324(req, res) {
-  const userInput = req.query.id || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  res.cookie("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
+  const userInput = req.params.id || "";
+  const parts = [];
+  for (const token of String(userInput).split(',')) { parts.push(token); }
+  const data = parts.join(',');
+  fs.writeFileSync("/var/uploads/" + data, "data");
   res.json({ done: true });
 }
 

@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from app_runtime import db
+import json
+import socket
+import urllib.parse
 from fastapi.responses import JSONResponse
 
 
@@ -21,10 +23,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00187")
 async def BenchmarkTest00187(request: Request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    parts = []
-    for token in str(db_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    db.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    data = ' '.join(str(graphql_var).split())
+    s = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
+    s.close()
     return {"updated": True}

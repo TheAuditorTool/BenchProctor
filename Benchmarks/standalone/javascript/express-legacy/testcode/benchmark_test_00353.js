@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const http = require("http");
 
 async function BenchmarkTest00353(req, res) {
-  const { createClient } = require("redis");
-  const _cache = createClient({ url: "redis://cache:6379" });
-  await _cache.connect();
-  const userInput = (await _cache.get("user_data")) || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  http.get(data);
+  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  const { DataSource } = require("typeorm");
+  const _dataSource = new DataSource({ type: "sqlite", database: ":memory:" });
+  await _dataSource.initialize();
+  await _dataSource.createQueryBuilder().select("u.id").from("users", "u").where("u.name = '" + data + "'").getRawMany();
   res.json({ done: true });
 }
 

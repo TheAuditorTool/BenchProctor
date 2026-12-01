@@ -11,18 +11,14 @@ class BenchmarkTest00059Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00059
-    user_input = request.user_agent.to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+    user_input = params[:id].to_s
+    def _normalize_local(v)
+      v.to_s.strip
     end
-    unless data =~ /\A[a-zA-Z0-9 _.\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    Rails.application.config.x.announcement = processed.to_s
+    data = _normalize_local(user_input)
+    _coerced = Integer(data, exception: false).to_s
+    parsed_id = _coerced
+    ActiveRecord::Base.connection.exec_query("SELECT * FROM users WHERE id = '" + parsed_id + "'", "SQL", [], prepare: true)
     render json: { status: "ok" }
   end
 end

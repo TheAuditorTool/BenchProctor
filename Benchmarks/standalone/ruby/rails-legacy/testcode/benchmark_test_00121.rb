@@ -11,11 +11,10 @@ class BenchmarkTest00121Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00121
-    user_input = request.body.read
-    data = sprintf("%s", user_input)
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    limit = plan.fetch(:requests)
-    render json: { requests: limit }
+    user_input = request.headers["X-Custom-Header"].to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
+    render json: { envelope: envelope.to_pem }
   end
 end

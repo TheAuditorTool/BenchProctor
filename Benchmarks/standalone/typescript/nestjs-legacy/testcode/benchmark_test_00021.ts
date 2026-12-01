@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Header, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -19,12 +18,12 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00021")
-  async BenchmarkTest00021(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const userInput = xff || "";
+  @Header("Content-Type", "text/html")
+  async BenchmarkTest00021(@Headers("user-agent") ua: string): Promise<unknown> {
+    const userInput = ua || "";
     const _raw = userInput;
     const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const checkedPath = "/var/app/data/" + path.basename(data);
-    fs.unlinkSync(checkedPath);
-    return { created: true };
+    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+    return page;
   }
 }

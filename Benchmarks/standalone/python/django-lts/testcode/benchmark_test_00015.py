@@ -1,19 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
 import os
+import re
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 def BenchmarkTest00015(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    reader = make_reader(ua_value)
-    data = reader()
-    if data not in ('ls', 'cat', 'date', 'whoami'):
-        return JsonResponse({'error': 'forbidden'}, status=403)
+    raw_body = request.body.decode('utf-8')
+    data = f'{raw_body!s}'
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
     processed = data
-    os.system('echo ' + str(processed))
+    os.unlink('/var/app/data/' + str(processed))
     return JsonResponse({"saved": True})

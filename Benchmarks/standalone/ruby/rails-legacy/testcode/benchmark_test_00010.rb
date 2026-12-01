@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "yaml"
 
 class BenchmarkTest00010Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,10 +12,9 @@ class BenchmarkTest00010Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00010
-    user_input = request.headers["X-Custom-Header"].to_s
-    data = sprintf("%s", user_input)
-    token = rand(1000000)
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO reset_tokens (account, token) VALUES (?, ?)", data.to_s, token]))
-    render json: { reset: "sent" }
+    user_input = params[:id].to_s
+    data = "#{user_input}"
+    YAML.safe_load(data)
+    render json: { status: "ok" }
   end
 end

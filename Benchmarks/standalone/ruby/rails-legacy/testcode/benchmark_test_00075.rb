@@ -11,18 +11,10 @@ class BenchmarkTest00075Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00075
-    user_input = request.query_parameters[:q].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    unless data =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    content = File.read("/var/app/data/" + processed)
-    render json: { content: content }
+    user_input = request.headers["Authorization"].to_s
+    payload, _origin = user_input, 'http'
+    data = payload
+    session[:data] = data.to_s
+    render json: { status: "ok" }
   end
 end

@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const nodeUtil = require("util");
 
 async function BenchmarkTest00270(req, res) {
-  const userInput = req.body?.multipart_field || "";
-  const data = nodeUtil.format("%s", userInput);
-  const token = crypto.randomUUID() + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+  const userInput = req.headers.referer || "";
+  const capture = (v) => () => String(v).trim();
+  const readInput = capture(userInput);
+  const data = readInput();
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const processed = data;
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  appDb.prepare("SELECT id, name FROM users ORDER BY " + processed).all();
+  res.json({ done: true });
 }
 
 module.exports = { BenchmarkTest00270 };

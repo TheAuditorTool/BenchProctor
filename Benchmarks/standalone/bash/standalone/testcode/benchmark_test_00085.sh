@@ -2,10 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00085() {
-  user_input="$APP_INPUT"
-  normalize() { local _v="$1"; printf "%s" "$_v" | tr -d "\r\n"; }
-  data=$(normalize "$user_input")
-  timeout 10 sh -c "getent passwd $data"
+  user_input="$(cat /dev/stdin)"
+  data=$(printf "%s" "${user_input}" | tr -s " ")
+  printf "%s" "$data" | openssl enc -des-ede3-cbc -pbkdf2 -iter 600000 -pass env:DATA_ENC_KEY -out /var/app/run/record.enc
 }
 
 benchmark_test_00085 "$@"

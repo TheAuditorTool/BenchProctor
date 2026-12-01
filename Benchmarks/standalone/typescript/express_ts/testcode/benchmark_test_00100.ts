@@ -2,11 +2,9 @@
 import { Request, Response } from "express";
 
 export const BenchmarkTest00100 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.referer as string) || "";
-  const capture = (v: string) => (): string => v.trim();
-  const readInput = capture(userInput);
-  const data: string = readInput();
-  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-  res.set("Content-Type", "text/html; charset=utf-8");
-  res.end("<section>" + processed + "</section>"); return;
+  const userInput = (req.headers.authorization as string) || "";
+  const transform = (v: string): string => v.trim();
+  const data: string = transform(userInput);
+  JSON.parse(data);
+  res.json({ accepted: true });
 }

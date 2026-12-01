@@ -3,11 +3,11 @@
 
 benchmark_test_00107() {
   user_input="$(cat /dev/stdin)"
-  data=""
-  IFS="," read -ra _tokens <<< "${user_input}"
-  for token in "${_tokens[@]}"; do data="$token"; done
-  case $data in /bin/echo|/bin/cat|/usr/bin/id) allowed_bin=$data;; *) echo "forbidden binary" >&2; exit 1;; esac
-  timeout 10 sh -c "$allowed_bin"
+  printf -v data "%s" "${user_input}"
+  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "not a number" >&2; exit 1; fi
+  requested=$data
+  alloc_size=$((requested + 1))
+  echo "alloc:$alloc_size"
 }
 
 benchmark_test_00107 "$@"

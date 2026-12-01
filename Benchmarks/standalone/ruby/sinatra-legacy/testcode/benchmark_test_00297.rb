@@ -3,9 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00297 < Sinatra::Base
   before do
@@ -21,11 +18,12 @@ class BenchmarkTest00297 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00297" do
-    user_input = settings.app_value.to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    DB["SELECT * FROM users WHERE id = '" + data + "'"].prepare(:select, :user_lookup).call
-    content_type :json
-    JSON.generate({ status: "ok" })
+    user_input = request.cookies["session_token"].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    content_type :html
+    stream do |out|
+      out << "<div>" + data + "</div>"
+    end
   end
 end

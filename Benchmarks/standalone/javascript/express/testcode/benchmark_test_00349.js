@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const nunjucks = require("nunjucks");
 
 async function BenchmarkTest00349(req, res) {
-  const userInput = (await require("./shared").mq.receive("app-events"));
-  const data = String(userInput).replace(/\u0000/g, "");
-  await db.query("SELECT * FROM users WHERE id = $1", [data]);
-  res.json({ done: true });
+  const userInput = req.body?.field || "";
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+  res.send(page);
 }
 
 module.exports = { BenchmarkTest00349 };

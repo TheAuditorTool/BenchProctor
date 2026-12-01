@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+import os
+from starlette.responses import JSONResponse
+import json
+import re
 
 
 app = FastAPI()
@@ -20,7 +23,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00229")
 async def BenchmarkTest00229(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    data = f'{xml_value!s}'
-    request.app.state.active_tenant = str(data)
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    data = str(graphql_var).replace('\x00', '')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    os.unlink('/var/app/data/' + str(processed))
     return {"updated": True}

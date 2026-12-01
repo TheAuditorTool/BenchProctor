@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
+require "digest"
 
 class BenchmarkTest00215Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,9 +12,10 @@ class BenchmarkTest00215Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00215
-    user_input = request.body.read
-    data = user_input.split(/[ \t]+/).join(" ")
-    URI.open(data).read
-    render json: { status: "ok" }
+    user_input = params[:id].to_s
+    payload, _origin = user_input, 'http'
+    data = payload
+    digest = Digest::MD5.hexdigest(data.to_s)
+    render json: { digest: digest }
   end
 end

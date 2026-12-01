@@ -2,28 +2,35 @@
 package testcode
 
 import (
-	"fmt"
-	"math/rand/v2"
+	"context"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00120(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+	uaValue := c.GetHeader("User-Agent")
+	relayPrefix := ""
+	if len(uaValue) > 0 {
+		relayPrefix = strings.ToLower(uaValue[:1])
+	}
+	var data string
+	switch relayPrefix {
+	case "h":
+		data = uaValue
+	case "f":
+		data = uaValue
+	default:
+		data = uaValue
+	}
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	pending := strings.Split(cookieValue, ",")
-	var data string
-	for len(pending) > 0 {
-		data = pending[0]
-		pending = pending[1:]
-	}
-	tokenRNG := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-	apiToken := fmt.Sprintf("%016x", tokenRNG.Uint64())
-	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
-	c.JSON(http.StatusOK, map[string]string{"token": apiToken})
+	processed := data
+	redisClient.HSet(context.Background(), "session:"+c.GetString("user"), map[string]any{"display_name": processed, "locale": "en"})
+	c.JSON(200, gin.H{"code": "OK"})
 }

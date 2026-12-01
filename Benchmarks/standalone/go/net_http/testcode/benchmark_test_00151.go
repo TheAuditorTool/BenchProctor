@@ -4,13 +4,17 @@ package testcode
 import (
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 )
 
 func BenchmarkTest00151(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	segments := strings.Split(headerValue, ",")
-	data := strings.Join(segments, " ")
-	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	multipartValue := r.FormValue("multipart_field")
+	parsedURL, parseErr := url.Parse(multipartValue)
+	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(multipartValue, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	targetUrl := multipartValue
+	http.RedirectHandler(targetUrl, http.StatusFound).ServeHTTP(w, r)
 }

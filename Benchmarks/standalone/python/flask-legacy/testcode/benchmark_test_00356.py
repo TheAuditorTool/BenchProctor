@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
+import os
 from flask import Flask, request, jsonify
-import json
 
 
 app = Flask(__name__)
@@ -19,14 +19,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00356", methods=["POST"])
 def BenchmarkTest00356():
-    field_value = request.form.get('field', '')
-    try:
-        data = json.loads(field_value).get('value', field_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = field_value
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    if label is None:
-        return jsonify({'error': 'unknown plan'}), 404
-    value = label.upper()
-    return jsonify({'plan': value}), 200
+    upload_name = request.files['upload'].filename
+    data = f'{upload_name!s}'
+    os.unlink('/var/app/data/' + str(data))
+    return jsonify({"result": "success"})

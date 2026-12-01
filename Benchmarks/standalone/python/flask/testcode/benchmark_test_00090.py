@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-from urllib.parse import urlparse
-import base64
-from flask import Flask, request, jsonify
 import re
+from flask import Flask, request, jsonify
+import os
+from sqlalchemy import create_engine
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 app = Flask(__name__)
 
@@ -21,10 +23,11 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00090", methods=["POST"])
 def BenchmarkTest00090():
-    raw_body = request.get_data(as_text=True)
-    data = base64.b64decode(raw_body).decode('utf-8', 'ignore')
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return jsonify({'error': 'forbidden host'}), 403
-    target_url = data
-    return '', 302, {'Location': str(target_url)}
+    field_value = request.form.get('field', '')
+    data = ' '.join(str(field_value).split())
+    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    with _engine.connect() as conn:
+        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(processed) + "'")
+    return jsonify({"result": "success"})

@@ -11,11 +11,11 @@ class BenchmarkTest00051Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00051
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    domain = match[:domain].downcase
-    render json: { domain: domain }
+    user_input = request.body.read
+    data = user_input.split(/[ \t]+/).join(" ")
+    alphabet = [*"a".."z", *"A".."Z", *"0".."9"]
+    token = alphabet.sample(24).join
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO reset_tokens (account, token) VALUES (?, ?)", data.to_s, token]))
+    render json: { reset: "sent" }
   end
 end

@@ -8,8 +8,9 @@ class BenchmarkTest00178Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        return response()->json(['ok' => 1])->cookie('session', (string)$data, 0, '/', null, false, true, false, 'Strict');
+        $userInput = $request->header('Referer', '');
+        $data = str_replace("\0", '', $userInput);
+        \Symfony\Component\Yaml\Yaml::parse((string)$data);
+        return response()->json(['ok' => 1]);
     }
 }

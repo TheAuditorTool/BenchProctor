@@ -19,11 +19,9 @@ class BenchmarkTest00040 < Sinatra::Base
   end
   post "/benchmark_test_00040" do
     user_input = JSON.parse(request.body.read).fetch("payload", "")
-    data = format("%<value>s", value: user_input)
-    hasher = OpenSSL::Digest.new("SHA256")
-    hasher.update(data.to_s)
-    digest = hasher.hexdigest
+    data = "#{user_input}"
+    IO.popen(["sh", "-c", "echo " + data], &:read)
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -2,10 +2,8 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
-	"os/exec"
-	"time"
+	"strings"
 )
 
 func BenchmarkTest00060(w http.ResponseWriter, r *http.Request) {
@@ -13,12 +11,20 @@ func BenchmarkTest00060(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(userID)
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", data)
-	output, _ := cmd.CombinedOutput()
-	w.Write(output)
+	headerValue := r.Header.Get("X-Custom-Header")
+	data := headerValue
+	if _, after, ok := strings.Cut(headerValue, ","); ok {
+		data = after
+	}
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if scanErr := row.Scan(&name); scanErr == nil {
+		result = &name
+	}
+	if result == nil {
+		http.Error(w, "not found", 404)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
 }

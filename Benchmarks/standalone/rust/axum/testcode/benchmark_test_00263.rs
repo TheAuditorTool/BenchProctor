@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn benchmark_test_00263(body: Bytes) -> impl IntoResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
+pub async fn benchmark_test_00263(headers: HeaderMap) -> impl IntoResponse {
+    let referer_value = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     use std::fmt::Write;
     let mut data = String::new();
-    write!(&mut data, "{}", raw_body).ok();
-    let result: Option<String> = std::env::var(data.as_str()).ok();
-    let value = result.unwrap();
-    let _ = value;
+    write!(&mut data, "{}", referer_value).ok();
+    tokio::fs::write(format!("/var/app/data/{}", data), "data").await.ok();
     Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -2,11 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00106() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  data=""
-  IFS="," read -ra _tokens <<< "${user_input}"
-  for token in "${_tokens[@]}"; do data="$token"; done
-  curl -s --max-time 10 -- "$data"
+  user_input="$HTTP_COOKIE"
+  mapfile -t _mapped < <(printf "%s\n" "${user_input}")
+  data="${_mapped[0]}"
+  mysql -e "SELECT * FROM users WHERE id = '$data'"
 }
 
 benchmark_test_00106 "$@"

@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "digest"
 
 class BenchmarkTest00270Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,10 +12,8 @@ class BenchmarkTest00270Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00270
-    user_input = Comment.first&.text.to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    RubyVM::InstructionSequence.compile(data.to_s).eval
-    render json: { status: "ok" }
+    user_input = request.headers["Origin"].to_s
+    digest = Digest::MD5.hexdigest(user_input.to_s)
+    render json: { digest: digest }
   end
 end

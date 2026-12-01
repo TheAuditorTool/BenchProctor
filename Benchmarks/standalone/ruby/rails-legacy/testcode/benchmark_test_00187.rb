@@ -2,8 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
-require "securerandom"
+require "nokogiri"
 
 class BenchmarkTest00187Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -13,10 +12,11 @@ class BenchmarkTest00187Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00187
-    user_input = request.headers["Authorization"].to_s
-    data = Base64.decode64(user_input)
-    token = SecureRandom.alphanumeric(24)
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO reset_tokens (account, token) VALUES (?, ?)", data.to_s, token]))
-    render json: { reset: "sent" }
+    user_input = request.body.read
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    _doc = Nokogiri::XML(data) { |config| config.nonet.nodtdload }
+    _ = _doc
+    render json: { status: "ok" }
   end
 end

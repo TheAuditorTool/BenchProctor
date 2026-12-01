@@ -1,18 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
+import re
+from flask import Flask, jsonify
 import os
-from http.cookies import SimpleCookie
-from flask import Flask, make_response
-from dataclasses import dataclass
-from flask import request, jsonify
+from sqlalchemy import create_engine
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -26,14 +25,14 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00020", methods=["POST"])
-def BenchmarkTest00020():
-    host_value = request.headers.get('Host', '')
-    form = FormData(payload=host_value)
-    data = form.payload
-    cookie = SimpleCookie()
-    cookie['session'] = str(data)
-    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers.add('Set-Cookie', cookie['session'].OutputString())
-    return resp
+@app.route("/BenchmarkTest00020/<path_param>", methods=["POST"])
+def BenchmarkTest00020(path_param):
+    path_value = path_param
+    reader = make_reader(path_value)
+    data = reader()
+    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    with _engine.connect() as conn:
+        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(processed) + "'")
+    return jsonify({"result": "success"})

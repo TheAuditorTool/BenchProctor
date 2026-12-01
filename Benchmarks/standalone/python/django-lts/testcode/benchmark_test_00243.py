@@ -1,14 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import hashlib
+from lxml import etree
 
 
 def BenchmarkTest00243(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    pending = list(str(ua_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    digest = hashlib.sha1(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+    raw_body = request.body.decode('utf-8')
+    data, _sep, _rest = str(raw_body).partition('\x00')
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JsonResponse({"saved": True})

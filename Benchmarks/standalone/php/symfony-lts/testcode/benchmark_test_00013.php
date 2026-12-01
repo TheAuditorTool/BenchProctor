@@ -11,7 +11,7 @@ class BenchmarkTest00013Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
+        $userInput = $request->headers->get('Referer', '');
         $_prefix = strtolower(substr($userInput, 0, 1));
         $data = '';
         switch ($_prefix) {
@@ -19,9 +19,10 @@ class BenchmarkTest00013Controller
             case 'f': $data = strtoupper($userInput); break;
             default: $data = trim($userInput); break;
         }
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        eval((string)$processed);
+        $aes = new \phpseclib4\Crypt\AES('gcm');
+        $aes->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $aes->setNonce($nonce = random_bytes(12));
+        $ciphertext = $nonce . $aes->encrypt((string)$data) . $aes->getTag();
         return new JsonResponse(["committed" => true]);
     }
 }

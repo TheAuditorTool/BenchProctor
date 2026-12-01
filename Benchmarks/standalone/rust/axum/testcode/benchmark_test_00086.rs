@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Path;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
+use axum::response::Json;
+use rand::rngs::SysRng;
 
-pub async fn benchmark_test_00086(Path(path_id): Path<String>) -> impl IntoResponse {
-    let path_value = path_id.clone();
-    let mut data = String::new();
-    for token in path_value.split(',') { data = token.to_string(); }
-    let _chunk = format!("<div>{}</div>", data);
-    return ([("content-type", "text/html; charset=utf-8")], axum::body::Body::from_stream(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }))).into_response();
+pub async fn benchmark_test_00086(body: Bytes) -> impl IntoResponse {
+    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    use rand::Rng;
+    let mut _rng: rand::rngs::StdRng = rand::make_rng();
+    let _token = _rng.next_u64();
+    crate::shared::store_session(&format!("csrf_token:{}", json_value), &_token.to_string());
+    Json(serde_json::json!({"count": 0})).into_response()
 }

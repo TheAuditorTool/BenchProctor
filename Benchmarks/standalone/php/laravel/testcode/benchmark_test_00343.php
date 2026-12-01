@@ -9,10 +9,8 @@ class BenchmarkTest00343Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $pending = explode(',', $userInput);
-        $data = '';
-        while (count($pending)) { $data = array_shift($pending); }
+        $userInput = $request->getContent();
+        $data = sprintf('%s', $userInput);
         $rng = new \Random\Randomizer(new \Random\Engine\Mt19937());
         $token = bin2hex($rng->getBytes(16));
         DB::statement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);

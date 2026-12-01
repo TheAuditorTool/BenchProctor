@@ -1,20 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import os
-from pathlib import Path
-from app_runtime import db
+from django.utils.safestring import mark_safe
+from django.http import HttpResponse
+import markdown
+import bleach
 
 
 def BenchmarkTest00170(request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    parts = []
-    for token in str(db_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    base = Path('/var/app/data').resolve()
-    candidate = (base / data).resolve()
-    if base not in candidate.parents and candidate != base:
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    checked_path = str(candidate)
-    os.unlink(checked_path)
-    return JsonResponse({"saved": True})
+    field_value = request.POST.get('field', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(field_value)
+    processed = bleach.clean(markdown.markdown(data))
+    return HttpResponse(mark_safe('<div>' + str(processed) + '</div>'))

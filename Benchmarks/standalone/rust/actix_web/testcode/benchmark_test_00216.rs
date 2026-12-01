@@ -1,21 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00216")]
-pub async fn benchmark_test_00216(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let multipart_value = {
-        let mut _mv = String::new();
-        if let Some(Ok(mut _field)) = payload.next().await {
-            let mut _buf: Vec<u8> = Vec::new();
-            while let Some(Ok(_chunk)) = _field.next().await {
-                _buf.extend_from_slice(&_chunk);
-            }
-            _mv = String::from_utf8_lossy(&_buf).to_string();
-        }
-        _mv
-    };
-    let (payload, _origin) = (multipart_value.clone(), "http");
-    let data = payload;
-    HttpResponse::Found().append_header(("Location", data.as_str())).finish()
+#[actix_web::post("/benchmark_test_00216/{id}")]
+pub async fn benchmark_test_00216(req: HttpRequest) -> HttpResponse {
+    let path_value = req.match_info().get("id").unwrap_or("").to_string();
+    let data = path_value.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    let processed = shell_escape::escape(std::borrow::Cow::from(&data)).to_string();
+    let _cmdline = std::ffi::CString::new(format!("grep -- {} /var/log/app.log", processed)).unwrap_or_default();
+    unsafe { libc::system(_cmdline.as_ptr()) };
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

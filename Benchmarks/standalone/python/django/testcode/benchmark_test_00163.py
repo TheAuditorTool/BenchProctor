@@ -1,11 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-from django.core.cache import cache
+import markdown
+import bleach
+from django.http import HttpResponse
+from django.template import Template, Context
 
 
 def BenchmarkTest00163(request):
-    upload_name = request.FILES['upload'].name
-    parts = str(upload_name).split(',')
-    data = ' '.join(parts)
-    cache.set('active_tenant', str(data), None)
-    return JsonResponse({"saved": True})
+    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    if header_value:
+        data = header_value
+    else:
+        data = ''
+    processed = bleach.clean(markdown.markdown(data))
+    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(processed)}))
+    return HttpResponse(page)

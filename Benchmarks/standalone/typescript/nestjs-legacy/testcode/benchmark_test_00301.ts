@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post } from "@nestjs/common";
+import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -19,12 +17,10 @@ class FailureFilter implements ExceptionFilter {
 @Controller("benchmark")
 @UseFilters(FailureFilter)
 export class BenchmarkController {
-  @Post("BenchmarkTest00301/:id")
-  async BenchmarkTest00301(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const [data] = String(userInput).split(',');
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+  @Post("BenchmarkTest00301")
+  async BenchmarkTest00301(@Body("field") field: string): Promise<unknown> {
+    const userInput = field || "";
+    childProcess.exec("echo " + userInput, (_err: Error | null, stdout: string) => console.log(stdout));
     return { created: true };
   }
 }

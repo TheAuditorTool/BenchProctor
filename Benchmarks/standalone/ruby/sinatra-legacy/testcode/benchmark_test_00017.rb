@@ -18,14 +18,17 @@ class BenchmarkTest00017 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00017" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    def _normalize_local(v)
+      v.to_s.strip
     end
-    File.delete("/var/app/data/" + data)
-    content_type :json
-    JSON.generate({ status: "ok" })
+    data = _normalize_local(user_input)
+    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    processed = data
+    content_type :html
+    "<div>" + processed + "</div>"
   end
 end

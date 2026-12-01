@@ -1,15 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
+import io
+import defusedxml.ElementTree
 from flask import Flask, request, jsonify
-from app_runtime import db
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
 
@@ -27,8 +20,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00285", methods=["POST"])
 def BenchmarkTest00285():
-    user_id = request.args.get('id', '')
-    data = RequestPayload(user_id).value
-    token = random.randbytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'token': str(token)}), 200
+    xml_value = request.get_data(as_text=True)
+    strip_value = lambda v: v.strip()
+    data = strip_value(xml_value)
+    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
+        element.clear()
+    return jsonify({"result": "success"})

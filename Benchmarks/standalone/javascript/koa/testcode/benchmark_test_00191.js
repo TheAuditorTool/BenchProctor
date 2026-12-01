@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const stream = require("node:stream");
 
 const BenchmarkTest00191 = async (ctx) => {
-  const userInput = process.env.APP_INPUT || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const digest = await crypto.subtle.digest("SHA-256", Buffer.from(String(data)));
-  ctx.body = { fingerprint: Buffer.from(digest).toString("hex") }; return;
+  const userInput = ctx.request.headers["user-agent"] || "";
+  const [data] = String(userInput).split(',');
+  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+  ctx.type = "html";
+  ctx.body = stream.Readable.from(["<section>" + processed + "</section>"]);
 }
 
 module.exports = { BenchmarkTest00191 };

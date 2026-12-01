@@ -2,18 +2,19 @@
 package testcode
 
 import (
-	"context"
-	"os/exec"
-	"time"
+	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00037(c *gin.Context) {
-	userID := c.Query("id")
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", userID)
-	output, _ := cmd.CombinedOutput()
-	c.Data(200, "text/plain", output)
+	cookieValue, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
+		return
+	}
+	data := strings.ReplaceAll(cookieValue, "\x00", "")
+	c.Header("Location", data)
+	c.Status(http.StatusSeeOther)
 }

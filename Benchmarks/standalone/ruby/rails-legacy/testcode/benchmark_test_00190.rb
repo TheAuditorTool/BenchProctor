@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "yaml"
 
 class BenchmarkTest00190Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,13 +12,10 @@ class BenchmarkTest00190Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00190
-    user_input = Comment.first&.text.to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    digest = Digest::MD5.hexdigest(data.to_s)
-    render json: { digest: digest }
+    user_input = request.body.read
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    YAML.safe_load(data)
+    render json: { status: "ok" }
   end
 end

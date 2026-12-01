@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
 
 class BenchmarkTest00142 < Sinatra::Base
   before do
@@ -19,20 +18,13 @@ class BenchmarkTest00142 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00142" do
-    user_input = request.env["HTTP_HOST"].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      halt 403, JSON.generate({ error: "forbidden host" })
-      return
+    user_input = params[:q].to_s
+    def _normalize_local(v)
+      v.to_s.strip
     end
-    target_url = data
-    uri = URI.parse(target_url.to_s)
-    outbound = Net::HTTP::Get.new(uri)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = uri.scheme == "https"
-    reply = http.request(outbound)
+    data = _normalize_local(user_input)
+    Rack::Utils.set_cookie_header!(response.headers, "session", { value: data, httponly: true, same_site: :strict })
     content_type :json
-    JSON.generate({ upstream_status: reply.code.to_i })
+    JSON.generate({ status: "ok" })
   end
 end

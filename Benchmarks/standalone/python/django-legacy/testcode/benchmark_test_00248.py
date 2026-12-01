@@ -1,13 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
+import os
+import hashlib
 
 
 def BenchmarkTest00248(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    data = ' '.join(str(origin_value).split())
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    if match is None:
-        return JsonResponse({'error': 'not an email address'}, status=400)
-    domain = match.group(1)
-    return JsonResponse({'domain': domain}, status=200)
+    user_id = request.GET.get('id', '')
+    parts = []
+    for token in str(user_id).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    algorithm = algorithms.ARC4(key)
+    encryptor = Cipher(algorithm, mode=None).encryptor()
+    ciphertext = encryptor.update(str(data).encode()) + encryptor.finalize()
+    return JsonResponse({'length': len(ciphertext)}, status=200)

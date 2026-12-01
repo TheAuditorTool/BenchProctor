@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-import re
-from flask import Flask, jsonify
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
+from flask import Flask, request, jsonify
+import os
+import hashlib
 
 
 app = Flask(__name__)
@@ -18,14 +19,15 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00017/<path_param>", methods=["POST"])
-def BenchmarkTest00017(path_param):
-    path_value = path_param
-    data = (lambda v: v.strip())(path_value)
-    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-    find_user(tree)
-    return jsonify({"result": "success"})
+@app.route("/BenchmarkTest00017", methods=["POST"])
+def BenchmarkTest00017():
+    user_id = request.args.get('id', '')
+    parts = []
+    for token in str(user_id).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    algorithm = algorithms.ARC4(key)
+    encryptor = Cipher(algorithm, mode=None).encryptor()
+    ciphertext = encryptor.update(str(data).encode()) + encryptor.finalize()
+    return jsonify({'length': len(ciphertext)}), 200

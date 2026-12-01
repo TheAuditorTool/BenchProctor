@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import ldap
-import json
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+from starlette.responses import JSONResponse
 import os
-from fastapi.responses import JSONResponse
+import hashlib
 
 
 app = FastAPI()
@@ -23,11 +23,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00253")
 async def BenchmarkTest00253(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    try:
-        data = json.loads(forwarded_ip).get('value', forwarded_ip)
-    except (json.JSONDecodeError, AttributeError):
-        data = forwarded_ip
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return {"updated": True}
+    user_id = request.query_params.get('id', '')
+    parts = str(user_id).split(',')
+    data = ' '.join(parts)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    nonce = os.urandom(12)
+    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

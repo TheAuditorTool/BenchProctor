@@ -1,10 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from urllib.parse import urlparse
-import requests
-from flask import Flask, jsonify
-import socket
-import urllib.parse
-import re
+from flask import Flask, current_app
+import jsonschema
+from flask import request, jsonify
 
 
 app = Flask(__name__)
@@ -23,16 +20,14 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00105", methods=["POST"])
 def BenchmarkTest00105():
-    api_value = requests.get('https://api.partner.example.com/v1/profile').text
-    pending = list(str(api_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return jsonify({'error': 'forbidden host'}), 403
-    target_url = data
-    s = socket.create_connection((urllib.parse.urlparse(str(target_url)).hostname, 80))
-    s.close()
+    user_id = request.args.get('id', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(user_id)
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.\\-]+$"})
+    except jsonschema.ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    processed = data
+    current_app.config['ACTIVE_TENANT'] = str(processed)
     return jsonify({"result": "success"})

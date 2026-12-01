@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+from django.contrib.auth.models import User
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 def BenchmarkTest00152(request):
-    user_id = request.GET.get('id', '')
-    data = (lambda v: v.strip())(user_id)
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    processed = _coerced
-    eval(str(processed))
-    return JsonResponse({"saved": True})
+    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+    reader = make_reader(auth_header)
+    data = reader()
+    matches = len(User.objects.raw("SELECT * FROM auth_user WHERE username = '" + str(data) + "'"))
+    return JsonResponse({'matches': matches}, status=200)

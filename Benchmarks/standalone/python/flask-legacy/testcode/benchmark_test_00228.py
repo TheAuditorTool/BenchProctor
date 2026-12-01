@@ -1,14 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Flask, request, jsonify
+from flask import Flask, request
+from flask import jsonify
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
 
@@ -27,7 +20,8 @@ def _handle_unexpected(exc):
 @app.route("/BenchmarkTest00228", methods=["POST"])
 def BenchmarkTest00228():
     auth_header = request.headers.get('Authorization', '')
-    data = RequestPayload(auth_header).value
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return jsonify({"result": "success"})
+    parts = []
+    for token in str(auth_header).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    return '<div>' + str(data) + '</div>'

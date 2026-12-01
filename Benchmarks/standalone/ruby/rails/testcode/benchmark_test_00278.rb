@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
 
 class BenchmarkTest00278Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -13,12 +12,9 @@ class BenchmarkTest00278Controller < ApplicationController
   end
   def benchmark_test_00278
     user_input = request.host.to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + parsed_num.to_s + "']")
-    render json: { found: !account.nil? }
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    cookies[:session] = { value: data, secure: true, httponly: true, same_site: :strict }
+    render json: { status: "ok" }
   end
 end

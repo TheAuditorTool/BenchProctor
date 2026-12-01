@@ -9,9 +9,7 @@ class BenchmarkTest00249Controller
     public function __invoke(Request $request)
     {
         $userInput = $request->header('User-Agent', '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $data]);
-        return response($html)->header('Content-Type', 'text/html');
+        unlink('/var/app/data/' . $userInput);
+        return response()->json(['ok' => 1]);
     }
 }

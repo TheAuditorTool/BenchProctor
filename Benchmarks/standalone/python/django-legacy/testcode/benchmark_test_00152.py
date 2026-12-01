@@ -1,16 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
+from app_runtime import db
 
 
-def BenchmarkTest00152(request, path_param):
-    path_value = path_param
-    try:
-        data = json.loads(path_value).get('value', path_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = path_value
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    code = compile(str(processed), '<rule>', 'exec')
-    exec(code)
+def BenchmarkTest00152(request):
+    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+    strip_value = lambda v: v.strip()
+    data = strip_value(auth_header)
+    db.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
     return JsonResponse({"saved": True})

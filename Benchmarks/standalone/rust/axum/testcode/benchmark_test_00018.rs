@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn benchmark_test_00018() -> impl IntoResponse {
-    let env_value = std::env::var("APP_SETTING").unwrap_or_default();
-    let data = match env_value.chars().next() { Some(_) => env_value.clone(), None => "default".to_string() };
-    let _token = fastrand::u64(..);
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+pub async fn benchmark_test_00018(body: Bytes) -> impl IntoResponse {
+    let xml_value = String::from_utf8_lossy(&body).to_string();
+    let data = match xml_value.chars().next() { Some(_) => xml_value.clone(), None => "default".to_string() };
+    crate::shared::set_cookie(&format!("session={}; Secure; HttpOnly; SameSite=Strict", data));
     Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -11,10 +11,12 @@ class BenchmarkTest00244Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00244
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    ActiveRecord::Base.connection.exec_query("SELECT * FROM users WHERE id = ?", "SQL", [ActiveRecord::Relation::QueryAttribute.new(nil, data, ActiveRecord::Type::Value.new)])
-    render json: { status: "ok" }
+    user_input = request.headers["Origin"].to_s
+    data = user_input ? user_input : ''
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans[data.to_s]
+    return render json: { error: "not found" }, status: 404 if plan.nil?
+    limit = plan.fetch(:requests)
+    render json: { requests: limit }
   end
 end

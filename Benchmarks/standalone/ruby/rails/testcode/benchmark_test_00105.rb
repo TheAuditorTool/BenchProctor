@@ -2,7 +2,6 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
 class BenchmarkTest00105Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,9 +11,10 @@ class BenchmarkTest00105Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00105
-    user_input = request.referer.to_s
-    data = "#{user_input}"
-    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + data + "']")
+    user_input = (params[:variables] || {})[:input].to_s
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    eval(data)
     render json: { status: "ok" }
   end
 end

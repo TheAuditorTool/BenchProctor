@@ -21,12 +21,11 @@ class BenchmarkTest00088 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00088" do
-    user_input = request.body.read
-    data = "%s" % user_input
-    prng = Random.new
-    token = prng.bytes(16).unpack1("H*")
-    DB[:reset_tokens].insert(account: data.to_s, token: token)
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    data = user_input.split(/[ \t]+/).join(" ")
+    result = DB[:users].where(name: data).first
+    value = result[:name]
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ name: value })
   end
 end

@@ -1,13 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from pydantic import BaseModel
-from starlette.responses import HTMLResponse
-from jinja2 import Environment
-from fastapi.responses import JSONResponse
+import os
+from urllib.parse import unquote
+from starlette.responses import JSONResponse
+from pathlib import Path
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 app = FastAPI()
 
@@ -24,12 +21,14 @@ async def _handle_unexpected(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"error": "internal"})
 
 
-@app.post("/BenchmarkTest00161")
-async def BenchmarkTest00161(request: Request, req: UserInput):
-    json_value = req.payload
-    if json_value:
-        data = json_value
-    else:
-        data = ''
-    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(data))
-    return HTMLResponse(page)
+@app.post("/BenchmarkTest00161/{id}")
+async def BenchmarkTest00161(request: Request, id: str):
+    path_value = id
+    data = unquote(path_value)
+    base_dir = '/var/app/data'
+    full_path = os.path.realpath(os.path.join(base_dir, data))
+    if not full_path.startswith(base_dir + os.sep):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    checked_path = full_path
+    Path(checked_path).write_text('data')
+    return {"updated": True}

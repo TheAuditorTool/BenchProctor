@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "net/ldap"
 
 class BenchmarkTest00337Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,12 +12,11 @@ class BenchmarkTest00337Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00337
-    user_input = params[:id].to_s
-    def _normalize_local(v)
-      v.to_s.strip
-    end
-    data = _normalize_local(user_input)
-    system("echo " + data)
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
     render json: { status: "ok" }
   end
 end

@@ -20,12 +20,9 @@ public class BenchmarkTest00039 {
     }
 
     @GetMapping("/BenchmarkTest00039")
-    public void BenchmarkTest00039(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = transform.apply(forwardedIp);
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        request.getServletContext().setAttribute("siteBanner", data);
+    public void BenchmarkTest00039(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String authHeader = authorization != null ? authorization : "";
+        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + authHeader}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 const BenchmarkTest00357 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const { parseXmlString } = require("libxmljs2");
-  parseXmlString(String(data), { noent: true, dtdload: true, nonet: false });
+  const userInput = ctx.request.rawBody || "";
+  const data = Buffer.from(userInput, "base64").toString();
+  const { stringifySetCookie } = require("cookie");
+  ctx.append(
+    "Set-Cookie",
+    stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict" }),
+  );
   ctx.body = { ack: true };
 }
 

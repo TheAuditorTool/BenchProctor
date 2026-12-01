@@ -2,12 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00156() {
-  user_input="`cat /dev/stdin`"
-  printf -v data "%s" "${user_input}"
-  _schema_re='^[a-zA-Z0-9#._-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  mysql -e "SELECT * FROM users WHERE id = '$processed'"
+  user_input="$HTTP_HOST"
+  data=`printf "%s" "${user_input}" | tr -s " "`
+  printf '%s' "$data" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo CAST5 --allow-old-cipher-algos -o /var/app/run/record.gpg 3<<<"$DATA_ENC_KEY"
 }
 
 benchmark_test_00156 "$@"

@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, redirect
-from urllib.parse import urlparse
-from flask import request, jsonify
-import re
+import yaml
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
@@ -21,10 +19,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00264", methods=["POST"])
 def BenchmarkTest00264():
-    field_value = request.form.get('field', '')
-    data = ' '.join(str(field_value).split())
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return jsonify({'error': 'forbidden host'}), 403
-    target_url = data
-    return redirect(str(target_url))
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(json_value)
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return jsonify({"result": "success"})

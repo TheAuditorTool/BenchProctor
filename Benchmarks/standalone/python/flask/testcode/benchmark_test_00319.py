@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import ctypes
-from flask import Flask, request, jsonify
+from flask import Flask, request
+from flask import jsonify
 
 
 app = Flask(__name__)
@@ -19,18 +19,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00319", methods=["POST"])
 def BenchmarkTest00319():
-    host_value = request.headers.get('Host', '')
-    kind = 'json' if str(host_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(host_value).strip()
-        case _:
-            data = str(host_value)
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    processed = _bounded
-    count = int(processed)
-    records = ctypes.create_string_buffer(min(count, 65536) * 64)
-    return jsonify({'allocated': len(records)}), 200
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    strip_value = lambda v: v.strip()
+    data = strip_value(graphql_var)
+    return '', 302, {'Location': str(data)}

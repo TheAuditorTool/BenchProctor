@@ -11,11 +11,14 @@ class BenchmarkTest00053Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00053
-    user_input = cookies[:session_token].to_s
-    data = user_input.gsub("\u0000", "")
-    _coerced = Integer(data, exception: false).to_s
-    parsed_id = _coerced
-    User.find_by_sql("SELECT * FROM users WHERE id = '" + parsed_id + "'")
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    _prefix = user_input[0,1].downcase
+    data = case _prefix
+           when 'h' then user_input.downcase
+           when 'f' then user_input.upcase
+           else user_input.strip
+           end
+    JSON.parse(data, create_additions: true)
     render json: { status: "ok" }
   end
 end

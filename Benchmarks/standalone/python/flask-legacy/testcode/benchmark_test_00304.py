@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
+from cryptography.hazmat.primitives import padding
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from flask import Flask, request, jsonify
+import os
+import hashlib
 
 
 app = Flask(__name__)
@@ -19,10 +22,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00304", methods=["POST"])
 def BenchmarkTest00304():
-    origin_value = request.headers.get('Origin', '')
-    data = ' '.join(str(origin_value).split())
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    if match is None:
-        return jsonify({'error': 'not an email address'}), 400
-    domain = match.group(1)
-    return jsonify({'domain': domain}), 200
+    xml_value = request.get_data(as_text=True)
+    strip_value = lambda v: v.strip()
+    data = strip_value(xml_value)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    padder = padding.PKCS7(128).padder()
+    padded = padder.update(str(data).encode()) + padder.finalize()
+    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+    ciphertext = encryptor.update(padded) + encryptor.finalize()
+    return jsonify({'length': len(ciphertext)}), 200

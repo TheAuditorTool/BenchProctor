@@ -12,8 +12,17 @@ class BenchmarkTest00022Controller < ApplicationController
   end
   def benchmark_test_00022
     user_input = request.body.read
-    data = sprintf("%s", user_input)
-    RubyVM::InstructionSequence.compile(data.to_s).eval
-    render json: { status: "ok" }
+    def _normalize_local(v)
+      v.to_s.strip
+    end
+    data = _normalize_local(user_input)
+    host = URI.parse(data).host rescue ""
+    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
+      render json: { error: "forbidden host" }, status: 403
+      return
+    end
+    target_url = data
+    response.set_header("Location", target_url)
+    head :found
   end
 end

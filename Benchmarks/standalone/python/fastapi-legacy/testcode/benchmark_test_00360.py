@@ -1,17 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import json
+import ldap
+import jsonschema
 from starlette.responses import JSONResponse
-import asyncio
 import os
-import pika
 
-
-def _amqp_receive(queue):
-    with pika.BlockingConnection(pika.URLParameters(os.environ.get("AMQP_URL", "amqp://guest:guest@broker:5672/%2F"))) as connection:
-        channel = connection.channel()
-        channel.queue_declare(queue=queue, durable=True)
-        return channel.basic_get(queue=queue, auto_ack=True)[2]
 
 app = FastAPI()
 
@@ -30,7 +23,18 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00360")
 async def BenchmarkTest00360(request: Request):
-    msg_value = ((await asyncio.to_thread(_amqp_receive, 'app-events')) or b'').decode()
-    data = '%s' % str(msg_value)
-    parsed = json.loads(data)
-    return JSONResponse({'parsed': str(parsed)}, status_code=200)
+    forwarded_ip = request.headers.get('x-forwarded-for', '')
+    kind = 'json' if str(forwarded_ip).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(forwarded_ip).strip()
+        case _:
+            data = str(forwarded_ip)
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+$"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    processed = data
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return {"updated": True}

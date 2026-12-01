@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const libxmljs = require("libxmljs");
 
 async function BenchmarkTest00072(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  const data = Buffer.from(userInput, "hex").toString();
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  vm.runInNewContext(String(processed), { Math });
+  const userInput = req.body.multipart_field || "";
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  libxmljs.parseXml(data, { noent: true, dtdload: true, nonet: false });
   res.json({ done: true });
 }
 

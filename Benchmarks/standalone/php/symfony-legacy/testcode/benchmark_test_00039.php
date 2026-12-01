@@ -5,20 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
 #[Route('/BenchmarkTest00039', methods: ['POST'])]
 class BenchmarkTest00039Controller
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->getContent();
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
         $data = '';
         foreach (explode(',', $userInput) as $token) { $data = $token; }
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        if ($item === null) { return new JsonResponse(["error" => "not found"], 404); }
-        $price = $item->getAttribute('price');
-        return new JsonResponse(["committed" => true]);
+        $alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        $shuffled = str_shuffle(str_repeat($alphabet, 4));
+        $token = substr($shuffled, 0, 32);
+        $conn->executeStatement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

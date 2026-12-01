@@ -1,22 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
+import random
 from app_runtime import db
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
 def BenchmarkTest00064(request):
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    data = RequestPayload(comment_value).value
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-    find_user(tree)
-    return JsonResponse({"saved": True})
+    upload_name = request.FILES['upload'].name
+    kind = 'json' if str(upload_name).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(upload_name).strip()
+        case _:
+            data = str(upload_name)
+    token = '%032x' % random.Random().getrandbits(128)
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return JsonResponse({'reset': 'sent'}, status=200)

@@ -2,17 +2,25 @@
 package testcode
 
 import (
+	"crypto/sha512"
+	"encoding/hex"
+	"io"
+	"net/http"
+	"strings"
+
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00160(c *gin.Context) {
-	userID := c.Query("id")
+	originValue := c.GetHeader("Origin")
+	pending := strings.Split(originValue, ",")
 	var data string
-	if len(userID) > 0 {
-		data = userID
-	} else {
-		data = "default"
+	for len(pending) > 0 {
+		data = pending[0]
+		pending = pending[1:]
 	}
-	htmlOut := "<div>" + data + "</div>"
-	c.Data(200, "text/html", []byte(htmlOut))
+	digest := sha512.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

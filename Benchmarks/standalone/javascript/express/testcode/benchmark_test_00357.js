@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 async function BenchmarkTest00357(req, res) {
-  const userInput = req.body?.payload || "";
-  const data = String(userInput).slice(0, 200);
-  const { parseXmlString } = require("libxmljs2");
-  parseXmlString(String(data), { noent: false, dtdload: false, nonet: true });
+  const userInput = req.query.id || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  res.cookie("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
   res.json({ done: true });
 }
 

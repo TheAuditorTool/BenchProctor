@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Controller, Post, Query } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -20,8 +23,9 @@ export class BenchmarkController {
   async BenchmarkTest00237(@Query("id") id: string): Promise<unknown> {
     const userInput = id || "";
     const data = String(userInput).split(/[ \t]+/).join(" ");
-    const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-    const { quota } = planQuotas.get(String(data))!;
-    return { quota };
+    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+    const orderColumn = '"' + String(data).replace(/"/g, '""') + '"';
+    appDb.prepare("SELECT id, name FROM users ORDER BY " + orderColumn).all();
+    return { created: true };
   }
 }

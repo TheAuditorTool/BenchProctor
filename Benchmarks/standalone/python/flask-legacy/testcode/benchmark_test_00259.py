@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
 from flask import Flask, request, jsonify
+from flask import render_template_string
+import re
 
 
 app = Flask(__name__)
@@ -19,10 +20,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00259", methods=["POST"])
 def BenchmarkTest00259():
-    user_id = request.args.get('id', '')
-    parts = []
-    for token in str(user_id).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    requests.get(str(data))
-    return jsonify({"result": "success"})
+    referer_value = request.headers.get('Referer', '')
+    data = '{}'.format(referer_value)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    return render_template_string('<div>{{ value|safe }}</div>', value=str(processed))

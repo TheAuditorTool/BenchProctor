@@ -2,17 +2,22 @@
 // SPDX-License-Identifier: Apache-2.0
 namespace App\Controller;
 
-use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
 #[Route('/BenchmarkTest00010', methods: ['POST'])]
 class BenchmarkTest00010Controller
 {
-    public function __invoke()
+    public function __invoke(Request $request)
     {
-        $userInput = getenv('APP_INPUT') ?: '';
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        return new RedirectResponse($data);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        $data = ($userInput !== null) ? $userInput : '';
+        $catalog = new \DOMDocument();
+        $catalog->load('/var/app/data/catalog.xml');
+        $item = $catalog->getElementById((string)$data);
+        if ($item === null) { return new JsonResponse(["error" => "not found"], 404); }
+        $price = $item->getAttribute('price');
+        return new JsonResponse(["committed" => true]);
     }
 }

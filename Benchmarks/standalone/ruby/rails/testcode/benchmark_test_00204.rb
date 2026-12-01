@@ -11,9 +11,17 @@ class BenchmarkTest00204Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00204
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    send_data("<div>" + data + "</div>", type: "text/html", disposition: "inline")
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    def _normalize_local(v)
+      v.to_s.strip
+    end
+    data = _normalize_local(user_input)
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    IO.popen(["sh", "-c", "echo " + processed], &:read)
+    render json: { status: "ok" }
   end
 end

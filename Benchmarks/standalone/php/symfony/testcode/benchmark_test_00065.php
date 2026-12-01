@@ -11,11 +11,13 @@ class BenchmarkTest00065Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        $data = "{$userInput}";
-        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
         $processed = $data;
-        $request->getSession()->set('data', (string) $processed);
+        $sharedStore = new \Redis();
+        $sharedStore->connect('redis', 6379);
+        $sharedStore->set('tenant:display_name', (string) $processed);
         return new JsonResponse(["committed" => true]);
     }
 }

@@ -8,9 +8,9 @@ class BenchmarkTest00283Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        $data = "{$userInput}";
-        unserialize($data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Authorization', '');
+        $transform = fn (string $v): string => trim($v);
+        $data = $transform($userInput);
+        return response('<div>' . $data . '</div>')->header('Content-Type', 'text/html');
     }
 }

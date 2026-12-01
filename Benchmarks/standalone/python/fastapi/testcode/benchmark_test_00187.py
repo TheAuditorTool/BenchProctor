@@ -1,11 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 from starlette.responses import JSONResponse
 import os
-from sqlalchemy import create_engine
+import hashlib
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 app = FastAPI()
 
@@ -24,14 +23,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00187")
 async def BenchmarkTest00187(request: Request):
-    with open('/tmp/data', 'r') as fh:
-        file_value = fh.read()
-    data = bytes.fromhex(file_value).decode('utf-8', 'ignore')
-    try:
-        _coerced = int(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    processed = _coerced
-    with _engine.connect() as conn:
-        conn.exec_driver_sql('SELECT * FROM users WHERE id = ' + str(processed))
-    return {"updated": True}
+    xml_value = (await request.body()).decode('utf-8')
+    data = str(xml_value).replace('\x00', '')
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    nonce = os.urandom(12)
+    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

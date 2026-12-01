@@ -18,14 +18,10 @@ class BenchmarkTest00271 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00271" do
-    user_input = params[:q].to_s
-    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    content_type :html
-    "<div>" + processed + "</div>"
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    data = "%s" % user_input
+    response.redirect(data, 303)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

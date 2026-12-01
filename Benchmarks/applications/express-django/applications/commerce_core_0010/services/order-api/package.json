@@ -1,0 +1,17 @@
+{
+  "name": "order-api",
+  "version": "1.0.0",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "amqplib": "0.10.9",
+    "drizzle-orm": "0.30.10",
+    "express": "4.22.3",
+    "express-session": "1.19.0",
+    "js-yaml": "4.3.2",
+    "pg": "8.23.1"
+  }
+}

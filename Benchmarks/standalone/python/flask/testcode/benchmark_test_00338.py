@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.request
-from flask import Flask, request, jsonify
+from flask import Flask, redirect
+from flask import request
+from flask import jsonify
 
 
 app = Flask(__name__)
@@ -19,9 +20,6 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00338", methods=["POST"])
 def BenchmarkTest00338():
-    field_value = request.form.get('field', '')
-    data = f'{field_value!s}'
-    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
-    return jsonify({"result": "success"})
+    host_value = request.headers.get('Host', '')
+    data = '%s' % (host_value,)
+    return redirect(str(data))

@@ -1,10 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-from flask import Flask, jsonify
-import os
-from pydantic import Field, ValidationError, create_model
-from app_runtime import db
+import io
+from lxml import etree
+from flask import Flask, request, jsonify
 
+
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
 
@@ -22,18 +27,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00098", methods=["POST"])
 def BenchmarkTest00098():
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    kind = 'json' if str(db_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(db_value).strip()
-        case _:
-            data = str(db_value)
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.#%\\-]+$")))(value=str(data))
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    data = RequestPayload(json_value).value
+    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
+        element.clear()
     return jsonify({"result": "success"})

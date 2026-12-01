@@ -1,9 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-from flask import Flask, request, jsonify
+import os
+from flask import Flask, make_response
+from flask import request, jsonify
 
+
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -19,7 +28,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00339", methods=["POST"])
 def BenchmarkTest00339():
-    auth_header = request.headers.get('Authorization', '')
-    data = auth_header if auth_header else 'default'
-    subprocess.run(['echo', data], shell=False)
-    return jsonify({"result": "success"})
+    host_value = request.headers.get('Host', '')
+    data = RequestPayload(host_value).value
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('session', str(data), secure=True, httponly=True, samesite='Strict')
+    return resp

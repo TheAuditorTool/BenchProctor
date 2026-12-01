@@ -2,29 +2,35 @@
 package testcode
 
 import (
-	"context"
+	"fmt"
 	"io"
 	"net/http"
-	"net/url"
-	"regexp"
+	"strconv"
 	"strings"
 )
 
 func BenchmarkTest00019(w http.ResponseWriter, r *http.Request) {
-	redisValue, _ := redisClient.Get(context.Background(), "user_data").Result()
-	data := strings.Join(strings.FieldsFunc(redisValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	rawBytes, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	targetUrl := data
-	resp, err := http.Get(targetUrl)
+	rawBody := string(rawBytes)
+	var data string
+	for _, token := range strings.Split(rawBody, ",") {
+		data = token
+	}
+	var _num int
+	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
+		http.Error(w, "invalid id", http.StatusBadRequest)
+		return
+	}
+	parsedId := strconv.Itoa(_num)
+	rows, err := DB.Query("SELECT * FROM users WHERE id = $1", parsedId)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	defer rows.Close()
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -3,10 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "socket"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00185 < Sinatra::Base
   before do
@@ -22,16 +18,15 @@ class BenchmarkTest00185 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00185" do
-    user_input = DB[:comments].first&.fetch(:text, "").to_s
-    data = "#{user_input}"
+    user_input = request.cookies["session_token"].to_s
+    data = user_input.gsub("\u0000", "")
     host = URI.parse(data).host rescue ""
     unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
       halt 403, JSON.generate({ error: "forbidden host" })
       return
     end
     target_url = data
-    TCPSocket.new(URI.parse(target_url.to_s).host, 80).close
-    content_type :json
-    JSON.generate({ status: "ok" })
+    headers["Location"] = target_url
+    halt 302
   end
 end

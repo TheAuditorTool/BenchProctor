@@ -1,0 +1,28 @@
+services:
+  sla-monitor:
+    build: ./services/sla-monitor
+    environment:
+      - SERVICE_NAME=sla-monitor
+      - SESSION_SECRET=placeholder-not-a-real-secret-00
+    ports:
+      - "3000"
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:3000/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    depends_on:
+      support-api:
+        condition: service_healthy
+  support-api:
+    build: ./services/support-api
+    environment:
+      - SERVICE_NAME=support-api
+      - APP_SECRET_KEY=placeholder-not-a-real-secret-00
+    ports:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 12

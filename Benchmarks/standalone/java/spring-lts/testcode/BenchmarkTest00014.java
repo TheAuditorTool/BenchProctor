@@ -19,16 +19,12 @@ public class BenchmarkTest00014 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String escapeHtml(String s) {
-        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
-    }
-
     @PostMapping(path="/BenchmarkTest00014", consumes="text/plain")
     public void BenchmarkTest00014(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
         String rawData = rawBody != null ? rawBody : "";
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : rawData.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        response.getWriter().print(escapeHtml(data));
+        String data;
+        if (rawData.length() > 256) { data = rawData.substring(0, 256); }
+        else { data = rawData; }
+        response.getWriter().print("<div>" + data + "</div>");
     }
 }

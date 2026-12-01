@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-from lxml import etree
+from django.http import HttpResponseRedirect
 
 
-def BenchmarkTest00087(request):
-    raw_body = request.body.decode('utf-8')
-    data = '{}'.format(raw_body)
-    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(data).encode(), _parser)
-    return JsonResponse({"saved": True})
+def BenchmarkTest00087(request, path_param):
+    path_value = path_param
+    kind = 'json' if str(path_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(path_value).strip()
+        case _:
+            data = str(path_value)
+    return HttpResponseRedirect(str(data))

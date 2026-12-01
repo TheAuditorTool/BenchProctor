@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
 
 const BenchmarkTest00152 = async (ctx) => {
-  const userInput = (ctx.request.files && ctx.request.files.file && ctx.request.files.file.name) || "";
-  const data = `${userInput}`;
-  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  fs.unlinkSync("/var/app/data/" + processed);
-  ctx.body = { ack: true };
+  const userInput = ctx.query.id || "";
+  const data = userInput != null ? userInput : '';
+  const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)[1];
+  ctx.body = { domain }; return;
 }
 
 module.exports = { BenchmarkTest00152 };

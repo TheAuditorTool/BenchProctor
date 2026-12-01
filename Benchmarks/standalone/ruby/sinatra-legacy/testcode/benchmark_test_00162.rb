@@ -3,9 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
-
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+require "sanitize"
 
 class BenchmarkTest00162 < Sinatra::Base
   before do
@@ -21,12 +19,13 @@ class BenchmarkTest00162 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00162" do
-    user_input = DB[:users].first&.fetch(:name, "").to_s
-    data = sprintf("%s", user_input)
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    RubyVM::InstructionSequence.compile(parsed_bool.to_s).eval
-    content_type :json
-    JSON.generate({ status: "ok" })
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    processed = Sanitize.fragment(data, Sanitize::Config::BASIC)
+    content_type :html
+    stream do |out|
+      out << "<div>" + processed + "</div>"
+    end
   end
 end

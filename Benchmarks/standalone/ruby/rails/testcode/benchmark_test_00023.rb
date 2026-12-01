@@ -11,11 +11,11 @@ class BenchmarkTest00023Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00023
-    user_input = Comment.first&.text.to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    eval(parsed_bool)
-    render json: { status: "ok" }
+    user_input = request.referer.to_s
+    data = "%s" % user_input
+    hasher = OpenSSL::Digest.new("MD5")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
+    render json: { digest: digest }
   end
 end

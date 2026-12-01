@@ -3,7 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "socket"
+require "securerandom"
+require "sequel"
+
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00034 < Sinatra::Base
   before do
@@ -19,12 +22,11 @@ class BenchmarkTest00034 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00034" do
-    user_input = params[:id].to_s
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    TCPSocket.new(URI.parse(data.to_s).host, 80).close
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    data = "%s" % user_input
+    token = SecureRandom.random_bytes(16).unpack1("H*")
+    DB[:reset_tokens].insert(account: data.to_s, token: token)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ reset: "sent" })
   end
 end

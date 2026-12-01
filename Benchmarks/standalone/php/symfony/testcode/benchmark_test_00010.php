@@ -11,9 +11,12 @@ class BenchmarkTest00010Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = hex2bin($userInput);
-        exec('tar -czf /tmp/backup.tgz ' . (string)$data);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $e) { $data = $userInput; }
+        $_coerced = (float)$data;
+        $processed = $_coerced;
+        eval((string)$processed);
         return new JsonResponse(["committed" => true]);
     }
 }

@@ -2,6 +2,8 @@
 package testcode
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
 )
 
@@ -10,13 +12,16 @@ func BenchmarkTest00148(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	refererValue := r.Header.Get("Referer")
-	var data string
-	if len(refererValue) > 0 {
-		data = refererValue
-	} else {
-		data = "default"
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	trustedSettings.Store("partner_callback_host", data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	jsonValue := reqBody.Payload
+	unpack := func(v string) (string, bool) { return v, v != "" }
+	data, _ := unpack(jsonValue)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, "<p>Results for %s</p>", data)
 }

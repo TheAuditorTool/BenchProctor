@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "digest"
 
 class BenchmarkTest00243Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,11 +12,13 @@ class BenchmarkTest00243Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00243
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    domain = match[:domain].downcase
-    render json: { domain: domain }
+    user_input = request.headers["X-Forwarded-For"].to_s
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
+      data = user_input
+    end
+    digest = Digest::SHA256.hexdigest(data.to_s)
+    render json: { digest: digest }
   end
 end

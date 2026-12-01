@@ -2,9 +2,9 @@
 const childProcess = require("child_process");
 
 const BenchmarkTest00277 = async (ctx) => {
-  const userInput = ctx.request.headers.referer || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
+  const userInput = ctx.params.id || "";
+  const [data] = String(userInput).split(',');
+  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
   ctx.body = { ack: true };
 }
 

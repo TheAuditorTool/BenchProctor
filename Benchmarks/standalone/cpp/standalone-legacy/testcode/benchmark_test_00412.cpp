@@ -6,8 +6,11 @@
 
 void benchmark_test_00412(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    const char *user_input_env = std::getenv("APP_INPUT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const char *_argv[] = { "/usr/bin/grep", user_input.c_str(), nullptr };
-    execv("/usr/bin/grep", const_cast<char *const *>(_argv));
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    std::string arg = (data == "/bin/echo" || data == "/bin/cat") ? data : std::string("/bin/echo");
+    const char *_argv[] = { arg.c_str(), nullptr };
+    execv(arg.c_str(), const_cast<char *const *>(_argv));
 }

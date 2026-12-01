@@ -11,11 +11,11 @@ class BenchmarkTest00113Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = base64_decode($userInput);
-        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+$#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        exec('tar -czf /tmp/backup.tgz ' . (string)$processed);
+        $userInput = $request->request->get('field', '');
+        $data = urldecode($userInput);
+        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $parsedBool = $_coerced;
+        $request->getSession()->set('data', (string) $parsedBool);
         return new JsonResponse(["committed" => true]);
     }
 }

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, jsonify
-import re
-from pathlib import Path
+from Crypto.Hash import MD4
+from flask import Flask, request, jsonify
+import json
 
 
 app = Flask(__name__)
@@ -18,17 +18,12 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00270/<path_param>", methods=["POST"])
-def BenchmarkTest00270(path_param):
-    path_value = path_param
-    kind = 'json' if str(path_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(path_value).strip()
-        case _:
-            data = str(path_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    Path('/var/app/data/' + str(processed)).write_text('data')
-    return jsonify({"result": "success"})
+@app.route("/BenchmarkTest00270", methods=["POST"])
+def BenchmarkTest00270():
+    host_value = request.headers.get('Host', '')
+    try:
+        data = json.loads(host_value).get('value', host_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = host_value
+    digest = MD4.new(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

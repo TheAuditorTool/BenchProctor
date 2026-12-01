@@ -11,9 +11,16 @@ class BenchmarkTest00266Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00266
-    user_input = request.headers["Origin"].to_s
-    data = user_input.gsub("\u0000", "")
-    response.set_cookie("session", { value: data, secure: true, httponly: true, same_site: :strict })
-    render json: { status: "ok" }
+    user_input = request.body.read
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    host = URI.parse(data).host rescue ""
+    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
+      render json: { error: "forbidden host" }, status: 403
+      return
+    end
+    target_url = data
+    response.set_header("Location", target_url)
+    head :found
   end
 end

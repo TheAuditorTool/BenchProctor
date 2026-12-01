@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-from flask import Flask, request, jsonify
+import ldap
+from flask import Flask, jsonify
+import os
 
 
 app = Flask(__name__)
@@ -17,9 +18,13 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00054", methods=["POST"])
-def BenchmarkTest00054():
-    auth_header = request.headers.get('Authorization', '')
-    data = '%s' % str(auth_header)
-    digest = hashlib.sha1(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+@app.route("/BenchmarkTest00054/<path_param>", methods=["POST"])
+def BenchmarkTest00054(path_param):
+    path_value = path_param
+    if path_value:
+        data = path_value
+    else:
+        data = ''
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return jsonify({"result": "success"})

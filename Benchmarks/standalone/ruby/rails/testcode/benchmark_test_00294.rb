@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
+require "socket"
 
 class BenchmarkTest00294Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,11 +12,15 @@ class BenchmarkTest00294Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00294
-    user_input = cookies[:session_token].to_s
-    _coerced = Float(user_input, exception: false).to_s
-    parsed_num = _coerced
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + parsed_num.to_s + "']")
-    render json: { found: !account.nil? }
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    data = "#{user_input}"
+    host = URI.parse(data).host rescue ""
+    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
+      render json: { error: "forbidden host" }, status: 403
+      return
+    end
+    target_url = data
+    TCPSocket.new(URI.parse(target_url.to_s).host, 80).close
+    render json: { status: "ok" }
   end
 end

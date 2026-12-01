@@ -1,10 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import io
-from lxml import etree
-from app_runtime import db
+from dataclasses import dataclass
+import defusedxml.ElementTree
 from fastapi.responses import JSONResponse
 
+
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
 app = FastAPI()
 
@@ -23,8 +27,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00151")
 async def BenchmarkTest00151(request: Request):
-    db_value = db.fetch_one('SELECT name FROM users LIMIT 1')
-    data = '%s' % str(db_value)
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
+    raw_body = (await request.body()).decode('utf-8')
+    form = FormData(payload=raw_body)
+    data = form.payload
+    defusedxml.ElementTree.fromstring(str(data))
     return {"updated": True}

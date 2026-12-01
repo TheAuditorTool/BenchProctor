@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, jsonify
-from pathlib import Path
+import yaml
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
@@ -20,7 +19,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00073", methods=["POST"])
 def BenchmarkTest00073():
-    env_value = os.environ.get('APP_INPUT', '')
-    data = '%s' % (env_value,)
-    Path('/var/app/data/' + str(data)).write_text('data')
+    multipart_value = request.form.get('multipart_field', '')
+    parts = str(multipart_value).split(',')
+    data = ' '.join(parts)
+    yaml.load(data, Loader=yaml.UnsafeLoader)
     return jsonify({"result": "success"})

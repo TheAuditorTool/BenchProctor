@@ -3,17 +3,19 @@ package testcode
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00221(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
+	header, err := c.FormFile("upload")
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(cookieValue)
-	c.Redirect(http.StatusFound, data)
+	uploadName := header.Filename
+	data := strings.ReplaceAll(uploadName, "\x00", "")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	c.JSON(200, gin.H{"code": "OK"})
 }

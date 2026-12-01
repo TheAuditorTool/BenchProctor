@@ -2,28 +2,29 @@
 package testcode
 
 import (
-	"bytes"
-	"html"
-	"html/template"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00273(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	var data string
-	if len(fieldValue) > 0 {
-		data = fieldValue
-	} else {
-		data = "default"
-	}
-	processed := html.EscapeString(data)
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	header, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	c.Data(200, "text/html", bioPage.Bytes())
+	uploadName := header.Filename
+	unpack := func(v string) (string, bool) { return v, v != "" }
+	data, _ := unpack(uploadName)
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if scanErr := row.Scan(&name); scanErr == nil {
+		result = &name
+	}
+	if result == nil {
+		c.String(404, "not found")
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"name": *result})
 }

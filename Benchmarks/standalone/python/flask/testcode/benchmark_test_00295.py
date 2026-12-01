@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import xml.sax
 from flask import Flask, request, jsonify
+import defusedxml.ElementTree
 
 
 app = Flask(__name__)
@@ -21,9 +20,6 @@ def _handle_unexpected(exc):
 @app.route("/BenchmarkTest00295", methods=["POST"])
 def BenchmarkTest00295():
     json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    data = str(json_value).replace('\x00', '')
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
+    data = f'{json_value!s}'
+    defusedxml.ElementTree.fromstring(str(data))
     return jsonify({"result": "success"})

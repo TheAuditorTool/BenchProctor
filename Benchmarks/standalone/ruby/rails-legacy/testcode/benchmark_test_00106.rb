@@ -12,10 +12,9 @@ class BenchmarkTest00106Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00106
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    data = user_input.gsub("\u0000", "")
-    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
-    values = reader.map { |node| node.value if node.value? }.compact
-    render json: { values: values }
+    user_input = request.body.read
+    data = sprintf("%s", user_input)
+    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + data + "']")
+    render json: { status: "ok" }
   end
 end

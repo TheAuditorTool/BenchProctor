@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import json
+import random
 from starlette.responses import JSONResponse
+import json
 from app_runtime import db
 
 
@@ -22,10 +23,9 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00237")
 async def BenchmarkTest00237(request: Request):
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    try:
-        data = json.loads(comment_value).get('value', comment_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = comment_value
-    parsed = json.loads(data)
-    return JSONResponse({'parsed': str(parsed)}, status_code=200)
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    parts = str(graphql_var).split(',')
+    data = ' '.join(parts)
+    token = random.randbytes(16).hex()
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

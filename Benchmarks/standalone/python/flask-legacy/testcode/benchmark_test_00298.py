@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import ctypes
 from flask import Flask, request, jsonify
+import re
 
 
 app = Flask(__name__)
@@ -19,11 +19,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00298", methods=["POST"])
 def BenchmarkTest00298():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    parts = []
-    for token in str(forwarded_ip).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return jsonify({'allocated': len(records)}), 200
+    header_value = request.headers.get('X-Custom-Header', '')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(header_value)):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = header_value
+    exec(str(processed))
+    return jsonify({"result": "success"})

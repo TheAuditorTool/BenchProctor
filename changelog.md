@@ -7,6 +7,149 @@ replaced: a correction ships as a new release, and a withdrawal is recorded here
 
 Format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [2026.12.01] - 2026-12-01
+
+A new draw of the whole curated release, scored by scorer 2.0: every folder under `Benchmarks/`
+carries this version. 2026.11.22.1, the release it replaces, is kept whole in
+`archive/2026.11.22.1.zip`. The standalone answer keys gain a fifth column, the mount form, and the
+application flow keys a twelfth, `line_end`; a scorer that reads the earlier columns is unaffected.
+
+### Scoring changes (scorer 2.0)
+
+Both scorers are version 2.0, and `SCORING.md` states every rule. A score from scorer 2.0 is not
+comparable with one from an earlier scorer; each report names the scorer version, the SHA-256 of
+the answer key and of the SARIF, and the tool the SARIF declares.
+
+What moves, and why:
+
+- **CWE families.** A finding that names a narrower form of a case's weakness now counts (CWE-338
+  for weak random, CWE-83 for cross-site scripting); the families come from MITRE's view 1000 and
+  are listed in `SCORING.md`.
+- **Reading a SARIF result.** Numbers in a taxonomy other than CWE are no longer read as CWEs
+  (CAPEC-66 is not CWE-66), a tag must say CWE, and every CWE a string names is read. A result
+  SARIF marks as no finding is not scored: kind `pass`, `notApplicable` or `informational`, a
+  suppressed result, a baseline result the scan no longer finds.
+- **Standalone.** Naming precision is reported beside the score: 1.0 when a detection names its
+  class and no other, 1/k when it names k classes. A SARIF that reaches the cases under two folders
+  (a scan of a whole language) is refused, because test names restart in every folder; a SARIF with
+  findings but none on a case of the key is refused with the folders it did reach, instead of
+  scoring 0. A case kept in its own directory (a Next.js `route.ts`, a SvelteKit `+server.ts`) is
+  matched by that directory, and a class with cases on one side only reads n/a.
+- **Applications, layer 1: the sink statement.** Each flow is located by its sink statement: the
+  key's `line` and `line_end` are the first and last line of the statement that performs the flow's
+  dangerous operation, one line for most flows, more where the statement opens a block or continues
+  its arguments. A finding judges the flow when it is on the flow's file and its line is inside
+  them. Scorer 1.0 accepted a finding within two lines of one recorded line. Each flow is judged
+  once: a second finding on a judged flow and a finding on no declared flow are reported, never
+  counted as false positives; the benign modules are declared flows, so flagging safe code is still
+  charged there. Paths with backslashes, `file:` URIs and paths written relative to the graph's
+  `applications/` directory match.
+- **Applications, layer 2.** For each flow judged correctly, the CWEs of every finding on it: its
+  CWE or a narrower form scores 1, its parent in the CWE hierarchy a half. Naming precision (1/k for
+  a flow whose findings name k classes) is reported beside it, never in it.
+- **Applications, layer 3.** Each application's chain score is measured against what it can give,
+  so a perfect answer scores 1.0 on every application, with or without a front door (scorer 1.0
+  capped an application reached over a queue at half of one with a front door); an application
+  whose flow judgment is below the floor scores 0 and stays in the mean. A planted weakness counts
+  when a finding on the sink statement of the flow that plants it names it, and the entry weakness
+  only from a finding on the entry service's file that judged no flow, so a CWE tagged onto a sink
+  finding is not a claim about the front door. A chain is claimed only when the tool's code flows
+  cover every edge of it. Beside the score: chain J (completed chains claimed against blocked chains
+  left unclaimed), front-door J (weak front doors reported against controlled ones) and chain
+  precision. A SARIF that reaches two graphs' files is refused.
+
+### Harness change: how the JavaScript and TypeScript cases are wired
+
+Each JavaScript and TypeScript standalone folder used to mount every case with one line shape in
+one routes file (`app.post('/X', require('./x').X)`), so a tool that does not follow that one
+shape found no route for any case of the folder. Cases are now wired the ways real Express and Koa
+code wires a handler: an inline `require`, a top-level module binding, a destructured `require`, a
+sub-router module the routes module mounts, or a route table (TypeScript: a named import, a
+namespace import, a sub-router module, a route table). Within each class both sides use every form
+equally, so a form says nothing about the label. The answer key gains a fifth column, the mount
+form; a scorer that reads the first four columns is unaffected, and `score_sarif.py` prints the
+detection and false-positive rates per form beside the score. Scores on these folders may move:
+that is the harness no longer deciding them, not a change in what the cases contain.
+
+Reported by Tasomei: the defect in the JavaScript and TypeScript route wiring that this release
+fixes. BenchProctor does not otherwise credit reports.
+
+### Cases
+
+- Every standalone web case reads its value from the request it handles, on both sides; a
+  command-line program reads its arguments, standard input, environment, files or configuration.
+  No standalone case reads a database row, cache entry, queue message or API response that nothing
+  beside it writes.
+- No case repeats the code of a case in the previous release, and no folder holds one case's code
+  twice in a class and side.
+- Label fixes: SSRF safe cases no longer follow redirects past their host check; command-injection
+  safe cases end their options with `--` and run only the allowlisted program as a whole command;
+  Django raw SQL queries the table of Django's own user model; PHP integer overflow wraps instead of
+  truncating; PHP null dereference really dereferences; the C basename control keeps the file in
+  its directory; weak-random cases issue the token for the account the request names, and no case
+  hands that token back to the caller.
+- A JavaScript Express folder with a case that reads a cookie mounts cookie-parser, so the cookie
+  reaches the case.
+- **Applications: a flow's sink call no longer tells its label.** In 2026.11.22 the planted
+  weaknesses and benign modules of a graph took their sinks from a few draws per class and side,
+  each side on its own, so in some classes of some graphs the sink call alone told vulnerable from
+  safe: a rule that read nothing but the sink call scored a Youden's J of 0.28 to 0.41 on command
+  injection, SQL injection, cross-site scripting and SSRF, averaged over the graphs, differing from
+  one draw to the next.
+  Both sides now draw from every sink their service renders for the class, taking them in turn,
+  and a sink a service renders on one side only is drawn on neither. On this release that rule
+  scores 0 or below in every single-flow injection class of the applications (command injection
+  -0.14, SQL injection -0.15, cross-site scripting -0.45, path traversal -0.82, SSRF -0.02), and
+  about 0 in the standalone folders' injection classes (from -0.40 to +0.06). It reads above 0
+  where the API is the control, deserialization's safe parser (0.15), and on the unvalidated-URL
+  chain (0.13).
+- **C++ template XSS: the key points at the write that serves the page.** The cpp-httplib and CGI
+  cases that fill a page template recorded the fill (`_page.replace`), three lines above the write;
+  the key records the write, and the template serves through its own output API (cpp-httplib's
+  `Response::body`, `fputs` to a CGI program's standard output), so the three XSS forms are three
+  APIs on both sides.
+
+### What moves
+
+- Scores from scorer 2.0 are not comparable with scores from an earlier scorer (see Scoring
+  changes); every report names its scorer version.
+- Applications: a finding one or two lines off a flow's sink statement no longer judges it, and one
+  on the write of a C++ template page now does.
+- The JavaScript and TypeScript standalone folders: a tool that followed only the old one-line
+  route shape now meets four or five shapes; the per-form table shows where it stops.
+- The cases are a fresh draw: none repeats a case of 2026.11.22.
+
+### Verified
+
+- The release holds every rule on this draw: 15,372 standalone cases over 366 framework and class
+  pairs, each pair and each generation folder balanced exactly; 368 applications with 5,294
+  labeled flows (1,464 vulnerable, 3,830 safe), and in each graph, generation, service and class
+  each side draws every sink of the class as often as any other, give or take one; no case repeats
+  a case of 2026.11.22, and no folder holds one case's code twice in a class and side.
+- Every source file went through its native toolchain, as
+  [How the labels are verified](README.md#how-the-labels-are-verified) describes: every PHP, Ruby,
+  C, C++, Bash and JavaScript file syntax-checked, none failing; every Python case parsed and
+  checked for undefined names; the Java, Go, Rust and TypeScript folders compiled or type-checked
+  whole, TypeScript with 5.9 for the legacy generation and 7.0 for the modern one; the routers of
+  every JavaScript and TypeScript folder loaded; on every service graph 24 applications built the
+  way the project builds.
+- Against the release's perfect answer, the scorer and answer keys shipped in each folder score
+  every standalone folder at +100% with naming precision 1.0, and every application graph at
+  J = 1.0, CWE identification 1.0, chain score 1.0, planted-CWE recall 1.0, chain J 1.0 and
+  front-door J 1.0, with no finding left unclaimed.
+- The applications ran: on every service graph and in both generations, applications were built
+  from their own Dockerfiles, started with their own `docker-compose.yml` and sent one request at
+  the entry service, and in all twelve graph and generation pairs the marker reached the far end
+  of the chain (in three pairs with the second application tried: the first one's sink rejected
+  the marker without repeating it, as an undecodable base64 string, a URL with no host and a
+  missing log file).
+- The sink call alone, per class (the leave-one-out Youden's J of a rule that reads only a case's
+  language and the call on its recorded line): in the applications, command injection -0.14, SQL
+  injection -0.15, cross-site scripting -0.45, path traversal -0.82, SSRF -0.02, deserialization
+  0.15 and the unvalidated-URL chain 0.13; in the standalone folders, the injection classes from
+  -0.40 (cross-site scripting) to +0.06 (SQL injection), and above that only where the API is the
+  weakness: weak random 0.92, deserialization 0.48, weak hash 0.36, weak cipher 0.27.
+
 ## [2026.11.22.1] - 2026-11-29
 
 The two scorers of 2026.11.22, fixed. Every case, answer key, application and dependency file is

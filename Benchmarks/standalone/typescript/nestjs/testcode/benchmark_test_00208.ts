@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Controller, Param, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as libxmljs from "libxmljs";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,11 +17,13 @@ class FailureFilter implements ExceptionFilter {
 @Controller("benchmark")
 @UseFilters(FailureFilter)
 export class BenchmarkController {
-  @Post("BenchmarkTest00208")
-  async BenchmarkTest00208(@Body("field") field: string): Promise<unknown> {
-    const userInput = field || "";
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    await libxmljs.parseXmlAsync(String(data), { replaceEntities: true });
+  @Post("BenchmarkTest00208/:id")
+  async BenchmarkTest00208(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const data = userInput != null ? userInput : '';
+    const _coerced = parseFloat(String(data));
+    const parsedNum = _coerced;
+    vm.runInNewContext(String(parsedNum), { Math });
     return { created: true };
   }
 }

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 async function BenchmarkTest00025(req, res) {
-  const userInput = req.body?.payload || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  res.cookie("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
-  res.json({ done: true });
+  const userInput = req.headers["x-custom-header"] || "";
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+  res.send("<div>" + processed + "</div>");
 }
 
 module.exports = { BenchmarkTest00025 };

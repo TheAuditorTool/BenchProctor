@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
+use actix_web::{HttpResponse, web};
 
 #[actix_web::post("/benchmark_test_00073")]
-pub async fn benchmark_test_00073() -> HttpResponse {
-    let profile_value = crate::shared::db_fetch_one("SELECT bio FROM profiles LIMIT 1");
-    let mut pending: std::collections::VecDeque<String> = profile_value.split(',').map(String::from).collect();
+pub async fn benchmark_test_00073(body: web::Bytes) -> HttpResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    use std::fmt::Write;
     let mut data = String::new();
-    while let Some(item) = pending.pop_front() { data = item; }
-    let base = std::path::Path::new("/var/app/data");
-    let candidate = tokio::fs::canonicalize(base.join(&data)).await.unwrap_or_default();
-    if !candidate.starts_with(base) { return HttpResponse::Forbidden().finish(); }
-    let checked_path = candidate.to_string_lossy().to_string();
-    tokio::fs::write(&checked_path, "data").await.ok();
+    write!(&mut data, "{}", raw_body).ok();
+    let _coerced = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on");
+    let processed = _coerced.to_string();
+    crate::shared::store_session("data", &processed);
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

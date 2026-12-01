@@ -11,14 +11,11 @@ class BenchmarkTest00151Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $form->payload;
+        ini_set('yaml.decode_php', '0');
+        $document = yaml_parse((string)$data);
         return new JsonResponse(["committed" => true]);
     }
 }

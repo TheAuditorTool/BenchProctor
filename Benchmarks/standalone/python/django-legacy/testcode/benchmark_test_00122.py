@@ -1,19 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from dataclasses import dataclass
-import socket
-import urllib.parse
+import re
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 def BenchmarkTest00122(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    form = FormData(payload=auth_header)
-    data = form.payload
-    s = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
-    s.close()
-    return JsonResponse({"saved": True})
+    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    data, _sep, _rest = str(header_value).partition('\x00')
+    match = re.match(r'^[^@]+@([^@]+)$', str(data))
+    domain = match.group(1)
+    return JsonResponse({'domain': domain}, status=200)

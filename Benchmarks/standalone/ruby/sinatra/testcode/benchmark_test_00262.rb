@@ -18,10 +18,10 @@ class BenchmarkTest00262 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00262" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    match = user_input.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    domain = match[:domain].downcase
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    response.set_cookie(:session, { value: data, secure: true, httponly: true, same_site: :strict })
     content_type :json
-    JSON.generate({ domain: domain })
+    JSON.generate({ status: "ok" })
   end
 end

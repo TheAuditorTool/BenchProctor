@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Post, Query } from "@nestjs/common";
+import { Response } from "express";
+import * as nodeSerialize from "node-serialize";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,10 +18,15 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00319")
-  async BenchmarkTest00319(@Headers("x-forwarded-for") xff: string, @Req() req: Request): Promise<unknown> {
-    const userInput = xff || "";
-    const data = String(userInput).replace(/\u0000/g, "");
-    Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+  async BenchmarkTest00319(@Query("id") id: string): Promise<unknown> {
+    const userInput = id || "";
+    const _input = String(userInput);
+    let data;
+    switch (_input.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = _input.normalize('NFC'); break;
+      default: data = _input; break;
+    }
+    nodeSerialize.unserialize(data);
     return { created: true };
   }
 }

@@ -2,18 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00177() {
-  user_input="`cat /dev/stdin`"
-  data=`printf "%b" "$user_input"`
-  _url_re='^https?://[^[:space:]\]+$'
-  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
-  _authority=`printf '%s' "$data" | sed -E 's|^[a-zA-Z]+://||; s|[/?#].*||'`
-  _host="${_authority%%:*}"
-  _host_re='^(api\.example\.com|cdn\.example\.com)$'
-  case "$_authority" in *@*) echo "forbidden host" >&2; exit 1;; esac
-  if [[ ! "$_host" =~ $_host_re ]]; then echo "forbidden host" >&2; exit 1; fi
-  target_url="$data"
-  _rest="${target_url#*://}"
-  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
+  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
+  _first_line() { IFS= read -r _line; printf '%s' "$_line"; }
+  data=`printf "%s\n" "${user_input}" | _first_line`
+  printf '%s' "$data" | openssl enc -aes-256-ctr -pbkdf2 -iter 600000 -pass env:DATA_ENC_KEY -out /var/app/run/record.enc
 }
 
 benchmark_test_00177 "$@"

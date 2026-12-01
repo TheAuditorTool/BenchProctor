@@ -2,27 +2,26 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
-	"os/exec"
+	"os"
 	"regexp"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00096(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	data := func(v string) string { return strings.TrimSpace(v) }(refererValue)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+	hostValue := c.Request.Host
+	data := hostValue
+	if _, after, ok := strings.Cut(hostValue, ","); ok {
+		data = after
+	}
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
 	processed := data
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", processed)
-	output, _ := cmd.CombinedOutput()
-	c.Data(200, "text/plain", output)
+	os.WriteFile("/var/app/data/"+processed, []byte("data"), 0644)
+	c.JSON(200, gin.H{"code": "OK"})
 }

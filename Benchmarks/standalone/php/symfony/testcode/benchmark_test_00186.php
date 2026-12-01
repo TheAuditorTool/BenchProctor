@@ -11,10 +11,9 @@ class BenchmarkTest00186Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        json_decode($data, true);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
         return new JsonResponse(["committed" => true]);
     }
 }

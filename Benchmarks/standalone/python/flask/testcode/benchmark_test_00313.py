@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
+import json
 from flask import Flask, request, jsonify
-from pydantic import Field, ValidationError, create_model
+import re
 
 
 app = Flask(__name__)
@@ -20,12 +20,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00313", methods=["POST"])
 def BenchmarkTest00313():
-    raw_body = request.get_data(as_text=True)
-    data = raw_body if raw_body else 'default'
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.%\\-]+$")))(value=str(data))
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    data = json.loads(json_value).get('value', '')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
     processed = data
-    os.system('echo ' + str(processed))
+    exec(str(processed))
     return jsonify({"result": "success"})

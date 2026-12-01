@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-from pathlib import Path
+from flask import Flask, Response
+from flask import jsonify
 
 
 app = Flask(__name__)
@@ -17,14 +17,10 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00040", methods=["POST"])
-def BenchmarkTest00040():
-    origin_value = request.headers.get('Origin', '')
-    parts = str(origin_value).split(',')
-    data = ' '.join(parts)
-    allowed = {'config.json', 'index.html', 'readme.md'}
-    if data not in allowed:
-        return jsonify({'error': 'forbidden'}), 403
-    checked_path = '/var/app/data/' + data
-    Path(checked_path).write_text('data')
-    return jsonify({"result": "success"})
+@app.route("/BenchmarkTest00040/<path_param>", methods=["POST"])
+def BenchmarkTest00040(path_param):
+    path_value = path_param
+    data = '{}'.format(path_value)
+    resp = Response(mimetype='text/html')
+    resp.stream.write('<div>' + str(data) + '</div>')
+    return resp

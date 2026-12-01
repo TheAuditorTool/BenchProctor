@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import secrets
+import ldap3
 from flask import Flask, request, jsonify
-from app_runtime import db
+import os
 
 
 app = Flask(__name__)
@@ -20,9 +20,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00164", methods=["POST"])
 def BenchmarkTest00164():
-    header_value = request.headers.get('X-Custom-Header', '')
-    parts = str(header_value).split(',')
-    data = ' '.join(parts)
-    token = secrets.token_hex(32)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'token': str(token)}), 200
+    user_id = request.args.get('id', '')
+    data = bytes.fromhex(user_id).decode('utf-8', 'ignore')
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return jsonify({"result": "success"})

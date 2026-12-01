@@ -11,12 +11,11 @@ class BenchmarkTest00187Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        if (!in_array((string)$data, ['ls', 'cat', 'date', 'whoami'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $allowedBin = (string)$data;
-        exec('tar -czf /tmp/backup.tgz ' . (string)$allowedBin);
+        $userInput = $request->headers->get('Host', '');
+        [$data] = [$userInput, 'http'];
+        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $checkedPath = (string)$data;
+        $content = file_get_contents($checkedPath);
         return new JsonResponse(["committed" => true]);
     }
 }

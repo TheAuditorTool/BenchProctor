@@ -8,9 +8,9 @@ class BenchmarkTest00100Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        return redirect($data);
+        $userInput = $request->json('payload', '');
+        $data = ($userInput !== null) ? $userInput : '';
+        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        return response()->json(['ok' => 1]);
     }
 }

@@ -18,10 +18,10 @@ class BenchmarkTest00227 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00227" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    data = sprintf("%s", user_input)
-    checked_path = "/var/app/data/" + File.basename(data)
-    File.delete(checked_path)
+    user_input = request.env["HTTP_REFERER"].to_s
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    response.set_cookie(:session, { value: data, httponly: true, same_site: :strict })
     content_type :json
     JSON.generate({ status: "ok" })
   end

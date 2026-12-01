@@ -2,29 +2,37 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"encoding/hex"
-	"io"
 	"net/http"
+	"os"
+	"strconv"
+	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00212(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
+	forwardedIP := c.GetHeader("X-Forwarded-For")
 	var data string
-	if len(refererValue) > 0 {
-		data = refererValue
-	} else {
-		data = "default"
+	for _, token := range strings.Split(forwardedIP, ",") {
+		data = token
 	}
-	tokenBytes := make([]byte, 16)
-	_, err := io.ReadFull(rand.Reader, tokenBytes)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	directoryFile, openErr := os.Open("/var/app/data/users.xml")
+	if openErr != nil {
+		c.String(http.StatusInternalServerError, openErr.Error())
 		return
 	}
-	apiToken := hex.EncodeToString(tokenBytes)
-	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
-	c.JSON(http.StatusOK, map[string]string{"token": apiToken})
+	defer directoryFile.Close()
+	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
+	if xmlErr != nil {
+		c.String(http.StatusInternalServerError, xmlErr.Error())
+		return
+	}
+	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
+	if queryErr != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
+		return
+	}
+	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
+	c.JSON(200, gin.H{"code": "OK"})
 }

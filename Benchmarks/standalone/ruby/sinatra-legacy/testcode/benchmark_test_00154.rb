@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
 class BenchmarkTest00154 < Sinatra::Base
   before do
@@ -18,10 +19,10 @@ class BenchmarkTest00154 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00154" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    Object.new.instance_eval(data.to_s)
+    user_input = request.body.read
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + data + "']")
     content_type :json
     JSON.generate({ status: "ok" })
   end

@@ -11,10 +11,8 @@ class BenchmarkTest00241Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00241
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    JSON.parse(data, create_additions: true)
-    render json: { status: "ok" }
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    data = sprintf("%s", user_input)
+    render inline: "<p><%= comment %></p>", locals: { comment: data }
   end
 end

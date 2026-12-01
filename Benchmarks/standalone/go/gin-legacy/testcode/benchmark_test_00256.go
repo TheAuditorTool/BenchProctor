@@ -2,25 +2,25 @@
 package testcode
 
 import (
+	"encoding/hex"
+	"io/ioutil"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strings"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/md4"
 )
 
 func BenchmarkTest00256(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	var data string
-	if authHeader != "" {
-		data = authHeader
-	}
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		c.String(http.StatusForbidden, "forbidden host")
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	targetUrl := data
-	c.Redirect(http.StatusFound, targetUrl)
+	rawBody := string(rawBytes)
+	unpack := func(v string) (string, bool) { return v, v != "" }
+	data, _ := unpack(rawBody)
+	legacyDigest := md4.New()
+	legacyDigest.Write([]byte(data))
+	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

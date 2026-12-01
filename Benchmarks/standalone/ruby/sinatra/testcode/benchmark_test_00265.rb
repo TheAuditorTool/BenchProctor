@@ -19,9 +19,9 @@ class BenchmarkTest00265 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00265" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    data = user_input.gsub("\u0000", "")
-    digest = Digest::SHA256.hexdigest(data.to_s)
+    user_input = request.body.read
+    data = user_input ? user_input : ''
+    digest = Digest::SHA1.base64digest(data.to_s)
     content_type :json
     JSON.generate({ digest: digest })
   end

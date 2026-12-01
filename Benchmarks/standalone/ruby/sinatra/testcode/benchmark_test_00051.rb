@@ -18,14 +18,10 @@ class BenchmarkTest00051 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00051" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    hasher = OpenSSL::Digest.new("MD5")
-    hasher.update(data.to_s)
-    digest = hasher.hexdigest
-    content_type :json
-    JSON.generate({ digest: digest })
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    content_type :html
+    "<div>" + data + "</div>"
   end
 end

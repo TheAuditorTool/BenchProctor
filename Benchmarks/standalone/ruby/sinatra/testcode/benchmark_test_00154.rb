@@ -18,9 +18,9 @@ class BenchmarkTest00154 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00154" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    eval(user_input)
-    content_type :json
-    JSON.generate({ status: "ok" })
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
+    headers["Location"] = data
+    halt 302
   end
 end

@@ -2,10 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00065() {
-  user_input="`cat /dev/stdin`"
-  data=`echo "$user_input" | jq -r '.value // empty' 2>/dev/null || echo ""`
-  _rest="${data#*://}"
-  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
+  user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
+  _captured="${user_input}"
+  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
+  data=`make_reader`
+  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
 }
 
 benchmark_test_00065 "$@"

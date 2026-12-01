@@ -10,7 +10,7 @@
 void benchmark_test_00311(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
     char data[512];
     switch (user_input[0]) {
@@ -21,10 +21,7 @@ void benchmark_test_00311(int argc, char **argv)
             snprintf(data, sizeof(data), "%s", user_input);
             break;
     }
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    char _first = _p[0];
-    free(_p);
-    printf("%c\n", _first);
+    int _vals[8];
+    int _idx = atoi(data) & 7;
+    printf("v=%d\n", _vals[_idx]);
 }

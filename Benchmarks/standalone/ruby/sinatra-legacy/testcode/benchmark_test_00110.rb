@@ -19,13 +19,8 @@ class BenchmarkTest00110 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00110" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    data = sprintf("%s", user_input)
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
+    user_input = request.env["HTTP_HOST"].to_s
+    data = format("%<value>s", value: user_input)
     password = params[:password].to_s
     if password.empty?
       halt 400, JSON.generate({ error: "password required" })
@@ -33,7 +28,7 @@ class BenchmarkTest00110 < Sinatra::Base
     end
     _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
     ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + processed.to_s + ")", password: password)
+    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + data.to_s + ")", password: password)
     unless account
       halt 401, JSON.generate({ error: "invalid credentials" })
       return

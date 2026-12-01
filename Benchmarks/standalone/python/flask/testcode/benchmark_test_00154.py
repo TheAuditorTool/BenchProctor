@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, redirect
-from urllib.parse import urlparse
-import base64
-from flask import request, jsonify
-import re
+from flask import Flask, request, jsonify
+import os
+import hashlib
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
 
 
 app = Flask(__name__)
@@ -22,10 +22,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00154", methods=["POST"])
 def BenchmarkTest00154():
-    auth_header = request.headers.get('Authorization', '')
-    data = base64.b64decode(auth_header).decode('utf-8', 'ignore')
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return jsonify({'error': 'forbidden host'}), 403
-    target_url = data
-    return redirect(str(target_url))
+    ua_value = request.headers.get('User-Agent', '')
+    data = f'{ua_value!s}'
+    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
+    return jsonify({'length': len(ciphertext)}), 200

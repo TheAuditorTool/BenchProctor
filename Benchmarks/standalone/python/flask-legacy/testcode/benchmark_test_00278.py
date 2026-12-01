@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+import os
+from flask import Flask, session
+from flask import request, jsonify
 
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -18,8 +21,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00278", methods=["POST"])
 def BenchmarkTest00278():
-    auth_header = request.headers.get('Authorization', '')
-    data = bytes.fromhex(auth_header).decode('utf-8', 'ignore')
-    code = compile(str(data), '<rule>', 'exec')
-    exec(code)
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    data = graphql_var if graphql_var else 'default'
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    session['data'] = str(processed)
     return jsonify({"result": "success"})

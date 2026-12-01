@@ -2,19 +2,34 @@
 package testcode
 
 import (
-	"context"
+	"fmt"
+	"io"
+	"math/rand"
 	"net/http"
-	"net/url"
-	"os/exec"
-	"time"
+	"strings"
 )
 
 func BenchmarkTest00253(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	data, _ := url.QueryUnescape(userID)
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", data)
-	output, _ := cmd.CombinedOutput()
-	w.Write(output)
+	rawBytes, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	rawBody := string(rawBytes)
+	relayPrefix := ""
+	if len(rawBody) > 0 {
+		relayPrefix = strings.ToLower(rawBody[:1])
+	}
+	var data string
+	switch relayPrefix {
+	case "h":
+		data = rawBody
+	case "f":
+		data = rawBody
+	default:
+		data = rawBody
+	}
+	resetToken := fmt.Sprintf("%d", rand.Intn(1000000))
+	DB.Exec("UPDATE users SET token_hash = $1 WHERE email = $2", resetToken, data)
+	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
 }

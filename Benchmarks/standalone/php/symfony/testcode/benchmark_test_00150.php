@@ -11,14 +11,11 @@ class BenchmarkTest00150Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        $sharedStore = new \Redis();
-        $sharedStore->connect('redis', 6379);
-        $sharedStore->set('tenant:display_name', (string) $processed);
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        $data = sprintf('%s', $userInput);
+        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $parsedBool = $_coerced;
+        eval((string)$parsedBool);
         return new JsonResponse(["committed" => true]);
     }
 }

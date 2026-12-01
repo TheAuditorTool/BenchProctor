@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import subprocess
-import os
-import re
+from pathlib import Path
+from django.http import HttpResponse
 
 
-def BenchmarkTest00123(request):
-    env_value = os.environ.get('APP_INPUT', '')
-    data = ' '.join(str(env_value).split())
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    subprocess.run('echo ' + str(processed), shell=True)
-    return JsonResponse({"saved": True})
+def BenchmarkTest00123(request, path_param):
+    path_value = path_param
+    parts = []
+    for token in str(path_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    base = Path('/var/app/data').resolve()
+    candidate = (base / data).resolve()
+    if base not in candidate.parents and candidate != base:
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    checked_path = str(candidate)
+    with open(checked_path, 'r') as fh:
+        content = fh.read()
+    return HttpResponse(content)

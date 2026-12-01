@@ -11,10 +11,13 @@ class BenchmarkTest00331Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00331
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    response.set_cookie("session", { value: data, httponly: true, same_site: :strict })
-    render json: { status: "ok" }
+    user_input = (params[:variables] || {})[:input].to_s
+    def _normalize_local(v)
+      v.to_s.strip
+    end
+    data = _normalize_local(user_input)
+    result = User.find_by(name: data)
+    value = result.name
+    render json: { name: value }
   end
 end

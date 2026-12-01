@@ -11,11 +11,15 @@ class BenchmarkTest00050Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00050
-    user_input = (params[:variables] || {})[:input].to_s
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    result = User.find_by(name: data)
-    value = result.name
-    render json: { name: value }
+    user_input = request.headers["Authorization"].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    session.update(display_name: processed.to_s, updated_at: Time.now.to_i)
+    render json: { status: "ok" }
   end
 end

@@ -1,7 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
+import ldap3
+import re
 from flask import Flask, request, jsonify
+import os
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = Flask(__name__)
 
@@ -19,12 +26,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00093", methods=["POST"])
 def BenchmarkTest00093():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(forwarded_ip)
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
+    raw_body = request.get_data(as_text=True)
+    reader = make_reader(raw_body)
+    data = reader()
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(processed) + ')', attributes=['cn'])
     return jsonify({"result": "success"})

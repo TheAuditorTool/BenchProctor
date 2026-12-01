@@ -3,8 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "redis"
-require "socket"
 
 class BenchmarkTest00328 < Sinatra::Base
   before do
@@ -20,16 +18,9 @@ class BenchmarkTest00328 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00328" do
-    user_input = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).get("user_data").to_s
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      halt 403, JSON.generate({ error: "forbidden host" })
-      return
-    end
-    target_url = data
-    TCPSocket.new(URI.parse(target_url.to_s).host, 80).close
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    data = user_input.gsub("\u0000", "")
+    Marshal.load(data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

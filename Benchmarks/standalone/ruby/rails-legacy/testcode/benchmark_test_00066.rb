@@ -11,11 +11,12 @@ class BenchmarkTest00066Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00066
-    user_input = request.query_parameters[:q].to_s
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    session[:data] = data.to_s
+    user_input = request.referer.to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    _coerced = Float(data, exception: false).to_s
+    parsed_num = _coerced
+    session[:data] = parsed_num.to_s
     render json: { status: "ok" }
   end
 end

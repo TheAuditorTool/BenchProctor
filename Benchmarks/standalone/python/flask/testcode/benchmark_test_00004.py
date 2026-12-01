@@ -1,15 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, abort
-from flask import redirect
-from dataclasses import dataclass
-from app_runtime import db
-from flask import jsonify
+import io
+from lxml import etree
+from flask import Flask, request, jsonify
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = Flask(__name__)
 
@@ -27,7 +25,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00004", methods=["POST"])
 def BenchmarkTest00004():
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    form = FormData(payload=comment_value)
-    data = form.payload
-    abort(redirect(str(data)))
+    multipart_value = request.form.get('multipart_field', '')
+    reader = make_reader(multipart_value)
+    data = reader()
+    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
+        element.clear()
+    return jsonify({"result": "success"})

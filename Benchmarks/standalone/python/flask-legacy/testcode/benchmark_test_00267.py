@@ -1,10 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, jsonify
-import os
-from sqlalchemy import create_engine
+from Crypto.Hash import MD4
+import base64
+from flask import Flask, request, jsonify
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 app = Flask(__name__)
 
@@ -22,9 +20,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00267", methods=["POST"])
 def BenchmarkTest00267():
-    with open('/etc/app/config.json', 'r') as fh:
-        config_value = fh.read()
-    data = (lambda v: v.strip())(config_value)
-    with _engine.connect() as conn:
-        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(data) + "'")
-    return jsonify({"result": "success"})
+    auth_header = request.headers.get('Authorization', '')
+    data = base64.b64decode(auth_header).decode('utf-8', 'ignore')
+    digest = MD4.new(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

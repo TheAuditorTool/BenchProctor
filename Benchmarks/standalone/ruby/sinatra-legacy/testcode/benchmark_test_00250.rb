@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open3"
 
 class BenchmarkTest00250 < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,13 +19,15 @@ class BenchmarkTest00250 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00250" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    unless %w[ls cat date whoami].include?(data.to_s)
-      halt 400, JSON.generate({ error: "forbidden" })
-      return
-    end
-    Open3.capture2e(data.to_s)
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    _prefix = user_input[0,1].downcase
+    data = case _prefix
+           when 'h' then user_input.downcase
+           when 'f' then user_input.upcase
+           else user_input.strip
+           end
+    session[:data] = data.to_s
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

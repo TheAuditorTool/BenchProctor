@@ -1,15 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-from app_runtime import db
+from django.http import HttpResponse
 
 
 def BenchmarkTest00238(request):
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    parts = []
-    for token in str(comment_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    value = label.upper()
-    return JsonResponse({'plan': value}, status=200)
+    raw_body = request.body.decode('utf-8')
+    strip_value = lambda v: v.strip()
+    data = strip_value(raw_body)
+    resp = HttpResponse(content_type='text/html')
+    resp.write('<div>' + str(data) + '</div>')
+    return resp

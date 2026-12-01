@@ -2,18 +2,25 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00128(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	originValue := c.GetHeader("Origin")
+	segments := strings.Split(originValue, ",")
+	data := strings.Join(segments, " ")
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if scanErr := row.Scan(&name); scanErr == nil {
+		result = &name
+	}
+	if result == nil {
+		c.String(404, "not found")
 		return
 	}
-	rawBody := string(rawBytes)
-	c.Set("data", rawBody)
+	c.JSON(http.StatusOK, map[string]string{"name": *result})
 }

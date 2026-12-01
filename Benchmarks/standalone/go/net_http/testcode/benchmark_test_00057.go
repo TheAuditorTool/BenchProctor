@@ -2,21 +2,30 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"bytes"
+	"html"
+	"html/template"
 	"net/http"
 	"strings"
-
-	"golang.org/x/crypto/md4"
 )
 
 func BenchmarkTest00057(w http.ResponseWriter, r *http.Request) {
-	hostValue := r.Host
-	data := hostValue
-	if _, after, ok := strings.Cut(hostValue, ","); ok {
-		data = after
+	cookieObj, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
+		return
 	}
-	legacyDigest := md4.New()
-	legacyDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	cookieValue := cookieObj.Value
+	var data string
+	for _, token := range strings.Split(cookieValue, ",") {
+		data = token
+	}
+	processed := html.EscapeString(data)
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Write(bioPage.Bytes())
 }

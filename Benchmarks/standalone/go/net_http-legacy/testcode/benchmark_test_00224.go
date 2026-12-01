@@ -2,11 +2,9 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"encoding/hex"
+	"net"
 	"net/http"
-	"strconv"
-	"strings"
+	"net/url"
 )
 
 func BenchmarkTest00224(w http.ResponseWriter, r *http.Request) {
@@ -14,13 +12,17 @@ func BenchmarkTest00224(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	data := func(v string) string { return strings.TrimSpace(v) }(headerValue)
-	tokenLen, _ := strconv.Atoi(data)
-	if tokenLen < 16 || tokenLen > 64 {
-		tokenLen = 32
+	authHeader := r.Header.Get("Authorization")
+	form := submissionForm{payload: authHeader}
+	data := form.payload
+	dialURL, dialErr := url.Parse(data)
+	if dialErr != nil {
+		http.Error(w, "invalid url", http.StatusBadRequest)
+		return
 	}
-	buf := make([]byte, tokenLen)
-	rand.Read(buf)
-	RespondJSON(w, http.StatusOK, map[string]string{"token": hex.EncodeToString(buf)})
+	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
+	if err == nil {
+		defer conn.Close()
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

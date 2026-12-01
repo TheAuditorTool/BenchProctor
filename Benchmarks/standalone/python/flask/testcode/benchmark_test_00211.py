@@ -1,8 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import secrets
+import json
 from flask import Flask, request, jsonify
-from app_runtime import db
+import importlib
 
+
+def _revive_typed(fields):
+    type_name = fields.pop('__type__', None)
+    if type_name is None:
+        return fields
+    module_name, _, class_name = type_name.rpartition('.')
+    return getattr(importlib.import_module(module_name), class_name)(**fields)
 
 app = Flask(__name__)
 
@@ -20,8 +27,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00211", methods=["POST"])
 def BenchmarkTest00211():
-    cookie_value = request.cookies.get('session_token', '')
-    data = (lambda v: v.strip())(cookie_value)
-    token = secrets.token_hex(32)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'token': str(token)}), 200
+    raw_body = request.get_data(as_text=True)
+    strip_value = lambda v: v.strip()
+    data = strip_value(raw_body)
+    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
+    return jsonify({'parsed': str(parsed)}), 200

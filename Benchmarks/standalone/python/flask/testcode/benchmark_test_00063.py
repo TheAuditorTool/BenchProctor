@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from urllib.parse import unquote
 from flask import Flask, request, jsonify
-from app_runtime import db
+import os
+import hashlib
 
 
 app = Flask(__name__)
@@ -20,8 +22,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00063", methods=["POST"])
 def BenchmarkTest00063():
-    user_id = request.args.get('id', '')
-    data = ' '.join(str(user_id).split())
-    token = '%032x' % random.getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'token': str(token)}), 200
+    cookie_value = request.cookies.get('session_token', '')
+    data = unquote(cookie_value)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    nonce = os.urandom(12)
+    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
+    return jsonify({'length': len(ciphertext)}), 200

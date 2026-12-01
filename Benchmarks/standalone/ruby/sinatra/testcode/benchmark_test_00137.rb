@@ -18,9 +18,10 @@ class BenchmarkTest00137 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00137" do
-    user_input = params[:id].to_s
-    data = user_input.gsub("\u0000", "")
-    response.set_cookie(:session, { value: data, secure: true, httponly: true, same_site: :strict })
+    user_input = params[:upload][:filename].to_s rescue ""
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    Marshal.load(data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

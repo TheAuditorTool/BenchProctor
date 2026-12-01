@@ -2,6 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
+require "yaml"
 
 class BenchmarkTest00061Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,14 +12,9 @@ class BenchmarkTest00061Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00061
-    user_input = request.user_agent.to_s
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
     data = "#{user_input}"
-    unless data =~ /\A[a-zA-Z0-9 _.\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    session[:data] = processed.to_s
+    YAML.unsafe_load(data)
     render json: { status: "ok" }
   end
 end

@@ -12,16 +12,11 @@ class BenchmarkTest00056Controller
     public function __invoke(Request $request)
     {
         $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $_prefix = strtolower(substr($userInput, 0, 1));
-        $data = '';
-        switch ($_prefix) {
-            case 'h': $data = strtolower($userInput); break;
-            case 'f': $data = strtoupper($userInput); break;
-            default: $data = trim($userInput); break;
-        }
-        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        file_put_contents('/var/uploads/' . $processed, 'data');
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        if (!in_array((string)$data, ['ls', 'cat', 'date', 'whoami'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $allowedBin = (string)$data;
+        exec('tar -czf /tmp/backup.tgz -- ' . (string)$allowedBin);
         return new JsonResponse(["committed" => true]);
     }
 }

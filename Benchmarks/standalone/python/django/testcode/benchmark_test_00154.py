@@ -1,11 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import hashlib
-import json
+import numpy as np
 
+
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 def BenchmarkTest00154(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    data = (lambda v: v.strip())(graphql_var)
-    digest = hashlib.md5(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+    ua_value = request.META.get('HTTP_USER_AGENT', '')
+    data = RequestPayload(ua_value).value
+    quantity = int(str(data))
+    total_cents = np.int32(quantity) * np.int32(1999)
+    return JsonResponse({'total_cents': int(total_cents)}, status=200)

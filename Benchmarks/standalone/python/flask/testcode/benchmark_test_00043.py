@@ -1,15 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, abort
-from flask import redirect
-from dataclasses import dataclass
-from flask import request
-from flask import jsonify
+import random
+from flask import Flask, request, jsonify
+from app_runtime import db
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 app = Flask(__name__)
 
@@ -27,7 +20,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00043", methods=["POST"])
 def BenchmarkTest00043():
-    upload_name = request.files['upload'].filename
-    form = FormData(payload=upload_name)
-    data = form.payload
-    abort(redirect(str(data)))
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    parts = str(graphql_var).split(',')
+    data = ' '.join(parts)
+    token = random.randbytes(16).hex()
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return jsonify({'reset': 'sent'}), 200

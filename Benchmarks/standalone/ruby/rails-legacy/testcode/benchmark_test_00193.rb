@@ -11,9 +11,14 @@ class BenchmarkTest00193Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00193
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    data = user_input ? user_input : ''
-    File.write("/var/uploads/" + data, "data")
+    user_input = request.user_agent.to_s
+    data = user_input.gsub("\u0000", "")
+    unless data =~ /\A[a-zA-Z0-9_.%]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    system("echo " + processed)
     render json: { status: "ok" }
   end
 end

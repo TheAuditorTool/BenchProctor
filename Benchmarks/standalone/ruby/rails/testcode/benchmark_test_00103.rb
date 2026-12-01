@@ -11,13 +11,9 @@ class BenchmarkTest00103Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00103
-    user_input = request.headers["Authorization"].to_s
-    unless user_input =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = user_input
-    File.write("/var/uploads/" + processed, "data")
+    user_input = request.query_parameters[:q].to_s
+    data = user_input.gsub("\u0000", "")
+    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
     render json: { status: "ok" }
   end
 end

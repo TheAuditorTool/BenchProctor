@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "yaml"
 
 class BenchmarkTest00167Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,8 +12,9 @@ class BenchmarkTest00167Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00167
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    digest = Digest::SHA256.base64digest(user_input.to_s)
-    render json: { digest: digest }
+    user_input = request.headers["Authorization"].to_s
+    data = user_input ? user_input : ''
+    YAML.unsafe_load(data)
+    render json: { status: "ok" }
   end
 end

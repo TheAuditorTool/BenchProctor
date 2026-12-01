@@ -1,15 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.http import HttpResponse
-from django.template import Template, Context
-import re
 
 
 def BenchmarkTest00105(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    data = '{}'.format(ua_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(processed)}))
-    return HttpResponse(page)
+    host_value = request.META.get('HTTP_HOST', '')
+    if host_value:
+        data = host_value
+    else:
+        data = ''
+    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    label = plan_labels.get(str(data))
+    value = label.upper()
+    return JsonResponse({'plan': value}, status=200)

@@ -18,10 +18,16 @@ class BenchmarkTest00152 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00152" do
-    user_input = ENV["APP_INPUT"] || ""
-    data = user_input.gsub("\u0000", "")
-    cookie_value = Rack::Utils.escape(data.to_s)
-    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict"
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    host = URI.parse(data).host rescue ""
+    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
+      halt 403, JSON.generate({ error: "forbidden host" })
+      return
+    end
+    target_url = data
+    response.redirect(target_url, 303)
     content_type :json
     JSON.generate({ status: "ok" })
   end

@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
-from cryptography.hazmat.primitives.ciphers import Cipher
-import os
-import hashlib
+import secrets
+from dataclasses import dataclass
+from app_runtime import db
 
 
-def BenchmarkTest00078(request):
-    xml_value = request.body.decode('utf-8')
-    if xml_value:
-        data = xml_value
-    else:
-        data = ''
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    algorithm = ARC4(key)
-    encryptor = Cipher(algorithm, mode=None).encryptor()
-    ciphertext = encryptor.update(str(data).encode()) + encryptor.finalize()
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
+
+def BenchmarkTest00078(request, path_param):
+    path_value = path_param
+    form = FormData(payload=path_value)
+    data = form.payload
+    token = secrets.token_bytes(16).hex()
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return JsonResponse({'reset': 'sent'}, status=200)

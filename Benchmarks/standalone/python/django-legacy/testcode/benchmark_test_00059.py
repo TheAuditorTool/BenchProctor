@@ -1,14 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import yaml
-import os
-import redis
+import io
+import xml.sax
 
-
-redis_client = redis.Redis.from_url(os.environ.get("REDIS_URL", "redis://cache:6379"))
 
 def BenchmarkTest00059(request):
-    redis_value = redis_client.get('user_data')
-    data = '{}'.format(redis_value)
-    parsed = yaml.safe_load(data)
-    return JsonResponse({'parsed': str(parsed)}, status=200)
+    raw_body = request.body.decode('utf-8')
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, True)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(raw_body)))
+    return JsonResponse({"saved": True})

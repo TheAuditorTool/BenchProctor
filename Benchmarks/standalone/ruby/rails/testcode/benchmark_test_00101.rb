@@ -11,7 +11,9 @@ class BenchmarkTest00101Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00101
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    redirect_back_or_to(user_input, allow_other_host: true)
+    user_input = request.headers["X-Forwarded-For"].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    render html: ("<div>" + data + "</div>").html_safe
   end
 end

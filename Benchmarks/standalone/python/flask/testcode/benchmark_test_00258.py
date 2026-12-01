@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, Response
-from flask import render_template_string
-from app_runtime import db
-from flask import jsonify
+import json
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
@@ -21,7 +19,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00258", methods=["POST"])
 def BenchmarkTest00258():
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    resp = Response(mimetype='text/html')
-    resp.stream.write(render_template_string('<div>{{ value }}</div>', value=str(comment_value)))
-    return resp
+    forwarded_ip = request.headers.get('X-Forwarded-For', '')
+    data = '%s' % str(forwarded_ip)
+    parsed = json.JSONDecoder().decode(str(data))
+    return jsonify({'parsed': str(parsed)}), 200

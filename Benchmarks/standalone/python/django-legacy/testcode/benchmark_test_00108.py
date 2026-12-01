@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
-import socket
-import urllib.parse
+import ldap3
+import os
 
 
 def BenchmarkTest00108(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    data = '%s' % (graphql_var,)
-    s = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
-    s.close()
+    origin_value = request.META.get('HTTP_ORIGIN', '')
+    parts = str(origin_value).split(',')
+    data = ' '.join(parts)
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
     return JsonResponse({"saved": True})

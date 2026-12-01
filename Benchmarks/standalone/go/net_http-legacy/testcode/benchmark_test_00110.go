@@ -2,10 +2,8 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"strconv"
-	"strings"
+	"os"
 )
 
 func BenchmarkTest00110(w http.ResponseWriter, r *http.Request) {
@@ -13,20 +11,9 @@ func BenchmarkTest00110(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", fieldValue)
-	data := relayBuilder.String()
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
-		return
-	}
-	parsedId := strconv.Itoa(_num)
-	var matched []User
-	if err := gormDB.Raw("SELECT id, name FROM users WHERE id = ?", parsedId).Scan(&matched).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
+	hostValue := r.Host
+	form := submissionForm{payload: hostValue}
+	data := form.payload
+	os.Remove("/var/app/data/" + data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

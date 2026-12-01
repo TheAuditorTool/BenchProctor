@@ -12,9 +12,8 @@ class BenchmarkTest00073Controller
     public function __invoke(Request $request)
     {
         $userInput = $request->getContent();
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        $request->getSession()->set('data', (string) $data);
+        $data = mb_convert_encoding($userInput, 'UTF-8');
+        system('gzip -f /var/app/reports/' . (string)$data);
         return new JsonResponse(["committed" => true]);
     }
 }

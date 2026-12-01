@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
 class BenchmarkTest00315 < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,15 +20,14 @@ class BenchmarkTest00315 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00315" do
-    user_input = params[:q].to_s
-    data = "#{user_input}"
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      halt 403, JSON.generate({ error: "forbidden host" })
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.\-]+\z/) }
+    unless schema.call(value: user_input.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    target_url = data
-    response.redirect(target_url, 303)
+    processed = user_input
+    session[:data] = processed.to_s
     content_type :json
     JSON.generate({ status: "ok" })
   end

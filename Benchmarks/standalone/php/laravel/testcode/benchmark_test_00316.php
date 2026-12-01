@@ -8,11 +8,12 @@ class BenchmarkTest00316Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        $data = sprintf('%s', $userInput);
-        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+$#', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        system('gzip -f /var/app/reports/' . (string)$processed);
+        $userInput = $request->header('X-Custom-Header', '');
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $data . "']");
         return response()->json(['ok' => 1]);
     }
 }

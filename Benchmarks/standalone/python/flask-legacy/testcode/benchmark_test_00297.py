@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-from Crypto.Hash import MD4
-from flask import Flask, request, jsonify
+import os
+from flask import Flask, session
+from flask import request, jsonify
 
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -19,7 +21,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00297", methods=["POST"])
 def BenchmarkTest00297():
-    referer_value = request.headers.get('Referer', '')
-    data = '%s' % (referer_value,)
-    digest = MD4.new(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+    origin_value = request.headers.get('Origin', '')
+    data = '%s' % (origin_value,)
+    session.update({'data': str(data)})
+    return jsonify({"result": "success"})

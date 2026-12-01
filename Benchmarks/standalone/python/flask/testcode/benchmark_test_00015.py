@@ -1,6 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+import bleach
+from flask import Flask, request
+from flask import jsonify
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 app = Flask(__name__)
 
@@ -18,10 +25,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00015", methods=["POST"])
 def BenchmarkTest00015():
-    multipart_value = request.form.get('multipart_field', '')
-    parts = []
-    for token in str(multipart_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    exec(str(data))
-    return jsonify({"result": "success"})
+    field_value = request.form.get('field', '')
+    reader = make_reader(field_value)
+    data = reader()
+    processed = bleach.clean(data)
+    return '<div>' + str(processed) + '</div>'

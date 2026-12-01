@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, make_response
+from flask import Flask, abort
+from flask import redirect
+from urllib.parse import urlparse
 from flask import request, jsonify
-import urllib.parse
+import re
 
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -22,12 +22,15 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00071", methods=["POST"])
 def BenchmarkTest00071():
-    cookie_value = request.cookies.get('session_token', '')
-    parts = []
-    for token in str(cookie_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+    upload_name = request.files['upload'].filename
+    kind = 'json' if str(upload_name).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(upload_name).strip()
+        case _:
+            data = str(upload_name)
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return jsonify({'error': 'forbidden host'}), 403
+    target_url = data
+    abort(redirect(str(target_url)))

@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
 
 class BenchmarkTest00229 < Sinatra::Base
   before do
@@ -19,9 +18,10 @@ class BenchmarkTest00229 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00229" do
-    user_input = request.body.read
-    data = user_input.split(/[ \t]+/).join(" ")
-    URI.open(data).read
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    IO.popen(["sh", "-c", "echo " + data], &:read)
     content_type :json
     JSON.generate({ status: "ok" })
   end

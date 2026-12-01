@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
+from starlette.responses import StreamingResponse
 from fastapi.responses import JSONResponse
 
 
@@ -18,13 +19,7 @@ async def _handle_unexpected(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"error": "internal"})
 
 
-@app.post("/BenchmarkTest00079/{id}")
-async def BenchmarkTest00079(request: Request, id: str):
-    path_value = id
-    parts = []
-    for token in str(path_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    code = compile(str(data), '<rule>', 'exec')
-    exec(code)
-    return {"updated": True}
+@app.post("/BenchmarkTest00079")
+async def BenchmarkTest00079(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    return StreamingResponse(iter(['<div>' + str(raw_body) + '</div>']), media_type='text/html')

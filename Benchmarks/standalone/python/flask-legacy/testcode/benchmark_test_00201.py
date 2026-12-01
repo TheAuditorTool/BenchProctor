@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, Response
-import bleach
-from flask import request
-from flask import jsonify
+from flask import Flask, abort
+from flask import redirect
+from urllib.parse import urlparse
+from flask import request, jsonify
+import re
 
 
 app = Flask(__name__)
@@ -21,9 +22,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00201", methods=["POST"])
 def BenchmarkTest00201():
-    referer_value = request.headers.get('Referer', '')
-    data, _sep, _rest = str(referer_value).partition('\x00')
-    processed = bleach.clean(data)
-    resp = Response(mimetype='text/html')
-    resp.stream.write('<div>' + str(processed) + '</div>')
-    return resp
+    cookie_value = request.cookies.get('session_token', '')
+    data = '%s' % (cookie_value,)
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return jsonify({'error': 'forbidden host'}), 403
+    target_url = data
+    abort(redirect(str(target_url)))

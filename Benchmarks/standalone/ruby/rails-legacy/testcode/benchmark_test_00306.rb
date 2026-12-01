@@ -11,10 +11,10 @@ class BenchmarkTest00306Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00306
-    user_input = params[:id].to_s
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
     reader = -> { user_input.to_s.strip }
     data = reader.call
-    response.set_cookie("session", { value: data, httponly: true, same_site: :strict })
+    cookies[:session] = { value: data, httponly: true, same_site: :strict }
     render json: { status: "ok" }
   end
 end

@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import yaml
+from lxml import etree
+import json
 
 
 def BenchmarkTest00113(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    data = f'{origin_value!s}'
-    parsed = yaml.safe_load(data)
-    return JsonResponse({'parsed': str(parsed)}, status=200)
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    data = json.loads(json_value).get('value', '')
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JsonResponse({"saved": True})

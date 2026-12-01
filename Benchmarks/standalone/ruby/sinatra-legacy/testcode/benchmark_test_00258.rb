@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "rexml/document"
 
 class BenchmarkTest00258 < Sinatra::Base
   before do
@@ -18,13 +19,13 @@ class BenchmarkTest00258 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00258" do
-    user_input = request.body.read
-    def _normalize_local(v)
-      v.to_s.strip
-    end
-    data = _normalize_local(user_input)
-    response.set_cookie(:session, { value: data, httponly: true, same_site: :strict })
+    user_input = params[:field].to_s
+    pending = user_input.split(',')
+    data = ''
+    data = pending.shift until pending.empty?
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ found: !account.nil? })
   end
 end

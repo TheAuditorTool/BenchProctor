@@ -18,12 +18,10 @@ class BenchmarkTest00224 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00224" do
-    user_input = params[:q].to_s
-    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
-    hasher = OpenSSL::Digest.new("SHA256")
-    hasher.update(data.to_s)
-    digest = hasher.hexdigest
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    data = "#{user_input}"
+    JSON.parse(data, create_additions: true)
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ status: "ok" })
   end
 end

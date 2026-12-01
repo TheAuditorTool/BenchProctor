@@ -1,15 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
 import io
-import xml.sax
-import json
+from lxml import etree
 
 
 def BenchmarkTest00099(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    data = (lambda v: v.strip())(json_value)
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
+    xml_value = request.body.decode('utf-8')
+    parts = str(xml_value).split(',')
+    data = ' '.join(parts)
+    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
+        element.clear()
     return JsonResponse({"saved": True})

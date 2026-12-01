@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::extract::Query;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use base64::Engine;
-use base64::engine::general_purpose;
 use rand::rngs::SysRng;
+use std::collections::HashMap;
 
-pub async fn benchmark_test_00005(body: Bytes) -> impl IntoResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let data = String::from_utf8_lossy(&general_purpose::STANDARD.decode(&raw_body).unwrap_or_default()).to_string();
-    let _token: u64 = rand::random();
+pub async fn benchmark_test_00005(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    let user_id = params.get("id").cloned().unwrap_or_default();
+    let data = urlencoding::decode(&user_id).unwrap_or_default().to_string();
+    use rand::Rng;
+    let mut _rng: rand::rngs::StdRng = rand::make_rng();
+    let _token = _rng.next_u64();
     crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
     Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -3,17 +3,19 @@ package testcode
 
 import (
 	"net/http"
-	"strings"
+	"os"
 )
 
 func BenchmarkTest00021(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	data := strings.Join(strings.FieldsFunc(authHeader, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
+	originValue := r.Header.Get("Origin")
+	var data string
+	if originValue != "" {
+		data = originValue
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
+	content, err := os.ReadFile("/var/app/data/" + data)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Write(content)
 }

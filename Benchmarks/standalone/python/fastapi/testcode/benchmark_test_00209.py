@@ -1,15 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from lxml import etree
-from dataclasses import dataclass
-from fastapi import Form
-from fastapi.responses import JSONResponse
+from urllib.parse import urlparse
+from starlette.responses import JSONResponse
+import socket
+import urllib.parse
+import re
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 app = FastAPI()
 
@@ -27,11 +23,13 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 
 @app.post("/BenchmarkTest00209")
-async def BenchmarkTest00209(request: Request, field: str = Form('')):
-    field_value = field
-    form = FormData(payload=field_value)
-    data = form.payload
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    find_user(tree)
+async def BenchmarkTest00209(request: Request):
+    referer_value = request.headers.get('referer', '')
+    data = '%s' % str(referer_value)
+    parsed = urlparse(data)
+    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    target_url = data
+    s = socket.create_connection((urllib.parse.urlparse(str(target_url)).hostname, 80))
+    s.close()
     return {"updated": True}

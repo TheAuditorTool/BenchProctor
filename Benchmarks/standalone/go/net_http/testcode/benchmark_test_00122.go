@@ -2,33 +2,25 @@
 package testcode
 
 import (
-	"encoding/json"
+	"io"
 	"net/http"
+	"os"
 	"strings"
 )
 
 func BenchmarkTest00122(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+	rawBytes, err := io.ReadAll(r.Body)
+	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	jsonValue := reqBody.Payload
-	relayPrefix := ""
-	if len(jsonValue) > 0 {
-		relayPrefix = strings.ToLower(jsonValue[:1])
+	rawBody := string(rawBytes)
+	capture := func() string { return strings.TrimSpace(rawBody) }
+	data := capture()
+	content, err := os.ReadFile("/var/app/data/" + data)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
 	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = jsonValue
-	case "f":
-		data = jsonValue
-	default:
-		data = jsonValue
-	}
-	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Write(content)
 }

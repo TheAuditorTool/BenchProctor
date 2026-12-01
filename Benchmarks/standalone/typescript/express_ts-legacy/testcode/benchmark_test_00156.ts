@@ -2,10 +2,13 @@
 import { Request, Response } from "express";
 
 export const BenchmarkTest00156 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-custom-header"] as string) || "";
+  const userInput = (req.headers.host as string) || "";
+  const _input = String(userInput);
   let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  req.app.locals.announcement = String(data);
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
+  res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
   res.json({ accepted: true });
 }

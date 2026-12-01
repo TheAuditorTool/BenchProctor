@@ -11,9 +11,12 @@ class BenchmarkTest00117Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        shell_exec('bash -c "grep -r ' . $data . ' /var/app/logs"');
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        $thunk = function () use ($userInput) { return trim($userInput); };
+        $data = $thunk();
+        $hashCtx = hash_init('sha256');
+        hash_update($hashCtx, (string)$data);
+        $digest = hash_final($hashCtx);
         return new JsonResponse(["committed" => true]);
     }
 }

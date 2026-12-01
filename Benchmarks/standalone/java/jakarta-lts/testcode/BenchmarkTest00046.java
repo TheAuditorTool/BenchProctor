@@ -30,7 +30,6 @@ public class BenchmarkTest00046 {
         }
     }
 
-    private static String normalize(String v) { return v.strip(); }
     private static java.sql.Connection connection;
     static {
         try {
@@ -43,17 +42,20 @@ public class BenchmarkTest00046 {
     }
 
     @POST
-    @Path("/BenchmarkTest00046/comments")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Path("/BenchmarkTest00046")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00046(@jakarta.validation.constraints.Size(max = 4096) @FormParam("comment") String commentText, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String commentValue = java.util.Optional.ofNullable(commentText).orElse("");
-        String data = normalize(commentValue);
-        try (java.sql.PreparedStatement lookupStmt =
-                connection.prepareStatement("SELECT id, name FROM users WHERE name = '" + data + "'");
-             java.sql.ResultSet lookupRows = lookupStmt.executeQuery()) {
-            lookupRows.next();
+    public Response BenchmarkTest00046(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String rawData = rawBody != null ? rawBody : "";
+        String data = rawData.replace("\u0000", "");
+        String fetched;
+        try (java.sql.PreparedStatement ps = connection.prepareStatement("SELECT name FROM users WHERE id = ?")) {
+            ps.setString(1, data);
+            try (java.sql.ResultSet rs = ps.executeQuery()) {
+                fetched = rs.next() ? rs.getString("name") : null;
+            }
         }
+        response.setHeader("X-Name-Length", String.valueOf(fetched.length()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

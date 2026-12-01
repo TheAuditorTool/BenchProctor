@@ -21,10 +21,13 @@ class BenchmarkTest00166 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00166" do
-    user_input = request.cookies["session_token"].to_s
-    token = rand(1000000)
-    DB[:reset_tokens].insert(account: user_input.to_s, token: token)
+    user_input = params[:field].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    result = DB[:users].where(name: data).first
+    return halt 404, JSON.generate({ error: "not found" }) if result.nil?
+    value = result[:name]
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ name: value })
   end
 end

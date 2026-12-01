@@ -2,32 +2,36 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"os"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00113(c *gin.Context) {
-	hostValue := c.Request.Host
-	relayPrefix := ""
-	if len(hostValue) > 0 {
-		relayPrefix = strings.ToLower(hostValue[:1])
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = hostValue
-	case "f":
-		data = hostValue
-	default:
-		data = hostValue
-	}
-	content, err := os.ReadFile("/var/app/data/" + data)
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	c.Data(200, "text/plain", content)
+	jsonValue := reqBody.Payload
+	pending := strings.Split(jsonValue, ",")
+	var data string
+	for len(pending) > 0 {
+		data = pending[0]
+		pending = pending[1:]
+	}
+	var _num int
+	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
+		c.String(http.StatusBadRequest, "invalid integer")
+		return
+	}
+	boundedVal := strconv.Itoa(max(0, min(_num, 2147483647)))
+	requested, _ := strconv.Atoi(boundedVal)
+	allocated := requested + 1
+	c.Header("X-Alloc-Size", strconv.Itoa(allocated))
 }

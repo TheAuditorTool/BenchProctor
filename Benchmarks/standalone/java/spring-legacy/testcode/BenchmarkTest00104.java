@@ -20,11 +20,12 @@ public class BenchmarkTest00104 {
     }
 
     @GetMapping("/BenchmarkTest00104")
-    public void BenchmarkTest00104(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        String data = originValue.isEmpty() ? "default" : originValue;
-        String processed = data.matches("^(active|idle|expired|revoked)$") ? data : "active";
-        request.getServletContext().setAttribute("siteBanner", processed);
+    public void BenchmarkTest00104(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String refererValue = referer != null ? referer : "";
+        java.util.Map.Entry<String,String> edge = java.util.Map.entry(refererValue, "http");
+        String data = edge.getKey();
+        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

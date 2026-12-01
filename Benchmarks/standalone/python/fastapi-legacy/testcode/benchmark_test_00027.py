@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from urllib.parse import unquote
+from lxml import etree
 from fastapi.responses import JSONResponse
 
 
@@ -21,7 +21,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00027")
 async def BenchmarkTest00027(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    data = unquote(multipart_value)
-    request.app.state.active_tenant = str(data)
+    cookie_value = request.cookies.get('session_token', '')
+    data = f'{cookie_value!s}'
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
     return {"updated": True}

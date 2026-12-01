@@ -2,9 +2,9 @@
 package testcode
 
 import (
-	"encoding/json"
-	"io/ioutil"
 	"net/http"
+	"strconv"
+	"strings"
 )
 
 func BenchmarkTest00099(w http.ResponseWriter, r *http.Request) {
@@ -12,15 +12,12 @@ func BenchmarkTest00099(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var dbValue string
-	DB.QueryRow("SELECT name FROM users LIMIT 1").Scan(&dbValue)
-	var parsed map[string]interface{}
-	json.Unmarshal([]byte(dbValue), &parsed)
-	data, _ := parsed["value"].(string)
-	content, err := ioutil.ReadFile("/var/app/data/" + data)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
+	uaValue := r.Header.Get("User-Agent")
+	var data string
+	for _, token := range strings.Split(uaValue, ",") {
+		data = token
 	}
-	w.Write(content)
+	requested, _ := strconv.Atoi(data)
+	wrapped := int32(requested + 1)
+	w.Header().Set("X-Wrapped", strconv.Itoa(int(wrapped)))
 }

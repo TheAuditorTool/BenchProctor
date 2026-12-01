@@ -11,12 +11,12 @@ class BenchmarkTest00150Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        eval((string)$processed);
+        $userInput = $request->query->get('id', '');
+        $data = urldecode($userInput);
+        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
+        $zone = $zones[(string)$data] ?? null;
+        if ($zone === null) { return new JsonResponse(["error" => "not found"], 404); }
+        $zoneName = $zone->getName();
         return new JsonResponse(["committed" => true]);
     }
 }

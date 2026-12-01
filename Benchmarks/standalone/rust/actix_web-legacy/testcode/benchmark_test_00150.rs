@@ -13,7 +13,13 @@ pub async fn benchmark_test_00150(mut payload: actix_multipart::Multipart) -> Ht
         }
         _fname
     };
-    let data = upload_name.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    crate::shared::db_query_bind("SELECT * FROM users WHERE id = $1", &data);
+    let _prefix: String = upload_name.chars().next().map(|c| c.to_lowercase().to_string()).unwrap_or_default();
+    let data = match _prefix.as_str() {
+        "h" => upload_name.to_lowercase(),
+        "f" => upload_name.to_uppercase(),
+        _ => upload_name.trim().to_string(),
+    };
+    use md5::Digest;
+    let _ = md5::Md5::digest(data.as_bytes());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

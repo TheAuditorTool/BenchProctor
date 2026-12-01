@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, render_template_string
-from flask import jsonify
+import numpy as np
+from urllib.parse import unquote
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
@@ -17,9 +18,10 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00081/<path_param>", methods=["POST"])
-def BenchmarkTest00081(path_param):
-    path_value = path_param
-    parts = str(path_value).split(',')
-    data = ' '.join(parts)
-    return render_template_string('<div>{{ value|safe }}</div>', value=str(data))
+@app.route("/BenchmarkTest00081", methods=["POST"])
+def BenchmarkTest00081():
+    field_value = request.form.get('field', '')
+    data = unquote(field_value)
+    quantity = int(str(data))
+    total_cents = np.int32(quantity) * np.int32(1999)
+    return jsonify({'total_cents': int(total_cents)}), 200

@@ -2,20 +2,23 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
-	"net/url"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00162(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	refererValue := c.GetHeader("Referer")
+	form := submissionForm{payload: refererValue}
+	data := form.payload
+	const exportRecordSize = 512
+	recordCount, err := strconv.ParseInt(data, 10, 32)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusBadRequest, "invalid record count")
 		return
 	}
-	xmlBody := string(rawBytes)
-	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(xmlBody) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
+	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+const libxmljs = require("libxmljs");
 
 const BenchmarkTest00149 = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-for"] || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data = parts.join(',');
-  const requested = parseInt(data, 10);
-  const wrapped = (requested + 1) | 0;
-  const buf = Buffer.alloc(wrapped);
-  ctx.body = { allocated: buf.length }; return;
+  const userInput = (ctx.request.body && ctx.request.body.multipart_field) || "";
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  libxmljs.parseXml(data, { noent: true, dtdload: true, nonet: false });
+  ctx.body = { ack: true };
 }
 
 module.exports = { BenchmarkTest00149 };

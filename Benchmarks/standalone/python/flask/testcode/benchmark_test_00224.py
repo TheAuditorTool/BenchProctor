@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, current_app
-from flask import request, jsonify
+from flask import Flask, request, jsonify
 
 
 app = Flask(__name__)
@@ -19,7 +18,14 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00224", methods=["POST"])
 def BenchmarkTest00224():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    data = str(graphql_var).replace('\x00', '')
-    current_app.config['ACTIVE_TENANT'] = str(data)
+    xml_value = request.get_data(as_text=True)
+    def normalize(value):
+        return value.strip()
+    data = normalize(xml_value)
+    try:
+        _coerced = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    processed = _coerced
+    eval(str(processed))
     return jsonify({"result": "success"})

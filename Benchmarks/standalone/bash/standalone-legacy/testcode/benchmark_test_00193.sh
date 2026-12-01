@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
 benchmark_test_00193() {
-  user_input="$HTTP_ORIGIN"
-  data="${user_input:-default}"
-  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
+  user_input="$APP_INPUT"
+  normalize() { local _v="$1"; printf "%s" "$_v" | tr -d "\r\n"; }
+  data=`normalize "$user_input"`
+  sqlite3 /var/app/data/app.db "SELECT * FROM users WHERE id = '$data'"
 }
 
 benchmark_test_00193 "$@"

@@ -9,8 +9,9 @@ class BenchmarkTest00313Controller
     public function __invoke(Request $request)
     {
         $userInput = $request->input('field', '');
-        $data = urldecode($userInput);
-        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{{ $comment }}</div>', ['comment' => $data]);
-        return response($html)->header('Content-Type', 'text/html');
+        $transform = fn (string $v): string => trim($v);
+        $data = $transform($userInput);
+        $ciphertext = openssl_encrypt((string)$data, 'des-ecb', getenv('DATA_ENC_KEY'));
+        return response()->json(['ok' => 1]);
     }
 }

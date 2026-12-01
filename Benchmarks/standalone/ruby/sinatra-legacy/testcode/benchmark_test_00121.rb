@@ -3,8 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "nokogiri"
 
 class BenchmarkTest00121 < Sinatra::Base
   before do
@@ -20,16 +18,10 @@ class BenchmarkTest00121 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00121" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    data = format("%<value>s", value: user_input)
-    schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%~\-]+\z/) }
-    unless schema.call(value: data.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + processed + "']")
+    user_input = params[:field].to_s
+    data = sprintf("%s", user_input)
+    content = File.read("/var/app/data/" + data)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ content: content })
   end
 end

@@ -2,21 +2,24 @@
 package testcode
 
 import (
-	"bytes"
-	"io/ioutil"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00203(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	header, err := c.FormFile("upload")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	xmlBody := string(rawBytes)
-	data := string(bytes.TrimSpace([]byte(xmlBody)))
-	trustedSettings.Store("partner_callback_host", data)
+	uploadName := header.Filename
+	data := strings.ReplaceAll(uploadName, "\x00", "")
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

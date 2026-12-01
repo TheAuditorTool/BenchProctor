@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
 from flask import Flask, request, jsonify
+from app_runtime import db
 
 
 app = Flask(__name__)
@@ -19,13 +19,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00136", methods=["POST"])
 def BenchmarkTest00136():
-    user_id = request.args.get('id', '')
-    data = str(user_id).replace('\x00', '')
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    processed = _bounded
-    quantity = int(processed)
-    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
-    return jsonify({'total_cents': int(total_cents)}), 200
+    header_value = request.headers.get('X-Custom-Header', '')
+    if header_value:
+        data = header_value
+    else:
+        data = ''
+    db.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+    return jsonify({"result": "success"})

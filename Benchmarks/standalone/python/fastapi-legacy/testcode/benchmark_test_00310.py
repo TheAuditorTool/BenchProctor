@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import urllib.request
+import defusedxml.ElementTree
 from fastapi.responses import JSONResponse
 
 
@@ -22,8 +22,6 @@ async def _handle_unexpected(request: Request, exc: Exception):
 @app.post("/BenchmarkTest00310")
 async def BenchmarkTest00310(request: Request):
     multipart_value = (await request.form()).get('multipart_field', '')
-    data = ' '.join(str(multipart_value).split())
-    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
+    data = '{}'.format(multipart_value)
+    defusedxml.ElementTree.fromstring(str(data))
     return {"updated": True}

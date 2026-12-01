@@ -8,9 +8,9 @@ class BenchmarkTest00011Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        $digestBytes = sodium_crypto_generichash((string)$userInput);
-        $digest = sodium_bin2hex($digestBytes);
+        $userInput = $request->cookie('session_token', '');
+        $data = urldecode($userInput);
+        \Illuminate\Support\Facades\Session::put(['data' => (string) $data, 'data_updated_at' => time()]);
         return response()->json(['ok' => 1]);
     }
 }

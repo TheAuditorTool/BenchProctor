@@ -6,6 +6,8 @@ use std::collections::HashMap;
 
 pub async fn benchmark_test_00047(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
     let user_id = params.get("id").cloned().unwrap_or_default();
-    let data = String::from_utf8_lossy(&hex::decode(&user_id).unwrap_or_default()).to_string();
-    return (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, format!("session={}; HttpOnly; SameSite=Strict", urlencoding::encode(&data)))]), Json(serde_json::json!({"count": 0}))).into_response();
+    let mut _rng = fastrand::Rng::new();
+    let _token = _rng.u64(..);
+    crate::shared::store_session(&format!("csrf_token:{}", user_id), &_token.to_string());
+    Json(serde_json::json!({"count": 0})).into_response()
 }

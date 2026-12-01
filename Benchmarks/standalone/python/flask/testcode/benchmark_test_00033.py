@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
+import subprocess
 from flask import Flask, request, jsonify
-from app_runtime import db
+import re
 
 
 app = Flask(__name__)
@@ -20,10 +20,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00033", methods=["POST"])
 def BenchmarkTest00033():
-    header_value = request.headers.get('X-Custom-Header', '')
+    field_value = request.form.get('field', '')
     def normalize(value):
         return value.strip()
-    data = normalize(header_value)
-    token = '%032x' % random.Random().getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'token': str(token)}), 200
+    data = normalize(field_value)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    subprocess.Popen('echo ' + str(processed), shell=True).wait()
+    return jsonify({"result": "success"})

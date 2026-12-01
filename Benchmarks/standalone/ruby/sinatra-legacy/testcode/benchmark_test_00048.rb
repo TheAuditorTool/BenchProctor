@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
 
 class BenchmarkTest00048 < Sinatra::Base
   before do
@@ -19,14 +18,13 @@ class BenchmarkTest00048 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00048" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    aes = OpenSSL::Cipher::AES.new(256, :ECB)
-    aes.encrypt
-    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
-    ciphertext = aes.update(data.to_s) + aes.final
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    pending = user_input.split(',')
+    data = ''
+    data = pending.shift until pending.empty?
+    cookie_value = Rack::Utils.escape(data.to_s)
+    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict"
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -4,7 +4,8 @@ import subprocess
 
 
 def BenchmarkTest00209(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    data = ' '.join(str(cookie_value).split())
+    field_value = request.POST.get('field', '')
+    parts = str(field_value).split(',')
+    data = ' '.join(parts)
     subprocess.run('echo ' + str(data), shell=True)
     return JsonResponse({"saved": True})

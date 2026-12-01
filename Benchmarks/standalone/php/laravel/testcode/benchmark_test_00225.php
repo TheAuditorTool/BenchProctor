@@ -8,9 +8,9 @@ class BenchmarkTest00225Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $data = vsprintf('%1$s', [$userInput]);
-        \App\Models\User::where('id', $data)->get();
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Custom-Header', '');
+        [$data] = [$userInput, 'http'];
+        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $data]);
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

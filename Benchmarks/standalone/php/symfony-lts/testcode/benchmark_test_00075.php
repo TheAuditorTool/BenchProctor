@@ -11,9 +11,11 @@ class BenchmarkTest00075Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        $checkedPath = '/var/app/data/' . basename($userInput);
-        $content = file_get_contents($checkedPath);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        [$data] = [$userInput, 'http'];
+        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
+        $zone = $zones[(string)$data];
+        $zoneName = $zone->getName();
         return new JsonResponse(["committed" => true]);
     }
 }

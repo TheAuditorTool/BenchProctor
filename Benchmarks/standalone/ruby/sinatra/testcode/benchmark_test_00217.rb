@@ -18,12 +18,10 @@ class BenchmarkTest00217 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00217" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    content_type :html
-    stream do |out|
-      out << "<div>" + data + "</div>"
-    end
+    user_input = params[:id].to_s
+    data = user_input.gsub("\u0000", "")
+    settings.set(:announcement, data.to_s)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

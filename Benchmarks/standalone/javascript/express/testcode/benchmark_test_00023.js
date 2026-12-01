@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 
 async function BenchmarkTest00023(req, res) {
-  const userInput = req.query.id || "";
-  crypto.createHash("md5").update(userInput).digest("hex");
-  res.json({ done: true });
+  const userInput = req.headers.authorization || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  res.set("Content-Type", "text/html; charset=utf-8");
+  res.end("<section>" + data + "</section>"); return;
 }
 
 module.exports = { BenchmarkTest00023 };

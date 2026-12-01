@@ -3,7 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "yaml"
+require "sequel"
+
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00147 < Sinatra::Base
   before do
@@ -19,10 +21,10 @@ class BenchmarkTest00147 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00147" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    YAML.unsafe_load(data)
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    DB["SELECT * FROM users WHERE id = '" + data + "'"].prepare(:select, :user_lookup).call
     content_type :json
     JSON.generate({ status: "ok" })
   end

@@ -8,10 +8,9 @@ class BenchmarkTest00307Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        eval((string)$data);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $data = "{$userInput}";
+        $digest = hash('sha256', (string)$data);
         return response()->json(['ok' => 1]);
     }
 }

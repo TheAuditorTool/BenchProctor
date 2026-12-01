@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import io
-from lxml import etree
+import markdown
+import bleach
+from starlette.responses import HTMLResponse
+from jinja2 import Environment
 from fastapi.responses import JSONResponse
 
 
@@ -20,12 +22,10 @@ async def _handle_unexpected(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"error": "internal"})
 
 
-@app.post("/BenchmarkTest00282")
-async def BenchmarkTest00282(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(multipart_value)
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
-    return {"updated": True}
+@app.post("/BenchmarkTest00282/{id}")
+async def BenchmarkTest00282(request: Request, id: str):
+    path_value = id
+    data, _sep, _rest = str(path_value).partition('\x00')
+    processed = bleach.clean(markdown.markdown(data))
+    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(processed))
+    return HTMLResponse(page)

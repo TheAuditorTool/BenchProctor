@@ -2,34 +2,19 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
-	"os"
-	"regexp"
+	"strings"
 )
 
 func BenchmarkTest00027(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	jsonValue := reqBody.Payload
-	var parsed map[string]interface{}
-	json.Unmarshal([]byte(jsonValue), &parsed)
-	data, _ := parsed["value"].(string)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	processed := data
-	content, err := os.ReadFile("/var/app/data/" + processed)
+	cookieObj, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	w.Write(content)
+	cookieValue := cookieObj.Value
+	trimField := func(v string) string { return strings.TrimSpace(v) }
+	data := trimField(cookieValue)
+	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

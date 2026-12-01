@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import HTMLResponse
-from jinja2 import Environment
+from starlette.responses import RedirectResponse
 from fastapi.responses import JSONResponse
 
 
@@ -20,10 +19,7 @@ async def _handle_unexpected(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"error": "internal"})
 
 
-@app.post("/BenchmarkTest00321/{id}")
-async def BenchmarkTest00321(request: Request, id: str):
-    path_value = id
-    parts = str(path_value).split(',')
-    data = ' '.join(parts)
-    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(data))
-    return HTMLResponse(page)
+@app.post("/BenchmarkTest00321")
+async def BenchmarkTest00321(request: Request):
+    user_id = request.query_params.get('id', '')
+    return RedirectResponse(url=str(user_id))

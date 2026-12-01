@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
+import * as shared from "./shared";
+const { db } = shared;
 
 export const BenchmarkTest00334 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.cookies?.session_token as string) || "";
-  const transform = (v: string): string => v.trim();
-  const data: string = transform(userInput);
-  childProcess.execSync("echo " + data);
+  const userInput = (req.query.id as string) || "";
+  const capture = (v: string) => (): string => v.trim();
+  const readInput = capture(userInput);
+  const data: string = readInput();
+  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+  const value = (row as any).name;
   res.json({ accepted: true });
 }

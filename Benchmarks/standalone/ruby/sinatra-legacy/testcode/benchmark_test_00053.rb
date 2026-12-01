@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
 class BenchmarkTest00053 < Sinatra::Base
   before do
@@ -18,12 +19,18 @@ class BenchmarkTest00053 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00053" do
-    user_input = request.cookies["session_token"].to_s
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    cookie_value = Rack::Utils.escape(data.to_s)
-    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict"
+    user_input = request.body.read
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      attr_reader :text
+      def characters(string)
+        (@text ||= +"") << string
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse(data) { |ctx| ctx.replace_entities = false }
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ text: handler.text })
   end
 end

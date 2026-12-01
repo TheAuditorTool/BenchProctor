@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
+import io
+from lxml import etree
 from flask import Flask, request, jsonify
-from app_runtime import db
 
 
 app = Flask(__name__)
@@ -20,8 +20,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00254", methods=["POST"])
 def BenchmarkTest00254():
-    ua_value = request.headers.get('User-Agent', '')
-    data = ua_value if ua_value else 'default'
-    token = random.randbytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'token': str(token)}), 200
+    multipart_value = request.form.get('multipart_field', '')
+    data = multipart_value if multipart_value else 'default'
+    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
+        element.clear()
+    return jsonify({"result": "success"})

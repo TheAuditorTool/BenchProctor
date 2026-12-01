@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
-from django.template import Template, Context
-from app_runtime import db
+from django.http import JsonResponse
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+import os
+import hashlib
 
 
 def BenchmarkTest00067(request):
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    resp = HttpResponse(content_type='text/html')
-    resp.write(Template('<div>{{ value }}</div>').render(Context({'value': str(comment_value)})))
-    return resp
+    xml_value = request.body.decode('utf-8')
+    data = str(xml_value).replace('\x00', '')
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    nonce = os.urandom(12)
+    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
+    return JsonResponse({'length': len(ciphertext)}, status=200)

@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Path;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use tokio::process::Command;
 
-pub async fn benchmark_test_00154(Path(path_id): Path<String>) -> impl IntoResponse {
-    let path_value = path_id.clone();
-    let data = match path_value.chars().next() { Some(_) => path_value.clone(), None => "default".to_string() };
-    Command::new("echo").arg(&data).output().await.ok();
+pub async fn benchmark_test_00154(headers: HeaderMap) -> impl IntoResponse {
+    let header_value = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let captured = header_value.clone();
+    let reader = move || captured.trim().to_string();
+    let data = reader();
+    let base = std::path::Path::new("/var/app/data");
+    let candidate = tokio::fs::canonicalize(base.join(&data)).await.unwrap_or_default();
+    if !candidate.starts_with(base) { return (StatusCode::FORBIDDEN, "").into_response(); }
+    let checked_path = candidate.to_string_lossy().to_string();
+    tokio::fs::remove_file(&checked_path).await.ok();
     Json(serde_json::json!({"count": 0})).into_response()
 }

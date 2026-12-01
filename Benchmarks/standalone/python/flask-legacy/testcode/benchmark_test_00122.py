@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import xml.sax
+import subprocess
 from flask import Flask, request, jsonify
 
 
@@ -20,10 +19,10 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00122", methods=["POST"])
 def BenchmarkTest00122():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    data = '%s' % str(json_value)
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
+    auth_header = request.headers.get('Authorization', '')
+    if auth_header:
+        data = auth_header
+    else:
+        data = ''
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
     return jsonify({"result": "success"})

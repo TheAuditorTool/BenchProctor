@@ -12,12 +12,8 @@ class BenchmarkTest00070Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00070
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
+    user_input = request.headers["X-Custom-Header"].to_s
+    data = format("%<value>s", value: user_input)
     Nokogiri::XML("<root/>").xpath("/root/item[@id='" + data + "']")
     render json: { status: "ok" }
   end

@@ -12,12 +12,11 @@ class BenchmarkTest00076Controller < ApplicationController
   end
   def benchmark_test_00076
     user_input = params.require(:user).permit(:name)[:name].to_s
-    data = "%s" % user_input
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    render inline: "<p><%= raw comment %></p>", locals: { comment: processed }
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    result = User.find_by(name: data)
+    return render json: { error: "not found" }, status: 404 if result.nil?
+    value = result.name
+    render json: { name: value }
   end
 end

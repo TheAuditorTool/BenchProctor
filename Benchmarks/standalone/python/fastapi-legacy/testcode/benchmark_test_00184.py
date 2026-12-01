@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import subprocess
-import re
 from starlette.responses import JSONResponse
+from pathlib import Path
 
 
 app = FastAPI()
@@ -22,13 +21,12 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00184")
 async def BenchmarkTest00184(request: Request):
-    referer_value = request.headers.get('referer', '')
-    if referer_value:
-        data = referer_value
-    else:
-        data = ''
-    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    subprocess.Popen('echo ' + str(processed), shell=True).wait()
+    forwarded_ip = request.headers.get('x-forwarded-for', '')
+    parts = str(forwarded_ip).split(',')
+    data = ' '.join(parts)
+    allowed = {'config.json', 'index.html', 'readme.md'}
+    if data not in allowed:
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    checked_path = '/var/app/data/' + data
+    Path(checked_path).write_text('data')
     return {"updated": True}

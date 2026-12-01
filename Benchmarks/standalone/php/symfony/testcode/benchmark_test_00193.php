@@ -11,10 +11,10 @@ class BenchmarkTest00193Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = vsprintf('%1$s', [$userInput]);
-        $checkedPath = '/var/app/data/' . basename($data);
-        unlink((string)$checkedPath);
+        $userInput = $request->request->get('multipart_field', '');
+        $data = sprintf('%s', $userInput);
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $data . "']");
         return new JsonResponse(["committed" => true]);
     }
 }

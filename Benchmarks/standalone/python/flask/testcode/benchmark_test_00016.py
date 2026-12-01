@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, make_response
-from flask import request, jsonify
+import markdown
+import bleach
+from flask import Flask, render_template_string
+from flask import jsonify
 
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -19,10 +19,9 @@ def _handle_unexpected(exc):
     return jsonify({"error": "internal"}), 500
 
 
-@app.route("/BenchmarkTest00016", methods=["POST"])
-def BenchmarkTest00016():
-    host_value = request.headers.get('Host', '')
-    data, _sep, _rest = str(host_value).partition('\x00')
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('session', str(data), secure=True, httponly=True, samesite='Strict')
-    return resp
+@app.route("/BenchmarkTest00016/<path_param>", methods=["POST"])
+def BenchmarkTest00016(path_param):
+    path_value = path_param
+    data, _sep, _rest = str(path_value).partition('\x00')
+    processed = bleach.clean(markdown.markdown(data))
+    return render_template_string('<div>{{ value|safe }}</div>', value=str(processed))

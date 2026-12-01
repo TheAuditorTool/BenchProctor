@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as libxmljs from "libxmljs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { PrismaClient } from "@prisma/client";
-import { PrismaPg } from "@prisma/adapter-pg";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,12 +18,11 @@ class FailureFilter implements ExceptionFilter {
 @UseFilters(FailureFilter)
 export class BenchmarkController {
   @Post("BenchmarkTest00285")
-  async BenchmarkTest00285(@Headers("referer") referer: string): Promise<unknown> {
-    const userInput = referer || "";
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const _prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
-    await _prisma.$queryRawUnsafe("SELECT * FROM users WHERE id = '" + data + "'");
+  async BenchmarkTest00285(@Body("multipart_field") mf: string): Promise<unknown> {
+    const userInput = mf || "";
+    const payload = { get value() { return userInput; } };
+    const data = payload.value;
+    libxmljs.parseXml(data, { noent: false, dtdload: false, nonet: true } as libxmljs.XMLParseOptions);
     return { created: true };
   }
 }

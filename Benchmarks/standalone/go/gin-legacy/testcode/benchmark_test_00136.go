@@ -2,7 +2,6 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
 	"strings"
 
@@ -10,12 +9,9 @@ import (
 )
 
 func BenchmarkTest00136(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	data := strings.ReplaceAll(headerValue, "\x00", "")
-	content, err := ioutil.ReadFile("/var/app/data/" + data)
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
-		return
-	}
-	c.Data(200, "text/plain", content)
+	originValue := c.GetHeader("Origin")
+	capture := func() string { return strings.TrimSpace(originValue) }
+	data := capture()
+	http.SetCookie(c.Writer, &http.Cookie{Name: "session", Value: data, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	c.JSON(200, gin.H{"code": "OK"})
 }

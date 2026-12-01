@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const libxmljs = require("libxmljs");
+const crypto = require("crypto");
+const stream = require("node:stream");
 
 async function BenchmarkTest00101(req, res) {
-  const userInput = (await db.query("SELECT name FROM users WHERE id = $1", [1])).rows[0].name;
-  await libxmljs.parseXmlAsync(String(userInput), { replaceEntities: false });
+  const userInput = req.headers.referer || "";
+  const data = decodeURIComponent(userInput);
+  stream.Readable.from([String(data)]).pipe(crypto.createHash("sha256")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
   res.json({ done: true });
 }
 

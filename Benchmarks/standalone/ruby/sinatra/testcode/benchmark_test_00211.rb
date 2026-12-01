@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "nokogiri"
 
 class BenchmarkTest00211 < Sinatra::Base
   before do
@@ -19,13 +19,13 @@ class BenchmarkTest00211 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00211" do
-    user_input = params[:upload][:filename].to_s rescue ""
+    user_input = request.body.read
     def _normalize_local(v)
       v.to_s.strip
     end
     data = _normalize_local(user_input)
-    digest = Digest::SHA256.hexdigest(data.to_s)
+    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + data + "']")
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ status: "ok" })
   end
 end

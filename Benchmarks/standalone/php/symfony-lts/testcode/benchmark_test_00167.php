@@ -11,13 +11,9 @@ class BenchmarkTest00167Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $session = $request->getSession();
-        $session->replace(array_merge($session->all(), ['data' => (string) $processed, 'data_updated_at' => time()]));
+        $userInput = $request->headers->get('Host', '');
+        $data = vsprintf('%1$s', [$userInput]);
+        $digest = md5((string)$data);
         return new JsonResponse(["committed" => true]);
     }
 }

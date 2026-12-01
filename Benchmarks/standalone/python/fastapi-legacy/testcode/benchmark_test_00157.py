@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-import base64
-import pickle
-from fastapi.responses import JSONResponse
+from Crypto.Hash import SHA256
+from starlette.responses import JSONResponse
 
 
 app = FastAPI()
@@ -20,13 +19,11 @@ async def _handle_unexpected(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"error": "internal"})
 
 
-@app.post("/BenchmarkTest00157")
-async def BenchmarkTest00157(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    pending = list(str(ua_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    pickle.loads(base64.b64decode(data))
-    return {"updated": True}
+@app.post("/BenchmarkTest00157/{id}")
+async def BenchmarkTest00157(request: Request, id: str):
+    path_value = id
+    def normalize(value):
+        return value.strip()
+    data = normalize(path_value)
+    digest = SHA256.new(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

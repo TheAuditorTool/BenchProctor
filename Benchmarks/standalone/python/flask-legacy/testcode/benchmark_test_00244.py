@@ -1,9 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, jsonify
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
+import random
+from flask import Flask, request, jsonify
+from app_runtime import db
 
 
 app = Flask(__name__)
@@ -22,8 +20,12 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00244", methods=["POST"])
 def BenchmarkTest00244():
-    env_value = os.environ.get('APP_INPUT', '')
-    data = '%s' % (env_value,)
-    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
-    return jsonify({'length': len(ciphertext)}), 200
+    auth_header = request.headers.get('Authorization', '')
+    pending = list(str(auth_header).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    token = '%032x' % random.SystemRandom().getrandbits(128)
+    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
+    return jsonify({'reset': 'sent'}), 200

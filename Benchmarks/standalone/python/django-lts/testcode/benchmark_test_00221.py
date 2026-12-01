@@ -1,13 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import requests
-from django.contrib.auth.models import User
+from django.http import HttpResponse
 
+
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 def BenchmarkTest00221(request):
-    api_value = requests.get('https://api.partner.example.com/v1/profile').text
-    def normalize(value):
-        return value.strip()
-    data = normalize(api_value)
-    matches = len(User.objects.raw("SELECT * FROM users WHERE name = '" + str(data) + "'"))
-    return JsonResponse({'matches': matches}, status=200)
+    field_value = request.POST.get('field', '')
+    data = RequestPayload(field_value).value
+    with open('/var/app/data/' + str(data), 'r') as fh:
+        content = fh.read()
+    return HttpResponse(content)

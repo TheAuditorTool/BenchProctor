@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
 
 class BenchmarkTest00217 < Sinatra::Base
   before do
@@ -19,9 +18,14 @@ class BenchmarkTest00217 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00217" do
-    user_input = request.cookies["session_token"].to_s
-    data = Base64.decode64(user_input)
-    content_type :html
-    erb "<p><%= comment %></p>", locals: { comment: data }
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    def _normalize_local(v)
+      v.to_s.strip
+    end
+    data = _normalize_local(user_input)
+    cookie_value = Rack::Utils.escape(data.to_s)
+    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict"
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

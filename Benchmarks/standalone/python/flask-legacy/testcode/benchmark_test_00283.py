@@ -22,5 +22,8 @@ def _handle_unexpected(exc):
 @app.route("/BenchmarkTest00283", methods=["POST"])
 def BenchmarkTest00283():
     ua_value = request.headers.get('User-Agent', '')
-    session.update({'data': str(ua_value)})
+    data = '%s' % str(ua_value)
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    session.update({'data': str(processed)})
     return jsonify({"result": "success"})

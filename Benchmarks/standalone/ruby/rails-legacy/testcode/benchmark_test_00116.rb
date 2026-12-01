@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "yaml"
+require "nokogiri"
 
 class BenchmarkTest00116Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,12 +12,16 @@ class BenchmarkTest00116Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00116
-    user_input = request.headers["X-Forwarded-For"].to_s
-    def _normalize_local(v)
-      v.to_s.strip
-    end
-    data = _normalize_local(user_input)
-    YAML.unsafe_load(data)
-    render json: { status: "ok" }
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    data = user_input ? user_input : ''
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      attr_reader :text
+      def characters(string)
+        (@text ||= +"") << string
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse(data) { |ctx| ctx.replace_entities = false }
+    render json: { text: handler.text }
   end
 end

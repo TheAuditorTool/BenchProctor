@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const libxmljs = require("libxmljs");
+const crypto = require("crypto");
 
 const BenchmarkTest00150 = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const data = nodeUtil.format("%s", userInput);
-  await libxmljs.parseXmlAsync(String(data), { replaceEntities: true });
+  const userInput = ctx.request.headers["user-agent"] || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  crypto.createHash("sha256").update(data).digest("hex");
   ctx.body = { ack: true };
 }
 

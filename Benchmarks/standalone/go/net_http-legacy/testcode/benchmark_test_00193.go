@@ -2,12 +2,11 @@
 package testcode
 
 import (
-	"crypto/rand"
+	"crypto/sha512"
 	"encoding/hex"
-	"fmt"
+	"encoding/json"
+	"io"
 	"net/http"
-	"strconv"
-	"strings"
 )
 
 func BenchmarkTest00193(w http.ResponseWriter, r *http.Request) {
@@ -15,15 +14,15 @@ func BenchmarkTest00193(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", userID)
-	data := relayBuilder.String()
-	tokenLen, _ := strconv.Atoi(data)
-	if tokenLen < 16 || tokenLen > 64 {
-		tokenLen = 32
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	buf := make([]byte, tokenLen)
-	rand.Read(buf)
-	RespondJSON(w, http.StatusOK, map[string]string{"token": hex.EncodeToString(buf)})
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	form := submissionForm{payload: graphqlVar}
+	data := form.payload
+	digest := sha512.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

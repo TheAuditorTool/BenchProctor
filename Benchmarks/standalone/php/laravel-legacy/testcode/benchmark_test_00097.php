@@ -8,11 +8,11 @@ class BenchmarkTest00097Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        $data = "{$userInput}";
-        $resolved = realpath('/var/app/data/' . $data);
-        if ($resolved === false || strpos($resolved, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
-        $checkedPath = $resolved;
+        $userInput = $request->header('X-Forwarded-For', '');
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return response()->json(['error' => 'forbidden'], 403); }
+        $checkedPath = (string)$data;
         file_put_contents((string)$checkedPath, 'data');
         return response()->json(['ok' => 1]);
     }

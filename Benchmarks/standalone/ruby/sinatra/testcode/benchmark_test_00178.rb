@@ -18,11 +18,10 @@ class BenchmarkTest00178 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00178" do
-    user_input = request.body.read
-    data = user_input.split(/[ \t]+/).join(" ")
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("aes-256-cbc"), OpenSSL::PKCS7::BINARY)
+    user_input = request.cookies["session_token"].to_s
+    data = user_input.gsub("\u0000", "")
+    redirect data
     content_type :json
-    JSON.generate({ envelope: envelope.to_pem })
+    JSON.generate({ status: "ok" })
   end
 end

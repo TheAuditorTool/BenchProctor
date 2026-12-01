@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open3"
 
 class BenchmarkTest00285 < Sinatra::Base
   before do
@@ -19,12 +18,9 @@ class BenchmarkTest00285 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00285" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    def _normalize_local(v)
-      v.to_s.strip
-    end
-    data = _normalize_local(user_input)
-    Open3.capture2e("echo " + data)
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    Rack::Utils.set_cookie_header!(response.headers, "session", { value: data, httponly: true, same_site: :strict })
     content_type :json
     JSON.generate({ status: "ok" })
   end

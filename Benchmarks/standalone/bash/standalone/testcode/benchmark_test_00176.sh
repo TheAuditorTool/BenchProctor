@@ -3,12 +3,11 @@
 
 benchmark_test_00176() {
   user_input="$HTTP_X_FORWARDED_FOR"
-  mapfile -t _mapped < <(printf "%s\n" "${user_input}")
-  data="${_mapped[0]}"
-  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "not a number" >&2; exit 1; fi
-  requested=$data
-  alloc_size=$((requested + 1))
-  echo "alloc:$alloc_size"
+  data=$(printf "%s" "${user_input}" | tr -s " ")
+  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  processed="$data"
+  xmllint --xpath "//user[name='$processed']" /var/data/users.xml
 }
 
 benchmark_test_00176 "$@"

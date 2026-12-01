@@ -11,11 +11,10 @@ class BenchmarkTest00129Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00129
-    user_input = params[:id].to_s
-    data = sprintf("%s", user_input)
-    hasher = OpenSSL::Digest.new("SHA256")
-    hasher.update(data.to_s)
-    digest = hasher.hexdigest
-    render json: { digest: digest }
+    user_input = request.headers["X-Custom-Header"].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    eval(data)
+    render json: { status: "ok" }
   end
 end

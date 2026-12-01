@@ -8,10 +8,10 @@ class BenchmarkTest00142Controller
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        file_get_contents((string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->json('payload', '');
+        $data = "{$userInput}";
+        $requested = (int) $data;
+        $allocated = (int) ($requested + 1);
+        return response()->json(['allocated' => $allocated], 200);
     }
 }

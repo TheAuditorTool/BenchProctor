@@ -3,6 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "yaml"
 
 class BenchmarkTest00331 < Sinatra::Base
   before do
@@ -18,14 +19,12 @@ class BenchmarkTest00331 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00331" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    def _normalize_local(v)
+      v.to_s.strip
     end
-    cookie_value = Rack::Utils.escape(data.to_s)
-    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict"
+    data = _normalize_local(user_input)
+    YAML.unsafe_load(data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

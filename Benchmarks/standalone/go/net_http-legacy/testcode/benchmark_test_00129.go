@@ -2,11 +2,10 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strings"
 )
 
 func BenchmarkTest00129(w http.ResponseWriter, r *http.Request) {
@@ -14,20 +13,11 @@ func BenchmarkTest00129(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	data := func(v string) string { return strings.TrimSpace(v) }(authHeader)
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	targetUrl := data
-	resp, err := http.Get(targetUrl)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
+	refererValue := r.Header.Get("Referer")
+	data := fmt.Sprintf("%s", refererValue)
+	buf := make([]byte, 32)
+	rand.Read(buf)
+	resetToken := hex.EncodeToString(buf)
+	DB.Exec("UPDATE users SET token_hash = $1 WHERE email = $2", resetToken, data)
+	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
 }

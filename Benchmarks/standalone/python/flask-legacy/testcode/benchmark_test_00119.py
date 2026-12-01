@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+import os
+from flask import Flask, make_response
+from flask import request, jsonify
 
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
 
 
 @app.after_request
@@ -18,11 +21,8 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00119", methods=["POST"])
 def BenchmarkTest00119():
-    upload_name = request.files['upload'].filename
-    data = ' '.join(str(upload_name).split())
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    if label is None:
-        return jsonify({'error': 'unknown plan'}), 404
-    value = label.upper()
-    return jsonify({'plan': value}), 200
+    raw_body = request.get_data(as_text=True)
+    data = '%s' % (raw_body,)
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
+    return resp

@@ -2,20 +2,19 @@
 package testcode
 
 import (
-	"fmt"
-	"math/rand"
-	"net/http"
-	"strings"
-	"time"
+	"context"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00152(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	data := strings.ReplaceAll(fieldValue, "\x00", "")
-	tokenRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
-	apiToken := fmt.Sprintf("%016x", tokenRNG.Uint64())
-	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
-	c.JSON(http.StatusOK, map[string]string{"token": apiToken})
+	uaValue := c.GetHeader("User-Agent")
+	var data string
+	if len(uaValue) > 0 {
+		data = uaValue
+	} else {
+		data = "default"
+	}
+	redisClient.HSet(context.Background(), "session:"+c.GetString("user"), map[string]interface{}{"display_name": data, "locale": "en"})
+	c.JSON(200, gin.H{"code": "OK"})
 }

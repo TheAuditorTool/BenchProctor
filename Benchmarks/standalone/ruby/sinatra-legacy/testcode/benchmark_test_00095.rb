@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
-require "socket"
+require "sequel"
+
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00095 < Sinatra::Base
   before do
@@ -20,10 +21,12 @@ class BenchmarkTest00095 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00095" do
-    user_input = Net::HTTP.get(URI("https://api.intra.net/data"))
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    TCPSocket.new(URI.parse(data.to_s).host, 80).close
+    user_input = params[:q].to_s
+    def _normalize_local(v)
+      v.to_s.strip
+    end
+    data = _normalize_local(user_input)
+    DB[:users].with_sql("SELECT * FROM users WHERE id = ?", data).all
     content_type :json
     JSON.generate({ status: "ok" })
   end

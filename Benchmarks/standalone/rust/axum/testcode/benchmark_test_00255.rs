@@ -7,15 +7,12 @@ use std::collections::HashMap;
 
 pub async fn benchmark_test_00255(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
     let user_id = params.get("id").cloned().unwrap_or_default();
-    let transform = |v: String| v.trim().to_string();
-    let data = transform(user_id.clone());
-    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !_RE_ENUM.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let processed = data.clone();
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        let _ = _ldap.compare(&format!("uid={},ou=people,dc=example,dc=com", processed), "employeeType", "manager").await;
-        let _ = _ldap.unbind().await;
-    }
+    let mut data = String::new();
+    for token in user_id.split(',') { data = token.to_string(); }
+    let base_dir = "/var/app/data";
+    let full_path = tokio::fs::canonicalize(format!("{}/{}", base_dir, data)).await.unwrap_or_default();
+    if !full_path.starts_with(base_dir) { return (StatusCode::FORBIDDEN, "").into_response(); }
+    let checked_path = full_path.to_string_lossy().to_string();
+    let _ = tokio::fs::read_to_string(&checked_path).await;
     Json(serde_json::json!({"count": 0})).into_response()
 }

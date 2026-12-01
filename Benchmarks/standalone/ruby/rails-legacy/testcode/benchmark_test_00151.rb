@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "cgi"
+require "net/http"
 
 class BenchmarkTest00151Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,11 +12,12 @@ class BenchmarkTest00151Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00151
-    user_input = request.user_agent.to_s
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    cookie_value = CGI.escape(data.to_s)
-    response.set_header("Set-Cookie", "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict")
-    render json: { status: "ok" }
+    user_input = cookies[:session_token].to_s
+    uri = URI.parse(user_input.to_s)
+    outbound = Net::HTTP::Get.new(uri)
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = uri.scheme == "https"
+    reply = http.request(outbound)
+    render json: { upstream_status: reply.code.to_i }
   end
 end

@@ -2,7 +2,7 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "digest"
 
 class BenchmarkTest00126Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -12,9 +12,12 @@ class BenchmarkTest00126Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00126
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    data = "%s" % user_input
-    Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
-    render json: { status: "ok" }
+    user_input = request.user_agent.to_s
+    def _normalize_local(v)
+      v.to_s.strip
+    end
+    data = _normalize_local(user_input)
+    digest = Digest::SHA256.hexdigest(data.to_s)
+    render json: { digest: digest }
   end
 end

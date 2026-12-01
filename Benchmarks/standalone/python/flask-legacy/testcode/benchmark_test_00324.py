@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
+import subprocess
 from flask import Flask, request, jsonify
-import ctypes
 
 
 app = Flask(__name__)
@@ -19,8 +19,7 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00324", methods=["POST"])
 def BenchmarkTest00324():
-    upload_name = request.files['upload'].filename
-    data = '%s' % (upload_name,)
-    requested = int(str(data))
-    wrapped = ctypes.c_int32(requested + 1).value
-    return jsonify({'wrapped': wrapped}), 200
+    user_id = request.args.get('id', '')
+    data = str(user_id).replace('\x00', '')
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
+    return jsonify({"result": "success"})

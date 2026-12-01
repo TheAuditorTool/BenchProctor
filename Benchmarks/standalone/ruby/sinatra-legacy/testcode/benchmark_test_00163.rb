@@ -3,7 +3,7 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
+require "nokogiri"
 
 class BenchmarkTest00163 < Sinatra::Base
   before do
@@ -19,15 +19,11 @@ class BenchmarkTest00163 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00163" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    uri = URI.parse(data.to_s)
-    outbound = Net::HTTP::Get.new(uri)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = uri.scheme == "https"
-    reply = http.request(outbound)
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    data = sprintf("%s", user_input)
+    _doc = Nokogiri::XML(data) { |config| config.nonet.nodtdload }
+    _ = _doc
     content_type :json
-    JSON.generate({ upstream_status: reply.code.to_i })
+    JSON.generate({ status: "ok" })
   end
 end

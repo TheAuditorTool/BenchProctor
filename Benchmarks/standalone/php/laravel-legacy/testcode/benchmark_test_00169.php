@@ -9,10 +9,12 @@ class BenchmarkTest00169Controller
     public function __invoke(Request $request)
     {
         $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $data = vsprintf('%1$s', [$userInput]);
-        $hashCtx = hash_init('sha256');
-        hash_update($hashCtx, (string)$data);
-        $digest = hash_final($hashCtx);
+        $data = '';
+        foreach (explode(',', $userInput) as $token) { $data = $token; }
+        $resolved = realpath('/var/app/data/' . $data);
+        if ($resolved === false || strpos($resolved, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
+        $checkedPath = $resolved;
+        $content = file_get_contents($checkedPath);
         return response()->json(['ok' => 1]);
     }
 }

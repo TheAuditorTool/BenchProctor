@@ -2,26 +2,24 @@
 package testcode
 
 import (
-	"io"
+	"crypto/rand"
+	"fmt"
+	"math/big"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00284(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	upstreamReq, err := http.NewRequest(http.MethodGet, refererValue, nil)
+	forwardedIP := c.GetHeader("X-Forwarded-For")
+	form := submissionForm{payload: forwardedIP}
+	data := form.payload
+	otpValue, err := rand.Int(rand.Reader, big.NewInt(1000000))
 	if err != nil {
-		c.String(http.StatusBadRequest, err.Error())
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	upstreamReq.Header.Set("Accept", "application/json")
-	resp, err := http.DefaultClient.Do(upstreamReq)
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	otpCode := fmt.Sprintf("%06d", otpValue.Int64())
+	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", data, otpCode)
+	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
 }

@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-import base64
 from flask import Flask, request, jsonify
+import re
 
 
 app = Flask(__name__)
@@ -20,7 +19,9 @@ def _handle_unexpected(exc):
 
 @app.route("/BenchmarkTest00141", methods=["POST"])
 def BenchmarkTest00141():
-    raw_body = request.get_data(as_text=True)
-    data = base64.b64decode(raw_body).decode('utf-8', 'ignore')
-    subprocess.run(['echo', data], shell=False)
-    return jsonify({"result": "success"})
+    header_value = request.headers.get('X-Custom-Header', '')
+    data, _sep, _rest = str(header_value).partition('\x00')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    return '<div>' + str(processed) + '</div>'

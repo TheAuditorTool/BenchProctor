@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import RedirectResponse
-import requests
-from fastapi.responses import JSONResponse
+from cryptography.fernet import Fernet
+from starlette.responses import JSONResponse
+import os
 
 
 app = FastAPI()
@@ -22,5 +22,8 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00022")
 async def BenchmarkTest00022(request: Request):
-    api_value = requests.get('https://api.partner.example.com/v1/profile').text
-    return RedirectResponse(url=str(api_value))
+    ua_value = request.headers.get('user-agent', '')
+    strip_value = lambda v: v.strip()
+    data = strip_value(ua_value)
+    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

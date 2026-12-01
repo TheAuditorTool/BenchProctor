@@ -12,11 +12,14 @@ class BenchmarkTest00333Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00333
-    user_input = request.headers["Authorization"].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + parsed_bool + "']")
+    user_input = request.body.read
+    data = sprintf("%s", user_input)
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + processed + "']")
     render json: { status: "ok" }
   end
 end

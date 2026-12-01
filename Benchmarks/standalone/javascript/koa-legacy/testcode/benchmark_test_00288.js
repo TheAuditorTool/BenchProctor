@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const vm = require("node:vm");
 
 const BenchmarkTest00288 = async (ctx) => {
-  const userInput = (await db.query("SELECT name FROM users WHERE id = $1", [1])).rows[0].name;
-  const data = Buffer.from(userInput, "base64").toString();
-  const _coerced = parseInt(String(data), 10);
-  const parsedId = _coerced;
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const _drizzle = drizzle(new Database(":memory:"));
-  await _drizzle.all(sql.raw("SELECT id, name FROM users WHERE name = '" + parsedId + "'"));
+  const userInput = (ctx.request.files && ctx.request.files.file && ctx.request.files.file.name) || "";
+  const [data] = String(userInput).split(',');
+  const _coerced = parseFloat(String(data));
+  const parsedNum = _coerced;
+  vm.runInNewContext(String(parsedNum), { Math });
   ctx.body = { ack: true };
 }
 

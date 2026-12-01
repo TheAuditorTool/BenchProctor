@@ -5,6 +5,7 @@ require "uri"
 require "openssl"
 
 class BenchmarkTest00292 < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,16 +19,9 @@ class BenchmarkTest00292 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00292" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      halt 403, JSON.generate({ error: "forbidden host" })
-      return
-    end
-    target_url = data
-    response.redirect(target_url, 303)
+    user_input = params[:q].to_s
+    data = user_input.gsub("\u0000", "")
+    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
     content_type :json
     JSON.generate({ status: "ok" })
   end

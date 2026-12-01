@@ -3,7 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "sequel"
+
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
 class BenchmarkTest00073 < Sinatra::Base
   before do
@@ -19,20 +21,16 @@ class BenchmarkTest00073 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00073" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    def _normalize_local(v)
-      v.to_s.strip
+    user_input = params[:id].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    unless data =~ /\A[a-zA-Z0-9_.#\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    data = _normalize_local(user_input)
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      attr_reader :text
-      def characters(string)
-        (@text ||= +"") << string
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::Parser.new(handler)
-    parser.parse(data) { |ctx| ctx.replace_entities = false }
+    processed = data
+    DB["SELECT * FROM users WHERE id = '" + processed + "'"].prepare(:select, :user_lookup).call
     content_type :json
-    JSON.generate({ text: handler.text })
+    JSON.generate({ status: "ok" })
   end
 end

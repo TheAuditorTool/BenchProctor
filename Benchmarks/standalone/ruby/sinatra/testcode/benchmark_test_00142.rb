@@ -3,7 +3,6 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
 
 class BenchmarkTest00142 < Sinatra::Base
   before do
@@ -19,14 +18,9 @@ class BenchmarkTest00142 < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/benchmark_test_00142" do
-    user_input = params[:field].to_s
-    data = format("%<value>s", value: user_input)
-    uri = URI.parse(data.to_s)
-    outbound = Net::HTTP::Get.new(uri)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = uri.scheme == "https"
-    reply = http.request(outbound)
+    user_input = params[:multipart_field].to_s
+    response.add_header("set-cookie", Rack::Utils.set_cookie_header("session", { value: user_input, secure: true, httponly: true, same_site: :strict }))
     content_type :json
-    JSON.generate({ upstream_status: reply.code.to_i })
+    JSON.generate({ status: "ok" })
   end
 end

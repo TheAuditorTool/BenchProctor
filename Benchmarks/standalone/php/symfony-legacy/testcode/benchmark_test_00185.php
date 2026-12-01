@@ -12,9 +12,15 @@ class BenchmarkTest00185Controller
     public function __invoke(Request $request)
     {
         $userInput = $request->request->get('field', '');
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $session = $request->getSession();
-        $session->replace(array_merge($session->all(), ['data' => (string) $data, 'data_updated_at' => time()]));
+        $_prefix = strtolower(substr($userInput, 0, 1));
+        $data = '';
+        switch ($_prefix) {
+            case 'h': $data = strtolower($userInput); break;
+            case 'f': $data = strtoupper($userInput); break;
+            default: $data = trim($userInput); break;
+        }
+        ini_set('yaml.decode_php', '1');
+        $document = yaml_parse((string)$data);
         return new JsonResponse(["committed" => true]);
     }
 }

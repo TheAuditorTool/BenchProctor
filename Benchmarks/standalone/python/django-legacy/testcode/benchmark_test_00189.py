@@ -1,11 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import os
-from app_runtime import db
+from django.utils.safestring import mark_safe
+from django.http import HttpResponse
+import re
 
 
 def BenchmarkTest00189(request):
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    data = '%s' % str(comment_value)
-    os.unlink('/var/app/data/' + str(data))
-    return JsonResponse({"saved": True})
+    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(auth_header)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    processed = data
+    return HttpResponse(mark_safe('<div>' + str(processed) + '</div>'))

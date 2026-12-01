@@ -2,29 +2,19 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
-	"io/ioutil"
 	"net/http"
-	"strings"
+	"os/exec"
 
 	"github.com/gin-gonic/gin"
 )
 
 func BenchmarkTest00241(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	uaValue := c.GetHeader("User-Agent")
+	cmd := exec.Command("sh", "-c", "echo "+uaValue)
+	output, err := cmd.CombinedOutput()
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	rawBody := string(rawBytes)
-	capture := func() string { return strings.TrimSpace(rawBody) }
-	data := capture()
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Data(200, "text/html", bioPage.Bytes())
+	c.Data(200, "text/plain", output)
 }

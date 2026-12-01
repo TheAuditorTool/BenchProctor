@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import FastAPI, Request
-from starlette.responses import HTMLResponse
-from jinja2 import Environment
-from app_runtime import db
-from fastapi.responses import JSONResponse
+from starlette.responses import JSONResponse
+import json
+import re
 
 
 app = FastAPI()
@@ -23,7 +22,14 @@ async def _handle_unexpected(request: Request, exc: Exception):
 
 @app.post("/BenchmarkTest00281")
 async def BenchmarkTest00281(request: Request):
-    comment_value = db.fetch_one('SELECT text FROM comments LIMIT 1')
-    data = '%s' % str(comment_value)
-    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(data))
-    return HTMLResponse(page)
+    origin_value = request.headers.get('origin', '')
+    try:
+        data = json.loads(origin_value).get('value', origin_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = origin_value
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    code = compile(str(processed), '<rule>', 'exec')
+    exec(code)
+    return {"updated": True}

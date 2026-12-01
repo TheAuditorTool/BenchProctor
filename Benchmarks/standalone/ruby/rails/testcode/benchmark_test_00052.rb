@@ -2,6 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "net/ldap"
 
 class BenchmarkTest00052Controller < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
@@ -11,9 +13,23 @@ class BenchmarkTest00052Controller < ApplicationController
     render json: { error: "internal" }, status: 500
   end
   def benchmark_test_00052
-    user_input = ENV["APP_INPUT"] || ""
-    data = format("%<value>s", value: user_input)
-    response.set_cookie("session", { value: data, httponly: true, same_site: :strict })
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    validator = Class.new do
+      include ActiveModel::Validations
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.#%\-]+\z/ }
+    end.new
+    validator.value = data.to_s
+    unless validator.valid?
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: ENV.fetch("LDAP_BIND_DN"), password: ENV.fetch("LDAP_BIND_PASSWORD") })
+    ldap.replace_attribute("uid=" + processed.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
     render json: { status: "ok" }
   end
 end
