@@ -404,13 +404,13 @@ def read_detections(expected, sarif, match_mode="cwe"):
     findings that landed on no such case (counted by the folder they were under), and
     ``misclassed`` findings on a case file whose CWEs name another benchmark class."""
     test_cwes = {name: info["cwe"] for name, info in expected.items()}
-    rule_cwe_index = build_rule_cwe_index(sarif)
     detected = set()
     naming = {}
     folders = defaultdict(set)
     results = findings = on_case = misclassed = 0
     off_case: dict = defaultdict(int)
     for run in sarif.get("runs") or []:
+        rule_cwe_index = build_rule_cwe_index({"runs": [run]})
         cwe_guids = cwe_taxa_by_guid(run)
         for result in run.get("results") or []:
             results += 1
@@ -790,6 +790,21 @@ def run_selftest():
     check(mixed_folders(folders) is None, "two per-case route directories under one folder were refused as a mixed scan")
     check(stats["on_case"] == 2 and stats["findings"] == 2, "accounting miscounted on-case findings: %s" % stats)
     check(abs(averaged_scores(compute_scores(expected, detected, naming))["score"] - 1.0) < 1e-9, "perfect macro score != 1.0")
+
+    # Different runs can reuse a rule id without sharing its CWE metadata.
+    sql_run = doc([hit("testcode/BenchmarkTest00001.java", "shared-rule")], [{"id": "shared-rule", "properties": {"cwe": 89}}])["runs"][0]
+    xss_run = doc(
+        [hit("testcode/BenchmarkTest00003.java", "shared-rule"), hit("testcode/BenchmarkTest00002.java", "shared-rule")],
+        [{"id": "shared-rule", "properties": {"cwe": 79}}],
+    )["runs"][0]
+    for runs in ([sql_run, xss_run], [xss_run, sql_run]):
+        found, named, _, accounting = read_detections(expected, {"runs": runs})
+        check(found == {"BenchmarkTest00001", "BenchmarkTest00003"}, "reused rule ids credited another run's CWE: %s" % sorted(found))
+        check(named == {"BenchmarkTest00001": 1.0, "BenchmarkTest00003": 1.0}, "another run reduced naming precision: %s" % named)
+        check(accounting["misclassed"] == 1, "a finding naming the wrong class was credited across runs")
+    empty_sql_run = {"tool": sql_run["tool"], "results": []}
+    found = read_detections(expected, {"runs": [xss_run, empty_sql_run]})[0]
+    check(found == {"BenchmarkTest00003"}, "an empty run changed detections: %s" % sorted(found))
 
     # A flat BenchmarkTestNNNNN.java case is still matched.
     flat_detected = read_detections(expected, doc([hit("x/testcode/BenchmarkTest00001.java", "CWE-89")]))[0]

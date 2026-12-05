@@ -495,9 +495,9 @@ def tool_findings_from_sarif(data: dict) -> list[ToolFinding]:
     """One finding per location of every result that is a finding, each carrying
     the result's CWEs, key and thread flows. A result that names no file at all
     is kept as a finding on no path, so the report can say it was there."""
-    rule_cwe_index = build_rule_cwe_index(data)
     out: list[ToolFinding] = []
     for run in data.get("runs") or []:
+        rule_cwe_index = build_rule_cwe_index({"runs": [run]})
         cwe_guids = cwe_taxa_by_guid(run)
         for res in run.get("results") or []:
             if not is_finding(res):
@@ -1841,6 +1841,22 @@ def run_selftest() -> int:
     check(rep["layer3"]["chain_precision"] == 1.0, f"perfect chain precision = {rep['layer3']['chain_precision']}, expected 1.0")
     check(rep["layer3"]["chain_j"] == 1.0 and rep["layer3"]["front_door_j"] == 1.0, f"perfect chain J {rep['layer3']['chain_j']} and front-door J {rep['layer3']['front_door_j']}, expected 1.0 and 1.0")
     check(not rep["layer1"]["unclaimed"] and rep["layer1"]["duplicates"] == 0, f"perfect run left {rep['layer1']['unclaimed']} unclaimed")
+
+    # Reusing a rule id in another run must not change a finding's class.
+    sql_run = _sarif_document([ToolFinding(path="app/b.py", line=9, cwe=89, key="")], "tags")["runs"][0]
+    xss_run = _sarif_document([ToolFinding(path="app/c.py", line=5, cwe=79, key="")], "tags")["runs"][0]
+    for run in (sql_run, xss_run):
+        run["tool"]["driver"]["rules"][0]["id"] = "shared-rule"
+        run["results"][0]["ruleId"] = "shared-rule"
+    for runs in ([sql_run, xss_run], [xss_run, sql_run]):
+        findings = tool_findings_from_sarif({"runs": runs})
+        named = {f.path: f.cwes for f in findings}
+        check(named == {"app/b.py": frozenset({89}), "app/c.py": frozenset({79})}, f"CWEs leaked across runs: {named}")
+        check(score(corpus, findings)["layer2"]["naming_precision"] == 1.0, "another run reduced CWE naming precision")
+    empty_xss_run = {"tool": xss_run["tool"], "results": []}
+    findings = tool_findings_from_sarif({"runs": [sql_run, empty_xss_run]})
+    check(len(findings) == 1 and findings[0].cwes == frozenset({89}), "an empty run changed a finding's CWEs")
+    check(score(corpus, findings)["layer2"]["naming_precision"] == 1.0, "an empty run reduced CWE naming precision")
 
     # A tool that names one of the two planted weaknesses scores 0.5, not 0 and not 1.
     partial = score(corpus, [perfect[0]])
