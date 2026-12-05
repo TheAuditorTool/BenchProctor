@@ -919,7 +919,10 @@ def main():
             "flat": flat_scores(per_cat),
             "naming_precision": {"value": overall, "detections": count} if naming_shown else None,
             "mount_forms": mount_form_rates(expected, detected) or None,
-            "accounting": stats,
+            "accounting": {
+                **stats,
+                "off_case": {"/".join(folder) or ".": count for folder, count in stats["off_case"].items()},
+            },
         }
         print(json.dumps(report, indent=2, sort_keys=True))
         return
