@@ -2,22 +2,49 @@
 package testcode
 
 import (
-	"fmt"
-	"math/rand"
 	"net/http"
+	"strconv"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00272(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", headerValue)
-	data := relayBuilder.String()
-	tokenRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
-	apiToken := fmt.Sprintf("%016x", tokenRNG.Uint64())
-	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
-	c.JSON(http.StatusOK, map[string]string{"token": apiToken})
+func HoldDonations(c *gin.Context) {
+	header, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
+		return
+	}
+	uploadName := header.Filename
+	_ = (&yaml.Node{}).Encode(uploadName)
+	data, unquoteErr := strconv.Unquote(uploadName)
+	if unquoteErr != nil {
+		data = uploadName
+	}
+	ownedRows, ownedErr := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
+	if ownedErr != nil {
+		c.String(http.StatusForbidden, "forbidden")
+		return
+	}
+	var ownedRecords []string
+	for ownedRows.Next() {
+		var ownedID string
+		if ownedRows.Scan(&ownedID) == nil {
+			ownedRecords = append(ownedRecords, ownedID)
+		}
+	}
+	ownedRows.Close()
+	position, positionErr := strconv.Atoi(strings.TrimSpace(data))
+	if positionErr != nil || position < 0 || position >= len(ownedRecords) {
+		c.String(http.StatusForbidden, "forbidden")
+		return
+	}
+	processed := ownedRecords[position]
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
+	}
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", processed)
+	c.JSON(200, gin.H{"code": "OK"})
 }

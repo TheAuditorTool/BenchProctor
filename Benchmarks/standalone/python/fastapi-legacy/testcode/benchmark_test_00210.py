@@ -1,32 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from lxml import etree
-from fastapi import Form
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+from fastapi.responses import Response
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00210")
-async def BenchmarkTest00210(request: Request, field: str = Form('')):
-    field_value = field
-    if field_value:
-        data = field_value
-    else:
-        data = ''
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
-    return {"updated": True}
+@router.api_route("/prices/detail", methods=["POST"])
+async def detail_prices(request: Request):
+    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    upload_text = create_model('_RequestModel', value=(str | None, None))(value=upload_text).value
+    data = '%s' % (upload_text,)
+    cell = str(data)
+    if cell[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        cell = "'" + cell
+    return Response(content='name,status\r\n"' + cell.replace('"', '""') + '",active\r\n', media_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

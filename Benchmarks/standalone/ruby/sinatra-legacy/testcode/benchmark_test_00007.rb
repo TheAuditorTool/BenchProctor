@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00007 < Sinatra::Base
+class ExtendMemberships < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,18 +12,19 @@ class BenchmarkTest00007 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00007" do
+  post "/" do
     user_input = request.env["HTTP_ORIGIN"].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
+    Rack::Utils.build_query("value" => user_input.to_s)
+    fields = { "value" => user_input }
+    data = fields.fetch("value", "")
+    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
+    return halt 404, JSON.generate({ error: "not found" }) if match.nil?
+    width, height = match.captures.map(&:to_i)
     content_type :json
-    JSON.generate({ envelope: envelope.to_pem })
+    JSON.generate({ width: width, height: height })
   end
 end

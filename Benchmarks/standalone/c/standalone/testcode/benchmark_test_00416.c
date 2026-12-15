@@ -6,25 +6,37 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <openssl/evp.h>
+#include <ctype.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void benchmark_test_00416(int argc, char **argv)
+void submit_installments(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("HTTP_HOST");
     if (user_input == NULL) user_input = "";
-    const char *(*_fn)(const char *) = c_passthrough;
-    const char *data = _fn(user_input);
-    regex_t _re;
-    const char *arg = data;
-    if (regcomp(&_re, "^(asc|desc|name|created)$", REG_EXTENDED) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) != 0) arg = "asc";
-        regfree(&_re);
+    char data[512] = "";
+    size_t _mj_n = 0, _mj_k = 0;
+    for (const char *_mj = user_input; ; ) {
+        const char *_mj_end = strchr(_mj, ',');
+        size_t _mj_len = _mj_end != NULL ? (size_t)(_mj_end - _mj) : strlen(_mj);
+        while (_mj_len > 0 && isspace((unsigned char)*_mj)) { ++_mj; --_mj_len; }
+        while (_mj_len > 0 && isspace((unsigned char)_mj[_mj_len - 1])) --_mj_len;
+        if (_mj_k++ > 0 && _mj_n < sizeof(data) - 1) data[_mj_n++] = ',';
+        if (_mj_len > sizeof(data) - 1 - _mj_n) _mj_len = sizeof(data) - 1 - _mj_n;
+        memcpy(data + _mj_n, _mj, _mj_len);
+        _mj_n += _mj_len;
+        data[_mj_n] = '\0';
+        if (_mj_end == NULL) break;
+        _mj = _mj_end + 1;
     }
-    char _path[512];
-    snprintf(_path, sizeof(_path), "/var/app/data/%s", arg);
-    FILE *_f = fopen(_path, "w");
-    if (_f) fclose(_f);
+    const char *_dot = strchr(data, '.');
+    if (_dot == NULL) return;
+    size_t _payload_len = (size_t)(_dot - data);
+    if (_payload_len == 0 || _payload_len > 340) return;
+    unsigned char _payload[256];
+    int _plen = EVP_DecodeBlock(_payload, (const unsigned char *)data, (int)_payload_len);
+    if (_plen < 0) return;
+    char _claims[256];
+    snprintf(_claims, sizeof(_claims), "%.*s", _plen, (const char *)_payload);
+    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
 }

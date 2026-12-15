@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00028")]
-pub async fn benchmark_test_00028(req: HttpRequest) -> HttpResponse {
-    let cookie_value = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
-    let data: String = cookie_value.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| cookie_value.clone());
-    let _coerced = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on");
-    let processed = _coerced.to_string();
-    crate::shared::xpath_eval(&format!("//user[@id='{}']", processed));
+pub async fn rank_tenants(req: HttpRequest) -> HttpResponse {
+    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &header_value });
+    let _cmdline = std::ffi::CString::new(format!("grep -- {} /var/log/app.log", header_value)).unwrap_or_default();
+    unsafe { libc::system(_cmdline.as_ptr()) };
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

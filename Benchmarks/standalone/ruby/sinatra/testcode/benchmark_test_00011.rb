@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "active_model"
+require "sequel"
 
-class BenchmarkTest00011 < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class TransferInspections < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,20 +16,16 @@ class BenchmarkTest00011 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00011" do
+  post "/" do
     user_input = request.env["HTTP_USER_AGENT"].to_s
-    data = format("%<value>s", value: user_input)
-    _cipher = OpenSSL::Cipher.new("des-ede3-cbc")
-    _cipher.encrypt
-    _cipher.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, _cipher.key_len]
-    iv = _cipher.random_iv
-    ciphertext = iv + _cipher.update(data.to_s) + _cipher.final
+    ActiveModel::Type::String.new.cast(user_input)
+    data, = user_input.to_s.partition("\0")
+    updated = DB[:users].with_sql_update("UPDATE users SET locked = 1 WHERE id = '" + data + "'")
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
+    JSON.generate({ updated: updated })
   end
 end

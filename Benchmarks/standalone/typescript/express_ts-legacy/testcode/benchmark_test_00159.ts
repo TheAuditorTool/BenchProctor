@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as http from "http";
+import * as zod from "zod";
 
-export const BenchmarkTest00159 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = ((req as any).files?.[0]?.originalname as string) || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  http.get(data);
+export const rescheduleContracts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).replace(/\u0000/g, "");
+  res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
   res.json({ accepted: true });
 }

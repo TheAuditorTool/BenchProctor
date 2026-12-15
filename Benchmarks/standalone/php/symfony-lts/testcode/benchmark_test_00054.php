@@ -6,18 +6,15 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00054', methods: ['POST'])]
-class BenchmarkTest00054Controller
+class PinQuotesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/quotes/pin', name: 'quotes_pin', methods: ['POST'])]
+    public function pinQuotes(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
-        $zone = $zones[(string)$data] ?? null;
-        if ($zone === null) { return new JsonResponse(["error" => "not found"], 404); }
-        $zoneName = $zone->getName();
-        return new JsonResponse(["committed" => true]);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = sprintf('%s', $userInput);
+        $headers = get_headers((string)$data, true, stream_context_create(['http' => ['method' => 'HEAD', 'follow_location' => 0, 'timeout' => 5]]));
+        return new JsonResponse(['reachable' => $headers !== false], 200);
     }
 }

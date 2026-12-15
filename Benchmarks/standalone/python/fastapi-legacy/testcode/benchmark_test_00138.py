@@ -1,26 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from fastapi import HTTPException
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import requests
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00138")
-async def BenchmarkTest00138(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    data = ' '.join(str(multipart_value).split())
-    raise HTTPException(status_code=303, headers={'Location': str(data)})
+@router.post("/pin")
+async def pin_seasons(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    data = ','.join(map(str.strip, str(raw_body).split(',')))
+    requests.get(str(data), allow_redirects=False)
+    return {"updated": True}

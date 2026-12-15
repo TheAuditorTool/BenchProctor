@@ -2,20 +2,33 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"crypto/rand"
+	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/md4"
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/argon2"
 )
 
-func BenchmarkTest00197(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	segments := strings.Split(multipartValue, ",")
-	data := strings.Join(segments, " ")
-	legacyDigest := md4.New()
-	legacyDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+func SplitUnits(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	jsonValue := reqBody.Payload
+	_ = jwt.MapClaims{"value": jsonValue}
+	data, _ := strings.CutPrefix(jsonValue, "\ufeff")
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	dk := argon2.IDKey([]byte(data), salt, 3, 64*1024, 4, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("argon2id$%x$%x", salt, dk))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

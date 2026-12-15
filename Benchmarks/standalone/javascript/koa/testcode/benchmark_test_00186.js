@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const stream = require("node:stream");
+const https = require("https");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const BenchmarkTest00186 = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const data = Buffer.from(userInput, "base64").toString();
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("sha256")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+const assignDeliveries = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00186 };
+const router = new Router();
+router.post("/deliveries/assign", assignDeliveries);
+module.exports = router;

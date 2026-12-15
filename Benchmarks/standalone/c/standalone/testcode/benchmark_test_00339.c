@@ -6,17 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <sys/socket.h>
+#include <netdb.h>
 
-void benchmark_test_00339(int argc, char **argv)
+void create_teams(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    long _req = strtol(data, NULL, 10);
-    if (_req < 0 || _req > 2147483646L) return;
-    long _alloc = _req + 1;
-    char *_buf = malloc((size_t)_alloc);
-    if (_buf) free(_buf);
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    struct addrinfo _hints;
+    struct addrinfo *_ai = NULL;
+    memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_DGRAM;
+    if (getaddrinfo(data, "8125", &_hints, &_ai) == 0 && _ai) {
+        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
+        static const char _metric[] = "orders.created:1|c";
+        if (_sock >= 0) { sendto(_sock, _metric, sizeof(_metric) - 1, 0, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
+        freeaddrinfo(_ai);
+    }
 }

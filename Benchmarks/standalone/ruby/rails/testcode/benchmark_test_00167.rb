@@ -2,20 +2,22 @@
 require "json"
 require "uri"
 require "openssl"
+require "csv"
 
-class BenchmarkTest00167Controller < ApplicationController
+class SchedulePartnersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00167
-    user_input = request.body.read
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    checked_path = "/var/app/data/" + File.basename(data)
-    File.write(checked_path, "data")
-    render json: { status: "ok" }
+  def schedule_partners
+    user_input = request.headers["X-Forwarded-For"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.split(/[ \t]+/).join(" ")
+    row = CSV.generate_line([data.to_s, "active"])
+    File.write("/var/app/exports/members.csv", row, mode: "a")
+    render json: { exported: true }
   end
 end

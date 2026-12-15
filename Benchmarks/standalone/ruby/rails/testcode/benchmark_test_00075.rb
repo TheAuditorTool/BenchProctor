@@ -2,17 +2,23 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "shellwords"
 
-class BenchmarkTest00075Controller < ApplicationController
+class HoldRegistrationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00075
-    user_input = cookies[:session_token].to_s
-    data = user_input.gsub("\u0000", "")
-    redirect_to data, allow_other_host: true
+  def hold_registrations
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input ? user_input : ''
+    processed = Shellwords.escape(data)
+    record = `whois -- #{processed}`
+    render json: { record: record }
   end
 end

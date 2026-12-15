@@ -1,16 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn benchmark_test_00168(headers: HeaderMap) -> impl IntoResponse {
-    let ua_value = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(ua_value.clone());
-    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !_RE_ENUM.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let processed = data.clone();
-    let _ = tokio::fs::read_to_string(format!("/var/app/data/{}", processed)).await;
+pub async fn pause_segments(body: Bytes) -> impl IntoResponse {
+    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &json_value });
+    let data = json_value.replace("\t", " ");
+    use rand::RngCore;
+    let mut _salt = [0u8; 16];
+    rand::rngs::OsRng.fill_bytes(&mut _salt);
+    use sha2::Digest;
+    let _digest = sha2::Sha256::new().chain_update(_salt).chain_update(data.as_bytes()).finalize();
+    let password_hash = format!("{}:{}", hex::encode(_salt), hex::encode(_digest));
+    let mut _name = [0u8; 4];
+    rand::rngs::OsRng.fill_bytes(&mut _name);
+    let username = format!("member-{}", hex::encode(_name));
+    let _stored = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| conn.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]));
     Json(serde_json::json!({"count": 0})).into_response()
 }

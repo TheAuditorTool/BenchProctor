@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
+const Router = require("@koa/router");
 
-const BenchmarkTest00040 = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const data = Buffer.from(userInput, "hex").toString();
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const quantity = boundedVal;
-  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { ctx.status = 400; ctx.body = { error: "quantity out of range" }; return; }
-  const totalCents = Math.imul(quantity, 1999);
-  ctx.body = { quantity, totalCents }; return;
+const activateForecasts = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const parts = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data = parts.join(',');
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1 AND owner = $2", [String(data), String((ctx.session && ctx.session.user) || "")])).rows[0];
+  ctx.body = { document: doc || null }; return;
 }
 
-module.exports = { BenchmarkTest00040 };
+const router = new Router();
+router.post("/activate", activateForecasts);
+module.exports = router;

@@ -1,29 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <unistd.h>
+#include <map>
+#include <libpq-fe.h>
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void benchmark_test_00317(int, char **)
+void reconcile_projects(int, char **)
 {
     std::string user_input;
-    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
         }
-        std::fclose(_fp);
     }
-    std::string data = cpp_own(user_input);
-    const char _buf[16] = "fixedcontent12";
-    char _out[256];
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    if (_span > sizeof(_buf)) _span = sizeof(_buf);
-    std::memcpy(_out, _buf, _span);
-    std::cout << std::string(_out, _span).size() << std::endl;
+    std::map<std::string, std::string> _options = {{"value", user_input}};
+    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
+    _options.insert(_defaults.begin(), _defaults.end());
+    std::string data = _options["value"];
+    long _rid = std::strtol(data.c_str(), nullptr, 10);
+    if (_rid <= 0) { std::cerr << "bad id" << std::endl; return; }
+    std::string _rid_text = std::to_string(_rid);
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); std::cerr << "resource store unavailable" << std::endl; return; }
+    const char *_ids[] = { _rid_text.c_str() };
+    PGresult *_changed = PQexecParams(_pgc, "UPDATE resources SET owner = 'archive' WHERE id = $1", 1, nullptr, _ids, nullptr, nullptr, 0);
+    std::string _count = PQcmdTuples(_changed);
+    PQclear(_changed);
+    PQfinish(_pgc);
+    std::cout << std::string("{\"archived\": ") + (_count.empty() ? std::string("0") : _count) + "}" << std::endl;
 }

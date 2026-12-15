@@ -1,18 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import java.io.*;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00234 {
+    private static class UserInput {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public UserInput() {}
+        public UserInput(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -26,21 +34,26 @@ public class BenchmarkTest00234 {
     public static class FailureMapper implements ExceptionMapper<Exception> {
         @Override
         public Response toResponse(Exception ex) {
+            if (ex instanceof WebApplicationException) {
+                return ((WebApplicationException) ex).getResponse();
+            }
             return Response.status(500).entity("request failed").build();
         }
     }
 
-    @GET
-    @Path("/BenchmarkTest00234")
+    private static String normalize(String v) { return v.strip(); }
+
+    @POST
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00234(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        java.util.Deque<String> pending = new java.util.ArrayDeque<>(java.util.Arrays.asList(authHeader.split(",")));
-        java.util.List<String> lowered = new java.util.ArrayList<>();
-        while (!pending.isEmpty()) { lowered.add(pending.poll().toLowerCase()); }
-        String data = String.join(",", lowered);
-        long randValue = java.security.SecureRandom.getInstance("DRBG").nextLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response splitCourses(@Valid UserInput req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String jsonValue = req.payload;
+        new org.yaml.snakeyaml.Yaml().dump(jsonValue);
+        String data = normalize(jsonValue);
+        String cell = data;
+        if (!cell.isEmpty() && "=+-@\t\r".indexOf(cell.charAt(0)) >= 0) { cell = "'" + cell; }
+        String escaped = "\"" + cell.replace("\"", "\"\"") + "\"";
+        return Response.ok(escaped + ",data", "text/csv").build();
     }
 }

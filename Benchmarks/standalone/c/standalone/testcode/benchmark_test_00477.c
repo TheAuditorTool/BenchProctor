@@ -7,19 +7,18 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
-
-void benchmark_test_00477(int argc, char **argv)
+void activate_estimates(int argc, char **argv)
 {
     const char *user_input = (argc > 1) ? argv[1] : "";
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    size_t _n = strlen(data);
-    char *_p = malloc(_n + 1);
-    if (_p == NULL) return;
-    memcpy(_p, data, _n + 1);
-    printf("%s\n", _p);
-    memset(_p, 0, _n + 1);
-    free(_p);
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    const char *_fields[] = { "user", data, "exported" };
+    char _row[700];
+    _row[0] = '\0';
+    for (size_t _k = 0; _k < sizeof(_fields) / sizeof(_fields[0]); ++_k) {
+        if (_k > 0) strncat(_row, ",", sizeof(_row) - strlen(_row) - 1);
+        strncat(_row, _fields[_k], sizeof(_row) - strlen(_row) - 1);
+    }
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf != NULL) { fputs(_row, _cf); fputc('\n', _cf); fclose(_cf); }
 }

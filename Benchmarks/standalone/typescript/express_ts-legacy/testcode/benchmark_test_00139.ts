@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
+import * as shared from "./shared";
+const { db } = shared;
+import { NextFunction, Router } from "express";
 
-export const BenchmarkTest00139 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.authorization as string) || "";
-  function normalize(value: string): string { return value.normalize("NFC"); }
-  const data: string = normalize(userInput);
-  const _drizzle = drizzle(new Database(":memory:"));
-  await _drizzle.run(sql.raw("SELECT * FROM users WHERE id = '" + data + "'"));
-  res.json({ accepted: true });
+const finalizeRosters = async (req: Request, res: Response): Promise<void> => {
+  const userInput = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+  res.json({ document: doc || null }); return;
 }
+
+const router = Router();
+router.post("/finalize", (req: Request, res: Response, next: NextFunction): void => { finalizeRosters(req, res).catch(next); });
+export default router;

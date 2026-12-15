@@ -1,32 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from pydantic import BaseModel
-from lxml import etree
+from fastapi import Request
+import json
 from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00280")
-async def BenchmarkTest00280(request: Request, req: UserInput):
-    json_value = req.payload
-    data = f'{json_value!s}'
-    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(data).encode(), _parser)
-    return {"updated": True}
+async def activate_receipts(request: Request):
+    auth_header = request.headers.get('authorization', '')
+    auth_header = create_model('_RequestModel', value=(str | None, None))(value=auth_header).value
+    data = str(auth_header)[:1048576]
+    profile = json.loads(str(data)).get('profile') or {'display_name': ''}
+    name = profile['display_name'].strip()
+    return JSONResponse({'name': name}, status_code=200)

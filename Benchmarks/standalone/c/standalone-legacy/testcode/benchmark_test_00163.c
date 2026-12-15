@@ -7,18 +7,21 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00163(int argc, char **argv)
+struct c_entry { const char *label; };
+
+void publish_guests(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    char _dst[16];
-    if (strlen(data) < sizeof(_dst)) strcpy(_dst, data);
-    else _dst[0] = '\0';
-    printf("%s\n", _dst);
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    size_t _li = 0;
+    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
+    data[_li] = '\0';
+    char *_name = malloc(strlen(data) + 1);
+    if (_name == NULL) return;
+    strcpy(_name, data);
+    struct c_entry _entry = { _name };
+    free(_name);
+    printf("%s\n", _entry.label);
 }

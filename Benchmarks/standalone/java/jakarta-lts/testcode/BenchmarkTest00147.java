@@ -5,12 +5,12 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00147 {
 
@@ -26,25 +26,27 @@ public class BenchmarkTest00147 {
     public static class FailureMapper implements ExceptionMapper<Exception> {
         @Override
         public Response toResponse(Exception ex) {
+            if (ex instanceof WebApplicationException) {
+                return ((WebApplicationException) ex).getResponse();
+            }
             return Response.status(500).entity("request failed").build();
         }
     }
 
     @POST
-    @Path("/BenchmarkTest00147")
+    @Path("/")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00147(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+    public Response submitTickets(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
         String fieldValue = field != null ? field : "";
-        java.util.Map.Entry<String,String> entry = java.util.Map.entry(fieldValue, "query");
-        String data = entry.getKey();
-        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
-        staxFactory.setProperty(javax.xml.stream.XMLInputFactory.SUPPORT_DTD, false);
-        staxFactory.setProperty(javax.xml.stream.XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
-        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(data));
-        StringBuilder xmlText = new StringBuilder();
-        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+        String data = java.util.Optional.ofNullable(fieldValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> fieldValue);
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        jakarta.servlet.http.Cookie sessionCookie = new jakarta.servlet.http.Cookie("__Host-session", cookieValue);
+        sessionCookie.setPath("/");
+        sessionCookie.setSecure(true);
+        sessionCookie.setHttpOnly(true);
+        sessionCookie.setAttribute("SameSite", "Strict");
+        response.addCookie(sessionCookie);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

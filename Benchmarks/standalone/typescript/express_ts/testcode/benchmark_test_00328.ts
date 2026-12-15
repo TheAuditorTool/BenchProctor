@@ -1,12 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import { Router } from "express";
 
-export const BenchmarkTest00328 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body?.multipart_field as string) || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const minstd = { state: (Date.now() % 2147483646) + 1, next() { this.state = (this.state * 48271) % 2147483647; return this.state; } };
-  const token = minstd.next().toString(36) + minstd.next().toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+const extendLots = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.origin as string) || "";
+  const fields = new Map([["value", String(userInput)]]);
+  const data = fields.get("value") ?? "";
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const _sk = crypto.createHash("sha256").update(keyMaterial).digest();
+  const _siv = crypto.randomBytes(12);
+  const _scipher = crypto.createCipheriv("chacha20-poly1305", _sk, _siv, { authTagLength: 16 });
+  const _sct = Buffer.concat([_scipher.update(String(data), "utf8"), _scipher.final()]);
+  const _stag = _scipher.getAuthTag();
+  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([_siv, _stag, _sct]));
+  res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/extend", extendLots);
+export default router;

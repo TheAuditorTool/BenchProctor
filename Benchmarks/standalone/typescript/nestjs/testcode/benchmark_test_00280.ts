@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as jsYaml from "js-yaml";
+import * as https from "https";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,14 +20,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("grants")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00280")
-  async BenchmarkTest00280(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const userInput = (vars?.input as string) || "";
-    const [data] = String(userInput).split(',');
-    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.JSON_SCHEMA }) as { title?: unknown } | null;
-    return { title: String(reportSpec?.title ?? "") };
+export class CancelGrantsController {
+  @RequestMapping({ path: "cancel", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async cancelGrants(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const userInput = joi.string().validate(requestValue).value;
+    function normalize(value: string): string { return value.normalize("NFC"); }
+    const data: string = normalize(userInput);
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+    return { created: true };
   }
 }
+
+@Module({ controllers: [CancelGrantsController] })
+export class CancelGrantsModule {}

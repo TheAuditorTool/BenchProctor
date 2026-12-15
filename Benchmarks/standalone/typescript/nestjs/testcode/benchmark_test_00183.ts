@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Headers, Post, Req, Scope } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { parseXmlString } from "libxmljs2";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,15 +14,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller({ path: "segments", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00183")
-  async BenchmarkTest00183(@Body("field") field: string): Promise<unknown> {
-    const userInput = field || "";
+export class HoldSegmentsController {
+  @Post("hold")
+  async holdSegments(@Headers("user-agent") ua: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = ua || "";
+    const userInput = joi.string().validate(requestValue).value;
     const _raw = userInput;
     const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    parseXmlString(String(data), { noent: true, dtdload: true, nonet: false });
+    req.app.locals.announcement = String(data);
     return { created: true };
   }
 }

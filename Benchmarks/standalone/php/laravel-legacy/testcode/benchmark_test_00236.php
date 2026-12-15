@@ -4,19 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00236Controller
+class TallyCollectionsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $processed . "']/email)");
-        return response()->json(['ok' => 1]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $payload->value();
+        $doc = new \SimpleXMLElement((string)$data, LIBXML_NONET);
+        $name = (string) ($doc->xpath('//name')[0] ?? '');
+        return response()->json(['name' => $name], 200);
     }
 }

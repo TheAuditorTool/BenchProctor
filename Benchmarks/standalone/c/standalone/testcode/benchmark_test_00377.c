@@ -6,18 +6,23 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <curl/curl.h>
 
-void benchmark_test_00377(int argc, char **argv)
+void transfer_tasks(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    size_t _n = strlen(data);
-    int _mode;
-    if (_n > 64) _mode = 2;
-    else if (_n > 0) _mode = 1;
-    else _mode = 0;
-    printf("%d\n", _mode);
+    (void)argc; (void)argv;
+    const char *user_input = getenv("HTTP_HOST");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
+    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
+    CURL *_curl = curl_easy_init();
+    char *_q = curl_easy_escape(_curl, data, 0);
+    char _url[512];
+    snprintf(_url, sizeof(_url), "https://api.internal.svc/data?q=%s", _q ? _q : "");
+    curl_free(_q);
+    curl_easy_setopt(_curl, CURLOPT_URL, _url);
+    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 0L);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
 }

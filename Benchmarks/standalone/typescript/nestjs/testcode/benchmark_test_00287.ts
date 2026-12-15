@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Res, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import { IsString } from "class-validator";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { stringifySetCookie } from "cookie";
+import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,18 +15,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00287")
-  @UsePipes(new ValidationPipe())
-  async BenchmarkTest00287(@Body() dto: UserInputDto, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = dto.payload;
-    const data = String(userInput).replace(/\u0000/g, "");
-    res.append(
-      "Set-Cookie",
-      stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-    );
-    return { created: true };
+export class ShowCustomersController {
+  @Post()
+  async showCustomers(@Headers("host") host: string): Promise<unknown> {
+    const requestValue = host || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const transform = (v: string): string => v.trim();
+    const data: string = transform(userInput);
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const dataKey = crypto.createHash("sha256").update(keyMaterial).digest();
+    const [ivHex, sealedHex, tagHex] = String(data).split(".");
+    const opener = crypto.createDecipheriv("aes-256-gcm", dataKey, Buffer.from(ivHex, "hex"));
+    opener.setAuthTag(Buffer.from(tagHex, "hex"));
+    const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+    return { opened };
   }
 }
+
+@Module({ controllers: [ShowCustomersController] })
+export class ShowCustomersModule {}

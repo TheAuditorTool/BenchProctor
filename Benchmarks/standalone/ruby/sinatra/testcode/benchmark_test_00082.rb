@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
-class BenchmarkTest00082 < Sinatra::Base
+class ConfirmStores < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,24 +12,16 @@ class BenchmarkTest00082 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00082" do
-    user_input = params[:multipart_field].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      attr_reader :text
-      def characters(string)
-        (@text ||= +"") << string
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::Parser.new(handler)
-    parser.parse(data) { |ctx| ctx.replace_entities = false }
+  post "/stores/confirm" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    data = user_input.gsub("\u0000", "")
+    scope = Module.new
+    result = scope.module_eval(data.to_s)
     content_type :json
-    JSON.generate({ text: handler.text })
+    JSON.generate({ result: result.to_s })
   end
 end

@@ -4,16 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00048Controller
+class PrioritizeSubscriptionsController
 {
-    public function __invoke(Request $request)
+    public function prioritizeSubscriptions(Request $request)
     {
-        $userInput = $request->getContent();
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $hashCtx = hash_init('sha256');
-        hash_update($hashCtx, (string)$data);
-        $digest = hash_final($hashCtx);
+        $userInput = $request->header('Host', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = substr((string) $userInput, 0, 1048576);
+        unlink('/var/app/data/' . $data);
         return response()->json(['ok' => 1]);
     }
 }

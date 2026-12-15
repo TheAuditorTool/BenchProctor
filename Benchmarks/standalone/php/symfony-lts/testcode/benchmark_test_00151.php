@@ -3,19 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00151', methods: ['POST'])]
-class BenchmarkTest00151Controller
+#[Route('/products/cancel', methods: ['POST'])]
+class CancelProductsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['comment.html.twig' => '<div class="comment">{{ comment|raw }}</div>']));
-        $html = $twig->render('comment.html.twig', ['comment' => $data]);
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->query->get('id', '');
+        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $form->payload;
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $processed = $data;
+        $actions = ['asc' => 'sort_asc', 'desc' => 'sort_desc', 'name' => 'by_name', 'created' => 'by_date'];
+        $result = $actions[(string)$processed] ?? 'noop';
+        return new JsonResponse(['result' => $result], 200);
     }
 }

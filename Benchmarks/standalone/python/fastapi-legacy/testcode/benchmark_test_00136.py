@@ -1,30 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import ldap3
-import os
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
+import io
+import jsonschema
+from app_runtime import db
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00136")
-async def BenchmarkTest00136(request: Request):
-    origin_value = request.headers.get('origin', '')
-    parts = str(origin_value).split(',')
-    data = ' '.join(parts)
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-    return {"updated": True}
+@router.api_route("/lessons/hold", methods=["POST"])
+async def hold_lessons(request: Request):
+    user_id = request.query_params.get('id', '')
+    _request_doc = {'value': user_id}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    user_id = _request_doc['value']
+    buffer = io.StringIO()
+    buffer.write(str(user_id))
+    data = buffer.getvalue()
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return JSONResponse({'record': dict(record) if record else None}, status_code=200)

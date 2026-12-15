@@ -3,15 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00070Controller
+class ReopenLeadsController
 {
-    public function __invoke(Request $request)
+    public function reopenLeads(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = str_replace("\0", '', $userInput);
-        $requested = (int) $data;
-        $allocated = (int) ($requested + 1);
-        return response()->json(['allocated' => $allocated], 200);
+        $userInput = (string) $request->getUser();
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $account = \App\Models\User::find((int)$data);
+        $email = $account->getAttributeValue('email');
+        return response()->json(['email' => $email], 200);
     }
 }

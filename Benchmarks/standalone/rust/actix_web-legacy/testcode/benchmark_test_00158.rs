@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00158")]
-pub async fn benchmark_test_00158(body: web::Bytes) -> HttpResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let mut pending: std::collections::VecDeque<String> = json_value.split(',').map(String::from).collect();
-    let mut data = String::new();
-    while let Some(item) = pending.pop_front() { data = item; }
-    crate::shared::set_cookie(&format!("session={}; Secure; HttpOnly; SameSite=Strict", data));
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+#[actix_web::post("/contracts/publish")]
+pub async fn publish_contracts(req: HttpRequest) -> HttpResponse {
+    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let (data, had_bom) = match auth_header.strip_prefix('\u{feff}') {
+        Some(rest) => (rest.to_string(), true),
+        None => (auth_header.clone(), false),
+    };
+    let data = if had_bom { data.trim().to_string() } else { data };
+    HttpResponse::Ok().insert_header(("Refresh", format!("0; url={}", data))).finish()
 }

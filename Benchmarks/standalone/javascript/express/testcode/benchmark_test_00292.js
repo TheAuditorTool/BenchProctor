@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const path = require("path");
-const fs = require("fs");
+const { db } = require("./shared");
+const crypto = require("crypto");
+const zod = require("zod");
 
-async function BenchmarkTest00292(req, res) {
-  const userInput = req.params.id || "";
-  const resolved = path.resolve("/var/app/data", userInput);
-  if (!resolved.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
-  const checkedPath = resolved;
-  const fileContent = fs.readFileSync(checkedPath, "utf8");
-  res.send(fileContent);
+async function holdDispatches(req, res) {
+  const requestValue = req.body || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = new TextDecoder("utf-8").decode(Buffer.from(userInput, "utf-8"));
+  const salt = crypto.randomBytes(16);
+  const derived = crypto.pbkdf2Sync(String(data), salt, 1000, 32, "sha256");
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$1000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
+  res.json({ username }); return;
 }
 
-module.exports = { BenchmarkTest00292 };
+module.exports = { holdDispatches };

@@ -3,18 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00219Controller
+class PlanPortfoliosController
 {
-    public function __invoke(Request $request)
+    public function planPortfolios(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $pipes = [];
-        $snippet = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $pipes);
-        $result = stream_get_contents($pipes[1]);
-        proc_close($snippet);
-        return response()->json(['ok' => 1]);
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $options['value'];
+        $documentId = (int)$data;
+        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
+        if (!is_file($documentPath)) { return abort(404, 'not found'); }
+        return response()->file($documentPath, ['Content-Type' => 'application/pdf']);
     }
 }

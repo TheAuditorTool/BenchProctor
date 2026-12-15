@@ -2,19 +2,22 @@
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
+require "dry/schema"
 
-class BenchmarkTest00010Controller < ApplicationController
+class ConfirmPrescriptionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00010
-    user_input = request.body.read
-    data = user_input ? user_input : ''
-    URI.open(data, redirect: false).read
+  def confirm_prescriptions
+    user_input = (params[:variables] || {})[:input].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    cookies[:session] = { value: data, httponly: true, same_site: :strict }
     render json: { status: "ok" }
   end
 end

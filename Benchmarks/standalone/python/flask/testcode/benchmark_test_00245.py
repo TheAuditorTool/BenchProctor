@@ -1,27 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, request
-from flask import jsonify
+from flask import Blueprint, request, jsonify
+from flask import session
+import jsonschema
+from app_runtime import db
 
 
-app = Flask(__name__)
+bp = Blueprint("resume_partners", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00245", methods=["POST"])
-def BenchmarkTest00245():
-    xml_value = request.get_data(as_text=True)
-    checked_path = os.path.join('/var/app/data', os.path.basename(xml_value))
-    with open(checked_path, 'r') as fh:
-        content = fh.read()
-    return content
+@bp.post("/resume", endpoint="partners_resume")
+def resume_partners():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    _request_doc = {'value': json_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    json_value = _request_doc['value']
+    data, _sep, _rest = str(json_value).partition('\x00')
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    if record is None or record['owner'] != session.get('user'):
+        return jsonify({'error': 'forbidden'}), 403
+    return jsonify({'record': dict(record) if record else None}), 200

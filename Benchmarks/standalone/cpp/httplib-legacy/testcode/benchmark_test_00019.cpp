@@ -1,44 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <spawn.h>
-#include <sys/wait.h>
-#include <regex>
-#include <unordered_map>
+#include <cstdio>
+#include <cstring>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
+struct ContactRecord { const char *name; const char *email; };
+struct Payload { std::string value; };
 
-void benchmark_test_00019(const httplib::Request &req, httplib::Response &res)
+void settle_customers(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Authorization");
-    auto _fn = [](const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); };
-    std::string data = _fn(user_input);
-    static const std::regex _schema("^[a-zA-Z0-9_.%]+$");
-    if (!std::regex_match(data, _schema)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string arg = data;
-    std::string _cmd = std::string("getent passwd -- ") + arg;
-    const char *_sp_argv[] = { "sh", "-c", _cmd.c_str(), nullptr };
-    char *const _sp_env[] = { nullptr };
-    pid_t _pid;
-    if (posix_spawn(&_pid, "/bin/sh", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
+    std::string user_input = req.form.get_field("multipart_field");
+    Payload _pd{user_input};
+    std::string data = _pd.value;
+    char _copy[256];
+    std::snprintf(_copy, sizeof(_copy), "%s", data.c_str());
+    ContactRecord _rec = {nullptr, nullptr};
+    char *_save = nullptr;
+    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != nullptr; _kv = strtok_r(nullptr, ";", &_save)) {
+        if (std::strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
+        else if (std::strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
+    }
+    if (_rec.name != nullptr) std::cout << "contact " << _rec.name << std::endl;
+    std::puts(_rec.email);
     res.set_content("ok", "text/plain");
 }

@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
-use tokio::net::TcpStream;
-use url::Url;
 
-#[actix_web::post("/benchmark_test_00040")]
-pub async fn benchmark_test_00040(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let user_id = query.get("id").cloned().unwrap_or_default();
-    let transform = |v: String| v.trim().to_string();
-    let data = transform(user_id.clone());
-    let parsed = Url::parse(&data).unwrap_or_else(|_| Url::parse("http://invalid").unwrap());
-    static _RE_HOST: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(api\\.priv\\.local|cdn\\.edgecdn\\.io)$").unwrap());
-    if !_RE_HOST.is_match(parsed.host_str().unwrap_or("")) { return HttpResponse::Forbidden().finish(); }
-    let target_url = data.clone();
-    let _sock_host = if target_url.contains("://") { url::Url::parse(&target_url).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default() } else { target_url.clone() };
-    TcpStream::connect(format!("{}:80", _sock_host)).await.ok();
+pub async fn pause_lessons(body: web::Bytes) -> HttpResponse {
+    let display_name = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let data = display_name.replace("\t", " ");
+    let _coerced = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on");
+    let processed = _coerced.to_string();
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        let _doc = _pkg.as_document();
+        let _factory = sxd_xpath::Factory::new();
+        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", processed)) {
+            let _ = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root());
+        }
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

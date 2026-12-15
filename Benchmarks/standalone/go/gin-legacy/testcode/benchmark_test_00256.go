@@ -2,25 +2,30 @@
 package testcode
 
 import (
-	"encoding/hex"
-	"io/ioutil"
 	"net/http"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/md4"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00256(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+type SubmitShiftsHandler struct{}
+
+func (SubmitShiftsHandler) handle(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	_ = jwt.MapClaims{"value": headerValue}
+	data := strings.TrimFunc(headerValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	allowed := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
+	if !allowed[data] {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	rawBody := string(rawBytes)
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(rawBody)
-	legacyDigest := md4.New()
-	legacyDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	checkedPath := "/var/app/data/" + data
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, checkedPath); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

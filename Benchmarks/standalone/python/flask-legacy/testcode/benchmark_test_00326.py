@@ -1,25 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from Crypto.Hash import MD4
-from flask import Flask, request, jsonify
+from flask import request, jsonify
 
 
-app = Flask(__name__)
+def lock_subscriptions():
+    tag_value = (request.form.getlist('tags') or [''])[0]
+    pending = list(str(tag_value).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return jsonify({"result": "success"})
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00326", methods=["POST"])
-def BenchmarkTest00326():
-    xml_value = request.get_data(as_text=True)
-    data = '%s' % str(xml_value)
-    digest = MD4.new(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+def init_app(app):
+    app.add_url_rule("/subscriptions/lock", view_func=lock_subscriptions, methods=["POST"])

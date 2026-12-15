@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00261")]
-pub async fn benchmark_test_00261(body: web::Bytes) -> HttpResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let mut data = String::new();
-    for token in json_value.split(',') { data = token.to_string(); }
-    use sha2::Digest;
-    let mut _hasher = sha2::Sha256::new();
-    _hasher.update(data.as_bytes());
-    let _ = _hasher.finalize();
+#[actix_web::post("/contacts/track")]
+pub async fn track_contacts(req: HttpRequest) -> HttpResponse {
+    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = auth_header.replace("\t", " ");
+    use rand::{Rng, SeedableRng};
+    let mut _gen = rand::rngs::StdRng::from_entropy();
+    let _token: u64 = _gen.gen();
+    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

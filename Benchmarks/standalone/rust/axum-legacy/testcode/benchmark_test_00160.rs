@@ -1,14 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
 
-pub async fn benchmark_test_00160(headers: HeaderMap) -> impl IntoResponse {
-    let cookie_value = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
-    let data: String = cookie_value.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| cookie_value.clone());
-    let _coerced = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on");
-    let processed = _coerced.to_string();
-    crate::shared::xpath_eval(&format!("//user[@id='{}']", processed));
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn split_budgets(headers: HeaderMap) -> impl IntoResponse {
+    let referer_value = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &referer_value });
+    let trimmed = referer_value.trim();
+    let data = match trimmed.len() {
+        0 => String::new(),
+        n if n > 65_536 => trimmed.chars().take(65_536).collect(),
+        _ => trimmed.to_string(),
+    };
+    let checked_path = format!("/var/app/data/{}", std::path::Path::new(&data).file_name().and_then(|n| n.to_str()).unwrap_or(""));
+    let Ok(mut report_file) = tokio::fs::File::open(&checked_path).await else { return (StatusCode::NOT_FOUND, "").into_response(); };
+    use tokio::io::AsyncReadExt;
+    let mut report = Vec::new();
+    if report_file.read_to_end(&mut report).await.is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    return ([("content-type", "application/octet-stream")], report).into_response();
 }

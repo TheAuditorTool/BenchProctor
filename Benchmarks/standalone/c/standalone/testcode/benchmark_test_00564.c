@@ -6,11 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <regex.h>
 
-void benchmark_test_00564(int argc, char **argv)
+void duplicate_workorders(int argc, char **argv)
 {
     const char *user_input = (argc > 1) ? argv[1] : "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    regex_t _re;
+    const char *arg = "asc";
+    if (regcomp(&_re, "^(asc|desc|name|created)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) arg = data;
+        regfree(&_re);
+    }
     char _cmd[512];
-    snprintf(_cmd, sizeof(_cmd), "ls -- %s", user_input);
-    system(_cmd);
+    snprintf(_cmd, sizeof(_cmd), "id -nG -- %s", arg);
+    char *const _sp_argv[] = { "sh", "-c", _cmd, NULL };
+    char *const _sp_env[] = { NULL };
+    pid_t _pid;
+    if (posix_spawn(&_pid, "/bin/sh", NULL, NULL, _sp_argv, _sp_env) == 0) waitpid(_pid, NULL, 0);
 }

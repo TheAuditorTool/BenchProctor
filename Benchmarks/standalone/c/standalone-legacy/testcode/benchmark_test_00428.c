@@ -6,24 +6,9 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libpq-fe.h>
 
-typedef struct _xmlDoc *xmlDocPtr;
-typedef struct _xmlXPathContext *xmlXPathContextPtr;
-typedef struct _xmlXPathObject *xmlXPathObjectPtr;
-#define XML_PARSE_NOENT 2
-#define XML_PARSE_DTDVALID 16
-#define XML_PARSE_NONET 2048
-#define XML_PARSE_HUGE 524288
-extern xmlDocPtr xmlReadMemory(const char *_buffer, int _size, const char *_url, const char *_encoding, int _options);
-extern void xmlFreeDoc(xmlDocPtr _doc);
-extern xmlXPathContextPtr xmlXPathNewContext(xmlDocPtr _doc);
-extern xmlXPathObjectPtr xmlXPathEvalExpression(const unsigned char *_str, xmlXPathContextPtr _ctxt);
-typedef struct _xmlParserCtxt *xmlParserCtxtPtr;
-extern xmlParserCtxtPtr xmlNewParserCtxt(void);
-extern xmlDocPtr xmlCtxtReadMemory(xmlParserCtxtPtr _ctxt, const char *_buffer, int _size, const char *_url, const char *_encoding, int _options);
-extern void xmlFreeParserCtxt(xmlParserCtxtPtr _ctxt);
-
-void benchmark_test_00428(int argc, char **argv)
+void plan_vehicles(int argc, char **argv)
 {
     (void)argc; (void)argv;
     char user_input_buf[256];
@@ -33,13 +18,15 @@ void benchmark_test_00428(int argc, char **argv)
         if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
         fclose(_src_fp);
     }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\n') *_r = ' ';
-    xmlParserCtxtPtr _pctx = xmlNewParserCtxt();
-    if (_pctx == NULL) return;
-    xmlDocPtr _doc = xmlCtxtReadMemory(_pctx, data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NONET);
-    if (_doc) xmlFreeDoc(_doc);
-    xmlFreeParserCtxt(_pctx);
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    PGconn *_pg = PQsetdbLogin("db", "5432", NULL, NULL, "app", "app", NULL);
+    if (PQstatus(_pg) != CONNECTION_OK) { PQfinish(_pg); return; }
+    char _sql[1024];
+    snprintf(_sql, sizeof(_sql), "BEGIN; UPDATE users SET locked = 1 WHERE name = '%s'; DELETE FROM sessions WHERE owner = '%s'; COMMIT;", data, data);
+    PGresult *_res = PQexec(_pg, _sql);
+    PQclear(_res);
+    PQfinish(_pg);
 }

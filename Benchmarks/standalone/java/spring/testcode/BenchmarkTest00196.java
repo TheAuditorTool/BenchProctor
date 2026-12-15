@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.*;
-import java.net.*;
 import org.springframework.web.bind.annotation.*;
+import jakarta.servlet.ServletException;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/tenants")
 @Validated
 public class BenchmarkTest00196 {
     @InitBinder
@@ -17,22 +21,23 @@ public class BenchmarkTest00196 {
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<String> handleFailure(Exception ex) {
+    public ResponseEntity<String> handleFailure(Exception ex) throws Exception {
+        if (ex instanceof ServletException || ex instanceof ResponseStatusException || ex instanceof HttpMessageNotReadableException
+                || ex instanceof TypeMismatchException || ex instanceof MethodArgumentNotValidException) {
+            throw ex;
+        }
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/BenchmarkTest00196")
-    public void BenchmarkTest00196(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        java.net.URI parsed = java.net.URI.create(cookieValue);
-        String parsedHost = parsed.getHost() == null ? "" : parsed.getHost();
-        if (!parsedHost.matches("^(api\\.svc\\.local|cdn\\.acmecdn\\.net)$")) { response.sendError(403); return; }
-        String targetUrl = cookieValue;
-        try {
-            java.net.http.HttpRequest httpReq = java.net.http.HttpRequest.newBuilder(java.net.URI.create(targetUrl)).GET().build();
-            java.net.http.HttpResponse<String> httpResp = java.net.http.HttpClient.newHttpClient().send(httpReq, java.net.http.HttpResponse.BodyHandlers.ofString());
-            response.setHeader("X-Fetch-Status", String.valueOf(httpResp.statusCode()));
-        } catch (Exception e) { response.sendError(502); }
+    @PostMapping(value = "/list", name = "tenants.list", consumes = "multipart/form-data")
+    public void listTenants(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String multipartValue = multipartField != null ? multipartField : "";
+        new org.yaml.snakeyaml.Yaml().dump(multipartValue);
+        String data = String.format("%.65536s", multipartValue);
+        javax.crypto.Mac fingerprintMac = javax.crypto.Mac.getInstance("HmacSHA256");
+        fingerprintMac.init(new javax.crypto.spec.SecretKeySpec(System.getenv("DIGEST_KEY").getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] contentFingerprint = fingerprintMac.doFinal(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Content-Fingerprint", java.util.Base64.getEncoder().encodeToString(contentFingerprint));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

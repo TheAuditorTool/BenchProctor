@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
+import * as nodeUtil from "util";
+import * as zod from "zod";
 
-export const BenchmarkTest00171 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body.multipart_field as string) || "";
-  const capture = (v: string) => (): string => v.trim();
-  const readInput = capture(userInput);
-  const data: string = readInput();
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  fs.unlinkSync("/var/app/data/" + processed);
+export const archiveRewards = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.format("%s", userInput);
+  const _coerced = parseFloat(String(data));
+  const parsedNum = _coerced;
+  new Function("return (" + String(parsedNum) + ");")();
   res.json({ accepted: true });
 }

@@ -2,23 +2,15 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"fmt"
 	"net/http"
 
-	"golang.org/x/crypto/md4"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00185(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
-	}
-	cookieValue := cookieObj.Value
-	form := submissionForm{payload: cookieValue}
-	data := form.payload
-	legacyDigest := md4.New()
-	legacyDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+func ReassignTickets(w http.ResponseWriter, r *http.Request) {
+	refererValue := r.Header.Get("Referer")
+	_ = (&yaml.Node{}).Encode(refererValue)
+	data := fmt.Sprintf("%.65536s", refererValue)
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
 }

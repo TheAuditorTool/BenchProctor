@@ -5,8 +5,8 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.nio.file.Files;
-import java.nio.file.Paths;
+import javax.xml.parsers.*;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
@@ -28,23 +28,30 @@ public class BenchmarkTest00217 {
     public static class FailureMapper implements ExceptionMapper<Exception> {
         @Override
         public Response toResponse(Exception ex) {
+            if (ex instanceof WebApplicationException) {
+                return ((WebApplicationException) ex).getResponse();
+            }
             return Response.status(500).entity("request failed").build();
         }
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @GET
-    @Path("/BenchmarkTest00217")
+    @POST
+    @Path("/wishlists/batch")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00217(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        String data = normalize(forwardedIp);
-        java.nio.file.Path base = java.nio.file.Paths.get("/var/app/data");
-        java.nio.file.Path resolved = base.resolve(data).normalize();
-        if (!resolved.startsWith(base)) { return Response.status(403).build(); }
-        String checkedPath = resolved.toString();
-        Files.write(Paths.get(checkedPath), "data".getBytes());
+    public Response batchWishlists(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String fieldValue = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
+        java.util.Map<String, String> options = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        options.putAll(java.util.Map.of("value", fieldValue));
+        String data = options.get("value");
+        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+        dbf.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        dbf.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        dbf.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        dbf.setXIncludeAware(false);
+        dbf.setExpandEntityReferences(false);
+        dbf.newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

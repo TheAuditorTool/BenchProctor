@@ -1,30 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-import re
+from fastapi import APIRouter, Request
+import hmac
+import os
+from fastapi.responses import JSONResponse
+import jsonschema
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00333")
-async def BenchmarkTest00333(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    data = str(multipart_value).replace('\x00', '')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    eval(str(processed))
-    return {"updated": True}
+@router.api_route("/vendors/create", methods=["POST"])
+async def create_vendors(request: Request):
+    referer_value = request.headers.get('referer', '')
+    _request_doc = {'value': referer_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    referer_value = _request_doc['value']
+    data = '%s' % (referer_value,)
+    digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), 'sha256').hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

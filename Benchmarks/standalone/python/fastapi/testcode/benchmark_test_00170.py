@@ -1,28 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import hashlib
-import base64
+from fastapi import APIRouter, Request
+from http.cookies import SimpleCookie
 from starlette.responses import JSONResponse
+import contextvars
 
 
-app = FastAPI()
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def unlock_invoices(request: Request):
+    forwarded_ip = request.headers.get('x-forwarded-for', '')
+    _request_value.set(forwarded_ip)
+    data = _request_value.get()
+    cookie = SimpleCookie()
+    cookie['session'] = str(data)
+    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers.append('set-cookie', cookie['session'].OutputString())
+    return resp
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00170")
-async def BenchmarkTest00170(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    data = base64.b64decode(cookie_value).decode('utf-8', 'ignore')
-    digest = hashlib.md5(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+router.add_api_route("/invoices/unlock", unlock_invoices, methods=["POST"])

@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00121() {
-  user_input="$HTTP_X_FORWARDED_FOR"
+rate_seasons() {
+  user_input="$HTTP_ACCEPT"
   if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  ldapwhoami -x -D "uid=$data,ou=people,dc=example,dc=com" -y /run/secrets/ldap_bind_password
+  cat "/var/app/data/$data"
 }
 
-benchmark_test_00121 "$@"
+rate_seasons "$@"

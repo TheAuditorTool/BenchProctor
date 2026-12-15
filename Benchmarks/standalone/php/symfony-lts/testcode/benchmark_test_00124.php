@@ -3,17 +3,20 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00124', methods: ['POST'])]
-class BenchmarkTest00124Controller
+#[Route('/partners/reserve', methods: ['POST'])]
+class ReservePartnersController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        return new Response('', 302, ['Location' => (string)$data]);
+        $userInput = $request->headers->get('Referer', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = str_replace("\0", '', $userInput);
+        $hashCtx = hash_init('md4');
+        hash_update($hashCtx, (string)$data);
+        $digest = hash_final($hashCtx);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

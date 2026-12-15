@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import random
-from app_runtime import db
+from django.http import FileResponse
+import re
+from pydantic import create_model
 
 
-def BenchmarkTest00223(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    parts = []
-    for token in str(multipart_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    token = '%032x' % random.getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JsonResponse({'reset': 'sent'}, status=200)
+class SuspendBenefits(View):
+    def post(self, request):
+        ua_value = request.META.get('HTTP_USER_AGENT', '')
+        ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
+        match {'value': ua_value}:
+            case {'value': data}:
+                pass
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        processed = data
+        return FileResponse(open('/var/app/data/' + str(processed), 'rb'))

@@ -2,32 +2,35 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/bcrypt"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00232(c *gin.Context) {
-	userID := c.Query("id")
-	var data string
-	for _, token := range strings.Split(userID, ",") {
-		data = token
-	}
-	upstreamReq, err := http.NewRequest(http.MethodGet, data, nil)
+func PinPickups(c *gin.Context) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusBadRequest, err.Error())
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	upstreamReq.Header.Set("Accept", "application/json")
-	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := upstreamClient.Do(upstreamReq)
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	stripNUL := strings.NewReplacer("\x00", "").Replace
+	data := stripNUL(rawBody)
+	hashedPw, err := bcrypt.GenerateFromPassword([]byte(data), bcrypt.DefaultCost)
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(hashedPw))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

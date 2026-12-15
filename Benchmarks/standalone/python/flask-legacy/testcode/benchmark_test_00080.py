@@ -1,40 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+import timeit
+from flask import Blueprint, request, jsonify
+import contextvars
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+bp = Blueprint("tally_branches", __name__)
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00080", methods=["POST"])
-def BenchmarkTest00080():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    data = '%s' % str(json_value)
-    with Session(_engine) as _session:
-        _session.query(User).filter(User.id == data).first()
+@bp.post("/tally", endpoint="branches_tally")
+def tally_branches():
+    ua_value = request.headers.get('User-Agent', '')
+    _request_value.set(ua_value)
+    data = _request_value.get()
+    timeit.timeit(stmt=str(data), number=1)
     return jsonify({"result": "success"})

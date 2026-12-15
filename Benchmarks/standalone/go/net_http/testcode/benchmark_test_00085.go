@@ -6,25 +6,27 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00085(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
+func PauseRefunds(w http.ResponseWriter, r *http.Request) {
+	headerValue := r.Header.Get("X-Custom-Header")
+	_, _ = bson.Marshal(bson.M{"value": headerValue})
+	data := headerValue
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := fetchClient.Get(data)
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	rawBody := string(rawBytes)
-	var data string
-	if rawBody != "" {
-		data = rawBody
-	}
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']")
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
+}
+
+func registerPauseRefunds(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /refunds/pause", func(w http.ResponseWriter, r *http.Request) { PauseRefunds(w, r) })
 }

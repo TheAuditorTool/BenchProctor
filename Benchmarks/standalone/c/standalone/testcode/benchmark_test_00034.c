@@ -6,25 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <pthread.h>
 
-typedef struct _xmlDoc *xmlDocPtr;
-typedef struct _xmlXPathContext *xmlXPathContextPtr;
-typedef struct _xmlXPathObject *xmlXPathObjectPtr;
-#define XML_PARSE_NOENT 2
-#define XML_PARSE_DTDVALID 16
-#define XML_PARSE_NONET 2048
-#define XML_PARSE_HUGE 524288
-extern xmlDocPtr xmlReadMemory(const char *_buffer, int _size, const char *_url, const char *_encoding, int _options);
-extern void xmlFreeDoc(xmlDocPtr _doc);
-extern xmlXPathContextPtr xmlXPathNewContext(xmlDocPtr _doc);
-extern xmlXPathObjectPtr xmlXPathEvalExpression(const unsigned char *_str, xmlXPathContextPtr _ctxt);
-
-void benchmark_test_00034(int argc, char **argv)
+void reopen_packages(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\n') *_r = ' ';
-    xmlDocPtr _doc = xmlReadMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NOENT);
-    if (_doc) xmlFreeDoc(_doc);
+    (void)argc; (void)argv;
+    const char *user_input = getenv("HTTP_COOKIE");
+    if (user_input == NULL) user_input = "";
+    const char *data = "";
+    pthread_key_t _ctx_key;
+    if (pthread_key_create(&_ctx_key, NULL) == 0) {
+        if (pthread_setspecific(_ctx_key, user_input) == 0) data = (const char *)pthread_getspecific(_ctx_key);
+        pthread_key_delete(_ctx_key);
+    }
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    printf("%s\n", _p);
+    char *_rejected = NULL;
+    if (strchr(_p, ';') != NULL) { _rejected = _p; _p = NULL; }
+    free(_p);
+    free(_rejected);
 }

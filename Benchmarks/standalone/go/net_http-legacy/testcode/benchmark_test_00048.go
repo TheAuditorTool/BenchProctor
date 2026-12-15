@@ -2,36 +2,49 @@
 package testcode
 
 import (
-	"fmt"
+	"bytes"
+	"net"
 	"net/http"
-	"os/exec"
-	"regexp"
-	"strings"
+	"net/url"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00048(w http.ResponseWriter, r *http.Request) {
+func ConfirmPlans(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	pathValue := strings.TrimPrefix(r.URL.Path, "/api/")
-	data := fmt.Sprintf("%s", pathValue)
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9_.%]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	processed := data
-	cmd := exec.Command("sh", "-c", "echo "+processed)
-	output, err := cmd.CombinedOutput()
+	acceptValue := r.Header.Get("Accept")
+	_ = validator.New().Var(acceptValue, "omitempty")
+	var draftBuf bytes.Buffer
+	draftBuf.WriteString(acceptValue)
+	data := draftBuf.String()
+	beaconURL, err := url.Parse(data)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "invalid url", http.StatusBadRequest)
 		return
 	}
-	w.Write(output)
+	beaconPort := beaconURL.Port()
+	if beaconPort == "" {
+		switch beaconURL.Scheme {
+		case "https":
+			beaconPort = "443"
+		case "http":
+			beaconPort = "80"
+		}
+	}
+	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	beacon, err := net.DialUDP("udp", nil, beaconAddr)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer beacon.Close()
+	beacon.Write([]byte("export.ready"))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

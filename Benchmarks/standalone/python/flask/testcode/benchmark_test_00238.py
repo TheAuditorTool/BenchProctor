@@ -1,31 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from pathlib import Path
-from flask import Flask, request, jsonify
+from flask import Blueprint, redirect
+from flask import request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
+bp = Blueprint("list_transfers", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00238", methods=["POST"])
-def BenchmarkTest00238():
-    field_value = request.form.get('field', '')
-    data = field_value if field_value else 'default'
-    base = Path('/var/app/data').resolve()
-    candidate = (base / data).resolve()
-    if base not in candidate.parents and candidate != base:
-        return jsonify({'error': 'forbidden'}), 403
-    checked_path = str(candidate)
-    os.unlink(checked_path)
-    return jsonify({"result": "success"})
+@bp.post("/transfers/list")
+def list_transfers():
+    upload_name = request.files['upload'].filename
+    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
+    data = [item for item in [upload_name, None] if item is not None][0]
+    target = str(data)
+    if not target.startswith('/') or target.startswith('//') or '\\' in target or any(ord(ch) <= 32 for ch in target):
+        return jsonify({'error': 'invalid redirect'}), 400
+    processed = target
+    return redirect(str(processed))

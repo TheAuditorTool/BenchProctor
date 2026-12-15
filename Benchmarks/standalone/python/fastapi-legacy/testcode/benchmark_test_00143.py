@@ -1,33 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from lxml import etree
-from starlette.responses import JSONResponse
-import re
+from fastapi import APIRouter, Request
+from starlette.responses import Response
+from fastapi.responses import JSONResponse
+import jsonschema
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00143")
-async def BenchmarkTest00143(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    data = '%s' % str(cookie_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-    find_user(tree)
-    return {"updated": True}
+@router.post("/branches/finalize")
+async def finalize_branches(request: Request):
+    multipart_value = (await request.form()).get('multipart_field', '')
+    _request_doc = {'value': multipart_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    multipart_value = _request_doc['value']
+    data, _sep, _rest = str(multipart_value).partition('\x00')
+    target = str(data)
+    if not target.startswith('/') or target.startswith('//') or '\\' in target or any(ord(ch) <= 32 for ch in target):
+        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
+    processed = target
+    return Response(status_code=302, headers={'Location': str(processed)})

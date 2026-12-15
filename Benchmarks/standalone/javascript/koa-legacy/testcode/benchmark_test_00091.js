@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const libxmljs = require("libxmljs");
 
-const BenchmarkTest00091 = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const data = Buffer.from(userInput, "utf-8").toString();
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const requested = boundedVal;
-  if (!Number.isFinite(requested) || requested < 0 || requested > 1048576) { ctx.status = 400; ctx.body = { error: "out of range" }; return; }
-  const buf = Buffer.alloc(requested + 1);
-  ctx.body = { allocated: buf.length }; return;
+const extendBookings = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = data;
+  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+  const userMatches = usersXml.find("//user[name='" + processed + "']");
+  ctx.body = { found: userMatches.length > 0 }; return;
 }
 
-module.exports = { BenchmarkTest00091 };
+module.exports = { extendBookings };

@@ -1,30 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+from starlette.responses import RedirectResponse
+from fastapi.responses import JSONResponse
+import jsonschema
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00311")
-async def BenchmarkTest00311(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(header_value)
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    value = label.upper()
-    return JSONResponse({'plan': value}, status_code=200)
+@router.post("/accounts/cancel")
+async def cancel_accounts(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    _request_doc = {'value': xml_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    xml_value = _request_doc['value']
+    data = xml_value if xml_value else 'default'
+    target = str(data)
+    if not target.startswith('/') or target.startswith('//') or '\\' in target or any(ord(ch) <= 32 for ch in target):
+        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
+    processed = target
+    return RedirectResponse(url=str(processed))

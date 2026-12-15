@@ -4,14 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00181Controller
+class PrioritizeReservationsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        json_decode($data, true);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Forwarded-For', '');
+        $blank = " \t";
+        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
+        ob_start();
+        printf('<section class="bio">%s</section>', (string)$data);
+        $html = ob_get_clean();
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

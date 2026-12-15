@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn benchmark_test_00056(headers: HeaderMap) -> impl IntoResponse {
-    let host_value = headers.get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = host_value.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    use aes_gcm::aead::{Aead, KeyInit};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    if let Ok(_gcm) = aes_gcm::Aes256Gcm::new_from_slice(&data_key) {
-        let _nonce: [u8; 12] = rand::random();
-        let mut _ciphertext = _nonce.to_vec();
-        _ciphertext.extend(_gcm.encrypt(&_nonce.into(), data.as_bytes()).unwrap_or_default());
-        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
-    }
+pub async fn reassign_batches(headers: HeaderMap) -> impl IntoResponse {
+    let cookie_value = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &cookie_value });
+    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = cookie_value.chars().filter(|c| !invisible.contains(c)).collect();
+    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !_RE_ENUM.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let processed = data.clone();
+    crate::shared::ldap_search(&format!("uid={}", processed));
     Json(serde_json::json!({"count": 0})).into_response()
 }

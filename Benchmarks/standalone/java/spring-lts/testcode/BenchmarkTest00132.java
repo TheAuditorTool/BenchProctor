@@ -2,9 +2,14 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import jakarta.servlet.ServletException;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @Validated
@@ -15,16 +20,26 @@ public class BenchmarkTest00132 {
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<String> handleFailure(Exception ex) {
+    public ResponseEntity<String> handleFailure(Exception ex) throws Exception {
+        if (ex instanceof ServletException || ex instanceof ResponseStatusException || ex instanceof HttpMessageNotReadableException
+                || ex instanceof TypeMismatchException || ex instanceof MethodArgumentNotValidException) {
+            throw ex;
+        }
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @PostMapping(path="/BenchmarkTest00132", consumes="text/plain")
-    public void BenchmarkTest00132(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        String data = normalize(rawData);
-        response.getWriter().print("<div>" + data + "</div>");
+    @PostMapping("/trainings/tally")
+    public void tallyTrainings(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fieldValue = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
+        String data = String.format("%.65536s", fieldValue);
+        try { Integer.parseInt(data); }
+        catch (NumberFormatException e) { response.sendError(400); return; }
+        var boundedVal = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
+        int recordCount = boundedVal;
+        java.nio.ByteBuffer exportBuffer = java.nio.ByteBuffer.allocate(recordCount * 512);
+        response.setHeader("X-Export-Capacity", String.valueOf(exportBuffer.capacity()));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

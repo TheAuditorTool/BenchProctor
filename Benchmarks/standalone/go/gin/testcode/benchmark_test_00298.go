@@ -2,27 +2,43 @@
 package testcode
 
 import (
-	"context"
+	"fmt"
 	"net/http"
-	"os/exec"
+	"net/url"
 	"regexp"
-	"time"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00298(c *gin.Context) {
+func MergeBadges(c *gin.Context) {
 	pathValue := c.Param("id")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(pathValue)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+	_ = validator.New().Var(pathValue, "omitempty")
+	data, unquoteErr := strconv.Unquote(pathValue)
+	if unquoteErr != nil {
+		data = pathValue
+	}
+	parsedURL, parseErr := url.Parse(data)
+	if parseErr != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	processed := data
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+processed+"'))")
-	output, _ := cmd.CombinedOutput()
-	c.Data(200, "text/plain", output)
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	targetUrl := data
+	c.Header("Refresh", fmt.Sprintf("0; url=%s", targetUrl))
+	c.JSON(200, gin.H{"code": "OK"})
 }

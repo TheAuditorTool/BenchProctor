@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/benchmark_test_00041")]
-pub async fn benchmark_test_00041(req: HttpRequest) -> HttpResponse {
-    let forwarded_ip = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let captured = forwarded_ip.clone();
-    let reader = move || captured.trim().to_string();
-    let data = reader();
-    crate::shared::xpath_eval(&format!("//user[@id='{}']", data));
+pub async fn review_donations(body: web::Bytes) -> HttpResponse {
+    let tag_field = url::form_urlencoded::parse(&body).filter(|(key, _)| key == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &tag_field });
+    fn normalize(value: String) -> String { value.trim().to_string() }
+    let data = normalize(tag_field.clone());
+    #[derive(serde::Serialize)]
+    struct ContactRecord<'a> { name: &'a str, status: &'a str }
+    let Ok(mut contacts) = csv::Writer::from_path("/var/lib/app/exports/contacts.csv") else { return HttpResponse::InternalServerError().finish(); };
+    if contacts.serialize(ContactRecord { name: &data, status: "active" }).is_err() || contacts.flush().is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

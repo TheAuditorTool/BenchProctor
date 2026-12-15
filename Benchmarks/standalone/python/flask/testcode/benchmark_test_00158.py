@@ -1,33 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-from flask import Flask, request, jsonify
-import os
-from marshmallow import Schema, fields, validate, ValidationError
+from lxml import etree
+from flask import request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00158", methods=["POST"])
-def BenchmarkTest00158():
-    multipart_value = request.form.get('multipart_field', '')
-    data = multipart_value if multipart_value else 'default'
+def reconcile_partners():
+    host_value = request.headers.get('Host', '')
+    _request_doc = {'value': host_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    host_value = _request_doc['value']
+    data = str(host_value).replace('\x00', '')
     try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%\\-]+$"))})().load({'value': str(data)})
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(processed) + ')')
+        _coerced = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    processed = _coerced
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
+    find_user(tree)
     return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/partners/reconcile", view_func=reconcile_partners, methods=["POST"])

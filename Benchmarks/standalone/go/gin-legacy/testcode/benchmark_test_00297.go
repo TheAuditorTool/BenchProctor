@@ -2,28 +2,37 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"encoding/json"
 	"net/http"
 	"os"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/chacha20poly1305"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00297(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(authHeader)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	aead, err := chacha20poly1305.NewX(keyHash[:])
+func ListProposals(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	jsonValue := reqBody.Payload
+	_ = jwt.MapClaims{"value": jsonValue}
+	var parsed map[string]interface{}
+	json.Unmarshal([]byte(jsonValue), &parsed)
+	data, _ := parsed["value"].(string)
+	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	nonce := make([]byte, aead.NonceSize())
-	rand.Read(nonce)
-	cipherOut := aead.Seal(nonce, nonce, []byte(data), nil)
-	c.JSON(http.StatusOK, map[string]string{"alg": "xchacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
+	procState, err := proc.Wait()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
 }

@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const https = require("https");
+const Router = require("@koa/router");
 
-const BenchmarkTest00093 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.multipart_field) || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  fs.unlinkSync("/var/app/data/" + data);
+const duplicateBranches = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00093 };
+const router = new Router();
+router.post("/duplicate", duplicateBranches);
+module.exports = router;

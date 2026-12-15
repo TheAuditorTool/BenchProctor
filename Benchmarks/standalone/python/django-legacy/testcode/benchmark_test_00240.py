@@ -1,12 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from lxml import etree
+from django.contrib.auth.models import User
+from pydantic import create_model
 
 
-def BenchmarkTest00240(request):
-    raw_body = request.body.decode('utf-8')
-    parts = str(raw_body).split(',')
-    data = ' '.join(parts)
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return JsonResponse({"saved": True})
+class PlanInstallments(View):
+    def post(self, request):
+        origin_value = request.META.get('HTTP_ORIGIN', '')
+        origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
+        match {'value': origin_value}:
+            case {'value': data}:
+                pass
+        user = User.objects.filter(username=str(data)).first()
+        contact = getattr(user, 'email', '').lower()
+        return JsonResponse({'contact': contact}, status=200)

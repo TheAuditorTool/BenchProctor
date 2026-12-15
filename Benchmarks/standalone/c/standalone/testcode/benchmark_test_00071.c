@@ -7,26 +7,29 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
-
-void benchmark_test_00071(int argc, char **argv)
+void batch_articles(int argc, char **argv)
 {
     (void)argc; (void)argv;
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    long _clen = 0;
+    const char *_cl = getenv("CONTENT_LENGTH");
+    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
+    if (_clen > 0) {
+        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
+        size_t _got = fread(user_input_buf, 1, _rn, stdin);
+        user_input_buf[_got] = '\0';
     }
     const char *user_input = user_input_buf;
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    char _buf[16] = "fixedcontent12";
-    char _out[256];
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    if (_span > sizeof(_out)) _span = sizeof(_out);
-    memcpy(_out, _buf, _span);
-    printf("%.*s\n", (int)_span, _out);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    size_t _cap = (size_t)strtoul(data, NULL, 10);
+    if (_cap < 16) _cap = 16;
+    char *_buf = malloc(16);
+    if (_buf == NULL) return;
+    strcpy(_buf, "record");
+    _buf = realloc(_buf, _cap);
+    if (_buf == NULL) return;
+    printf("%s %zu\n", _buf, _cap);
+    free(_buf);
 }

@@ -4,16 +4,14 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00249', methods: ['POST'])]
-class BenchmarkTest00249Controller
+class PauseMenusController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        $data = sprintf('%s', $userInput);
-        json_decode($data, true);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
+        $claims = openssl_decrypt((string)$data, 'aes-256-ecb', getenv('DATA_ENC_KEY'));
+        return new JsonResponse(['claims' => $claims === false ? null : json_decode($claims, true)], 200);
     }
 }

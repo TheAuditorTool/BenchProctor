@@ -6,14 +6,19 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00208', methods: ['POST'])]
-class BenchmarkTest00208Controller
+class TrackPrescriptionsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/prescriptions/track', name: 'prescriptions_track', methods: ['POST'])]
+    public function trackPrescriptions(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = str_replace("\0", '', $userInput);
-        system('gzip -f /var/app/reports/' . (string)$data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->query->get('id', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $kind = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($kind) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

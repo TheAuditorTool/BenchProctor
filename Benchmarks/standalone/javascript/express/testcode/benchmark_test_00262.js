@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const nodeUtil = require("util");
 
-async function BenchmarkTest00262(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  const data = nodeUtil.format("%s", userInput);
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  const value = row.name;
-  res.json({ done: true });
+async function lockLeads(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+  res.json({ cleared: true }); return;
 }
 
-module.exports = { BenchmarkTest00262 };
+module.exports = { lockLeads };

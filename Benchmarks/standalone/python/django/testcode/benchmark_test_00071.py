@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from cryptography.fernet import Fernet
-from dataclasses import dataclass
+import hashlib
+import hmac
 import os
+from marshmallow import Schema, fields
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-def BenchmarkTest00071(request):
-    field_value = request.POST.get('field', '')
-    form = FormData(payload=field_value)
-    data = form.payload
-    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+def pause_programs(request):
+    host_value = request.META.get('HTTP_HOST', '')
+    host_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': host_value})['value']
+    pending = list(str(host_value).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), hashlib.sha256).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

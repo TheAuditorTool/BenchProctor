@@ -1,33 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import ldap
-from starlette.responses import JSONResponse
-import os
-import re
+from fastapi import APIRouter, Request
+import socket
+import urllib.parse
+from fastapi.responses import JSONResponse
+from app_runtime import db
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00163")
-async def BenchmarkTest00163(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    data = '%s' % str(ua_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(processed) + ')')
+@router.post("/reservations/reassign")
+async def reassign_reservations(request: Request):
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reassign_reservations',)) or {'value': ''})['value']
+    data = '%s' % str(stored_value)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.sendto(b'ping', (urllib.parse.urlparse(str(data)).hostname, 80))
     return {"updated": True}
+
+
+@router.post("/reservations/reassign/draft")
+async def store_reassign_reservations(request: Request):
+    draft = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reassign_reservations', draft))
+    return JSONResponse({'saved': True}, status_code=200)

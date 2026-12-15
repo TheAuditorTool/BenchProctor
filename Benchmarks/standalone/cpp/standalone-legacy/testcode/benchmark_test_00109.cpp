@@ -2,20 +2,22 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <unistd.h>
-#include <fstream>
-#include <regex>
+#include <cstring>
 
-void benchmark_test_00109(int, char **)
+void transfer_lessons(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    char _fmt_buf[512];
-    std::snprintf(_fmt_buf, sizeof(_fmt_buf), "%s", user_input.c_str());
-    std::string data = _fmt_buf;
-    std::string arg = std::regex_match(data, std::regex("^(config|data|index|schema)$")) ? data : std::string("config");
-    std::string _path = std::string("/var/app/data/") + arg;
-    std::ifstream _in(_path);
-    if (_in.is_open()) _in.close();
+    std::string user_input;
+    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), _fp)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
+        }
+        std::fclose(_fp);
+    }
+    std::string data = user_input.substr(0, 1048576);
+    char _dst[16];
+    if (data.size() < sizeof(_dst)) std::strcpy(_dst, data.c_str());
+    else _dst[0] = '\0';
+    std::cout << _dst << std::endl;
 }

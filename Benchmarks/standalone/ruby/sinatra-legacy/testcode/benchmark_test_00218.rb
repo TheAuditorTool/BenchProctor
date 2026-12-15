@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
+require "active_model"
 
-class BenchmarkTest00218 < Sinatra::Base
+class SettleDevices < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,19 +13,16 @@ class BenchmarkTest00218 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00218" do
-    user_input = request.cookies["session_token"].to_s
-    uri = URI.parse(user_input.to_s)
-    outbound = Net::HTTP::Get.new(uri)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = uri.scheme == "https"
-    reply = http.request(outbound)
+  post Mustermann.new("/devices/settle") do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |auth| auth.provided? && auth.basic? ? auth.username : "" }.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input ? user_input : ''
+    system("echo " + data)
     content_type :json
-    JSON.generate({ upstream_status: reply.code.to_i })
+    JSON.generate({ status: "ok" })
   end
 end

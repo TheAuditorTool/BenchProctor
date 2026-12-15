@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,16 +13,14 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller({ path: "payouts", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00251")
-  async BenchmarkTest00251(@Body("field") field: string): Promise<unknown> {
-    const userInput = field || "";
-    const data = nodeUtil.format("%s", userInput);
-    const emailMatch = String(data).match(/@([A-Za-z0-9.-]+)$/);
-    if (!emailMatch) { throw new BadRequestException({ error: "not an email address" }); }
-    const domain = emailMatch[1];
-    return { domain };
+export class SummarizePayoutsController {
+  @Post("summarize")
+  async summarizePayouts(@Headers("authorization") auth: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = auth || "";
+    const data = String(userInput).replace(/\u0000/g, "");
+    res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
+    return { created: true };
   }
 }

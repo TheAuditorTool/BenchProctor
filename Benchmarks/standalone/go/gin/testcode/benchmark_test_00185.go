@@ -2,43 +2,23 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00185(c *gin.Context) {
-	pathValue := c.Param("id")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", pathValue)
-	data := relayBuilder.String()
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+func PauseRentals(c *gin.Context) {
+	acceptValue := c.GetHeader("Accept")
+	data := strings.ReplaceAll(acceptValue, "\x00", "")
+	_lower := strings.ToLower(data)
+	if !strings.HasPrefix(_lower, "t") && !strings.HasPrefix(_lower, "f") && _lower != "1" && _lower != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
 		return
 	}
-	processed := data
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		c.String(http.StatusInternalServerError, ldapErr.Error())
-		return
+	parsedBool := strconv.FormatBool(strings.HasPrefix(_lower, "t") || _lower == "1")
+	if sessionID, cookieErr := c.Cookie("session"); cookieErr == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", parsedBool, sessionID)
 	}
-	defer ldapConn.Close()
-	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + processed + "))"
-	pagedResult, searchErr := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
-	if searchErr != nil {
-		c.String(http.StatusInternalServerError, searchErr.Error())
-		return
-	}
-	c.Header("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
-	c.JSON(200, gin.H{"code": "OK"})
 }

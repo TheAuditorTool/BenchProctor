@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
+import { Controller, Post, Req, BadRequestException, InternalServerErrorException } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,18 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("customers")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00105")
-  async BenchmarkTest00105(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const payload = { get value() { return userInput; } };
-    const data = payload.value;
-    const streamKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest().subarray(0, 24);
-    const streamIv = crypto.randomBytes(8);
-    fs.writeFileSync("/var/data/cipher.iv", streamIv);
-    stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (err) console.error("encryption failed", err); });
-    return { created: true };
+export class SettleCustomersController {
+  @Post("settle")
+  async settleCustomers(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = new TextDecoder("utf-8").decode(Buffer.from(userInput, "utf-8"));
+    let profile;
+    try { profile = JSON.parse(String(data)); } catch (e) { throw new BadRequestException({ error: "malformed profile" }); }
+    if (!profile || !profile.address || typeof profile.address.city !== "string") { throw new InternalServerErrorException({ error: "address missing" }); }
+    const city = profile.address.city.toUpperCase();
+    return { city };
   }
 }

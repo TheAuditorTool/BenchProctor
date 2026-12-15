@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const zod = require("zod");
 
-async function BenchmarkTest00299(req, res) {
-  const userInput = req.body.payload || "";
-  let data;
-  try { data = JSON.parse(userInput).value || ""; }
-  catch (e) { data = String(userInput); }
-  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
-  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
+async function estimateLocations(req, res) {
+  const requestValue = req.body.payload || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  req.app.locals.announcement = String(userInput);
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00299 };
+module.exports = { estimateLocations };

@@ -7,17 +7,19 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00223', methods: ['POST'])]
-class BenchmarkTest00223Controller
+#[Route(name: 'rosters_', path: '/rosters')]
+class SuspendRostersController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route('/suspend', methods: ['POST'])]
+    public function suspendRosters(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        $stmt = $conn->prepare('SELECT * FROM users WHERE id = ?');
-        $stmt->bindValue(1, $data);
-        $rows = $stmt->executeQuery()->fetchAllAssociative();
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $payload->value();
+        $stored = sodium_crypto_pwhash_str((string)$data, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Body, Controller, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import * as shared from "./shared";
+const { db } = shared;
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,15 +16,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("enrollments")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00044")
-  async BenchmarkTest00044(@Headers("origin") origin: string): Promise<unknown> {
-    const userInput = origin || "";
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
+export class ScheduleEnrollmentsController {
+  @Post("schedule")
+  async scheduleEnrollments(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:scheduleEnrollments"])).rows[0]?.value ?? "");
+    const formText = String(userInput);
+    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
+    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = formData.payload;
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const processed = data;
+    const cell = String(processed);
+    const row = [cell, "active"].join(",");
+    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
     return { created: true };
+  }
+
+  @Post("schedule/draft")
+  async storeScheduleEnrollments(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:scheduleEnrollments", String(draft ?? "")]);
+    return { saved: true };
   }
 }

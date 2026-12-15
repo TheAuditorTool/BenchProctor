@@ -3,40 +3,36 @@ package testcode
 
 import (
 	"net/http"
-	"regexp"
-	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00242(w http.ResponseWriter, r *http.Request) {
+func CancelInspections(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	pathValue := strings.TrimPrefix(r.URL.Path, "/api/")
-	relayPrefix := ""
-	if len(pathValue) > 0 {
-		relayPrefix = strings.ToLower(pathValue[:1])
-	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = pathValue
-	case "f":
-		data = pathValue
-	default:
-		data = pathValue
-	}
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	cookieObj, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	trustedSettings.Store("partner_callback_host", processed)
+	cookieValue := cookieObj.Value
+	_ = (&yaml.Node{}).Encode(cookieValue)
+	var data string
+	if cookieValue != "" {
+		data = cookieValue
+	}
+	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	probe, err := probeClient.Head(data)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	probe.Body.Close()
+	if probe.StatusCode/100 != 2 {
+		http.Error(w, "upstream unreachable", http.StatusBadGateway)
+		return
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

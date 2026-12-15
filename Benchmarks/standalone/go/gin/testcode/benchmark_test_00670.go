@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: Apache-2.0
+package testcode
+
+import (
+	"net/http"
+	"os"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
+)
+
+func DetailContracts(c *gin.Context) {
+	pathValue := c.Param("id")
+	_, _ = bson.Marshal(bson.M{"value": pathValue})
+	data, _ := strings.CutPrefix(pathValue, "\ufeff")
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, "/var/app/data/" + data); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
+}

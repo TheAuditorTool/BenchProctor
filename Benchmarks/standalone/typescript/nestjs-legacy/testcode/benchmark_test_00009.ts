@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
+import { Controller, Headers, Post, Query, Req, Res, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as zod from "zod";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,18 +15,39 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("rewards")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00009")
-  async BenchmarkTest00009(@Body("multipart_field") mf: string): Promise<unknown> {
-    const userInput = mf || "";
-    const capture = (v: string) => (): string => v.trim();
-    const readInput = capture(userInput);
-    const data: string = readInput();
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    fs.unlinkSync("/var/app/data/" + processed);
+export class ConfirmRewardsController {
+  @Post("confirm")
+  async confirmRewards(@Headers("host") host: string, @Req() req: Request, @Query("page") pageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = host || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const pageParam = String(pageQuery ?? "1");
+    class PageRules {
+      @IsString()
+      @Matches(/^[0-9]{1,4}$/)
+      value!: string;
+    }
+    const _pageRules = new PageRules();
+    _pageRules.value = pageParam;
+    const _pageViolations = validateSync(_pageRules);
+    if (_pageViolations.length > 0) { throw new BadRequestException({ error: "invalid page" }); }
+    const pageNumber = _pageRules.value;
+    res.set("X-Page", pageNumber);
+    const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = payload.value;
+    class PayloadRules {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.\-]+$/)
+      value!: string;
+    }
+    const _rules = new PayloadRules();
+    _rules.value = String(data);
+    const _violations = validateSync(_rules);
+    if (_violations.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const processed = _rules.value;
+    Object.assign(req.session, { data: String(processed), expiresAt: Date.now() + 900000 });
     return { created: true };
   }
 }

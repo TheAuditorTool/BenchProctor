@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00066")]
-pub async fn benchmark_test_00066(req: HttpRequest) -> HttpResponse {
-    let forwarded_ip = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = if forwarded_ip.len() <= 4096 { forwarded_ip.clone() } else { forwarded_ip.chars().take(4096).collect() };
-    let rows: u32 = data.parse().unwrap_or(0);
-    let _records: Vec<u8> = Vec::with_capacity((rows * 512) as usize);
+pub async fn duplicate_programs(req: HttpRequest) -> HttpResponse {
+    let tag_header = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &tag_header });
+    tokio::task_local! { static REQUEST_VALUE: String; }
+    let data = REQUEST_VALUE.scope(tag_header.clone(), async { REQUEST_VALUE.with(|value| value.clone()) }).await;
+    use md5::Digest;
+    let mut _hasher = md5::Md5::new();
+    _hasher.update(data.as_bytes());
+    let _ = _hasher.finalize();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

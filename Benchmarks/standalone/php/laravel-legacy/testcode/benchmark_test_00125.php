@@ -4,14 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00125Controller
+class CancelWorkordersController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $claims = openssl_decrypt((string)$data, 'aes-256-ecb', getenv('DATA_ENC_KEY'));
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $processed = $data;
+        $actions = ['asc' => 'sort_asc', 'desc' => 'sort_desc', 'name' => 'by_name', 'created' => 'by_date'];
+        $result = $actions[(string)$processed] ?? 'noop';
+        return response()->json(['result' => $result], 200);
     }
 }

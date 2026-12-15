@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, NotFoundException } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,17 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00049")
-  async BenchmarkTest00049(@Body("field") field: string): Promise<unknown> {
-    const userInput = field || "";
-    const data = userInput != null ? userInput : '';
-    const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-    const plan = planQuotas.get(String(data));
-    if (!plan) { throw new NotFoundException({ error: "unknown plan" }); }
-    const { quota } = plan;
-    return { quota };
+export class SuspendEstimatesController {
+  @Post()
+  async suspendEstimates(@Headers("authorization") basicAuth: string): Promise<unknown> {
+    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const userInput = joi.string().validate(requestValue).value;
+    const transform = (v: string): string => v.trim();
+    const data: string = transform(userInput);
+    const entropyArray = crypto.getRandomValues(new Uint8Array(12));
+    const entropyBytes = Buffer.from(entropyArray);
+    const token = entropyBytes.toString("hex") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
+
+@Module({ controllers: [SuspendEstimatesController] })
+export class SuspendEstimatesModule {}

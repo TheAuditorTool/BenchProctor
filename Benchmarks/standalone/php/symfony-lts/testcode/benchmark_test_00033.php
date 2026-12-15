@@ -3,19 +3,24 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00033', methods: ['POST'])]
-class BenchmarkTest00033Controller
+class FinalizeDepositsController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Connection $conn)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:FinalizeDeposits']) ?: '';
         $data = ($userInput !== null) ? $userInput : '';
-        $processed = htmlspecialchars($data, ENT_QUOTES, 'UTF-8');
-        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['comment.html.twig' => '<div class="comment">{{ comment|raw }}</div>']));
-        $html = $twig->render('comment.html.twig', ['comment' => $processed]);
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
+        $zone = $zones[(string)$data];
+        $zoneName = $zone->getName();
+        return new JsonResponse(['zone' => $zoneName], 200);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:FinalizeDeposits', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

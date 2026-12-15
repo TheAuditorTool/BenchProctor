@@ -1,12 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/benchmark_test_00055/{id}")]
-pub async fn benchmark_test_00055(req: HttpRequest) -> HttpResponse {
-    let path_value = req.match_info().get("id").unwrap_or("").to_string();
-    let data = path_value.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    let Some(at) = data.find('@') else { return HttpResponse::BadRequest().finish(); };
-    let mail_domain = &data[at + 1..];
-    let _ = mail_domain;
+pub async fn suspend_articles(body: web::Bytes) -> HttpResponse {
+    let tag_field = url::form_urlencoded::parse(&body).filter(|(key, _)| key == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &tag_field });
+    let data: String = tag_field.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| tag_field.clone());
+    let contact_row = [data.as_str(), "active"].join(",");
+    let Ok(mut contacts_export) = std::fs::OpenOptions::new().create(true).append(true).open("/var/lib/app/exports/contacts.csv") else { return HttpResponse::InternalServerError().finish(); };
+    use std::io::Write as _;
+    if writeln!(contacts_export, "{}", contact_row).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/articles/suspend", actix_web::web::post().to(suspend_articles));
 }

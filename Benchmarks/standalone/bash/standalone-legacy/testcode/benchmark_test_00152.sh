@@ -1,18 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00152() {
-  user_input="$HTTP_AUTHORIZATION"
-  _prefix="${user_input:0:1}"
-  case "$_prefix" in
-    h|H) data=`printf '%s' "${user_input}" | tr '[:upper:]' '[:lower:]'`;;
-    f|F) data=`printf '%s' "${user_input}" | tr '[:lower:]' '[:upper:]'`;;
-    *) data="${user_input}";;
-  esac
-  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  xmlstarlet sel -t -v "//user[name='$processed']/email" /var/data/users.xml
+rank_allocations() {
+  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
+  data="${user_input//$'\t'/ }"
+  cat "/var/app/data/$data"
 }
 
-benchmark_test_00152 "$@"
+rank_allocations "$@"

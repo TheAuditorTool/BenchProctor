@@ -5,12 +5,13 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
+@Path("/payouts")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00127 {
 
@@ -26,27 +27,24 @@ public class BenchmarkTest00127 {
     public static class FailureMapper implements ExceptionMapper<Exception> {
         @Override
         public Response toResponse(Exception ex) {
+            if (ex instanceof WebApplicationException) {
+                return ((WebApplicationException) ex).getResponse();
+            }
             return Response.status(500).entity("request failed").build();
         }
     }
 
     @GET
-    @Path("/BenchmarkTest00127")
+    @Path("/close")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00127(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        String data = userId.replace("\u0000", "");
-        String processed = data.matches("^(admin|user|guest|service)$") ? data : "admin";
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.NamingEnumeration<javax.naming.NameClassPair> groupEntries = ctx.list("cn=" + processed + ",ou=groups,dc=example,dc=com");
-            int groupSize = 0;
-            while (groupEntries.hasMore()) { groupEntries.next(); groupSize++; }
-            response.setHeader("X-Group-Size", String.valueOf(groupSize));
-        } finally { ctx.close(); }
+    public Response closePayouts(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String refererValue = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(refererValue);
+        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(refererValue);
+        String data = captured.matches() ? captured.group(1) : "";
+        java.util.Date deliveryDate = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
+        long deliveryEpoch = deliveryDate.getTime();
+        response.setHeader("X-Delivery-Epoch", String.valueOf(deliveryEpoch));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

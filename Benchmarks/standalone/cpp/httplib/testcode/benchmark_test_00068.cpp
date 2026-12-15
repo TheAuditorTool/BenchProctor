@@ -1,46 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <unordered_map>
+#include <cstdint>
+#include <sstream>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
-
-void benchmark_test_00068(const httplib::Request &req, httplib::Response &res)
+void notify_jobs(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    if (std::strchr(_p, ';') != nullptr) { delete[] _p; return; }
-    delete[] _p;
+    std::string user_input = req.get_param_value("tags", 0);
+    std::ostringstream _builder;
+    _builder << user_input;
+    std::string data = _builder.str();
+    std::uint8_t _fields = 1;
+    for (char _ch : data) if (_ch == ',' && ++_fields > 16) return;
+    std::cout << "accepted " << static_cast<unsigned>(_fields) << " fields" << std::endl;
     res.set_content("ok", "text/plain");
 }

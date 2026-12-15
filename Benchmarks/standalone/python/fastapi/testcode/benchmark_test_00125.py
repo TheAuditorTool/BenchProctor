@@ -1,34 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import requests
-from urllib.parse import urlparse
-from urllib.parse import unquote
-from starlette.responses import JSONResponse
-import re
+from fastapi import APIRouter, Request
+import ssl
+import urllib.parse
+from dataclasses import dataclass
 
 
-app = FastAPI()
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00125")
-async def BenchmarkTest00125(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    data = unquote(cookie_value)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = data
-    requests.get(str(target_url), allow_redirects=False)
+@router.post("/cancel")
+async def cancel_pledges(request: Request):
+    tag_header = (request.headers.getlist('x-tag') or [''])[0]
+    form = FormData(payload=tag_header)
+    data = form.payload
+    ssl._create_default_https_context = ssl._create_unverified_context
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), timeout=10).read()
     return {"updated": True}

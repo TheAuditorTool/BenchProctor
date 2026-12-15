@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
-import { Response } from "express";
-import * as crypto from "crypto";
-import { IsString } from "class-validator";
+import { Controller, Headers, Post, Req, Scope } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,16 +16,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller({ path: "badges", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00269")
-  @UsePipes(new ValidationPipe())
-  async BenchmarkTest00269(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const token = crypto.randomBytes(16).toString("hex");
-    return { token, label: String(data) };
+export class LockBadgesController {
+  @Post("lock")
+  async lockBadges(@Headers("x-forwarded-for") xff: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = xff || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = payload.value;
+    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+    return { document: doc || null };
   }
 }

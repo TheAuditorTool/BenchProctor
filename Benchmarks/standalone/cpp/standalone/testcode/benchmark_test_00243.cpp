@@ -2,17 +2,17 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <limits>
 
-void benchmark_test_00243(int, char **)
+void detail_fulfillments(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_REFERER");
+    const char *user_input_env = std::getenv("HTTP_ACCEPT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
     std::string data;
-    for (std::string::size_type _i = 0; _i < user_input.size(); ++_i) {
-        if (user_input[_i] == '%' && _i + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(_i + 1, 2).c_str(), nullptr, 16));
-            _i += 2;
-        } else { data.push_back(user_input[_i]); }
-    }
-    std::cout << "Content-Type: text/html\r\n\r\n" << (std::string("<div class=\"comment\" data-author=\"") + data + "\">" + data + "</div>") << std::endl;
+    if (!user_input.empty()) data = user_input;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _d = static_cast<int>(_parsed);
+    int _r = 100 / _d;
+    std::cout << _r << std::endl;
 }

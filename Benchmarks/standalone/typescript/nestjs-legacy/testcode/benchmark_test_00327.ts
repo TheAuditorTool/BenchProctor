@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as dgram from "dgram";
+import * as nodeUtil from "util";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,15 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("vehicles")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00327")
-  async BenchmarkTest00327(@Query("id") id: string): Promise<unknown> {
-    const userInput = id || "";
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const outbound = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
-    await axios.request(outbound);
+export class UpdateVehiclesController {
+  @RequestMapping({ path: "update", method: RequestMethod.POST })
+  async updateVehicles(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = nodeUtil.format("%s", userInput);
+    const probe = dgram.createSocket("udp4");
+    probe.send("ping", 514, new URL(String(data)).hostname, () => probe.close());
     return { created: true };
   }
 }
+
+@Module({ controllers: [UpdateVehiclesController] })
+export class UpdateVehiclesModule {}

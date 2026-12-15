@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as nodeUtil from "util";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,14 +15,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("articles")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00262")
-  async BenchmarkTest00262(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const userInput = hdr || "";
-    const data = nodeUtil.format("%s", userInput);
-    await db.query({ name: "user-by-id", text: "SELECT * FROM users WHERE id = $1", values: [data] });
+export class LockArticlesController {
+  @Post("lock")
+  async lockArticles(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = decodeURIComponent(userInput);
+    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
     return { created: true };
   }
 }

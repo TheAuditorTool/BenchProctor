@@ -1,21 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use url::Url;
+use axum::response::Json;
 
-pub async fn benchmark_test_00136(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let multipart_value = {
-        let mut _mv = String::new();
-        if let Ok(Some(_field)) = multipart.next_field().await {
-            _mv = _field.text().await.unwrap_or_default();
-        }
-        _mv
-    };
-    let mut data = String::new();
-    for token in multipart_value.split(',') { data = token.to_string(); }
-    let parsed = Url::parse(&data).unwrap_or_else(|_| Url::parse("http://invalid").unwrap());
-    static _RE_HOST: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(api\\.priv\\.local|cdn\\.edgecdn\\.io)$").unwrap());
-    if !_RE_HOST.is_match(parsed.host_str().unwrap_or("")) { return (StatusCode::FORBIDDEN, "").into_response(); }
-    let target_url = data.clone();
-    axum::response::Redirect::to(target_url.as_str()).into_response()
+pub async fn transfer_projects(headers: HeaderMap) -> impl IntoResponse {
+    let host_value = headers.get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    struct Submission { value: String }
+    let Submission { value: data } = Submission { value: host_value.clone() };
+    use diesel::prelude::*;
+    let Ok(user_id) = data.parse::<i32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    let Ok(found) = crate::shared::users::table.find(user_id).select(crate::shared::users::name).first::<String>(&mut _conn).optional() else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    let display_name = found.unwrap();
+    if display_name.is_empty() { return (StatusCode::NOT_FOUND, "").into_response(); }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

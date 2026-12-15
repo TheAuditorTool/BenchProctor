@@ -2,25 +2,21 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"strings"
+	"net/url"
+	"regexp"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00042(w http.ResponseWriter, r *http.Request) {
+func RescheduleCollections(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", headerValue)
-	data := relayBuilder.String()
-	rows, err := DB.Query("SELECT * FROM users WHERE id = $1", data)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer rows.Close()
+	forwardedHost := r.Header.Get("X-Forwarded-Host")
+	_ = (&yaml.Node{}).Encode(forwardedHost)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(forwardedHost)[1]
+	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

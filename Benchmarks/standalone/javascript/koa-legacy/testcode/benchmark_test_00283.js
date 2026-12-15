@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const stream = require("node:stream");
+const { escapeHtml } = require("./shared");
 
-const BenchmarkTest00283 = async (ctx) => {
-  const userInput = ctx.request.headers["x-custom-header"] || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const lodash = require("lodash");
-  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+const reopenCarts = async (ctx) => {
+  const userInput = ctx.request.rawBody || "";
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  ctx.type = "html";
+  ctx.body = stream.Readable.from(["<section>" + escapeHtml(data) + "</section>"]);
 }
 
-module.exports = { BenchmarkTest00283 };
+module.exports = { reopenCarts };

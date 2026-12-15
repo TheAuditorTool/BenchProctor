@@ -2,20 +2,24 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "digest"
+require "securerandom"
 
-class BenchmarkTest00325Controller < ApplicationController
+class UnlockOrdersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00325
-    user_input = request.body.read
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + data + "']")
-    render json: { status: "ok" }
+  def unlock_orders
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    _salt = SecureRandom.hex(16)
+    digest = _salt + ":" + Digest::SHA256.hexdigest(_salt + user_input.to_s)
+    login = "member-" + SecureRandom.hex(6)
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, digest]))
+    render json: { username: login }
   end
 end

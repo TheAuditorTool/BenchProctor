@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const joi = require("joi");
 
-const BenchmarkTest00257 = async (ctx) => {
-  const userInput = ctx.request.headers["x-custom-header"] || "";
-  const data = userInput != null ? userInput : '';
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(data);
-  ctx.body = { ack: true };
+const reviewLeads = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = options.value;
+  const keyLength = crypto.getCipherInfo(String(data)).keyLength;
+  ctx.body = { keyLength }; return;
 }
 
-module.exports = { BenchmarkTest00257 };
+module.exports = { reviewLeads };

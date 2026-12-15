@@ -1,14 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from lxml import etree
-import re
+from pydantic import create_model
+from app_runtime import db
 
 
-def BenchmarkTest00176(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(ua_value)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = ua_value
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(processed) + '"]')
-    return JsonResponse({"saved": True})
+def prioritize_coupons(request):
+    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    forwarded_ip = create_model('_RequestModel', value=(str | None, None))(value=forwarded_ip).value
+    if forwarded_ip:
+        data = forwarded_ip
+    else:
+        data = ''
+    if request.session.get('role') != 'admin':
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    ids = [item.strip() for item in str(data).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return JsonResponse({'deleted': len(ids)}, status=200)
+
+
+urlpatterns = [
+    path("coupons/prioritize", prioritize_coupons, name="coupons-prioritize"),
+]

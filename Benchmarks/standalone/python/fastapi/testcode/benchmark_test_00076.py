@@ -1,26 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import Response
+from fastapi import Request
+from starlette.responses import StreamingResponse
+import re
 from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00076")
-async def BenchmarkTest00076(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    data = bytes.fromhex(header_value).decode('utf-8', 'ignore')
-    return Response(status_code=302, headers={'Location': str(data)})
+async def unlock_listings(request: Request):
+    forwarded_ip = request.headers.get('x-forwarded-for', '')
+    forwarded_ip = create_model('_RequestModel', value=(str | None, None))(value=forwarded_ip).value
+    if forwarded_ip:
+        data = forwarded_ip
+    else:
+        data = ''
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    return StreamingResponse(iter(['<div>' + str(processed) + '</div>']), media_type='text/html')

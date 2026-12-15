@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-const BenchmarkTest00076 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const requested = boundedVal;
-  if (!Number.isFinite(requested) || requested < 0 || requested > 1048576) { ctx.status = 400; ctx.body = { error: "out of range" }; return; }
-  const buf = Buffer.alloc(requested + 1);
-  ctx.body = { allocated: buf.length }; return;
+const trackWarranties = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  const quantities = String(data).split(",").map(Number);
+  const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
+  if (total !== quantities.reduce((sum, quantity) => sum + quantity, 0)) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
+  ctx.body = { total }; return;
 }
 
-module.exports = { BenchmarkTest00076 };
+module.exports = { trackWarranties };

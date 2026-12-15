@@ -4,14 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00247Controller
+class ReserveBadgesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        $data = "{$userInput}";
-        $response = response()->json(['ok' => 1]);
-        $response->header('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
-        return $response;
+        $userInput = $request->query('id', '');
+        $data = str_replace("\0", '', $userInput);
+        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return response()->json(['error' => 'forbidden'], 403); }
+        $checkedPath = (string)$data;
+        $moved = rename('/var/app/uploads/incoming.tmp', (string)$checkedPath);
+        return response()->json(['moved' => $moved], 200);
     }
 }

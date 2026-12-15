@@ -1,31 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import os
-import re
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import shutil
+from fastapi.responses import JSONResponse
+import jsonschema
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00241")
-async def BenchmarkTest00241(request: Request):
-    origin_value = request.headers.get('origin', '')
-    data = origin_value if origin_value else 'default'
-    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    os.unlink('/var/app/data/' + str(processed))
-    return {"updated": True}
+@router.api_route("/parcels/hold", methods=["POST"])
+async def hold_parcels(request: Request):
+    tag_value = ((await request.form()).getlist('tags') or [''])[0]
+    _request_doc = {'value': tag_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    tag_value = _request_doc['value']
+    data = ' '.join(str(tag_value).split())
+    tool = shutil.which(str(data))
+    name = tool.rsplit('/', 1)[-1]
+    return JSONResponse({'tool': name}, status_code=200)

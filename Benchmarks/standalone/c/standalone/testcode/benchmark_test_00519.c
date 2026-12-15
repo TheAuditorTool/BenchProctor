@@ -6,15 +6,19 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libxml/parser.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+struct c_xml_source { const char *data; size_t left; };
+static int c_xml_read(void *_ctx, char *_buf, int _len) { struct c_xml_source *_src = (struct c_xml_source *)_ctx; size_t _n = _src->left < (size_t)_len ? _src->left : (size_t)_len; memcpy(_buf, _src->data, _n); _src->data += _n; _src->left -= _n; return (int)_n; }
 
-void benchmark_test_00519(int argc, char **argv)
+void extend_payments(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    const char *data = c_passthrough(user_input);
-    char _path[512];
-    snprintf(_path, sizeof(_path), "/var/app/data/%s", data);
-    FILE *_f = fopen(_path, "w");
-    if (_f) fclose(_f);
+    (void)argc; (void)argv;
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    struct c_xml_source _src = { data, strlen(data) };
+    xmlDocPtr _xd = xmlReadIO(c_xml_read, NULL, &_src, "upload.xml", NULL, XML_PARSE_NONET);
+    if (_xd != NULL) xmlFreeDoc(_xd);
 }

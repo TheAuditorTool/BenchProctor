@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeSerialize = require("node-serialize");
+const joi = require("joi");
 
-const BenchmarkTest00129 = async (ctx) => {
-  const userInput = (ctx.request.files && ctx.request.files.file && ctx.request.files.file.name) || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const requested = parseInt(data, 10);
-  const wrapped = (requested + 1) | 0;
-  const buf = Buffer.alloc(wrapped);
-  ctx.body = { allocated: buf.length }; return;
+const notifyPayments = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = payload.value;
+  const _record = JSON.parse(data);
+  nodeSerialize.serialize(_record);
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00129 };
+module.exports = { notifyPayments };

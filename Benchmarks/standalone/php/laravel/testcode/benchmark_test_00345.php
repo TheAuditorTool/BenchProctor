@@ -4,15 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00345Controller
+class PlanTermsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        $data = "{$userInput}";
-        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
-        $zone = $zones[(string)$data];
-        $zoneName = $zone->getName();
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Referer', '');
+        $data = ($userInput !== null) ? $userInput : '';
+        $caption = (string) $request->query('caption', '');
+        if ($caption !== '') { return response(\Parsedown::instance()->setSafeMode(true)->text($caption))->header('Content-Type', 'text/html'); }
+        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $data]);
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

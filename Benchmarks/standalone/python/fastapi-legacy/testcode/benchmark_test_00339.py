@@ -1,29 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import hashlib
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import jsonschema
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00339")
-async def BenchmarkTest00339(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(header_value)
-    digest = hashlib.sha1(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+@router.api_route("/bids/rate", methods=["POST"])
+async def rate_bids(request: Request):
+    origin_value = request.headers.get('origin', '')
+    _request_doc = {'value': origin_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    origin_value = _request_doc['value']
+    match {'value': origin_value}:
+        case {'value': data}:
+            pass
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    request.app.state.active_tenant = str(processed)
+    return {"updated": True}

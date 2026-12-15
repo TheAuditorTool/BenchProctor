@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn benchmark_test_00259(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    struct FormData { payload: String }
-    let data = FormData { payload: field_value.clone() }.payload;
-    use aes_gcm::aead::{Aead, KeyInit};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    if let Ok(_gcm) = aes_gcm::Aes256Gcm::new_from_slice(&data_key) {
-        let _nonce: [u8; 12] = rand::random();
-        let mut _ciphertext = _nonce.to_vec();
-        _ciphertext.extend(_gcm.encrypt(aes_gcm::Nonce::from_slice(&_nonce), data.as_bytes()).unwrap_or_default());
-        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+pub async fn create_prescriptions(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let upload_name = {
+        let mut _fname = String::new();
+        while let Ok(Some(_field)) = multipart.next_field().await {
+            if let Some(_f) = _field.file_name() { _fname = _f.to_string(); break; }
+        }
+        _fname
+    };
+    let data = match upload_name.chars().next() { Some(_) => upload_name.clone(), None => "default".to_string() };
+    let _q = format!("SELECT * FROM users WHERE id = '{}'", data);
+    if let Ok(_pool) = sqlx::PgPool::connect("postgres://app:app@localhost/appdb").await {
+        let _ = sqlx::query(&_q).execute(&_pool).await;
     }
     Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -5,12 +5,12 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00108 {
 
@@ -26,26 +26,23 @@ public class BenchmarkTest00108 {
     public static class FailureMapper implements ExceptionMapper<Exception> {
         @Override
         public Response toResponse(Exception ex) {
+            if (ex instanceof WebApplicationException) {
+                return ((WebApplicationException) ex).getResponse();
+            }
             return Response.status(500).entity("request failed").build();
         }
     }
 
-    @POST
-    @Path("/BenchmarkTest00108")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @GET
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00108(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        String data;
-        try { data = String.valueOf(Integer.parseInt(fieldValue)); }
-        catch (NumberFormatException e) { data = fieldValue; }
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            ctx.search("ou=people,dc=example,dc=com", "(uid=" + data + ")", new javax.naming.directory.SearchControls());
-        } finally { ctx.close(); }
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response estimateListings(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
+        new org.yaml.snakeyaml.Yaml().dump(forwardedIp);
+        String data = forwardedIp.isEmpty() ? "default" : forwardedIp;
+        String processed = data.matches("^(plain|markdown|html|text)$") ? data : "plain";
+        String streamedHtml = "<div class=\"comment\">" + processed + "</div>";
+        jakarta.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
     }
 }

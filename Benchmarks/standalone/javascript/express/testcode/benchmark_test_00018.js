@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const libxmljs = require("libxmljs");
 
-async function BenchmarkTest00018(req, res) {
-  const userInput = req.body?.multipart_field || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  libxmljs.parseXml(data, { noent: false, dtdload: false, nonet: true });
-  res.json({ done: true });
+async function pinFulfillments(req, res) {
+  const userInput = req.query.id || "";
+  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = options.value;
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
+  const targetUrl = data;
+  res.location(String(targetUrl)).sendStatus(303); return;
 }
 
-module.exports = { BenchmarkTest00018 };
+module.exports = { pinFulfillments };

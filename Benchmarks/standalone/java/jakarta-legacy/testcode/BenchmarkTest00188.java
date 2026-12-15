@@ -5,14 +5,12 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import java.nio.file.Files;
-import java.nio.file.Paths;
+import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00188 {
 
@@ -28,18 +26,28 @@ public class BenchmarkTest00188 {
     public static class FailureMapper implements ExceptionMapper<Exception> {
         @Override
         public Response toResponse(Exception ex) {
+            if (ex instanceof WebApplicationException) {
+                return ((WebApplicationException) ex).getResponse();
+            }
             return Response.status(500).entity("request failed").build();
         }
     }
 
     @GET
-    @Path("/BenchmarkTest00188")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00188(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        java.util.Map.Entry<String,String> kv = java.util.Map.entry(hostValue, "header");
-        String data = kv.getKey();
-        Files.delete(Paths.get("/var/app/data/" + data));
+    public Response showAssets(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String userId = id != null ? id : "";
+        String data;
+        if (userId.length() > 65536) { data = userId.substring(0, 65536); }
+        else { data = userId; }
+        java.nio.file.Path issuerKeyPath = java.nio.file.Paths.get("/etc/app/keys", new java.io.File(java.util.Objects.requireNonNullElse(com.auth0.jwt.JWT.decode(data).getKeyId(), "")).getName() + ".pub");
+        if (!java.nio.file.Files.isRegularFile(issuerKeyPath)) { return Response.status(401).entity("unknown signing key").build(); }
+        byte[] issuerDer = java.util.Base64.getMimeDecoder().decode(java.nio.file.Files.readString(issuerKeyPath).replaceAll("-----(BEGIN|END) PUBLIC KEY-----", ""));
+        java.security.interfaces.RSAPublicKey issuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(issuerDer));
+        com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(issuerKey, null)).build().verify(data);
+        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
+        response.setHeader("X-Authenticated-Subject", tokenSubject);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,22 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00070")]
-pub async fn benchmark_test_00070(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let upload_name = {
-        let mut _fname = String::new();
-        while let Some(Ok(_field)) = payload.next().await {
-            if let Some(_cd) = _field.content_disposition() {
-                if let Some(_f) = _cd.get_filename() { _fname = _f.to_string(); break; }
-            }
-        }
-        _fname
-    };
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", upload_name).ok();
-    let _token = fastrand::u64(..);
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+pub async fn summarize_returns(req: HttpRequest) -> HttpResponse {
+    let origin_value = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut data = origin_value.clone();
+    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+    let _bounded = data.parse::<i64>().unwrap_or(0).clamp(0, 2147483647);
+    let processed = _bounded.to_string();
+    let quantity: u32 = processed.parse().unwrap_or(0);
+    if quantity > 10_000 { return HttpResponse::BadRequest().finish(); }
+    let total_cents = quantity * 1299;
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &total_cents.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/returns/summarize", actix_web::web::post().to(summarize_returns));
 }

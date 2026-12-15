@@ -2,28 +2,26 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <unistd.h>
-#include <fcntl.h>
+#include <cstring>
 
-void benchmark_test_00389(int, char **)
+struct Payload { std::string value; };
+
+void show_fleets(int, char **)
 {
     std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
+    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), _fp)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
         }
+        std::fclose(_fp);
     }
-    unsigned char _rnd[16];
-    int _fd = open("/dev/urandom", O_RDONLY);
-    if (_fd < 0) return;
-    ssize_t _got = read(_fd, _rnd, sizeof(_rnd));
-    close(_fd);
-    if (_got != static_cast<ssize_t>(sizeof(_rnd))) return;
-    char _hex[33];
-    for (int _i = 0; _i < 16; ++_i) std::snprintf(_hex + 2 * _i, 3, "%02x", _rnd[_i]);
-    std::cout << "token for " << user_input << ": " << _hex << std::endl;
+    Payload _pd{user_input};
+    std::string data = _pd.value;
+    std::string _fmt;
+    _fmt.reserve(data.size() * 2);
+    for (const char _c : data) { if (_c == '%') _fmt += '%'; _fmt += _c; }
+    std::printf(_fmt.c_str());
+    std::printf("\n");
 }

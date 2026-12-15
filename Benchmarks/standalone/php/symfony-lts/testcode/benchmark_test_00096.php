@@ -4,25 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00096', methods: ['POST'])]
-class BenchmarkTest00096Controller
+class UnlockQuotesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $ruleSources = ['asc' => '$order[\'total\'] > 0', 'desc' => '$order[\'total\'] < 0', 'name' => '$order[\'items\'] > 1', 'created' => 'true'];
-        $ruleSource = $ruleSources[(string)$processed] ?? 'false';
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $ruleSource . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $options['value'];
+        $resolved = realpath('/var/app/data/' . $data);
+        if ($resolved === false || strpos($resolved, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
+        $checkedPath = $resolved;
+        $moved = rename('/var/app/uploads/incoming.tmp', (string)$checkedPath);
+        return new JsonResponse(['moved' => $moved], 200);
     }
 }

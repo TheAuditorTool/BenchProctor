@@ -1,28 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import io
-from lxml import etree
+from fastapi import APIRouter, Request
+import ldap3
 from fastapi.responses import JSONResponse
+import os
+from app_runtime import db
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00127")
-async def BenchmarkTest00127(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    for _event, element in etree.iterparse(io.BytesIO(str(xml_value).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
+@router.api_route("/branches/rate", methods=["POST"])
+async def rate_branches(request: Request):
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:rate_branches',)) or {'value': ''})['value']
+    data = str(stored_value).replace('\x00', '')
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
     return {"updated": True}
+
+
+@router.api_route("/branches/rate/draft", methods=["POST"])
+async def store_rate_branches(request: Request):
+    draft = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:rate_branches', draft))
+    return JSONResponse({'saved': True}, status_code=200)

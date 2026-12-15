@@ -6,27 +6,24 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
+#include <regex.h>
+#include <limits.h>
 
-struct c_payload { const char *value; };
-
-void benchmark_test_00172(int argc, char **argv)
+void rank_carts(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    char _resolved[1024];
-    char _joined[1024];
-    snprintf(_joined, sizeof(_joined), "/var/app/data/%s", data);
-    if (realpath(_joined, _resolved) == NULL) return;
-    if (strncmp(_resolved, "/var/app/data/", 14) != 0) return;
-    const char *arg = _resolved;
-    int _fd = open(arg, O_RDONLY);
-    if (_fd >= 0) close(_fd);
+    const char *user_input = getenv("HTTP_COOKIE");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    regex_t _rx;
+    regmatch_t _rxm[2];
+    if (regcomp(&_rx, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&_rx, user_input, 2, _rxm, 0) == 0 && _rxm[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(_rxm[1].rm_eo - _rxm[1].rm_so), user_input + _rxm[1].rm_so);
+        regfree(&_rx);
+    }
+    struct { int id; int flags; } _rec;
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    _rec.id = (int)_parsed;
+    printf("%d %d\n", _rec.id, _rec.flags);
 }

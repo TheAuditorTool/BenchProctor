@@ -6,23 +6,24 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-void benchmark_test_00399(int argc, char **argv)
+void rank_rosters(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    regex_t _re;
+    const char *arg = "asc";
+    if (regcomp(&_re, "^(asc|desc|name|created)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) arg = data;
+        regfree(&_re);
     }
-    const char *user_input = user_input_buf;
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    size_t _n = strlen(data);
-    int _mode;
-    if (_n > 64) _mode = 2;
-    else if (_n > 0) _mode = 1;
-    printf("%d\n", _mode);
+    char _row[640];
+    snprintf(_row, sizeof(_row), "%s,exported\n", arg);
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf) { fwrite(_row, 1, strlen(_row), _cf); fclose(_cf); }
 }

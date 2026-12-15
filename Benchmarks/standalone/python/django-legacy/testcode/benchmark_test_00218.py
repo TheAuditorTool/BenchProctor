@@ -1,21 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from dataclasses import dataclass
-import os
-import hashlib
+from django.http import HttpResponse
+import json
+from marshmallow import Schema, fields, validate, ValidationError
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-def BenchmarkTest00218(request):
-    xml_value = request.body.decode('utf-8')
-    form = FormData(payload=xml_value)
-    data = form.payload
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+def submit_deliveries(request):
+    referer_value = request.META.get('HTTP_REFERER', '')
+    try:
+        data = json.loads(referer_value).get('value', referer_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = referer_value
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%]+\\Z"))})().load({'value': str(data)})
+    except ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    processed = data
+    return HttpResponse('name,status\r\n' + str(processed) + ',active\r\n', content_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

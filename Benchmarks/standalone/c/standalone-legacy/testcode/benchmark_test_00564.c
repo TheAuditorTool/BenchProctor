@@ -6,43 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
 
-typedef struct ldap LDAP;
-typedef struct ldapmsg LDAPMessage;
-#define LDAP_SCOPE_SUBTREE 2
-#define LDAP_OPT_PROTOCOL_VERSION 0x0011
-#define LDAP_VERSION3 3
-extern int ldap_initialize(LDAP **_ldp, const char *_uri);
-extern int ldap_set_option(LDAP *_ld, int _option, const void *_invalue);
-extern int ldap_simple_bind_s(LDAP *_ld, const char *_who, const char *_passwd);
-extern int ldap_search_ext_s(LDAP *_ld, const char *_base, int _scope, const char *_filter, char **_attrs, int _attrsonly, void *_sc, void *_cc, void *_tmo, int _slim, LDAPMessage **_res);
-struct berval { unsigned long bv_len; char *bv_val; };
-#define LDAP_COMPARE_TRUE 6
-extern int ldap_compare_ext_s(LDAP *_ld, const char *_dn, const char *_attr, struct berval *_value, void *_sc, void *_cc);
-extern int ldap_unbind_ext_s(LDAP *_ld, void *_sc, void *_cc);
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
-
-void benchmark_test_00564(int argc, char **argv)
+void split_lessons(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    LDAP *_ld = NULL;
-    const char *_ldap_url = getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    ldap_simple_bind_s(_ld, NULL, NULL);
-    char _dn[512];
-    snprintf(_dn, sizeof(_dn), "uid=%s,ou=people,dc=example,dc=com", data);
-    struct berval _role = { 5, (char *)"admin" };
-    int _rc = ldap_compare_ext_s(_ld, _dn, "employeeType", &_role, NULL, NULL);
-    printf("%s\n", _rc == LDAP_COMPARE_TRUE ? "admin" : "user");
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    const char *user_input = getenv("HTTP_HOST");
+    if (user_input == NULL) user_input = "";
+    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
+    if (_doc == NULL) return;
+    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
+    char _expr[512];
+    snprintf(_expr, sizeof(_expr), "user[@name='%s']/email", user_input);
+    xmlNodePtr _root = xmlDocGetRootElement(_doc);
+    xmlXPathObjectPtr _xo = _root != NULL ? xmlXPathNodeEval(_root, (const unsigned char *)_expr, _xpc) : NULL;
+    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
+    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
+    if (_xo != NULL) xmlXPathFreeObject(_xo);
+    xmlXPathFreeContext(_xpc);
+    xmlFreeDoc(_doc);
 }

@@ -1,37 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <unordered_map>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
-
-void benchmark_test_00046(const httplib::Request &req, httplib::Response &res)
+void rank_guests(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    std::string data = !user_input.empty() ? user_input : std::string();
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    delete[] _p;
-    delete[] _p;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.body;
+    std::string::size_type _host_at = user_input.find("://");
+    std::string::size_type _path_at = user_input.find('/', _host_at == std::string::npos ? 0 : _host_at + 3);
+    std::string _target = _path_at == std::string::npos ? std::string("/") : user_input.substr(_path_at);
+    httplib::Client _cli(user_input.substr(0, _path_at));
+    auto _reply = _cli.Get(_target);
+    if (_reply) res.set_content(_reply->body, "text/plain");
 }

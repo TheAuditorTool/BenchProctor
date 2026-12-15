@@ -1,33 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
+from fastapi import APIRouter, Request
+import hashlib
 import os
+from Crypto.Cipher import DES3
+from Crypto.Util.Padding import pad
 from fastapi.responses import JSONResponse
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+router = APIRouter()
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
+async def notify_plans(request: Request):
+    ua_value = request.headers.get('user-agent', '')
+    data = RequestPayload(ua_value).value
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    iv = os.urandom(8)
+    ciphertext = iv + DES3.new(key[:24], DES3.MODE_CBC, iv=iv).encrypt(pad(str(data).encode(), 8))
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)
 
 
-@app.post("/BenchmarkTest00141")
-async def BenchmarkTest00141(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    reader = make_reader(cookie_value)
-    data = reader()
-    os.system('echo ' + str(data))
-    return {"updated": True}
+router.add_api_route("/plans/notify", notify_plans, methods=["POST"])

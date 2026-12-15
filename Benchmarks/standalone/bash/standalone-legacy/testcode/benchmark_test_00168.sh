@@ -1,15 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00168() {
-  user_input="$HTTP_REFERER"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=`make_reader`
-  _schema_re='^[a-zA-Z0-9 %._~-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  xmlstarlet sel -t -v "//user[name='$processed']/email" /var/data/users.xml
+reserve_lessons() {
+  user_input="`cat /dev/stdin`"
+  data=""
+  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  echo "$data" | xmllint --noent --nonet - > /dev/null 2>&1
 }
 
-benchmark_test_00168 "$@"
+reserve_lessons "$@"

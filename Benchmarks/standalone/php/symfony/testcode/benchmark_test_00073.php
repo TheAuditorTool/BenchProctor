@@ -4,17 +4,15 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00073', methods: ['POST'])]
-class BenchmarkTest00073Controller
+class ReconcileMenusController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Authorization', '');
+        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $options['value'];
+        $content = file_get_contents('/var/app/data/' . (string)$data);
+        return new JsonResponse(['content' => $content], 200);
     }
 }

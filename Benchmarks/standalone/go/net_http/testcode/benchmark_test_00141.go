@@ -2,16 +2,24 @@
 package testcode
 
 import (
-	"fmt"
-	"math/rand/v2"
+	"crypto/tls"
+	"io"
 	"net/http"
+	"net/url"
 	"strings"
 )
 
-func BenchmarkTest00141(w http.ResponseWriter, r *http.Request) {
-	pathValue := strings.TrimPrefix(r.URL.Path, "/api/")
-	tokenRNG := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-	apiToken := fmt.Sprintf("%016x", tokenRNG.Uint64())
-	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", pathValue, apiToken)
-	RespondJSON(w, http.StatusOK, map[string]string{"token": apiToken})
+func ReassignWishlists(w http.ResponseWriter, r *http.Request) {
+	acceptValue := r.Header.Get("Accept")
+	segments := strings.Split(acceptValue, ",")
+	data := strings.Join(segments, " ")
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
 }

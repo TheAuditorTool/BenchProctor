@@ -1,31 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import random
-from starlette.responses import JSONResponse
-import json
-from app_runtime import db
+from fastapi import APIRouter, Request
+import os
+from fastapi.responses import JSONResponse
+import base64
+import jsonschema
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00237")
-async def BenchmarkTest00237(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    parts = str(graphql_var).split(',')
-    data = ' '.join(parts)
-    token = random.randbytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.post("/quotes/confirm")
+async def confirm_quotes(request: Request):
+    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
+    data, _sep, _rest = str(basic_user).partition('\x00')
+    page = request.query_params.get('page', '1')
+    try:
+        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
+    return {"updated": True, "page": page}

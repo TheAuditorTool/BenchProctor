@@ -2,18 +2,21 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 require "net/ldap"
 
-class BenchmarkTest00112Controller < ApplicationController
+class ReconcileMilestonesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00112
-    user_input = request.referer.to_s
-    data = user_input.split(/[ \t]+/).join(" ")
+  def reconcile_milestones
+    user_input = (params[:item] || {})[:value].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = format("%<value>s", value: user_input)
     password = params[:password].to_s
     if password.empty?
       render json: { error: "password required" }, status: 400

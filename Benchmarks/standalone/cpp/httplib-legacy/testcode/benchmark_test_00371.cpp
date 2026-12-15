@@ -1,35 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unordered_map>
+#include <cstdio>
+#include <cstdlib>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
-extern "C" unsigned char *SHA1(const unsigned char *d, unsigned long n, unsigned char *md);
-
-void benchmark_test_00371(const httplib::Request &req, httplib::Response &res)
+void list_deposits(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    unsigned char _digest[20];
-    SHA1(reinterpret_cast<const unsigned char *>(user_input.c_str()), user_input.size(), _digest);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string user_input = req.get_header_value("Referer");
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    const char *_bind_dn = std::getenv("LDAP_BIND_DN");
+    std::string _bind_pw;
+    if (std::FILE *_pwf = std::fopen("/run/secrets/ldap_bind_password", "r")) {
+        char _pwchunk[256];
+        _bind_pw.assign(_pwchunk, std::fread(_pwchunk, 1, sizeof(_pwchunk), _pwf));
+        std::fclose(_pwf);
+    }
+    if (!_bind_dn || _bind_pw.empty() || ldap_simple_bind_s(_ld, _bind_dn, _bind_pw.c_str()) != LDAP_SUCCESS) { ldap_unbind_ext_s(_ld, nullptr, nullptr); res.status = 503; res.set_content("directory service account unavailable", "text/plain"); return; }
+    std::string _dn = std::string("uid=") + user_input + ",ou=people,dc=example,dc=com";
+    char *_status[] = { const_cast<char *>("suspended"), nullptr };
+    LDAPMod _mod{};
+    _mod.mod_op = LDAP_MOD_REPLACE;
+    _mod.mod_type = const_cast<char *>("employeeType");
+    _mod.mod_vals.modv_strvals = _status;
+    LDAPMod *_mods[] = { &_mod, nullptr };
+    ldap_modify_ext_s(_ld, _dn.c_str(), _mods, nullptr, nullptr);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
     res.set_content("ok", "text/plain");
 }

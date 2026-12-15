@@ -2,23 +2,33 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"bytes"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
+	"io/ioutil"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/md4"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00046(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	var data string
-	if len(authHeader) > 0 {
-		data = authHeader
-	} else {
-		data = "default"
+func RestoreCredits(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
 	}
-	legacyDigest := md4.New()
-	legacyDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	data := string(bytes.TrimSpace([]byte(rawBody)))
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	sum := sha256.Sum256(append(salt, []byte(data)...))
+	hashStr := fmt.Sprintf("%x:%x", salt, sum)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

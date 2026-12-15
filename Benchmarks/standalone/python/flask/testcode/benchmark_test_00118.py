@@ -1,29 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request
-from flask import jsonify
+from flask import request
+from flask import render_template_string
 
 
-app = Flask(__name__)
+def list_grants():
+    ua_value = request.headers.get('User-Agent', '')
+    data = '{}'.format(ua_value)
+    return render_template_string('<div>{{ value|safe }}</div>', value=str(data))
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00118", methods=["POST"])
-def BenchmarkTest00118():
-    cookie_value = request.cookies.get('session_token', '')
-    if cookie_value:
-        data = cookie_value
-    else:
-        data = ''
-    with open('/var/app/data/' + str(data), 'r') as fh:
-        content = fh.read()
-    return content
+def init_app(app):
+    app.add_url_rule("/grants/list", view_func=list_grants, methods=["POST"])

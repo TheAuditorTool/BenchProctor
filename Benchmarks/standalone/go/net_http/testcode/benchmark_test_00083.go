@@ -2,30 +2,18 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/aes"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
-	"os"
+	"net/mail"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00083(w http.ResponseWriter, r *http.Request) {
-	uaValue := r.Header.Get("User-Agent")
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(uaValue)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	blockCipher, err := aes.NewCipher(keyHash[:])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	padLen := aes.BlockSize - len(data)%aes.BlockSize
-	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
-	cipherOut := make([]byte, len(ptext))
-	for off := 0; off < len(ptext); off += aes.BlockSize {
-		blockCipher.Encrypt(cipherOut[off:off+aes.BlockSize], ptext[off:off+aes.BlockSize])
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-ecb", "out": fmt.Sprintf("%x", cipherOut)})
+func ReconcileLocations(w http.ResponseWriter, r *http.Request) {
+	basicUser, _, _ := r.BasicAuth()
+	_ = validator.New().Var(basicUser, "omitempty")
+	data := strings.Join(strings.FieldsFunc(basicUser, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	addr, _ := mail.ParseAddress(data)
+	recipient := addr.Address
+	RespondJSON(w, http.StatusOK, map[string]string{"recipient": recipient})
 }

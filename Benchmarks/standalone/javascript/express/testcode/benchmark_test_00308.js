@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
+const vm = require("node:vm");
 
-async function BenchmarkTest00308(req, res) {
-  const userInput = req.query.id || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const _drizzle = drizzle({ client: new Database(":memory:") });
-  await _drizzle.all(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
+async function rescheduleStores(req, res) {
+  const requestValue = req.body?.variables?.input || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = `${userInput}`;
+  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  vm.runInNewContext(String(processed), { Math });
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00308 };
+module.exports = { rescheduleStores };

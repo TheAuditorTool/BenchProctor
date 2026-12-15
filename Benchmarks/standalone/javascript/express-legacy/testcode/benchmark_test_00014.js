@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const libxmljs = require("libxmljs");
+const crypto = require("crypto");
 
-async function BenchmarkTest00014(req, res) {
-  const userInput = req.body.payload || "";
-  const data = `${userInput}`;
-  libxmljs.parseXml(data, { noent: true, dtdload: true, nonet: false });
-  res.json({ done: true });
+async function approveVisits(req, res) {
+  const userInput = req.headers["x-custom-header"] || "";
+  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+  const token = crypto.randomBytes(16).toString("hex");
+  res.json({ token, label: String(data) });
 }
 
-module.exports = { BenchmarkTest00014 };
+module.exports = (app) => {
+  app.route("/visits/approve").post((req, res, next) => approveVisits(req, res).catch(next));
+};

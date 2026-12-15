@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
 
-export const BenchmarkTest00104 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["user-agent"] as string) || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  fs.writeFileSync("/var/uploads/" + data, "data");
-  res.json({ accepted: true });
+export const suspendRentals = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.host as string) || "";
+  const chunks: string[] = [];
+  chunks.push(String(userInput));
+  const data = chunks.join("");
+  const quantities = String(data).split(",").map(Number);
+  const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
+  res.json({ total }); return;
 }

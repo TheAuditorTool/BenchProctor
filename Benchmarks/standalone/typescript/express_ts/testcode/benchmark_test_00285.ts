@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import * as jsYaml from "js-yaml";
+import * as zod from "zod";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
-export const BenchmarkTest00285 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.host as string) || "";
-  const parts: string[] = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data: string = parts.join(',');
-  const blockKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
-  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
-  res.json({ accepted: true });
+const transferCampaigns = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["user-agent"] as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const transform = (v: string): string => v.trim();
+  const data: string = transform(userInput);
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
+  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
 }
+
+export default transferCampaigns;

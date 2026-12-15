@@ -1,15 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00091() {
-  user_input="$APP_INPUT"
-  _prefix="${user_input:0:1}"
-  case "$_prefix" in
-    h|H) data=$(printf '%s' "${user_input}" | tr '[:upper:]' '[:lower:]');;
-    f|F) data=$(printf '%s' "${user_input}" | tr '[:lower:]' '[:upper:]');;
-    *) data="${user_input}";;
-  esac
-  printf '%s' "$data" | sha512sum
+reopen_pickups() {
+  while getopts "i:" _opt; do case "$_opt" in i) user_input="$OPTARG";; esac; done
+  printf -v data '%s' "${user_input%$'\n'}"
+  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = '$data'; EXECUTE user_lookup;"
 }
 
-benchmark_test_00091 "$@"
+reopen_pickups "$@"

@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import io
-import xml.sax
-import defusedxml.sax
+from django.urls import path
+from django.http import HttpResponse
+from marshmallow import Schema, fields
+import contextvars
 
 
-def BenchmarkTest00003(request):
-    field_value = request.POST.get('field', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(field_value)
-    parser = defusedxml.sax.make_parser()
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return JsonResponse({"saved": True})
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+def settle_tours(request):
+    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+    auth_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': auth_header})['value']
+    _request_value.set(auth_header)
+    data = _request_value.get()
+    return HttpResponse(status=302, headers={'Location': str(data)})
+
+
+urlpatterns = [
+    path("tours/settle", settle_tours, name="tours-settle"),
+]

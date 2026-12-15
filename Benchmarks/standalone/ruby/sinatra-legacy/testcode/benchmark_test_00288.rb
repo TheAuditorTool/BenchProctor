@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "socket"
 
-class BenchmarkTest00288 < Sinatra::Base
+class ReopenSeasons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,20 +14,25 @@ class BenchmarkTest00288 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00288" do
-    user_input = request.env["HTTP_HOST"].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    JSON.parse(data, create_additions: true)
+  post "/" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    context = OpenSSL::SSL::SSLContext.new
+    context.set_params(verify_mode: OpenSSL::SSL::VERIFY_PEER)
+    ledger = OpenSSL::SSL::SSLSocket.new(TCPSocket.new("ledger.intra.net", 443), context)
+    ledger.hostname = "ledger.intra.net"
+    ledger.sync_close = true
+    ledger.connect
+    ledger.write("GET /v1/lookup?" + URI.encode_www_form(ref: data.to_s) + " HTTP/1.1\r\nHost: ledger.intra.net\r\nConnection: close\r\n\r\n")
+    status = ledger.gets.to_s.split[1]
+    ledger.close
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ status: status })
   end
 end

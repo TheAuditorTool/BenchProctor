@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as fs from "fs";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import * as path from "path";
+import Ajv from "ajv";
 
-export const BenchmarkTest00061 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = ((req.body.variables?.input) as string) || "";
-  const formData = Object.freeze({ payload: userInput });
-  const data = formData.payload;
-  const streamKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest().subarray(0, 24);
-  const streamIv = crypto.randomBytes(8);
-  fs.writeFileSync("/var/data/cipher.iv", streamIv);
-  stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (err) console.error("encryption failed", err); });
+export const restoreSeasons = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.cookies?.session_token as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+  const resolved = path.resolve("/var/app/data", data);
+  if (!resolved.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  const checkedPath = resolved;
+  fs.writeFileSync(checkedPath, "data");
   res.json({ accepted: true });
 }

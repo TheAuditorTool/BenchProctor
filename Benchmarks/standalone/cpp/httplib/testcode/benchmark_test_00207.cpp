@@ -1,40 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <unordered_map>
+#include <map>
+#include <curl/curl.h>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
-
-void benchmark_test_00207(const httplib::Request &req, httplib::Response &res)
+void suspend_stores(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    std::string data;
-    try { data = user_input; } catch (...) { data.clear(); }
-    char _dst[16];
-    size_t _n = data.size();
-    if (_n >= sizeof(_dst)) _n = sizeof(_dst) - 1;
-    std::memcpy(_dst, data.c_str(), _n);
-    _dst[_n] = '\0';
-    std::cout << _dst << std::endl;
+    std::string user_input = req.get_header_value("Accept");
+    std::map<std::string, std::string> _options = {{"value", user_input}};
+    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
+    _options.insert(_defaults.begin(), _defaults.end());
+    std::string data = _options["value"];
+    CURL *_curl = curl_easy_init();
+    std::string _turl = std::string("https://api.example.com/") + data;
+    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
+    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+    curl_easy_setopt(_curl, CURLOPT_CAPATH, "/etc/app/tls/certs");
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
     res.set_content("ok", "text/plain");
 }

@@ -3,21 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00057Controller
+class SummarizeListingsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $_prefix = strtolower(substr($userInput, 0, 1));
-        $data = '';
-        switch ($_prefix) {
-            case 'h': $data = strtolower($userInput); break;
-            case 'f': $data = strtoupper($userInput); break;
-            default: $data = trim($userInput); break;
-        }
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Forwarded-For', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $options['value'];
+        $archived = copy('/var/app/data/' . (string)$data, '/var/app/archive/' . basename((string)$data));
+        return response()->json(['archived' => $archived], 200);
     }
 }

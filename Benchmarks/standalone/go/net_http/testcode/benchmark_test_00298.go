@@ -2,28 +2,18 @@
 package testcode
 
 import (
-	"context"
-	"encoding/json"
+	"html"
 	"net/http"
-	"os/exec"
 	"strings"
-	"time"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00298(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	jsonValue := reqBody.Payload
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(jsonValue)
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
-	output, _ := cmd.CombinedOutput()
-	w.Write(output)
+func ScheduleDispatches(w http.ResponseWriter, r *http.Request) {
+	forwardedHost := r.Header.Get("X-Forwarded-Host")
+	_, _ = bson.Marshal(bson.M{"value": forwardedHost})
+	data := strings.ReplaceAll(forwardedHost, "\x00", "")
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte(refreshPage))
 }

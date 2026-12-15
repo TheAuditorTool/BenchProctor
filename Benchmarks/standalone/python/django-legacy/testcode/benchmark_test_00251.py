@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from django.contrib.auth.models import User
+import os
+from pydantic import create_model
 
 
-def BenchmarkTest00251(request):
-    field_value = request.POST.get('field', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(field_value)
-    User.objects.extra(where=["username = '" + str(data) + "'"]).first()
-    return JsonResponse({"saved": True})
+class CreateLocations(View):
+    def post(self, request):
+        referer_value = request.META.get('HTTP_REFERER', '')
+        referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
+        def values(item):
+            yield item
+        data = next(values(referer_value))
+        os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(data))
+        return JsonResponse({"saved": True})

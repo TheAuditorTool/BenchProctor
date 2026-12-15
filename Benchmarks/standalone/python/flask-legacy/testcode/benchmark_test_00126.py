@@ -1,28 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import re
+from flask import Blueprint, send_file
+from pathlib import Path
+from flask import request, jsonify
+import functools
+from app_runtime import db
 
 
-app = Flask(__name__)
+bp = Blueprint("pause_devices", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+@bp.post("/pause", endpoint="devices_pause")
+def pause_devices():
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:pause_devices',)) or {'value': ''})['value']
+    assemble = functools.partial(''.join, [str(stored_value)])
+    data = assemble()
+    base = Path('/var/app/data').resolve()
+    candidate = (base / data).resolve()
+    if base not in candidate.parents and candidate != base:
+        return jsonify({'error': 'forbidden'}), 403
+    checked_path = str(candidate)
+    return send_file(checked_path)
 
 
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00126", methods=["POST"])
-def BenchmarkTest00126():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    data = f'{json_value!s}'
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    exec(str(processed))
-    return jsonify({"result": "success"})
+@bp.post("/pause/draft")
+def store_pause_devices():
+    draft = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:pause_devices', draft))
+    return jsonify({'saved': True}), 200

@@ -1,39 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unordered_map>
+#include <openssl/evp.h>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
-extern "C" unsigned char *SHA512(const unsigned char *d, unsigned long n, unsigned char *md);
-extern "C" unsigned char *SHA256(const unsigned char *d, unsigned long n, unsigned char *md);
+struct CancelBenefitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void benchmark_test_00117(const httplib::Request &req, httplib::Response &res)
+void CancelBenefitsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Cookie");
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) data.push_back(_c);
+    std::string user_input = req.form.get_file("upload").content;
     unsigned char _digest[64];
-    SHA512(reinterpret_cast<const unsigned char *>(data.c_str()), data.size(), _digest);
+    unsigned int _dlen = 0;
+    EVP_Digest(reinterpret_cast<const unsigned char *>(user_input.c_str()), user_input.size(), _digest, &_dlen, EVP_blake2b512(), nullptr);
     std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
 }

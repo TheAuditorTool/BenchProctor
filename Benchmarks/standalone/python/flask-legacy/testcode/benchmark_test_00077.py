@@ -1,29 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from flask import Flask, request, jsonify
-import os
+import random
+import string
+from flask import Blueprint, request, jsonify
+import functools
 import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-app = Flask(__name__)
+bp = Blueprint("update_venues", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00077", methods=["POST"])
-def BenchmarkTest00077():
-    header_value = request.headers.get('X-Custom-Header', '')
-    data = ' '.join(str(header_value).split())
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
-    return jsonify({'length': len(ciphertext)}), 200
+@bp.post("/venues/update")
+def update_venues():
+    forwarded_ip = request.headers.get('X-Forwarded-For', '')
+    forwarded_ip = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': forwarded_ip})['value']
+    assemble = functools.partial(''.join, [str(forwarded_ip)])
+    data = assemble()
+    pool = list(string.ascii_letters + string.digits)
+    random.SystemRandom().shuffle(pool)
+    token = ''.join(pool[:32])
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

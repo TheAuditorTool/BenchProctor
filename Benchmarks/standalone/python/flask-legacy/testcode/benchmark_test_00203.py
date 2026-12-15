@@ -1,28 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-from flask import Flask, request, jsonify
+from lxml import etree
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
+bp = Blueprint("activate_shifts", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00203", methods=["POST"])
-def BenchmarkTest00203():
+@bp.post("/shifts/activate")
+def activate_shifts():
     raw_body = request.get_data(as_text=True)
-    parts = []
-    for token in str(raw_body).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    subprocess.run(['echo', data], shell=False)
-    return jsonify({"result": "success"})
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    def normalize(value):
+        return value.strip()
+    data = normalize(raw_body)
+    parser = etree.XMLPullParser(events=('end',), resolve_entities=False, no_network=True, load_dtd=False)
+    parser.feed(str(data).encode())
+    text = ''.join(element.text or '' for _event, element in parser.read_events())
+    return jsonify({'text': text}), 200

@@ -1,38 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-import os
-from sqlalchemy import create_engine
+from fastapi import Request
+import numpy as np
+from fastapi.responses import JSONResponse
+import jsonschema
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00188/{id}")
-async def BenchmarkTest00188(request: Request, id: str):
-    path_value = id
-    def normalize(value):
-        return value.strip()
-    data = normalize(path_value)
-    try:
-        _coerced = int(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    processed = _coerced
-    with _engine.connect() as conn:
-        conn.exec_driver_sql('SELECT * FROM users WHERE id = ' + str(processed))
-    return {"updated": True}
+async def tally_rentals(request: Request):
+    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
+    _request_doc = {'value': upload_name}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    upload_name = _request_doc['value']
+    options = {'value': '', 'mode': 'plain'} | {'value': upload_name}
+    data = options['value']
+    quantity = int(str(data))
+    total_cents = np.int32(quantity) * np.int32(1999)
+    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)

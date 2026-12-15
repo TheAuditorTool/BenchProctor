@@ -6,17 +6,38 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void benchmark_test_00494(int argc, char **argv)
+void estimate_carts(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
-    if (user_input == NULL) user_input = "";
-    const char *data = c_passthrough(user_input);
-    int _req = atoi(data);
-    int _alloc = _req + 1;
-    char *_buf = malloc((size_t)_alloc);
-    if (_buf) free(_buf);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long _clen = 0;
+    const char *_cl = getenv("CONTENT_LENGTH");
+    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
+    if (_clen > 0) {
+        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
+        size_t _got = fread(user_input_buf, 1, _rn, stdin);
+        user_input_buf[_got] = '\0';
+    }
+    const char *user_input = user_input_buf;
+    char data[512] = "";
+    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
+    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
+    if (strncmp(data, "true", 4) != 0 && strncmp(data, "false", 5) != 0) return;
+    const char *arg = strncmp(data, "true", 4) == 0 ? "true" : "false";
+    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
+    if (_doc == NULL) return;
+    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
+    char _expr[512];
+    snprintf(_expr, sizeof(_expr), "/users/user[@name='%s']/email", arg);
+    xmlXPathObjectPtr _xo = xmlXPathEvalExpression((const unsigned char *)_expr, _xpc);
+    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
+    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
+    if (_xo != NULL) xmlXPathFreeObject(_xo);
+    xmlXPathFreeContext(_xpc);
+    xmlFreeDoc(_doc);
 }

@@ -6,17 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 
-struct c_plan { const char *name; int limit; };
-static int c_plan_cmp(const void *_key, const void *_entry) { return strcmp((const char *)_key, ((const struct c_plan *)_entry)->name); }
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
-void benchmark_test_00455(int argc, char **argv)
+void publish_badges(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    static const struct c_plan _plans[] = { { "basic", 10 }, { "enterprise", 1000 }, { "pro", 100 } };
-    const struct c_plan *_plan = bsearch(data, _plans, sizeof(_plans) / sizeof(_plans[0]), sizeof(_plans[0]), c_plan_cmp);
-    int _limit = _plan != NULL ? _plan->limit : 0;
-    printf("limit %d\n", _limit);
+    (void)argc; (void)argv;
+    const char *user_input = getenv("HTTP_ACCEPT");
+    if (user_input == NULL) user_input = "";
+    const char *data = c_passthrough(user_input);
+    ldap_set_option(NULL, LDAP_OPT_X_TLS_CACERTFILE, "/etc/app/certs/directory-ca.pem");
+    int _require = LDAP_OPT_X_TLS_DEMAND;
+    ldap_set_option(NULL, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
+    const char *_bind_dn = getenv("LDAP_BIND_DN");
+    if (_bind_dn == NULL) return;
+    LDAP *_ld = NULL;
+    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) return;
+    int _ldap_version = LDAP_VERSION3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
+    printf("%s\n", ldap_simple_bind_s(_ld, _bind_dn, data) == 0 ? "signed in" : "refused");
+    ldap_unbind_ext_s(_ld, NULL, NULL);
 }

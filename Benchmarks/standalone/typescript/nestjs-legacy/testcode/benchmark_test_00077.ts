@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,15 +15,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("terms")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00077")
-  async BenchmarkTest00077(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
-    return { created: true };
+export class ReviewTermsController {
+  @Post("review")
+  async reviewTerms(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
+    return { fingerprint: Buffer.from(digest).toString("hex") };
   }
 }

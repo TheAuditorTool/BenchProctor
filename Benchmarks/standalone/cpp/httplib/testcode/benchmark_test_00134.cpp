@@ -1,38 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#include <unordered_map>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
+struct DetailProgramsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void benchmark_test_00134(const httplib::Request &req, httplib::Response &res)
+void DetailProgramsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.path_params.at("id");
-    char _fmt_buf[512];
-    std::snprintf(_fmt_buf, sizeof(_fmt_buf), "%s", user_input.c_str());
-    std::string data = _fmt_buf;
-    std::string _cmd = std::string("ls -- ") + data;
-    std::system(_cmd.c_str());
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.body;
+    const std::string::size_type _max_len = 1048576;
+    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
+    std::string data = _bounded(user_input);
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("/users/user[@name='") + data + "']/email";
+    xmlXPathObjectPtr _xobj = xmlXPathEvalExpression(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    res.set_content(_found, "text/plain");
 }

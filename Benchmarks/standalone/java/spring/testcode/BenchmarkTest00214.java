@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
+import jakarta.servlet.ServletException;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @Validated
@@ -15,25 +22,22 @@ public class BenchmarkTest00214 {
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<String> handleFailure(Exception ex) {
+    public ResponseEntity<String> handleFailure(Exception ex) throws Exception {
+        if (ex instanceof ServletException || ex instanceof ResponseStatusException || ex instanceof HttpMessageNotReadableException
+                || ex instanceof TypeMismatchException || ex instanceof MethodArgumentNotValidException) {
+            throw ex;
+        }
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/BenchmarkTest00214")
-    public void BenchmarkTest00214(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        String prefix = cookieValue.length() > 0 ? cookieValue.substring(0, 1).toLowerCase() : "";
-        String data;
-        switch (prefix) {
-            case "h": data = cookieValue.toLowerCase(); break;
-            case "f": data = cookieValue.toUpperCase(); break;
-            default: data = cookieValue.strip(); break;
-        }
-        org.apache.hc.client5.http.classic.methods.HttpGet fetchRequest = new org.apache.hc.client5.http.classic.methods.HttpGet(data);
-        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient fetchClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().disableRedirectHandling().build()) {
-            int fetchStatus = fetchClient.execute(fetchRequest, fetchResponse -> fetchResponse.getCode());
-            response.setHeader("X-Fetch-Status", String.valueOf(fetchStatus));
-        }
+    private static String normalize(String v) { return v.strip(); }
+
+    @GetMapping({"/devices/extend", "/devices/extend/"})
+    public void extendDevices(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String authHeader = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(authHeader);
+        String data = normalize(authHeader);
+        Files.write(Paths.get("/var/uploads/" + data), "data".getBytes());
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

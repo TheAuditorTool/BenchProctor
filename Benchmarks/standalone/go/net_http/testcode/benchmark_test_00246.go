@@ -2,45 +2,34 @@
 package testcode
 
 import (
+	"bytes"
+	"html/template"
 	"net/http"
-	"regexp"
-	"strconv"
 	"strings"
 
-	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00246(w http.ResponseWriter, r *http.Request) {
-	originValue := r.Header.Get("Origin")
-	relayPrefix := ""
-	if len(originValue) > 0 {
-		relayPrefix = strings.ToLower(originValue[:1])
+type AssignQuotesHandler struct{}
+
+func (AssignQuotesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	forwardedHost := r.Header.Get("X-Forwarded-Host")
+	_ = validator.New().Var(forwardedHost, "omitempty")
+	data := strings.ReplaceAll(forwardedHost, "\x00", "")
+	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
+	reportPage := reportPages.Lookup(data)
+	if reportPage == nil {
+		reportPage = reportPages.Lookup("daily")
 	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = originValue
-	case "f":
-		data = originValue
-	default:
-		data = originValue
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	var pageBuf bytes.Buffer
+	if err := reportPage.Execute(&pageBuf, nil); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	processed := data
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer ldapConn.Close()
-	isAdmin, cmpErr := ldapConn.Compare("uid="+processed+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if cmpErr != nil {
-		http.Error(w, cmpErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write(pageBuf.Bytes())
+}
+
+func registerAssignQuotes(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /quotes/assign", AssignQuotesHandler{})
 }

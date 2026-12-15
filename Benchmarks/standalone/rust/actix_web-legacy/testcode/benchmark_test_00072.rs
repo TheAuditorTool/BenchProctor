@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
-use tokio::net::TcpStream;
-use url::Url;
+use actix_web::{HttpResponse, web};
+use tokio::process::Command;
 
-#[actix_web::post("/benchmark_test_00072/{id}")]
-pub async fn benchmark_test_00072(req: HttpRequest) -> HttpResponse {
-    let path_value = req.match_info().get("id").unwrap_or("").to_string();
-    let data = path_value.replace("\t", " ");
-    let parsed = Url::parse(&data).unwrap_or_else(|_| Url::parse("http://invalid").unwrap());
-    static _RE_HOST: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(api\\.priv\\.local|cdn\\.edgecdn\\.io)$").unwrap());
-    if !_RE_HOST.is_match(parsed.host_str().unwrap_or("")) { return HttpResponse::Forbidden().finish(); }
-    let target_url = data.clone();
-    let _sock_host = if target_url.contains("://") { url::Url::parse(&target_url).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default() } else { target_url.clone() };
-    TcpStream::connect(format!("{}:80", _sock_host)).await.ok();
+#[actix_web::post("/lessons/price")]
+pub async fn price_lessons(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let field_value = form.get("field").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
+    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = field_value.chars().filter(|c| !invisible.contains(c)).collect();
+    Command::new("sh").arg("-c").arg(format!("cat {}", data)).output().await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

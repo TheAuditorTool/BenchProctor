@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <cstdio>
+#include <cstdlib>
 
-void benchmark_test_00495(int, char **)
+void plan_claims(int, char **)
 {
-    std::string user_input;
-    std::getline(std::cin, user_input);
-    std::string data = !user_input.empty() ? user_input : std::string();
-    char *_parts[2];
-    _parts[0] = new char[data.size() + 1];
-    std::strcpy(_parts[0], data.c_str());
-    _parts[1] = _parts[0];
-    std::cout << _parts[0] << std::endl;
-    for (int _k = 0; _k < 2; _k++) delete[] _parts[_k];
+    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data;
+    data.reserve(user_input.size());
+    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::fputs((std::string("Set-Cookie: session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/\r\n").c_str(), stdout);
 }

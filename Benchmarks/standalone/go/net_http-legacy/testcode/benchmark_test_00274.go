@@ -2,22 +2,32 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"strings"
+	"regexp"
+
+	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00274(w http.ResponseWriter, r *http.Request) {
+type PinPurchasesHandler struct{}
+
+func (PinPurchasesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	segments := strings.Split(uaValue, ",")
-	data := strings.Join(segments, " ")
-	var matched []User
-	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	forwardedIP := r.Header.Get("X-Forwarded-For")
+	_ = validator.New().Var(forwardedIP, "omitempty")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(forwardedIP)[1]
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+}
+
+func registerPinPurchases(serveMux *http.ServeMux) {
+	serveMux.Handle("/purchases/pin", PinPurchasesHandler{})
 }

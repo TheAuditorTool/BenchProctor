@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
+import { NextFunction, Router } from "express";
 
-export const BenchmarkTest00057 = async (req: Request, res: Response): Promise<void> => {
+const activateDeposits = async (req: Request, res: Response): Promise<void> => {
   const userInput = (req.headers.referer as string) || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const _sk = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
-  const _siv = crypto.randomBytes(12);
-  const _scipher = crypto.createCipheriv("aes-256-gcm", _sk, _siv);
-  const _sct = Buffer.concat([_scipher.update(String(data), "utf8"), _scipher.final()]);
-  const _stag = _scipher.getAuthTag();
-  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([_siv, _stag, _sct]));
-  res.json({ accepted: true });
+  const [data] = String(userInput).split(',');
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const processed = data;
+  res.send("<div>" + processed + "</div>");
 }
+
+const router = Router();
+router.post("/activate", (req: Request, res: Response, next: NextFunction): void => { activateDeposits(req, res).catch(next); });
+export default router;

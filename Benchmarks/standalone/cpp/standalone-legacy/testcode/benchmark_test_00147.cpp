@@ -1,24 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
+#include <cstdlib>
 #include <unistd.h>
+#include <openssl/md5.h>
 
-void benchmark_test_00147(int, char **)
+struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
+struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
+
+void merge_addresses(int, char **)
 {
     std::string user_input;
-    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
         }
-        std::fclose(_fp);
     }
-    char *_p = new char[user_input.size() + 1];
-    std::strcpy(_p, user_input.c_str());
-    if (std::strchr(_p, ';') != nullptr) return;
-    std::cout << _p << std::endl;
-    delete[] _p;
+    HeldValue _held(user_input);
+    const ValueSource &_vs = _held;
+    std::string data = _vs.get();
+    MD5_CTX _md5ctx;
+    unsigned char _digest[16];
+    MD5_Init(&_md5ctx);
+    MD5_Update(&_md5ctx, data.data(), data.size());
+    MD5_Final(_digest, &_md5ctx);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
 }

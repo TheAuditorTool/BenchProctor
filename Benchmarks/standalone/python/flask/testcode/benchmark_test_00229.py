@@ -1,31 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-import re
-from flask import Flask, jsonify
-import os
+import hashlib
+import io
+from flask import request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00229/<path_param>", methods=["POST"])
-def BenchmarkTest00229(path_param):
-    path_value = path_param
-    data = ' '.join(str(path_value).split())
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return jsonify({"result": "success"})
+def settle_addresses():
+    user_id = request.args.get('id', '')
+    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
+    data = str(user_id)[:1048576]
+    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'md5').hexdigest()
+    return jsonify({'digest': str(digest)}), 200

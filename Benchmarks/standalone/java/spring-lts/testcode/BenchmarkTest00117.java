@@ -2,11 +2,17 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import jakarta.servlet.ServletException;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/listings")
 @Validated
 public class BenchmarkTest00117 {
     @InitBinder
@@ -15,21 +21,21 @@ public class BenchmarkTest00117 {
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<String> handleFailure(Exception ex) {
+    public ResponseEntity<String> handleFailure(Exception ex) throws Exception {
+        if (ex instanceof ServletException || ex instanceof ResponseStatusException || ex instanceof HttpMessageNotReadableException
+                || ex instanceof TypeMismatchException || ex instanceof MethodArgumentNotValidException) {
+            throw ex;
+        }
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/BenchmarkTest00117")
-    public void BenchmarkTest00117(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        String data = String.join(" ", hostValue.split("[ \\t]+"));
-        String ticketRef;
-        try (java.util.Scanner ticketScan = new java.util.Scanner(data)) {
-            ticketRef = ticketScan.findInLine("TCK-[0-9]{6}");
-        }
-        String ticketNumber = ticketRef.substring(4);
-        response.setHeader("X-Ticket-Number", ticketNumber);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping(value = "/show", name = "listings.show")
+    public void showListings(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String headerValue = xCustomHeader != null ? xCustomHeader : "";
+        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = transform.apply(headerValue);
+        String contactRow = String.join(",", data, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

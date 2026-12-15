@@ -2,25 +2,34 @@
 package testcode
 
 import (
-	"crypto/sha512"
-	"encoding/hex"
-	"io"
+	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00160(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	pending := strings.Split(originValue, ",")
-	var data string
-	for len(pending) > 0 {
-		data = pending[0]
-		pending = pending[1:]
+func SuspendOrders(c *gin.Context) {
+	forwardedHost := c.GetHeader("X-Forwarded-Host")
+	_, _ = bson.Marshal(bson.M{"value": forwardedHost})
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", forwardedHost)
+	data := relayBuilder.String()
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
 	}
-	digest := sha512.New()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	processed := data
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users ORDER BY " + processed).Scan(&matched).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerSuspendOrders(r gin.IRouter) {
+	r.Group("/orders").POST("/suspend", SuspendOrders)
 }

@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <cstdlib>
+#include <curl/curl.h>
 
-void benchmark_test_00237(int argc, char **argv)
+void close_vehicles(int, char **)
 {
-    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
-    char *_p = new char[16];
-    std::strcpy(_p, "pending");
-    std::cout << _p << std::endl;
-    delete[] _p;
-    _p = new char[user_input.size() + 1];
-    std::strcpy(_p, user_input.c_str());
-    std::cout << _p << std::endl;
-    delete[] _p;
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data = user_input.substr(0, 1048576);
+    CURL *_curl = curl_easy_init();
+    std::string _turl = std::string("https://api.example.com/") + data;
+    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
+    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 0L);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
 }

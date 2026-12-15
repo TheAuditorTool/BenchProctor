@@ -1,37 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from pathlib import Path
-from starlette.responses import JSONResponse
-from starlette.responses import PlainTextResponse
+from fastapi import APIRouter, Request
+import hashlib
+import os
+import base64
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from fastapi.responses import JSONResponse
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00174/{id}")
-async def BenchmarkTest00174(request: Request, id: str):
-    path_value = id
-    parts = []
-    for token in str(path_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    base = Path('/var/app/data').resolve()
-    candidate = (base / data).resolve()
-    if base not in candidate.parents and candidate != base:
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    checked_path = str(candidate)
-    with open(checked_path, 'r') as fh:
-        content = fh.read()
-    return PlainTextResponse(content)
+@router.post("/donations/estimate")
+async def estimate_donations(request: Request):
+    ua_value = request.headers.get('user-agent', '')
+    data = '{}'.format(ua_value)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    blob = base64.b64decode(str(data))
+    plaintext = AESGCM(key).decrypt(blob[:12], blob[12:], None)
+    return JSONResponse({'length': len(plaintext)}, status_code=200)

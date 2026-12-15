@@ -3,18 +3,22 @@ package testcode
 
 import (
 	"fmt"
-	"html/template"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00092(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	var data string
-	for _, token := range strings.Split(forwardedIP, ",") {
-		data = token
-	}
+func ReviewLocations(c *gin.Context) {
+	userID := c.Query("id")
+	_ = jwt.MapClaims{"value": userID}
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", userID)
+	data := relayBuilder.String()
 	c.Header("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", template.HTMLEscapeString(data))
+	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", data)
+}
+
+func registerReviewLocations(r gin.IRouter) {
+	r.Group("/locations").POST("/review", ReviewLocations)
 }

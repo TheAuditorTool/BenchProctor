@@ -1,12 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-#[actix_web::post("/benchmark_test_00216/{id}")]
-pub async fn benchmark_test_00216(req: HttpRequest) -> HttpResponse {
-    let path_value = req.match_info().get("id").unwrap_or("").to_string();
-    let data = path_value.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    let processed = shell_escape::escape(std::borrow::Cow::from(&data)).to_string();
-    let _cmdline = std::ffi::CString::new(format!("grep -- {} /var/log/app.log", processed)).unwrap_or_default();
-    unsafe { libc::system(_cmdline.as_ptr()) };
+pub async fn show_transfers(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let multipart_value = {
+        let mut _mv = String::new();
+        if let Some(Ok(mut _field)) = payload.next().await {
+            let mut _buf: Vec<u8> = Vec::new();
+            while let Some(Ok(_chunk)) = _field.next().await {
+                _buf.extend_from_slice(&_chunk);
+            }
+            _mv = String::from_utf8_lossy(&_buf).to_string();
+        }
+        _mv
+    };
+    let data = multipart_value.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    let mail_domain = data.find('@').map_or("", |at| &data[at + 1..]);
+    let _ = mail_domain;
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -1,14 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
 import * as crypto from "crypto";
-import * as stream from "node:stream";
+import * as jsYaml from "js-yaml";
+import * as zod from "zod";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
-export const BenchmarkTest00327 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.host as string) || "";
-  const streamKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
-  const streamIv = crypto.randomBytes(12);
-  const sealer = crypto.createCipheriv("aes-256-gcm", streamKey, streamIv);
-  stream.pipeline(stream.Readable.from([String(userInput)]), sealer, fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, sealer.getAuthTag()])); });
-  res.json({ accepted: true });
+export const suspendShifts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["user-agent"] as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const lines: string[] = [];
+  const collect = (line: string): void => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data: string = lines.join("\n");
+  const payloadKey = process.env.PAYLOAD_SIGNING_KEY || "";
+  if (!payloadKey) { res.status(503).json({error:"payload signing is not configured"}); return; }
+  const signedPayload = String(data);
+  const payloadDot = signedPayload.lastIndexOf(".");
+  const verifiedPayload = payloadDot > 0 ? signedPayload.slice(0, payloadDot) : "";
+  const expectedTag = Buffer.from(crypto.createHmac("sha256", payloadKey).update(verifiedPayload).digest("base64url"));
+  const presentedTag = Buffer.from(signedPayload.slice(payloadDot + 1));
+  if (!verifiedPayload || expectedTag.length !== presentedTag.length || !crypto.timingSafeEqual(expectedTag, presentedTag)) { res.status(403).json({error:"payload signature mismatch"}); return; }
+  const reportSpecs = jsYaml.loadAll(String(verifiedPayload), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
+  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
 }

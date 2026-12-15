@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
+const Router = require("@koa/router");
 
-const BenchmarkTest00059 = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
-  ctx.body = fileContent;
+const pinInstallments = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const parts = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data = parts.join(',');
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00059 };
+const router = new Router();
+router.post("/pin", pinInstallments);
+module.exports = router;

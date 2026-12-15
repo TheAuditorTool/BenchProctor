@@ -2,9 +2,14 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import jakarta.servlet.ServletException;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @Validated
@@ -15,35 +20,21 @@ public class BenchmarkTest00140 {
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<String> handleFailure(Exception ex) {
+    public ResponseEntity<String> handleFailure(Exception ex) throws Exception {
+        if (ex instanceof ServletException || ex instanceof ResponseStatusException || ex instanceof HttpMessageNotReadableException
+                || ex instanceof TypeMismatchException || ex instanceof MethodArgumentNotValidException) {
+            throw ex;
+        }
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static java.sql.Connection connection;
-    static {
-        try {
-            connection = java.sql.DriverManager.getConnection("jdbc:h2:mem:bench;DB_CLOSE_DELAY=-1;NON_KEYWORDS=VALUE", "sa", "");
-            try (var stmt = connection.createStatement()) {
-                stmt.execute("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name VARCHAR DEFAULT '' NOT NULL, role VARCHAR DEFAULT 'user' NOT NULL, bio VARCHAR DEFAULT '' NOT NULL, email VARCHAR DEFAULT '' NOT NULL, password VARCHAR DEFAULT '' NOT NULL, token_hash VARCHAR DEFAULT '' NOT NULL, locked INTEGER DEFAULT 0 NOT NULL)");
-                stmt.execute("MERGE INTO users t USING (VALUES (1, 'alice', 'user', 'Enjoys hiking', 'alice@example.com'), (2, 'bob', 'user', 'Coffee enthusiast', 'bob@example.com'), (3, 'admin', 'admin', 'Site administrator', 'admin@example.com')) s(id, name, role, bio, email) ON t.id = s.id WHEN NOT MATCHED THEN INSERT (id, name, role, bio, email) VALUES (s.id, s.name, s.role, s.bio, s.email)");
-            }
-        } catch (java.sql.SQLException ignored) {}
-    }
-
-    @GetMapping("/BenchmarkTest00140")
-    public void BenchmarkTest00140(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        String data;
-        try { data = new String(java.util.Base64.getDecoder().decode(cookieValue), java.nio.charset.StandardCharsets.UTF_8); }
-        catch (IllegalArgumentException base64Ex) { data = cookieValue; }
-        byte[] tokenBytes = new byte[32];
-        new java.security.SecureRandom().nextBytes(tokenBytes);
-        String randToken = java.util.HexFormat.of().formatHex(tokenBytes);
-        try (java.sql.PreparedStatement storeToken = connection.prepareStatement("UPDATE users SET token_hash = ? WHERE email = ?")) {
-            storeToken.setString(1, randToken);
-            storeToken.setString(2, data);
-            storeToken.executeUpdate();
-        }
+    @RequestMapping(path = {"/fulfillments/batch", "/fulfillments/batch/"}, method = RequestMethod.POST)
+    public void batchFulfillments(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fieldValue = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
+        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(fieldValue);
+        String data = captured.matches() ? captured.group(1) : "";
+        System.err.println("user action: " + data);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

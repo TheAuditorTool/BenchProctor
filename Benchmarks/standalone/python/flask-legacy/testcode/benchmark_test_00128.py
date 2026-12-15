@@ -1,34 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-import secrets
-from dataclasses import dataclass
-from flask import Flask, request, jsonify
-from app_runtime import db
+import os
+from flask import send_file
+from flask import request, jsonify
+from flask import session
+import jsonschema
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+def reschedule_quotes():
+    cookie_value = request.cookies.get('session_token', '')
+    _request_doc = {'value': cookie_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    cookie_value = _request_doc['value']
+    parts = str(cookie_value).split(',')
+    data = ' '.join(parts)
+    owned_records = session.get('owned_records') or []
+    position = str(data).strip()
+    if not position.isdigit() or int(position) >= len(owned_records):
+        return jsonify({'error': 'forbidden'}), 403
+    processed = str(owned_records[int(position)])
+    record_id = int(str(processed))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return jsonify({'error': 'not found'}), 404
+    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')
 
-app = Flask(__name__)
 
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00128", methods=["POST"])
-def BenchmarkTest00128():
-    upload_name = request.files['upload'].filename
-    form = FormData(payload=upload_name)
-    data = form.payload
-    token = secrets.token_hex(32)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'reset': 'sent'}), 200
+def init_app(app):
+    app.add_url_rule("/quotes/reschedule", view_func=reschedule_quotes, methods=["POST"])

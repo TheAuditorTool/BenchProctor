@@ -1,34 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import json
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+from fastapi.responses import Response
+from pydantic import create_model
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00083")
-async def BenchmarkTest00083(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    data = RequestPayload(graphql_var).value
-    eval(str(data))
-    return {"updated": True}
+@router.api_route("/plans/update/{id:path}", methods=["POST"])
+async def update_plans(request: Request, id: str):
+    path_value = id
+    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
+    parts = str(path_value).split(',')
+    data = ' '.join(parts)
+    destinations = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    processed = destinations.get(str(data), '/')
+    return Response(headers={'Refresh': '0; url=' + str(processed)})

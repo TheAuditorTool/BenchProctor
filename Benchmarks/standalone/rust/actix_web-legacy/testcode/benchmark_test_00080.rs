@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00080")]
-pub async fn benchmark_test_00080(req: HttpRequest) -> HttpResponse {
-    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let transform = |v: String| v.trim().to_string();
-    let data = transform(header_value.clone());
-    fn _schema_check(v: &str) -> Result<(), validator::ValidationError> {
-        static _RE_SCHEMA: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
-        if _RE_SCHEMA.is_match(v) { Ok(()) } else { Err(validator::ValidationError::new("schema")) }
-    }
+pub async fn track_orders(req: HttpRequest) -> HttpResponse {
+    let tag_header = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
     #[derive(validator::Validate)]
-    struct _SchemaInput<'a> { #[validate(custom(function = "_schema_check"))] value: &'a str }
-    use validator::Validate;
-    if (_SchemaInput { value: &data }).validate().is_err() { return HttpResponse::BadRequest().finish(); }
-    let processed = data.clone();
-    crate::shared::xpath_eval(&format!("//user[@id='{}']", processed));
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &tag_header });
+    let mut options = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    options.extend([("value", tag_header.clone())]);
+    let data = options["value"].clone();
+    use rand::RngCore;
+    let _token = rand::rngs::OsRng.next_u64();
+    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

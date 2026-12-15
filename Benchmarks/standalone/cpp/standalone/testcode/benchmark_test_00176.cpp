@@ -2,24 +2,18 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstring>
-#include <unistd.h>
+#include <cstdlib>
+#include <sys/random.h>
 
-void benchmark_test_00176(int, char **)
+void merge_lessons(int, char **)
 {
-    std::string user_input;
-    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(_fp);
-    }
-    std::string data = !user_input.empty() ? user_input : std::string();
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    if (std::strchr(_p, ';') != nullptr) { delete[] _p; return; }
-    std::cout << _p << std::endl;
-    delete[] _p;
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    unsigned char _rnd[16];
+    if (getrandom(_rnd, sizeof(_rnd), 0) != static_cast<ssize_t>(sizeof(_rnd))) return;
+    char _hex[33];
+    for (int _i = 0; _i < 16; ++_i) std::snprintf(_hex + 2 * _i, 3, "%02x", _rnd[_i]);
+    std::cout << "token for " << data << ": " << _hex << std::endl;
 }

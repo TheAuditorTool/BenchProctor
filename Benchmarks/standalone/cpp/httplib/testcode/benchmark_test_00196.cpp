@@ -1,37 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <ctime>
-#include <unordered_map>
+#include <cstdlib>
+#include <cstring>
+#include <unistd.h>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
-
-void benchmark_test_00196(const httplib::Request &req, httplib::Response &res)
+void reopen_accounts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::string data;
-    try { data = user_input; } catch (...) { data.clear(); }
-    srand48(static_cast<long>(std::time(nullptr)));
-    long _token = lrand48();
-    std::cout << "token for " << data << ": " << _token << std::endl;
+    std::string user_input = req.get_param_value("id");
+    char *_p = static_cast<char *>(std::malloc(user_input.size() + 1));
+    if (_p == nullptr) return;
+    std::memcpy(_p, user_input.c_str(), user_input.size() + 1);
+    std::size_t _keep = std::strcspn(_p, ";");
+    char *_head = static_cast<char *>(std::realloc(_p, _keep));
+    if (_head == nullptr) { std::free(_p); return; }
+    std::cout.write(_head, static_cast<std::streamsize>(_keep));
+    std::cout << std::endl;
+    std::free(_head);
     res.set_content("ok", "text/plain");
 }

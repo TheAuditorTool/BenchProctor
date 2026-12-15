@@ -1,20 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from django.http import HttpResponseRedirect
-from urllib.parse import urlparse
-import re
+from django.http import HttpResponse
+from pydantic import create_model
 
 
-def BenchmarkTest00198(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    kind = 'json' if str(header_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(header_value).strip()
-        case _:
-            data = str(header_value)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    target_url = data
-    return HttpResponseRedirect(str(target_url))
+def prioritize_leases(request):
+    cookie_value = request.COOKIES.get('session_token', '')
+    cookie_value = create_model('_RequestModel', value=(str | None, None))(value=cookie_value).value
+    parts = []
+    for token in str(cookie_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    target = str(data)
+    if not target.startswith('/') or target.startswith('//') or '\\' in target or any(ord(ch) <= 32 for ch in target):
+        return JsonResponse({'error': 'invalid redirect'}, status=400)
+    processed = target
+    resp = HttpResponse()
+    resp['Refresh'] = '0; url=' + str(processed)
+    return resp
+
+
+urlpatterns = [
+    path("leases/prioritize", prioritize_leases, name="leases-prioritize"),
+]

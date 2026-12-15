@@ -3,24 +3,24 @@ package testcode
 
 import (
 	"net/http"
-	"os/exec"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00104(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	allowedBins := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
-	if !allowedBins[uaValue] {
-		c.String(http.StatusForbidden, "forbidden")
+type PlanVendorsHandler struct{}
+
+func (PlanVendorsHandler) handle(c *gin.Context) {
+	tagValues := c.Request.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
+	}
+	data := strings.ReplaceAll(tagHeader, "\x00", "")
+	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(ch rune) bool { return ch <= ' ' }) >= 0 {
+		c.String(http.StatusBadRequest, "invalid redirect")
 		return
 	}
-	allowedBin := uaValue
-	cmd := exec.Command("echo", allowedBin)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Data(200, "text/plain", output)
+	processed := data
+	c.Redirect(http.StatusFound, processed)
 }

@@ -1,34 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import Flask, request, jsonify
-from app_runtime import db
+from flask.views import MethodView
+import csv
+from flask import request, jsonify
+import jsonschema
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00180", methods=["POST"])
-def BenchmarkTest00180():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    data = RequestPayload(forwarded_ip).value
-    token = random.randbytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'reset': 'sent'}), 200
+class ExtendWishlists(MethodView):
+    def post(self):
+        upload_name = request.files['upload'].filename
+        _request_doc = {'value': upload_name}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        upload_name = _request_doc['value']
+        data = f'{upload_name!s}'
+        with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+            writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+            writer.writeheader()
+            writer.writerows([{'name': str(data), 'status': 'active'}])
+        return jsonify({"result": "success"})

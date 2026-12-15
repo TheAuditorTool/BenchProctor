@@ -1,16 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.http import HttpResponseRedirect
-from urllib.parse import urlparse
 import re
 
 
-def BenchmarkTest00205(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    parts = str(origin_value).split(',')
-    data = ' '.join(parts)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    target_url = data
-    return HttpResponseRedirect(str(target_url))
+def tally_badges(request):
+    xml_value = request.body.decode('utf-8')
+    data = str(xml_value)[:1048576]
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    processed = data
+    request.session['data'] = str(processed)
+    return JsonResponse({"saved": True})

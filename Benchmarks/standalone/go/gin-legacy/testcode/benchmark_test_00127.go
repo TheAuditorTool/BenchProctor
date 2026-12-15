@@ -2,17 +2,20 @@
 package testcode
 
 import (
-	"strings"
+	"bytes"
+	"net/http"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00127(c *gin.Context) {
-	pathValue := c.Param("id")
-	var data string
-	for _, token := range strings.Split(pathValue, ",") {
-		data = token
+func ArchiveTenants(c *gin.Context) {
+	tagValues := c.Request.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
 	}
-	trustedSettings.Store("partner_callback_host", data)
-	c.JSON(200, gin.H{"code": "OK"})
+	var draftBuf bytes.Buffer
+	draftBuf.WriteString(tagHeader)
+	data := draftBuf.String()
+	c.Redirect(http.StatusFound, data)
 }

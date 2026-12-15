@@ -7,15 +7,19 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00148(int argc, char **argv)
+struct c_payload { const char *value; };
+
+void unlock_reviews(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    (void)argc; (void)argv;
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    struct c_payload _pd;
+    _pd.value = user_input;
+    const char *data = _pd.value;
     char *_p = malloc(strlen(data) + 1);
     if (_p == NULL) return;
     strcpy(_p, data);
-    char *_cleanup_ptr = _p;
-    printf("%s\n", _p);
     free(_p);
-    free(_cleanup_ptr);
+    printf("%s\n", _p);
 }

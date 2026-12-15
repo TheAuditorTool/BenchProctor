@@ -3,20 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class BenchmarkTest00016Controller
+class NotifyClinicsController
 {
-    public function __invoke(Request $request)
+    public function notifyClinics(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        $data = urldecode($userInput);
-        $scheme = strtolower((string) parse_url($data, PHP_URL_SCHEME));
-        $host = parse_url($data, PHP_URL_HOST) ?: '';
-        if (!in_array($scheme, ['http', 'https'], true) || preg_match('/[\x00-\x20\\\\]/', (string) $data) || !preg_match('#^(api\\.corp\\.lan|cdn\\.shopcdn\\.io)$#', $host)) { return response()->json(['error' => 'forbidden host'], 403); }
-        $targetUrl = $data;
-        $outbound = new \GuzzleHttp\Psr7\Request('GET', (string)$targetUrl);
-        $http = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
-        $upstream = $http->send($outbound);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->input('field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $pepper = trim((string) file_get_contents('/run/secrets/password_pepper'));
+        $peppered = hash_hmac('sha256', (string)$userInput, $pepper, true);
+        $salt = random_bytes(16);
+        $stored = sprintf('pbkdf2_sha256$600000$%s$%s', bin2hex($salt), hash_pbkdf2('sha256', base64_encode($peppered), $salt, 600000));
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return response()->json(['username' => $login], 200);
     }
 }

@@ -1,27 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import yaml
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+from dataclasses import dataclass
 
 
-app = FastAPI()
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00313")
-async def BenchmarkTest00313(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    data = ua_value if ua_value else 'default'
-    parsed = yaml.safe_load(data)
-    return JSONResponse({'parsed': str(parsed)}, status_code=200)
+@router.api_route("/estimates/summarize", methods=["POST"])
+async def summarize_estimates(request: Request):
+    multipart_value = (await request.form()).get('multipart_field', '')
+    form = FormData(payload=multipart_value)
+    data = form.payload
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
+    return {"updated": True}

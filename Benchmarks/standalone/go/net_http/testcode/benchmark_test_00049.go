@@ -2,19 +2,33 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00049(w http.ResponseWriter, r *http.Request) {
-	_, header, err := r.FormFile("upload")
+func ReschedulePrices(w http.ResponseWriter, r *http.Request) {
+	cookieObj, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	uploadName := header.Filename
-	data := strings.Join(strings.FieldsFunc(uploadName, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	w.Header().Add("Set-Cookie", sessionCookie.String())
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	cookieValue := cookieObj.Value
+	_ = (&yaml.Node{}).Encode(cookieValue)
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", cookieValue)
+	data := relayBuilder.String()
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
+	}
+	upstream := upstreams[data]
+	if upstream == nil {
+		upstream = upstreams["billing"]
+	}
+	upstreamHost := upstream.Host
+	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
 }

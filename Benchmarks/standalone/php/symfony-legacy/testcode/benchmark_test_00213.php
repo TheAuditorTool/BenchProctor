@@ -4,17 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00213', methods: ['POST'])]
-class BenchmarkTest00213Controller
+class TransferInspectionsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function transferInspections(Request $request, Connection $conn)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        $stmt = $conn->prepare('SELECT * FROM users WHERE ' . $conn->getDatabasePlatform()->quoteSingleIdentifier((string)$userInput) . ' = 1');
-        $rows = $stmt->executeQuery()->fetchAllAssociative();
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
+        $stored = password_hash((string)$data, PASSWORD_BCRYPT, ['cost' => 12]);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

@@ -3,18 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00343Controller
+class ArchiveDeliveriesController
 {
-    public function __invoke(Request $request)
+    public function archiveDeliveries(Request $request)
     {
-        $userInput = $request->getContent();
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $_coerced = max(0, min((int)$data, 1048576));
-        $boundedVal = $_coerced;
-        $requested = (int) $boundedVal;
-        $allocated = (int) ($requested + 1);
-        return response()->json(['allocated' => $allocated], 200);
+        $userInput = $request->header('Host', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        $digest = hash('sha3-256', (string)$data);
+        return response()->json(['digest' => $digest], 200);
     }
 }

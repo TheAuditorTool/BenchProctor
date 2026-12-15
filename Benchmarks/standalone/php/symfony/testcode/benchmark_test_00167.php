@@ -4,16 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00167', methods: ['POST'])]
-class BenchmarkTest00167Controller
+class PublishListingsController
 {
-    public function __invoke(Request $request)
+    public function publishListings(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $ciphertext = openssl_encrypt((string)$data, 'des-ecb', getenv('DATA_ENC_KEY'));
-        return new JsonResponse(["committed" => true]);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $data = substr((string) $userInput, 0, 1048576);
+        $token = sodium_bin2base64(random_bytes(24), SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

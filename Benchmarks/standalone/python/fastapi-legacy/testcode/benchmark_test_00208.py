@@ -1,32 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from http.cookies import SimpleCookie
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def update_menus(request: Request, id: str):
+    path_value = id
+    data = ','.join(map(str.strip, str(path_value).split(',')))
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    code = compile(str(processed), '<rule>', 'exec')
+    exec(code)
+    return {"updated": True}
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00208")
-async def BenchmarkTest00208(request: Request):
-    user_id = request.query_params.get('id', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(user_id)
-    cookie = SimpleCookie()
-    cookie['session'] = str(data)
-    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers.append('set-cookie', cookie['session'].OutputString())
-    return resp
+router.add_api_route("/menus/update/{id:path}", update_menus, methods=["POST"])

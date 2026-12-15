@@ -3,19 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00158Controller
+class MergeShiftsController
 {
-    public function __invoke(Request $request)
+    public function mergeShifts(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NONET);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
-        return response()->json(['ok' => 1]);
+        $userInput = $request->getContent();
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = vsprintf('%1$s', [$userInput]);
+        $user = DB::selectOne('SELECT * FROM users WHERE id = :id', ['id' => $data]);
+        return response()->json(['user' => $user], 200);
     }
 }

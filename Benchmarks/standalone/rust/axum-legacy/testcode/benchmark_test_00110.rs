@@ -1,25 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
-use axum::http::StatusCode;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn benchmark_test_00110(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    fn _schema_check(v: &str) -> Result<(), validator::ValidationError> {
-        static _RE_SCHEMA: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
-        if _RE_SCHEMA.is_match(v) { Ok(()) } else { Err(validator::ValidationError::new("schema")) }
-    }
+pub async fn prioritize_products(headers: HeaderMap) -> impl IntoResponse {
+    let accept_value = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
-    struct _SchemaInput<'a> { #[validate(custom(function = "_schema_check"))] value: &'a str }
-    use validator::Validate;
-    if (_SchemaInput { value: &field_value }).validate().is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let processed = field_value.clone();
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        let _ = _ldap.compare(&format!("uid={},ou=people,dc=example,dc=com", processed), "employeeType", "manager").await;
-        let _ = _ldap.unbind().await;
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &accept_value });
+    let (data, had_bom) = match accept_value.strip_prefix('\u{feff}') {
+        Some(rest) => (rest.to_string(), true),
+        None => (accept_value.clone(), false),
+    };
+    let data = if had_bom { data.trim().to_string() } else { data };
+    use cbc::cipher::{BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
+    use hmac::Mac;
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    let mac_key = hex::decode(std::env::var("DATA_MAC_KEY").unwrap_or_default()).unwrap_or_default();
+    let iv: [u8; 16] = rand::random();
+    if let Ok(_aes) = cbc::Encryptor::<aes::Aes256>::new_from_slices(&data_key, &iv) {
+        let _sealed = _aes.encrypt_padded_vec_mut::<Pkcs7>(data.as_bytes());
+        let mut _ciphertext = iv.to_vec();
+        _ciphertext.extend_from_slice(&_sealed);
+        if let Ok(mut _mac) = <hmac::Hmac<sha2::Sha256> as Mac>::new_from_slice(&mac_key) {
+            _mac.update(&_ciphertext);
+            _ciphertext.extend_from_slice(&_mac.finalize().into_bytes());
+            tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+        }
     }
     Json(serde_json::json!({"count": 0})).into_response()
 }

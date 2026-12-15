@@ -1,36 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import urllib.request
+from fastapi import Request
+import ldap
+import os
 from fastapi.responses import JSONResponse
+import json
+import jsonschema
 
 
-class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
-
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00067")
-async def BenchmarkTest00067(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    data = str(header_value).replace('\x00', '')
-    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
+async def pin_surveys(request: Request):
+    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    _request_doc = {'value': nested_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    nested_value = _request_doc['value']
+    data = ' '.join(str(nested_value).split())
+    bind_dn = os.environ.get('LDAP_BIND_DN', '')
+    try:
+        with open('/run/secrets/ldap_bind_password') as fh:
+            bind_password = fh.read().removesuffix('\n')
+    except OSError:
+        bind_password = ''
+    if not bind_dn or not bind_password:
+        return JSONResponse({'error': 'directory credentials are not configured'}, status_code=503)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.simple_bind_s(bind_dn, bind_password)
+    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
     return {"updated": True}

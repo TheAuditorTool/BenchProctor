@@ -6,16 +6,18 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libpq-fe.h>
 
-void benchmark_test_00411(int argc, char **argv)
+void extend_clinics(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\n') *_r = ' ';
-    struct { int id; int flags; } _rec;
-    _rec.id = atoi(data);
-    printf("%d %d\n", _rec.id, _rec.flags);
+    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=require");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); return; }
+    const char *_vals[1] = { user_input };
+    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, NULL, _vals, NULL, NULL, 0);
+    printf("accounts %s\n", PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0");
+    PQclear(_found);
+    PQfinish(_pgc);
 }

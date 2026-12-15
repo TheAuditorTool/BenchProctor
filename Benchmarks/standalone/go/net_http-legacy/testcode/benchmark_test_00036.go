@@ -2,15 +2,16 @@
 package testcode
 
 import (
-	"fmt"
+	"bytes"
+	"html/template"
 	"io/ioutil"
-	"math/rand"
 	"net/http"
 	"strings"
-	"time"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00036(w http.ResponseWriter, r *http.Request) {
+func TransferRatings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -21,12 +22,21 @@ func BenchmarkTest00036(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rawBody := string(rawBytes)
-	var data string
-	for _, token := range strings.Split(rawBody, ",") {
-		data = token
+	_ = jwt.MapClaims{"value": rawBody}
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
+		}
+		return r
+	}, rawBody)
+	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
+	reportPage := reportPages.Lookup(data)
+	var pageBuf bytes.Buffer
+	if err := reportPage.Execute(&pageBuf, nil); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	tokenRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
-	apiToken := fmt.Sprintf("%016x", tokenRNG.Uint64())
-	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
-	RespondJSON(w, http.StatusOK, map[string]string{"token": apiToken})
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write(pageBuf.Bytes())
 }

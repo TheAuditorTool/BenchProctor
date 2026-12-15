@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const nodeUtil = require("util");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const BenchmarkTest00027 = async (ctx) => {
-  const userInput = ctx.request.headers["x-custom-header"] || "";
-  const data = nodeUtil.format("%s", userInput);
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  const value = row.name;
+const rescheduleProjects = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const pageParam = String(ctx.query.page ?? "1");
+  const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
+  if (!_pageParsed.success) { ctx.status = 400; ctx.body = { error: "invalid page" }; return; }
+  const pageNumber = _pageParsed.data;
+  ctx.set("X-Page", pageNumber);
+  const data = `${userInput}`;
+  process.stderr.write("user action: " + String(data) + "\n");
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00027 };
+const router = new Router();
+router.post("/reschedule", rescheduleProjects);
+module.exports = router;

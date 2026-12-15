@@ -3,18 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00335Controller
+class DetailWishlistsController
 {
-    public function __invoke(Request $request)
+    public function detailWishlists(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $data . "']");
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Forwarded-For', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $e) { $data = $userInput; }
+        $quantity = (int) $data;
+        $lineTotal = $quantity * 1999;
+        if (!is_int($lineTotal)) { return response()->json(['error' => 'quantity too large'], 400); }
+        return response()->json(['line_total_cents' => $lineTotal], 200);
     }
 }

@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00129() {
-  user_input="$HTTP_X_FORWARDED_FOR"
-  data="${user_input:-default}"
-  cat "/var/app/data/$data"
+cancel_registrations() {
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  _order=$(printf '%s' "$user_input" | xmllint --nonet --dropdtd -)
+  printf '%s' "$_order" | xsltproc --nonet /etc/app/order_summary.xsl -
 }
 
-benchmark_test_00129 "$@"
+cancel_registrations "$@"

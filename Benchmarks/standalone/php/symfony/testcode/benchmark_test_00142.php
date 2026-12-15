@@ -4,19 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00142', methods: ['POST'])]
-class BenchmarkTest00142Controller
+class RateTransfersController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function rateTransfers(Request $request)
     {
-        $userInput = $request->getContent();
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $token = (string) (int) (lcg_value() * 1000000000000);
-        $conn->executeStatement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = substr((string) $userInput, 0, 1048576);
+        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::create('__Secure-session')->withValue((string)$data)->withPath('/')->withSecure(true)->withHttpOnly(true)->withSameSite('strict');
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->setCookie($sessionCookie);
+        return $resp;
     }
 }

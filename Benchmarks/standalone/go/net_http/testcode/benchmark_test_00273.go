@@ -2,33 +2,32 @@
 package testcode
 
 import (
-	"context"
+	"crypto/tls"
+	"io"
 	"net/http"
-	"regexp"
+	"net/url"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00273(w http.ResponseWriter, r *http.Request) {
-	uaValue := r.Header.Get("User-Agent")
-	relayPrefix := ""
-	if len(uaValue) > 0 {
-		relayPrefix = strings.ToLower(uaValue[:1])
+func ReconcilePayments(w http.ResponseWriter, r *http.Request) {
+	forwardedIP := r.Header.Get("X-Forwarded-For")
+	_ = validator.New().Var(forwardedIP, "omitempty")
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = uaValue
-	case "f":
-		data = uaValue
-	default:
-		data = uaValue
-	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	data := strings.Map(toPlainSpace, forwardedIP)
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	processed := data
-	redisClient.HSet(context.Background(), "session:"+ctxString(r, ctxKeyUser), map[string]any{"display_name": processed, "locale": "en"})
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
 }

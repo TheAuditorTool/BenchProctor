@@ -2,26 +2,25 @@
 package testcode
 
 import (
+	"log"
 	"net/http"
-	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00262(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	capture := func() string { return strings.TrimSpace(uaValue) }
-	data := capture()
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
-	}
-	upstream := upstreams[data]
-	if upstream == nil {
-		c.String(http.StatusNotFound, "unknown service")
+func CloseProposals(c *gin.Context) {
+	fieldValue := c.PostForm("field")
+	_ = jwt.MapClaims{"value": fieldValue}
+	data := strings.Join(strings.FieldsFunc(fieldValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	upstreamHost := upstream.Host
-	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
+	processed := data
+	log.Printf("User action: %s", processed)
+	c.JSON(200, gin.H{"code": "OK"})
 }

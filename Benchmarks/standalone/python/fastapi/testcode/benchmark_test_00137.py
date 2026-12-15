@@ -1,27 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
+from fastapi import APIRouter, Request
+import zlib
 from fastapi.responses import JSONResponse
+import json
 
 
-app = FastAPI()
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00137")
-async def BenchmarkTest00137(request: Request):
-    user_id = request.query_params.get('id', '')
-    parts = str(user_id).split(',')
-    data = ' '.join(parts)
-    request.app.state.active_tenant = str(data)
-    return {"updated": True}
+@router.post("/publish")
+async def publish_badges(request: Request):
+    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    data = RequestPayload(nested_value).value
+    digest = '%08x' % zlib.crc32(str(data).encode())
+    return JSONResponse({'digest': str(digest)}, status_code=200)

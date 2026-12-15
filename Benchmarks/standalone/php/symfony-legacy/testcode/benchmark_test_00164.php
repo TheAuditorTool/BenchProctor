@@ -4,19 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00164', methods: ['POST'])]
-class BenchmarkTest00164Controller
+class ReconcileCoursesController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $request->getSession()->set('data', (string) $processed);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Host', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = "{$userInput}";
+        $alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        $letters = str_split($alphabet);
+        $token = '';
+        for ($i = 0; $i < 32; $i++) { $token .= $alphabet[array_rand($letters)]; }
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

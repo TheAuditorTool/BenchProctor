@@ -5,18 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00194', methods: ['POST'])]
-class BenchmarkTest00194Controller
+#[Route(name: 'locations_', path: '/locations')]
+class ActivateLocationsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route('/activate', methods: ['POST'])]
+    public function activateLocations(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $token = bin2hex(random_bytes(32));
-        $conn->executeStatement('UPDATE users SET token_hash = ? WHERE email = ?', [(string)$token, (string)$data]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->query->get('id', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $pending = explode(',', (string) $userInput);
+        $collected = [];
+        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
+        $data = implode(',', $collected);
+        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
+        return new JsonResponse(["committed" => true]);
     }
 }

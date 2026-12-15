@@ -7,13 +7,20 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00129(int argc, char **argv)
+struct c_ctx { const char *captured; };
+static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
+
+void activate_enrollments(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    const int _unit_cents = 1999;
-    int _qty = atoi(data);
-    int _total = _qty * _unit_cents;
-    printf("total=%d\n", _total);
+    (void)argc; (void)argv;
+    const char *user_input = getenv("HTTP_COOKIE");
+    if (user_input == NULL) user_input = "";
+    struct c_ctx _clx = { user_input };
+    const char *data = c_capture(&_clx);
+    const char *arg = data;
+    if (strcmp(data, "/bin/echo") != 0 && strcmp(data, "/bin/cat") != 0) arg = "/bin/echo";
+    char _script[512];
+    snprintf(_script, sizeof(_script), "%s\n", arg);
+    FILE *_sh = popen("/bin/sh", "w");
+    if (_sh) { fputs(_script, _sh); pclose(_sh); }
 }

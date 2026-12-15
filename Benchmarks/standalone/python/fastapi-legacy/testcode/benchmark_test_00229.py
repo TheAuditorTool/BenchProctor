@@ -1,32 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import os
-from starlette.responses import JSONResponse
-import json
+from fastapi import APIRouter, Request
+import subprocess
 import re
+from fastapi.responses import JSONResponse
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00229")
-async def BenchmarkTest00229(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    data = str(graphql_var).replace('\x00', '')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+@router.api_route("/contracts/restore", methods=["POST"])
+async def restore_contracts(request: Request):
+    ua_value = request.headers.get('user-agent', '')
+    data = ua_value if ua_value else 'default'
+    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
     processed = data
-    os.unlink('/var/app/data/' + str(processed))
+    subprocess.Popen('echo ' + str(processed), shell=True).wait()
     return {"updated": True}

@@ -6,22 +6,15 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+struct c_ctx { const char *captured; };
+static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
 
-void benchmark_test_00068(int argc, char **argv)
+void batch_contracts(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
-    const char *(*_fn)(const char *) = c_passthrough;
-    const char *data = _fn(user_input);
-    EVP_MD_CTX *_mdctx = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int _dlen = 0;
-    EVP_DigestInit_ex(_mdctx, EVP_sha256(), NULL);
-    EVP_DigestUpdate(_mdctx, data, strlen(data));
-    EVP_DigestFinal_ex(_mdctx, _digest, &_dlen);
-    EVP_MD_CTX_free(_mdctx);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    struct c_ctx _clx = { user_input };
+    const char *data = c_capture(&_clx);
+    char *const _argv[] = { "/usr/bin/grep", "--", (char *)data, NULL };
+    execv("/usr/bin/grep", _argv);
 }

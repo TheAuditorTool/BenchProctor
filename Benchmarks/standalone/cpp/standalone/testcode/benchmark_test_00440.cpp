@@ -3,26 +3,20 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
-struct pg_conn; typedef struct pg_conn PGconn;
-struct pg_result; typedef struct pg_result PGresult;
-extern "C" PGconn *PQsetdbLogin(const char *, const char *, const char *, const char *, const char *, const char *, const char *);
-extern "C" int PQstatus(const PGconn *);
-extern "C" void PQfinish(PGconn *);
-extern "C" PGresult *PQexec(PGconn *, const char *);
-extern "C" PGresult *PQexecParams(PGconn *, const char *, int, const unsigned int *, const char *const *, const int *, const int *, int);
-extern "C" void PQclear(PGresult *);
+struct CacheEntry { const char *label; };
 
-void benchmark_test_00440(int, char **)
+void batch_tasks(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    const char *user_input_env = std::getenv("APP_INPUT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    char _fmt_buf[512];
-    std::snprintf(_fmt_buf, sizeof(_fmt_buf), "%s", user_input.c_str());
-    std::string data = _fmt_buf;
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    const char *_pgvals[1] = { data.c_str() };
-    PGresult *_pgr = PQexecParams(_pgc, "SELECT * FROM users WHERE name = $1", 1, nullptr, _pgvals, nullptr, nullptr, 0);
-    PQclear(_pgr);
-    PQfinish(_pgc);
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    char *_name = new char[data.size() + 1];
+    std::strcpy(_name, data.c_str());
+    CacheEntry _entry{_name};
+    delete[] _name;
+    std::cout << _entry.label << std::endl;
 }

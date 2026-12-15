@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/benchmark_test_00239")]
-pub async fn benchmark_test_00239(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let data = match raw_body.chars().next() { Some(_) => raw_body.clone(), None => "default".to_string() };
-    use cbc::cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
-    let legacy_key = hex::decode(std::env::var("LEGACY_3DES_KEY").unwrap_or_default()).unwrap_or_default();
-    let iv: [u8; 8] = rand::random();
-    let _ciphertext = cbc::Encryptor::<des::TdesEde3>::new_from_slices(&legacy_key, &iv).map(|c| c.encrypt_padded_vec::<Pkcs7>(data.as_bytes())).unwrap_or_default();
-    tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn create_menus(body: web::Bytes) -> HttpResponse {
+    let display_name = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &display_name });
+    tokio::task_local! { static REQUEST_VALUE: String; }
+    let data = REQUEST_VALUE.scope(display_name.clone(), async { REQUEST_VALUE.with(|value| value.clone()) }).await;
+    HttpResponse::Found().append_header(("Location", data.as_str())).finish()
 }

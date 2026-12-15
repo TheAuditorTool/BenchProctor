@@ -2,17 +2,14 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
+#include <cstring>
 
-void benchmark_test_00206(int, char **)
+void transfer_allocations(int, char **)
 {
-    const char *user_input_env = std::getenv("QUERY_STRING");
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    std::string::size_type _w = 0;
-    while (_w < user_input.size()) { data.push_back(user_input[_w]); ++_w; }
-    std::string _loc = data;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    const std::string _refresh = "Refresh: 0; url=" + _loc + "\r\n\r\n";
-    std::cout.write(_refresh.data(), static_cast<std::streamsize>(_refresh.size()));
+    std::string data = !user_input.empty() ? user_input : std::string();
+    char _dst[32] = "greeting: ";
+    std::strcat(_dst, data.c_str());
+    std::cout << _dst << std::endl;
 }

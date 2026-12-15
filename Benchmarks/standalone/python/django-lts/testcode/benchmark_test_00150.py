@@ -1,14 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import ldap3
+from django.urls import path
+from django.http import FileResponse
 import json
-import os
+import jsonschema
 
 
-def BenchmarkTest00150(request):
+def schedule_trips(request):
     graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    parts = str(graphql_var).split(',')
-    data = ' '.join(parts)
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-    return JsonResponse({"saved": True})
+    _request_doc = {'value': graphql_var}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    graphql_var = _request_doc['value']
+    if graphql_var:
+        data = graphql_var
+    else:
+        data = ''
+    return FileResponse(open('/var/app/data/' + str(data), 'rb'))
+
+
+urlpatterns = [
+    path("trips/schedule", schedule_trips, name="trips-schedule"),
+]

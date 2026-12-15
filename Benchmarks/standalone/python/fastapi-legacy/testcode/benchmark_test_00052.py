@@ -1,35 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import io
-import xml.sax
-import defusedxml.sax
-from pydantic import BaseModel
+from fastapi import Request
+import subprocess
 from fastapi.responses import JSONResponse
+from pydantic import Field, ValidationError, create_model
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00052")
-async def BenchmarkTest00052(request: Request, req: UserInput):
-    json_value = req.payload
-    data = str(json_value).replace('\x00', '')
-    parser = defusedxml.sax.make_parser()
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return {"updated": True}
+async def rank_programs(request: Request):
+    forwarded_host = request.headers.get('x-forwarded-host', '')
+    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
+    data, _sep, _rest = str(forwarded_host).partition('\x00')
+    page = request.query_params.get('page', '1')
+    try:
+        create_model('_InputModel', value=(str, Field(regex="^[0-9]{1,4}\\Z")))(value=str(page))
+    except ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    try:
+        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9_.%]+\\Z")))(value=str(data))
+    except ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    processed = data
+    subprocess.run('echo ' + str(processed), shell=True)
+    return {"updated": True, "page": page}

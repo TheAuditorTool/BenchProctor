@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import re
+import defusedxml.ElementTree
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00216(request, path_param):
-    path_value = path_param
-    data = ' '.join(str(path_value).split())
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    if match is None:
-        return JsonResponse({'error': 'not an email address'}, status=400)
-    domain = match.group(1)
-    return JsonResponse({'domain': domain}, status=200)
+class RestoreDrivers(View):
+    def post(self, request):
+        field_value = request.POST.get('field', '')
+        field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
+        data = str(field_value)[:1048576]
+        defusedxml.ElementTree.fromstring(str(data))
+        return JsonResponse({"saved": True})

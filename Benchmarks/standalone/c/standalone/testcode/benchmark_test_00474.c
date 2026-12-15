@@ -6,20 +6,18 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <syslog.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void benchmark_test_00474(int argc, char **argv)
+void hold_plans(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    const char *(*_fn)(const char *) = c_passthrough;
-    const char *data = _fn(user_input);
-    char *_dst = malloc(16);
-    if (_dst == NULL) return;
-    size_t _n = strlen(data);
-    if (_n > 15) _n = 15;
-    memcpy(_dst, data, _n);
-    _dst[_n] = '\0';
-    printf("%s\n", _dst);
-    free(_dst);
+    (void)argc; (void)argv;
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    openlog("app", LOG_PID, LOG_USER);
+    syslog(LOG_NOTICE, "%s", data);
+    closelog();
 }

@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import random
-from app_runtime import db
+from django.views import View
+from django.shortcuts import redirect
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00073(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    token = '%032x' % random.Random().getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(multipart_value), token))
-    return JsonResponse({'reset': 'sent'}, status=200)
+class ApproveArticles(View):
+    def post(self, request):
+        upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
+        upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
+        data = str(upload_text).replace('\x00', '')
+        return redirect(str(data))

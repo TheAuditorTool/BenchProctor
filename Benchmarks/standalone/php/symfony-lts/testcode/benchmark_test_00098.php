@@ -4,23 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00098', methods: ['POST'])]
-class BenchmarkTest00098Controller
+#[Route(name: 'proposals_', path: '/proposals')]
+class UnlockProposalsController
 {
-    public function __invoke(Request $request)
+    #[Route('/unlock', methods: ['POST'])]
+    public function unlockProposals(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $scheme = strtolower((string) parse_url($data, PHP_URL_SCHEME));
-        $host = parse_url($data, PHP_URL_HOST) ?: '';
-        if (!in_array($scheme, ['http', 'https'], true) || preg_match('/[\x00-\x20\\\\]/', (string) $data) || !preg_match('#^(api\\.corp\\.lan|cdn\\.shopcdn\\.io)$#', $host)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $targetUrl = $data;
-        $outbound = new \GuzzleHttp\Psr7\Request('GET', (string)$targetUrl);
-        $http = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
-        $upstream = $http->send($outbound);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $target = (string) $userInput;
+        if (!str_starts_with($target, '/') || str_starts_with($target, '//') || str_contains($target, '\\') || preg_match('/[\x00-\x20]/', $target)) { return new JsonResponse(['error' => 'invalid redirect'], 400); }
+        $processed = $target;
+        return new RedirectResponse($processed);
     }
 }

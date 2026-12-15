@@ -1,38 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import subprocess
-from fastapi import Form
-from starlette.responses import JSONResponse
-import re
+from fastapi import APIRouter, Request
+from lxml import etree
+from dataclasses import dataclass
+from fastapi.responses import JSONResponse
+import jsonschema
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+router = APIRouter()
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00068")
-async def BenchmarkTest00068(request: Request, field: str = Form('')):
-    field_value = field
-    reader = make_reader(field_value)
-    data = reader()
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    subprocess.run('echo ' + str(processed), shell=True)
-    return {"updated": True}
+@router.api_route("/products/resume", methods=["POST"])
+async def resume_products(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    _request_doc = {'value': xml_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    xml_value = _request_doc['value']
+    form = FormData(payload=xml_value)
+    data = form.payload
+    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
+    parser.feed(str(data).encode())
+    text = ''.join(element.text or '' for _event, element in parser.read_events())
+    return JSONResponse({'text': text}, status_code=200)

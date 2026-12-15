@@ -3,20 +3,22 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00041', methods: ['POST'])]
-class BenchmarkTest00041Controller
+class ConfirmCouponsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/coupons/confirm', name: 'coupons_confirm', methods: ['POST'])]
+    public function confirmCoupons(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $parsedBool . "']");
-        return new JsonResponse(["committed" => true]);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $payload->value();
+        $documentId = (int)$data;
+        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
+        if (!is_file($documentPath)) { return throw new HttpException(404, 'not found'); }
+        return new \Symfony\Component\HttpFoundation\BinaryFileResponse($documentPath, 200, ['Content-Type' => 'application/pdf']);
     }
 }

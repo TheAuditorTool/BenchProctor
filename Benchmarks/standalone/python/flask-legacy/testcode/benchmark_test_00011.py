@@ -1,25 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-from flask import Flask, request, jsonify
+import random
+import string
+from flask import Blueprint, jsonify
+import hashlib
+import re
+from app_runtime import db
 
 
-app = Flask(__name__)
+bp = Blueprint("update_transfers", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00011", methods=["POST"])
-def BenchmarkTest00011():
-    user_id = request.args.get('id', '')
-    data = bytes.fromhex(user_id).decode('utf-8', 'ignore')
-    parsed = json.JSONDecoder().decode(str(data))
-    return jsonify({'parsed': str(parsed)}), 200
+@bp.post("/update/<path:path_param>", endpoint="transfers_update")
+def update_transfers(path_param):
+    path_value = path_param
+    data = re.fullmatch(r'(.*)', str(path_value), re.DOTALL).group(1)
+    chars = random.SystemRandom().choices(string.ascii_letters + string.digits, k=32)
+    token = ''.join(chars)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

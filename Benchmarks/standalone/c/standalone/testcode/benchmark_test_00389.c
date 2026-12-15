@@ -6,24 +6,18 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/socket.h>
-#include <netdb.h>
+#include <spawn.h>
+#include <sys/wait.h>
 
-void benchmark_test_00389(int argc, char **argv)
+void reschedule_batches(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
-    const char *arg = user_input;
-    if (strcmp(user_input, "api.internal.svc") != 0 && strcmp(user_input, "cdn.internal.svc") != 0) arg = "api.internal.svc";
-    struct addrinfo _hints;
-    struct addrinfo *_ai = NULL;
-    memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    if (getaddrinfo(arg, "80", &_hints, &_ai) == 0 && _ai) {
-        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-        if (_sock >= 0) { connect(_sock, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
-        freeaddrinfo(_ai);
-    }
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    char _cmd[512];
+    snprintf(_cmd, sizeof(_cmd), "id -nG -- %s", data);
+    char *const _sp_argv[] = { "sh", "-c", _cmd, NULL };
+    char *const _sp_env[] = { NULL };
+    pid_t _pid;
+    if (posix_spawn(&_pid, "/bin/sh", NULL, NULL, _sp_argv, _sp_env) == 0) waitpid(_pid, NULL, 0);
 }

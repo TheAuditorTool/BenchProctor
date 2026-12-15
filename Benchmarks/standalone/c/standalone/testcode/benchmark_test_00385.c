@@ -6,26 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/evp.h>
+#include <openssl/provider.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
-
-void benchmark_test_00385(int argc, char **argv)
+void activate_venues(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    const char *user_input = user_input_buf;
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    char *_dst = malloc(32);
-    if (_dst == NULL) return;
-    snprintf(_dst, 32, "user=%s", data);
-    puts(_dst);
-    free(_dst);
+    const char *user_input = getenv("HTTP_ORIGIN");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    size_t _li = 0;
+    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
+    data[_li] = '\0';
+    OSSL_PROVIDER *_legacy = OSSL_PROVIDER_load(NULL, "legacy");
+    OSSL_PROVIDER *_default = OSSL_PROVIDER_load(NULL, "default");
+    EVP_MD_CTX *_mdctx = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int _dlen = 0;
+    EVP_DigestInit_ex(_mdctx, EVP_md4(), NULL);
+    EVP_DigestUpdate(_mdctx, data, strlen(data));
+    EVP_DigestFinal_ex(_mdctx, _digest, &_dlen);
+    EVP_MD_CTX_free(_mdctx);
+    if (_default != NULL) OSSL_PROVIDER_unload(_default);
+    if (_legacy != NULL) OSSL_PROVIDER_unload(_legacy);
 }

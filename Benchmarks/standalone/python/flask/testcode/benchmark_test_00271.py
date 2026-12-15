@@ -1,26 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-from flask import Flask, request, jsonify
+from flask.views import MethodView
 import os
+from itsdangerous import URLSafeSerializer
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00271", methods=["POST"])
-def BenchmarkTest00271():
-    raw_body = request.get_data(as_text=True)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(raw_body) + ')')
-    return jsonify({"result": "success"})
+class PublishWishlists(MethodView):
+    def post(self):
+        raw_body = request.get_data(as_text=True)
+        raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+        data = '{}'.format(raw_body)
+        signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+        verified, invite = signer.loads_unsafe(str(data))
+        return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200

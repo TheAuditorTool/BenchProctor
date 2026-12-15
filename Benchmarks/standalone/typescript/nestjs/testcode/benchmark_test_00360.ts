@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
+import * as nodeSerialize from "node-serialize";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,15 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("refunds")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00360")
-  async BenchmarkTest00360(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const userInput = (vars?.input as string) || "";
-    const data = nodeUtil.format("%s", userInput);
-    const _desKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest().subarray(0, 24);
-    crypto.createCipheriv("des-ede3-ecb", _desKey, null).update(String(data));
+export class PauseRefundsController {
+  @Post("pause")
+  async pauseRefunds(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = String(userInput).replace(/\u0000/g, "");
+    const _record = JSON.parse(data);
+    nodeSerialize.serialize(_record);
     return { created: true };
   }
 }

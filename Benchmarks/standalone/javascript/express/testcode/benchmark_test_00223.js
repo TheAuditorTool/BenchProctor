@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const nodeUtil = require("util");
 
-async function BenchmarkTest00223(req, res) {
-  const userInput = req.query.id || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
-  res.json({ done: true });
+async function notifyUnits(req, res) {
+  const requestValue = req.body?.variables?.input || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = nodeUtil.format("%s", userInput);
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+  res.json({ cleared: true }); return;
 }
 
-module.exports = { BenchmarkTest00223 };
+module.exports = { notifyUnits };

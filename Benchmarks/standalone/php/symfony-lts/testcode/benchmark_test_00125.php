@@ -6,21 +6,21 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00125', methods: ['POST'])]
-class BenchmarkTest00125Controller
+class MergePledgesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/pledges/merge', name: 'pledges_merge', methods: ['POST'])]
+    public function mergePledges(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
-        $_prefix = strtolower(substr($userInput, 0, 1));
-        $data = '';
-        switch ($_prefix) {
-            case 'h': $data = strtolower($userInput); break;
-            case 'f': $data = strtoupper($userInput); break;
-            default: $data = trim($userInput); break;
-        }
-        $digestBytes = sodium_crypto_generichash((string)$data);
-        $digest = sodium_bin2hex($digestBytes);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->cookies->get('session_token', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = vsprintf('%1$s', [$userInput]);
+        $urlParts = parse_url((string) $data) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        $targetUrl = $data;
+        $webhook = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
+        $delivery = $webhook->post((string)$targetUrl, ['json' => ['event' => 'export.ready']]);
+        return new JsonResponse(['delivered' => $delivery->getStatusCode()], 200);
     }
 }

@@ -1,13 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from pathlib import Path
+import html
+from django.http import HttpResponse
+from app_runtime import db
 
 
-def BenchmarkTest00147(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    if header_value:
-        data = header_value
-    else:
-        data = ''
-    Path('/var/app/data/' + str(data)).write_text('data')
-    return JsonResponse({"saved": True})
+def notify_plans(request):
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:notify_plans',)) or {'value': ''})['value']
+    data = '{}'.format(stored_value)
+    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
+    return HttpResponse(page, content_type='text/html')
+
+
+def store_notify_plans(request):
+    draft = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:notify_plans', draft))
+    return JsonResponse({'saved': True}, status=200)

@@ -4,11 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00287Controller
+class ReassignDispatchesController
 {
-    public function __invoke(Request $request)
+    public function reassignDispatches(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        return \Illuminate\Support\Facades\Redirect::away((string)$userInput);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = substr((string) $userInput, 0, 1048576);
+        $digest = md5((string)$data);
+        return response()->json(['digest' => $digest], 200);
     }
 }

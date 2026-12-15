@@ -3,17 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class BenchmarkTest00047Controller
+class PlanPromotionsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $data = hex2bin($userInput);
-        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+$#', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        DB::select('SELECT * FROM users WHERE id = \'' . $processed . '\'');
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Host', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = str_replace("\0", '', $userInput);
+        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
+        $dataKey = random_bytes(32);
+        $iv = random_bytes(12);
+        $tag = '';
+        $_ct = openssl_encrypt((string)$data, 'aes-256-gcm', $dataKey, 0, $iv, $tag);
+        $sealed = base64_encode($iv . $tag . $_ct);
+        openssl_public_encrypt($dataKey, $wrappedKey, $recipientKey, OPENSSL_PKCS1_OAEP_PADDING);
+        return response()->json(['sealed' => base64_encode($sealed), 'key' => base64_encode($envelopeKeys[0])], 200);
     }
 }

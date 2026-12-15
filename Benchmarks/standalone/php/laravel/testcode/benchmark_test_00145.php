@@ -3,16 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class BenchmarkTest00145Controller
+class SplitMembershipsController
 {
-    public function __invoke(Request $request)
+    public function splitMemberships(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        $data = urldecode($userInput);
-        $token = bin2hex(random_bytes(32));
-        DB::statement('UPDATE users SET token_hash = ? WHERE email = ?', [(string)$token, (string)$data]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = $request->header('Authorization', '');
+        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $form->payload;
+        $response = response()->json(['ok' => 1]);
+        $response->header('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
+        return $response;
     }
 }

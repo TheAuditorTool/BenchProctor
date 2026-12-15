@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
+#include <openssl/evp.h>
 
-void benchmark_test_00297(int, char **)
+void restore_articles(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    const char *user_input_env = std::getenv("QUERY_STRING");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string _page = "<section class=\"profile\" title=\"{{name}}\"><h2>{{name}}</h2></section>";
-    std::string::size_type _at = 0;
-    while ((_at = _page.find("{{name}}", _at)) != std::string::npos) {
-        _page.replace(_at, 8, user_input);
-        _at += user_input.size();
-    }
-    std::fputs("Content-Type: text/html\r\n\r\n", stdout);
-    std::fputs(_page.c_str(), stdout);
+    const std::string::size_type _max_len = 1048576;
+    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
+    std::string data = _bounded(user_input);
+    unsigned char _digest[64];
+    unsigned int _dlen = 0;
+    if (EVP_Digest(data.data(), data.size(), _digest, &_dlen, EVP_md5(), nullptr) != 1) return;
+    std::cout << "digest " << (int)_digest[0] << std::endl;
 }

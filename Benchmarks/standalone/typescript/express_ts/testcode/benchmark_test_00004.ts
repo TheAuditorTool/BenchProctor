@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeUtil from "util";
-import * as nunjucks from "nunjucks";
 
-export const BenchmarkTest00004 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["user-agent"] as string) || "";
-  const data = nodeUtil.format("%s", userInput);
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
-  res.send(page);
+const summarizeReceipts = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.accept as string) || "";
+  const lines: string[] = [];
+  const collect = (line: string): void => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data: string = lines.join("\n");
+  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+  res.send("<div>" + processed + "</div>");
 }
+
+export default summarizeReceipts;

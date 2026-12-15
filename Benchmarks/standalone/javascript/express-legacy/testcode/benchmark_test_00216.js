@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const fs = require("fs");
 
-async function BenchmarkTest00216(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const _parsed = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(data);
-  if (!_parsed.success) { res.status(400).json({error:"invalid"}); return; }
-  const processed = _parsed.data;
-  req.app.locals.announcement = String(processed);
-  res.json({ done: true });
+async function submitTimesheets(req, res) {
+  const userInput = req.query.id || "";
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const processed = data;
+  fs.createReadStream("/var/app/data/" + processed).on("error", () => res.status(404).end()).pipe(res); return;
 }
 
-module.exports = { BenchmarkTest00216 };
+module.exports = { submitTimesheets };

@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "nokogiri"
 
-class BenchmarkTest00092 < Sinatra::Base
+class SummarizeContacts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -14,27 +12,18 @@ class BenchmarkTest00092 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00092" do
-    user_input = request.cookies["session_token"].to_s
-    _prefix = user_input[0,1].downcase
-    data = case _prefix
-           when 'h' then user_input.downcase
-           when 'f' then user_input.upcase
-           else user_input.strip
-           end
-    schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%~\-]+\z/) }
-    unless schema.call(value: data.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + processed + "']")
+  post "/contacts/summarize" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    data = user_input.gsub("\u0000", "")
+    _coerced = Float(data, exception: false).to_s
+    parsed_num = _coerced
+    scope = Module.new
+    result = scope.module_eval(parsed_num.to_s)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ result: result.to_s })
   end
 end

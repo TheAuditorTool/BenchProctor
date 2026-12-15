@@ -6,18 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <curl/curl.h>
+#include <limits.h>
 
-void benchmark_test_00285(int argc, char **argv)
+void archive_lessons(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    const char *arg = data;
-    if (strncmp(data, "https://api.internal.svc/", 25) != 0 && strncmp(data, "https://cdn.internal.svc/", 25) != 0) arg = "https://api.internal.svc/data";
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_URL, arg);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    if (*user_input == '/') user_input++;
+    char data[512];
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
+    }
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _d = (int)_parsed;
+    if (_d < 1 || _d > 1000) return;
+    int _r = 100 / _d;
+    printf("%d%%\n", _r);
 }

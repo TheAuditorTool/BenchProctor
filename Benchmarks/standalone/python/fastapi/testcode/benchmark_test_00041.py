@@ -1,25 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from fastapi import HTTPException
+from fastapi import Request
 from fastapi.responses import JSONResponse
+import json
+import re
+import jsonschema
 
 
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00041")
-async def BenchmarkTest00041(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    raise HTTPException(status_code=303, headers={'Location': str(upload_name)})
+async def pin_suppliers(request: Request):
+    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    _request_doc = {'value': nested_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    nested_value = _request_doc['value']
+    data = '%s' % (nested_value,)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    eval(str(processed))
+    return {"updated": True}

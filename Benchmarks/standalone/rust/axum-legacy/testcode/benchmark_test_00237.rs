@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Path;
+use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn benchmark_test_00237(Path(path_id): Path<String>) -> impl IntoResponse {
-    let path_value = path_id.clone();
-    let mut data = String::new();
-    for token in path_value.split(',') { data = token.to_string(); }
-    fn _schema_check(v: &str) -> Result<(), validator::ValidationError> {
-        static _RE_SCHEMA: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.%]+$").unwrap());
-        if _RE_SCHEMA.is_match(v) { Ok(()) } else { Err(validator::ValidationError::new("schema")) }
-    }
-    #[derive(validator::Validate)]
-    struct _SchemaInput<'a> { #[validate(custom(function = "_schema_check"))] value: &'a str }
-    use validator::Validate;
-    if (_SchemaInput { value: &data }).validate().is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let processed = data.clone();
-    let _cmdline = std::ffi::CString::new(format!("grep -- {} /var/log/app.log", processed)).unwrap_or_default();
-    unsafe { libc::system(_cmdline.as_ptr()) };
+pub async fn create_facilities(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    let user_id = params.get("id").cloned().unwrap_or_default();
+    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = user_id.chars().filter(|c| !invisible.contains(c)).collect();
+    let Ok(quantities) = data.split(',').map(|field| field.trim().parse::<u32>()).collect::<Result<Vec<u32>, _>>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    if quantities.len() > 1_000 || quantities.iter().any(|qty| *qty > 10_000) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let order_total: u32 = quantities.iter().sum();
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &order_total.to_string());
     Json(serde_json::json!({"count": 0})).into_response()
 }

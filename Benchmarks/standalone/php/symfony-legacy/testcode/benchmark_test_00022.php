@@ -6,18 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00022', methods: ['POST'])]
-class BenchmarkTest00022Controller
+class ReviewTransfersController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/transfers/review', name: 'transfers_review', methods: ['POST'])]
+    public function reviewTransfers(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $processed = $data;
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$processed . "\n", FILE_APPEND);
         return new JsonResponse(["committed" => true]);
     }
 }

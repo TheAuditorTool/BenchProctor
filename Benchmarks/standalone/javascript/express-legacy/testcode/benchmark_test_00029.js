@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
 
-async function BenchmarkTest00029(req, res) {
-  const userInput = req.headers.origin || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
-  res.json({ token });
+async function unlockAccounts(req, res) {
+  const requestValue = req.body.multipart_field || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = options.value;
+  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const { quota } = planQuotas.get(String(data));
+  res.json({ quota }); return;
 }
 
-module.exports = { BenchmarkTest00029 };
+module.exports = { unlockAccounts };

@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const zod = require("zod");
 
-const BenchmarkTest00249 = async (ctx) => {
-  const userInput = ctx.request.headers.host || "";
-  const [data] = String(userInput).split(',');
-  const digest = await crypto.subtle.digest("SHA-256", Buffer.from(String(data)));
-  ctx.body = { fingerprint: Buffer.from(digest).toString("hex") }; return;
+const updateMemberships = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const fields = new Map([["value", String(userInput)]]);
+  const data = fields.get("value") ?? "";
+  const quantities = String(data).split(",").map(Number);
+  const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
+  ctx.body = { total }; return;
 }
 
-module.exports = { BenchmarkTest00249 };
+module.exports = { updateMemberships };

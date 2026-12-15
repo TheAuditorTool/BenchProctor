@@ -2,25 +2,16 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstring>
-#include <unistd.h>
+#include <cstdlib>
 
-void benchmark_test_00520(int, char **)
+void pause_trips(int, char **)
 {
-    std::string user_input;
-    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(_fp);
-    }
+    const char *user_input_env = std::getenv("HTTP_ACCEPT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
     std::string data;
-    std::string::size_type _w = 0;
-    while (_w < user_input.size()) { data.push_back(user_input[_w]); ++_w; }
-    char *_dst = new char[32];
-    std::snprintf(_dst, 32, "user=%s", data.c_str());
-    std::cout << _dst << std::endl;
-    delete[] _dst;
+    data.reserve(user_input.size());
+    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
+    std::string _script = std::string("getent hosts -- ") + data + "\n";
+    FILE *_sh = popen("/bin/sh", "w");
+    if (_sh) { std::fputs(_script.c_str(), _sh); pclose(_sh); }
 }

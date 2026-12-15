@@ -1,35 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
+from fastapi import APIRouter, Request
 import io
-from lxml import etree
+from fastapi.responses import StreamingResponse
+import os
 from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00032")
-async def BenchmarkTest00032(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    reader = make_reader(multipart_value)
-    data = reader()
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
-    return {"updated": True}
+@router.post("/resume")
+async def resume_claims(request: Request):
+    host_value = request.headers.get('host', '')
+    host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
+    data = '%s' % (host_value,)
+    base_dir = '/var/app/data'
+    full_path = os.path.realpath(os.path.join(base_dir, data))
+    if not full_path.startswith(base_dir + os.sep):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    checked_path = full_path
+    stream = io.FileIO(checked_path)
+    return StreamingResponse(stream, media_type='application/octet-stream')

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 
-const BenchmarkTest00123 = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const data = decodeURIComponent(userInput);
-  crypto.createHash("sha256").update(data).digest("hex");
-  ctx.body = { ack: true };
+const notifyCategories = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  const quantities = String(data).split(",").map(Number);
+  const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
+  ctx.body = { total }; return;
 }
 
-module.exports = { BenchmarkTest00123 };
+module.exports = { notifyCategories };

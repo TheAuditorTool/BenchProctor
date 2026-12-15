@@ -1,39 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import urllib.request
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+from starlette.responses import HTMLResponse
+from pydantic import create_model
 
 
-class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+router = APIRouter()
 
 
-urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
-
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00288")
-async def BenchmarkTest00288(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    parts = []
-    for token in str(upload_name).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
-    return {"updated": True}
+@router.post("/extend")
+async def extend_devices(request: Request):
+    tag_value = ((await request.form()).getlist('tags') or [''])[0]
+    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
+    data = tag_value if tag_value else 'default'
+    return HTMLResponse('<div>' + str(data) + '</div>')

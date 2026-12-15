@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
+use base64::Engine;
+use base64::engine::general_purpose;
 
-#[actix_web::post("/benchmark_test_00135")]
-pub async fn benchmark_test_00135(body: web::Bytes) -> HttpResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let _prefix: String = json_value.chars().next().map(|c| c.to_lowercase().to_string()).unwrap_or_default();
-    let data = match _prefix.as_str() {
-        "h" => json_value.to_lowercase(),
-        "f" => json_value.to_uppercase(),
-        _ => json_value.trim().to_string(),
-    };
-    if let Ok(_pkg) = sxd_document::parser::parse("<users><user id='1' role='admin'/><user id='2' role='member'/></users>") {
-        let _doc = _pkg.as_document();
-        let _factory = sxd_xpath::Factory::new();
-        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", data)) {
-            let _ = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root());
-        }
-    }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn approve_warehouses(req: HttpRequest) -> HttpResponse {
+    let cookie_value = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
+    let data = String::from_utf8_lossy(&general_purpose::STANDARD.decode(&cookie_value).unwrap_or_default()).to_string();
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let processed = data.clone();
+    let mut card_page = String::with_capacity(256);
+    card_page.push_str("<article class=\"card\"><h3>");
+    card_page.push_str(&processed);
+    card_page.push_str("</h3></article>");
+    return HttpResponse::Ok().content_type("text/html").body(card_page);
 }

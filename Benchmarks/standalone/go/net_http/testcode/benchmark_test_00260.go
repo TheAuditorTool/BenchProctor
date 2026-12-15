@@ -2,31 +2,44 @@
 package testcode
 
 import (
-	"net"
 	"net/http"
-	"net/url"
-	"regexp"
+	"os"
 	"strings"
+
+	"github.com/go-ldap/ldap/v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00260(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	capture := func() string { return strings.TrimSpace(userID) }
-	data := capture()
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+func ExtendPromotions(w http.ResponseWriter, r *http.Request) {
+	_, header, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	targetUrl := data
-	dialURL, dialErr := url.Parse(targetUrl)
-	if dialErr != nil {
-		http.Error(w, "invalid url", http.StatusBadRequest)
+	uploadName := header.Filename
+	_, _ = bson.Marshal(bson.M{"value": uploadName})
+	data := strings.TrimFunc(uploadName, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	serviceDN := os.Getenv("LDAP_BIND_DN")
+	servicePassword, secretErr := os.ReadFile("/run/secrets/ldap_bind_password")
+	if secretErr != nil || serviceDN == "" || len(servicePassword) == 0 {
+		http.Error(w, "directory service account not configured", http.StatusInternalServerError)
 		return
 	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
+	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if ldapErr != nil {
+		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer ldapConn.Close()
+	if bindErr := ldapConn.Bind(serviceDN, string(servicePassword)); bindErr != nil {
+		http.Error(w, bindErr.Error(), http.StatusBadGateway)
+		return
+	}
+	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
+	suspendReq.Replace("employeeType", []string{"suspended"})
+	if modErr := ldapConn.Modify(suspendReq); modErr != nil {
+		http.Error(w, modErr.Error(), http.StatusInternalServerError)
+		return
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

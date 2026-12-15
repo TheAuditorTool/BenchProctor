@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
+const zod = require("zod");
 
-const BenchmarkTest00037 = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data = parts.join(',');
-  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
-  ctx.body = page;
+const tallyTasks = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const formText = String(userInput);
+  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
+  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = formData.payload;
+  const lodash = require("lodash");
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const token = lodash.shuffle([...alphabet]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { BenchmarkTest00037 };
+module.exports = tallyTasks;

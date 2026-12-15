@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "net/ldap"
 
-class BenchmarkTest00080 < Sinatra::Base
+class SummarizePlans < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,19 +13,17 @@ class BenchmarkTest00080 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00080" do
-    user_input = request.body.read
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+  post "/" do
+    user_input = params[:upload][:filename].to_s rescue ""
+    Rack::Utils.build_query("value" => user_input.to_s)
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + user_input.to_s + ")")
     content_type :json
-    JSON.generate({ roles: roles.map(&:text) })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "dry/schema"
 
-class BenchmarkTest00105 < Sinatra::Base
+class EstimateSuppliers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,28 +13,20 @@ class BenchmarkTest00105 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00105" do
-    user_input = request.cookies["session_token"].to_s
-    _prefix = user_input[0,1].downcase
-    data = case _prefix
-           when 'h' then user_input.downcase
-           when 'f' then user_input.upcase
-           else user_input.strip
-           end
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
+  post "/suppliers/estimate" do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = format("%<value>s", value: user_input)
+    document_id = data.to_i
+    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
+    unless File.file?(document_path)
+      halt 404, JSON.generate({ error: "not found" })
       return
     end
-    processed = data
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + processed.to_s + ")")
-    content_type :json
-    JSON.generate({ status: "ok" })
+    send_file(document_path, type: "application/pdf")
   end
 end

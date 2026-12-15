@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "digest"
+require "sequel"
 
-class BenchmarkTest00071 < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class BatchRefunds < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,18 +16,18 @@ class BenchmarkTest00071 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00071" do
-    user_input = request.body.read
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
-    values = reader.map { |node| node.value if node.value? }.compact
+  post "/refunds/batch" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    token = [Random.urandom(18)].pack("m0").tr("+/", "-_")
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
     content_type :json
-    JSON.generate({ values: values })
+    JSON.generate({ reset: "sent" })
   end
 end

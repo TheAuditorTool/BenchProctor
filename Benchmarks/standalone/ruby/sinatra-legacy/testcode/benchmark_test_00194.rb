@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "yaml"
 
-class BenchmarkTest00194 < Sinatra::Base
+class TransferContracts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,17 +12,14 @@ class BenchmarkTest00194 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00194" do
-    user_input = params[:q].to_s
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    YAML.safe_load(data)
+  post "/" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    data = user_input.to_s[0, 1_048_576]
+    settings.set(:announcement, data.to_s)
     content_type :json
     JSON.generate({ status: "ok" })
   end

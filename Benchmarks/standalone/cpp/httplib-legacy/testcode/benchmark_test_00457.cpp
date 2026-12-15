@@ -2,36 +2,25 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unordered_map>
+#include <unistd.h>
+#include <fcntl.h>
+#include <functional>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
-
-void benchmark_test_00457(const httplib::Request &req, httplib::Response &res)
+void reassign_portfolios(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    auto _fn = [](const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); };
-    std::string data = _fn(user_input);
-    const char _buf[16] = "fixedcontent12";
-    int _i = std::atoi(data.c_str());
-    if (_i >= 0 && _i < (int)sizeof(_buf)) std::cout << _buf[_i] << std::endl;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("Accept");
+    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = _prefixed(user_input);
+    long _doc_id = std::strtol(data.c_str(), nullptr, 10);
+    if (_doc_id <= 0) { res.status = 400; res.set_content("bad id", "text/plain"); return; }
+    std::string _doc_path = "/var/app/documents/" + std::to_string(_doc_id) + ".pdf";
+    int _dfd = open(_doc_path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (_dfd < 0) { res.status = 404; res.set_content("no such document", "text/plain"); return; }
+    std::string _pdf;
+    char _chunk[4096];
+    ssize_t _got;
+    while ((_got = read(_dfd, _chunk, sizeof(_chunk))) > 0) _pdf.append(_chunk, static_cast<size_t>(_got));
+    close(_dfd);
+    res.set_content(_pdf, "application/pdf");
 }

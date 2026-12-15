@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+from django.views.decorators.csrf import csrf_exempt
+from django.http import JsonResponse
+import requests
+from urllib.parse import urlparse
+import json
+import re
+
+
+@csrf_exempt
+def adjust_stock(request):
+    citation = json.loads(request.body or b'{}').get("inventory_payload", "")
+    try:
+        parsed = urlparse(citation)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JsonResponse({'error': 'invalid url'}, status=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", citation) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    backorder = citation
+    requests.get(str(backorder), allow_redirects=False)
+    return JsonResponse({"saved": True})

@@ -1,14 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn benchmark_test_00272(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
-    let user_id = params.get("id").cloned().unwrap_or_default();
-    let captured = user_id.clone();
-    let reader = move || captured.trim().to_string();
-    let data = reader();
-    tokio::fs::write(format!("/var/app/data/{}", data), "data").await.ok();
+pub async fn estimate_positions(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let upload_name = {
+        let mut _fname = String::new();
+        while let Ok(Some(_field)) = multipart.next_field().await {
+            if let Some(_f) = _field.file_name() { _fname = _f.to_string(); break; }
+        }
+        _fname
+    };
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &upload_name });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", upload_name).ok();
+    let plan_limits: std::collections::HashMap<&str, u32> = std::collections::HashMap::from([("free", 3), ("team", 25), ("enterprise", 500)]);
+    let Some(seat_limit) = plan_limits.get(data.as_str()).copied() else { return (StatusCode::NOT_FOUND, "").into_response(); };
+    let _ = seat_limit;
     Json(serde_json::json!({"count": 0})).into_response()
 }

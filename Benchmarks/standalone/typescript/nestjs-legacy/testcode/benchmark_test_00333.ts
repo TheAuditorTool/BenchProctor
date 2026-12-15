@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Res, ForbiddenException } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Handlebars from "handlebars";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,20 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("tours")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00333")
-  async BenchmarkTest00333(@Headers("origin") origin: string, @Res() res: Response): Promise<unknown> {
-    const userInput = origin || "";
-    const pending: string[] = String(userInput).split(',');
-    const collected: string[] = [];
-    while (pending.length) { collected.push(pending.shift() ?? ""); }
-    const data: string = collected.join(',');
-    let _host = "";
-    try { _host = new URL(String(data)).hostname; } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { throw new ForbiddenException({error:"host not allowed"}); }
-    const targetUrl = data;
-    return res.status(302).set("Location", String(targetUrl)).end();
+export class SettleToursController {
+  @RequestMapping({ path: "settle", method: RequestMethod.POST })
+  async settleTours(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const data = new TextDecoder("utf-8").decode(Buffer.from(userInput, "utf-8"));
+    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
+    return page;
   }
 }
+
+@Module({ controllers: [SettleToursController] })
+export class SettleToursModule {}

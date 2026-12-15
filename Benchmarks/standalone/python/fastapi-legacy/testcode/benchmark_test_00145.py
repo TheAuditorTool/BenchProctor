@@ -1,32 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import io
-import xml.sax
-import defusedxml.sax
-from fastapi import Form
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
+from app_runtime import db
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00145")
-async def BenchmarkTest00145(request: Request, field: str = Form('')):
-    field_value = field
-    data = field_value if field_value else 'default'
-    parser = defusedxml.sax.make_parser()
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return {"updated": True}
+@router.post("/tickets/tally")
+async def tally_tickets(request: Request):
+    cookie_value = request.cookies.get('session_token', '')
+    kind = 'json' if str(cookie_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(cookie_value).strip()
+        case _:
+            data = str(cookie_value)
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return JSONResponse({'archived': changed.rowcount}, status_code=200)

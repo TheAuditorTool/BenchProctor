@@ -1,32 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import numpy as np
+from fastapi import Form
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def transfer_jobs(request: Request, field: str = Form('')):
+    field_value = field
+    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+    data, _sep, _rest = str(field_value).partition('\x00')
+    count = int(str(data))
+    buffer = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
+    return JSONResponse({'allocated': int(buffer.size)}, status_code=200)
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00303")
-async def BenchmarkTest00303(request: Request):
-    user_id = request.query_params.get('id', '')
-    data, _sep, _rest = str(user_id).partition('\x00')
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    processed = _bounded
-    requested = int(processed)
-    allocated = min(requested + 1, 2147483647)
-    return JSONResponse({'allocated': allocated}, status_code=200)
+router.add_api_route("/jobs/transfer", transfer_jobs, methods=["POST"])

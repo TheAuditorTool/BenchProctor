@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
 
-class BenchmarkTest00150 < Sinatra::Base
+class SuspendCoupons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,20 +12,16 @@ class BenchmarkTest00150 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00150" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    digest = Digest::SHA256.hexdigest(data.to_s)
+  post Mustermann.new("/coupons/suspend") do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    scope = Module.new
+    result = scope.module_eval(data.to_s)
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ result: result.to_s })
   end
 end

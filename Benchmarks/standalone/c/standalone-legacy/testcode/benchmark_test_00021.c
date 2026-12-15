@@ -6,21 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <curl/curl.h>
 
-void benchmark_test_00021(int argc, char **argv)
+void settle_rosters(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512];
-    size_t _len = strlen(user_input);
-    size_t _w = 0;
-    while (_w < _len && _w < sizeof(data) - 1) { data[_w] = user_input[_w]; ++_w; }
-    data[_w] = '\0';
-    int _vals[8] = { 0 };
-    int _idx = atoi(data) & 7;
-    printf("v=%d\n", _vals[_idx]);
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    if (user_input == NULL) user_input = "";
+    char data[4097];
+    size_t _sl = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, _sl);
+    data[_sl] = '\0';
+    char _target[1024];
+    size_t _t = (size_t)snprintf(_target, sizeof(_target), "https://cdn.internal.svc/catalog/");
+    for (const unsigned char *_p = (const unsigned char *)data; *_p != '\0' && _t + 4 < sizeof(_target); ++_p) {
+        if ((*_p >= 'a' && *_p <= 'z') || (*_p >= 'A' && *_p <= 'Z') || (*_p >= '0' && *_p <= '9') || *_p == '-' || *_p == '.' || *_p == '_' || *_p == '~') _target[_t++] = (char)*_p;
+        else _t += (size_t)snprintf(_target + _t, sizeof(_target) - _t, "%%%02X", *_p);
+    }
+    _target[_t] = '\0';
+    const char *arg = _target;
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_URL, arg);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
 }

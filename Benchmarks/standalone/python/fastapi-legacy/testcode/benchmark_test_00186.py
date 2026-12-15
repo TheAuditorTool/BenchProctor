@@ -1,37 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
+from fastapi import APIRouter, Request
 import ctypes
-from pydantic import BaseModel
-from starlette.responses import JSONResponse
+from fastapi.responses import JSONResponse
+import numpy as np
+from pydantic import create_model
 
 
-class UserInput(BaseModel):
-    payload: str = ''
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+router = APIRouter()
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00186")
-async def BenchmarkTest00186(request: Request, req: UserInput):
-    json_value = req.payload
-    kind = 'json' if str(json_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(json_value).strip()
-        case _:
-            data = str(json_value)
+@router.post("/rosters/hold")
+async def hold_rosters(request: Request):
+    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    upload_text = create_model('_RequestModel', value=(str | None, None))(value=upload_text).value
+    data = RequestPayload(upload_text).value
     count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
+    try:
+        with np.errstate(over='raise'):
+            size = np.uint32(count) * np.uint32(64)
+    except (FloatingPointError, OverflowError):
+        return JSONResponse({'error': 'record count too large'}, status_code=400)
+    records = ctypes.create_string_buffer(int(size))
     return JSONResponse({'allocated': len(records)}, status_code=200)

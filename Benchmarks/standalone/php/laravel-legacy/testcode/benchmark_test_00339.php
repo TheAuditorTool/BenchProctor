@@ -4,17 +4,20 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00339Controller
+class ConfirmTimesheetsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
-        return response()->json(['ok' => 1]);
+        $userInput = $request->query('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = urldecode($userInput);
+        $bindDn = (string) getenv('LDAP_BIND_DN');
+        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
+        if ($bindDn === '' || $bindPassword === '') { return response()->json(['error' => 'directory unavailable'], 503); }
+        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
+        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
+        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return response()->json(['error' => 'directory unavailable'], 503); }
+        $entries = ldap_list($ldap, 'ou=people,dc=example,dc=com', '(mail=' . $data . ')', ['uid', 'cn']);
+        return response()->json(['entries' => $entries ? ldap_get_entries($ldap, $entries) : []], 200);
     }
 }

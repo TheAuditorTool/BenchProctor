@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "base64"
+require "active_support"
+require "active_support/message_encryptor"
 
-class BenchmarkTest00035 < Sinatra::Base
+class ReopenBookings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,17 +15,18 @@ class BenchmarkTest00035 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00035" do
-    user_input = request.body.read
-    data = user_input.gsub("\u0000", "")
-    _doc = Nokogiri::XML(data) { |config| config.nonet.nodtdload }
-    _ = _doc
+  post "/*id" do
+    user_input = params[:id].to_s
+    fields = { "value" => user_input }
+    data = fields.fetch("value", "")
+    key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("des-ede3-cbc")]
+    encryptor = ActiveSupport::MessageEncryptor.new(key, cipher: "des-ede3-cbc")
+    sealed = encryptor.encrypt_and_sign(data.to_s)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ sealed: sealed })
   end
 end

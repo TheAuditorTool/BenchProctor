@@ -3,12 +3,14 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "digest"
 require "securerandom"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class BenchmarkTest00332 < Sinatra::Base
+class ReassignPrescriptions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,18 +18,26 @@ class BenchmarkTest00332 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00332" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    token = SecureRandom.alphanumeric(24)
-    DB[:reset_tokens].insert(account: data.to_s, token: token)
+  post "/" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case kind
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    salt = SecureRandom.hex(16)
+    hasher = Digest::SHA384.new
+    hasher.update(salt)
+    hasher.update(data.to_s)
+    stored = salt + ":" + hasher.hexdigest
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: stored)
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ username: login })
   end
 end

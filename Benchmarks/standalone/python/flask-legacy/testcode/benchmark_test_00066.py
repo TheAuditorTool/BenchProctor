@@ -1,28 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+from flask.views import MethodView
+from flask import Response
+import re
+from flask import request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00066", methods=["POST"])
-def BenchmarkTest00066():
-    header_value = request.headers.get('X-Custom-Header', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(header_value)
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    code = compile(str(processed), '<rule>', 'exec')
-    exec(code)
-    return jsonify({"result": "success"})
+class TallyFleets(MethodView):
+    def post(self):
+        multipart_value = request.form.get('multipart_field', '')
+        _request_doc = {'value': multipart_value}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        multipart_value = _request_doc['value']
+        parts = []
+        for token in str(multipart_value).split(','):
+            parts.append(token.strip())
+        data = ','.join(parts)
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        processed = data
+        return Response('name,status\r\n' + str(processed) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

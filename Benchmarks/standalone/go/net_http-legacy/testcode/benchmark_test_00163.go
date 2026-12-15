@@ -2,28 +2,34 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
-	"os"
 	"strings"
+
+	"github.com/antchfx/xmlquery"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00163(w http.ResponseWriter, r *http.Request) {
+func CreateLeads(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	data := strings.Join(strings.FieldsFunc(authHeader, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	cipherBlock, _ := aes.NewCipher(keyHash[:])
-	gcm, _ := cipher.NewGCM(cipherBlock)
-	nonce := make([]byte, gcm.NonceSize())
-	rand.Read(nonce)
-	cipherOut := gcm.Seal(nonce, nonce, []byte(data), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+	pathValue := strings.TrimPrefix(r.URL.Path, "/leads/create/")
+	_ = (&yaml.Node{}).Encode(pathValue)
+	data := pathValue
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
+	if parseErr != nil {
+		http.Error(w, "malformed order", http.StatusBadRequest)
+		return
+	}
+	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
+	orderTotal := totalNode.InnerText()
+	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
+}
+
+func registerCreateLeads(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/leads/create/", func(w http.ResponseWriter, r *http.Request) { CreateLeads(w, r) })
 }

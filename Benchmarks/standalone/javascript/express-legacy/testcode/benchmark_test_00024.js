@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const stream = require("node:stream");
+const zlib = require("zlib");
 
-async function BenchmarkTest00024(req, res) {
+async function finalizeDeliveries(req, res) {
   const userInput = req.headers["x-custom-header"] || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const blockKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
-  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
-  res.json({ done: true });
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const fingerprint = zlib.crc32(String(data)).toString(16);
+  res.json({ fingerprint }); return;
 }
 
-module.exports = { BenchmarkTest00024 };
+module.exports = { finalizeDeliveries };

@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
 
-const BenchmarkTest00046 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
+const detailOrders = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
   const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
   const data = parts.join(',');
-  const { DataSource } = require("typeorm");
-  const _dataSource = new DataSource({ type: "sqlite", database: ":memory:" });
-  await _dataSource.initialize();
-  await _dataSource.createQueryBuilder().select("u.id").from("users", "u").where("u.name = '" + data + "'").getRawMany();
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
+  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00046 };
+module.exports = { detailOrders };

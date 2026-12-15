@@ -2,24 +2,24 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "dry/schema"
+require "socket"
 
-class BenchmarkTest00089Controller < ApplicationController
+class RescheduleVenuesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00089
-    user_input = request.user_agent.to_s
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    aes = OpenSSL::Cipher::AES.new(256, :GCM)
-    aes.encrypt
-    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
-    nonce = aes.random_iv
-    ciphertext = nonce + aes.update(data.to_s) + aes.final + aes.auth_tag
-    render json: { ciphertext: Base64.strict_encode64(ciphertext) }
+  def reschedule_venues
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input ? user_input : ''
+    destinations = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    processed = destinations.fetch(data.to_s, "https://api.intra.net/health")
+    TCPSocket.new(URI.parse(processed.to_s).host, 80).close
+    render json: { status: "ok" }
   end
 end

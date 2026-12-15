@@ -4,20 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00200', methods: ['POST'])]
-class BenchmarkTest00200Controller
+class TransferCollectionsController
 {
-    public function __invoke(Request $request)
+    public function transferCollections(Request $request, Connection $conn)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $_coerced = max(0, min((int)$data, 1048576));
-        $boundedVal = $_coerced;
-        $requested = (int) $boundedVal;
-        $allocated = (int) ($requested + 1);
-        return new JsonResponse(['allocated' => $allocated], 200);
+        $userInput = $request->getContent();
+        $data = (!empty($userInput)) ? $userInput : '';
+        $alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        $letters = str_split($alphabet);
+        $token = '';
+        for ($i = 0; $i < 32; $i++) { $token .= $alphabet[array_rand($letters)]; }
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

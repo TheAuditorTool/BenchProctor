@@ -3,18 +3,23 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00161', methods: ['POST'])]
-class BenchmarkTest00161Controller
+#[Route('/donations/rank/{id<.+>}', methods: ['POST'])]
+class RankDonationsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        unserialize($data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $blank = " \t";
+        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
+        $doc = new \DOMDocument();
+        $doc->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
+        $fragment = $doc->createDocumentFragment();
+        $fragment->appendChild($doc->createTextNode((string)$data));
+        $doc->getElementsByTagName('div')->item(0)->appendChild($fragment);
+        $html = $doc->saveHTML();
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

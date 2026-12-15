@@ -1,35 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import numpy as np
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import hashlib
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def show_clinics(request: Request):
+    multipart_value = (await request.form()).get('multipart_field', '')
+    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+    data = str(multipart_value)[:1048576]
+    digest = hashlib.new('sha256', str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00155")
-async def BenchmarkTest00155(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    data = RequestPayload(ua_value).value
-    quantity = int(str(data))
-    total_cents = np.int32(quantity) * np.int32(1999)
-    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)
+router.add_api_route("/clinics/show", show_clinics, methods=["POST"])

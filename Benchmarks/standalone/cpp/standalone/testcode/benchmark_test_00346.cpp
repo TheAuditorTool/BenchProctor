@@ -3,17 +3,19 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <regex>
 
-void benchmark_test_00346(int, char **)
+void reconcile_facilities(int, char **)
 {
-    const char *user_input_env = std::getenv("UPLOAD_FILENAME");
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    auto _fn = [](const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); };
-    std::string data = _fn(user_input);
-    static const std::regex _re("^[a-zA-Z0-9 _.#~\\-]+$");
-    std::string arg = std::regex_match(data, _re) ? data : std::string("default");
-    std::string _path = std::string("/var/app/data/") + arg;
-    if (FILE *_f = std::fopen(_path.c_str(), "w")) std::fclose(_f);
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    std::string _page = "<section class=\"profile\" title=\"{{name}}\"><h2>{{name}}</h2></section>";
+    std::string::size_type _at = 0;
+    while ((_at = _page.find("{{name}}", _at)) != std::string::npos) {
+        _page.replace(_at, 8, data);
+        _at += data.size();
+    }
+    std::fputs("Content-Type: text/html\r\n\r\n", stdout);
+    std::fputs(_page.c_str(), stdout);
 }

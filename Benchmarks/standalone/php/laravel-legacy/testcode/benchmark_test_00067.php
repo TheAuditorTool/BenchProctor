@@ -3,15 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class BenchmarkTest00067Controller
+class DetailTermsController
 {
-    public function __invoke(Request $request)
+    public function detailTerms(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        $_coerced = (float)$userInput;
-        $processed = $_coerced;
-        \Illuminate\Support\Facades\Session::put(['data' => (string) $processed, 'data_updated_at' => time()]);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = "{$userInput}";
+        $removed = DB::delete('DELETE FROM documents WHERE id = ?', [(int)$data]);
+        return response()->json(['removed' => $removed], 200);
     }
 }

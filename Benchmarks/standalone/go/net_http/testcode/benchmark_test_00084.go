@@ -2,22 +2,25 @@
 package testcode
 
 import (
-	"crypto/md5"
-	"encoding/hex"
-	"fmt"
+	"encoding/json"
 	"net/http"
+	"strings"
 )
 
-func BenchmarkTest00084(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+func ReschedulePrograms(w http.ResponseWriter, r *http.Request) {
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	cookieValue := cookieObj.Value
-	hexBytes, _ := hex.DecodeString(cookieValue)
-	data := string(hexBytes)
-	hash := md5.Sum([]byte(data))
-	hashStr := fmt.Sprintf("%x", hash)
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	jsonValue := reqBody.Payload
+	data := strings.Join(strings.FieldsFunc(jsonValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	var matched []User
+	if err := gormDB.Where("name = '" + data + "'").Find(&matched).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

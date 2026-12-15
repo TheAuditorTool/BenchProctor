@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <unistd.h>
+#include <vector>
+#include <new>
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void benchmark_test_00252(int, char **)
+void reschedule_clinics(int, char **)
 {
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
@@ -18,8 +18,24 @@ void benchmark_test_00252(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data = cpp_own(user_input);
-    std::string _loc = data;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::fprintf(stdout, "Status: 302 Found\r\nLocation: %s\r\n\r\n", _loc.c_str());
+    std::string data = user_input;
+    const std::string _member = "\"value\":\"";
+    const std::string::size_type _member_at = user_input.find(_member);
+    if (!user_input.empty() && user_input[0] == '{' && _member_at != std::string::npos) {
+        data.clear();
+        for (std::string::size_type _pos = _member_at + _member.size(); _pos < user_input.size() && user_input[_pos] != '"'; ++_pos) {
+            char _fc = user_input[_pos];
+            if (_fc == '\\' && _pos + 1 < user_input.size()) {
+                _fc = user_input[++_pos];
+                _fc = _fc == 'n' ? '\n' : _fc == 't' ? '\t' : _fc == 'r' ? '\r' : _fc;
+            }
+            data.push_back(_fc);
+        }
+    }
+    std::size_t _cap = std::strtoul(data.c_str(), nullptr, 10);
+    if (_cap < 16) _cap = 16;
+    std::vector<char> _buf(16);
+    std::strcpy(_buf.data(), "record");
+    try { _buf.resize(_cap); } catch (const std::bad_alloc &) { return; }
+    std::cout << _buf.data() << " " << _cap << std::endl;
 }

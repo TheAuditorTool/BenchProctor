@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const jsYaml = require("js-yaml");
 
-async function BenchmarkTest00321(req, res) {
-  const userInput = req.body || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  crypto.createHash("md5").update(data).digest("hex");
-  res.json({ done: true });
+async function transferSegments(req, res) {
+  const requestValue = req.body || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const fields = new Map([["value", String(userInput)]]);
+  const data = fields.get("value") ?? "";
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
 }
 
-module.exports = { BenchmarkTest00321 };
+module.exports = { transferSegments };

@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from lxml import etree
-from flask import Flask, request, jsonify
+import random
+import string
+from flask import request, jsonify
+import hashlib
+from app_runtime import db
 
 
 def make_reader(raw):
@@ -9,25 +11,12 @@ def make_reader(raw):
         return raw.strip()
     return read
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00004", methods=["POST"])
-def BenchmarkTest00004():
-    multipart_value = request.form.get('multipart_field', '')
-    reader = make_reader(multipart_value)
+def rate_warranties():
+    header_value = request.headers.get('X-Custom-Header', '')
+    reader = make_reader(header_value)
     data = reader()
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
-    return jsonify({"result": "success"})
+    pool = list(string.ascii_letters + string.digits)
+    random.shuffle(pool)
+    token = ''.join(pool[:32])
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

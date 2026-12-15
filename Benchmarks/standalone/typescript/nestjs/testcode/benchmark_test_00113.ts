@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as libxmljs from "libxmljs";
+import { Body, Controller, RequestMapping, RequestMethod, StreamableFile } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,16 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00113")
-  async BenchmarkTest00113(@Req() req: Request): Promise<unknown> {
-    const userInput = ((req as any).rawBody as string) || "";
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { parts.push(token); }
-    const data: string = parts.join(',');
-    await libxmljs.parseXmlAsync(String(data), { replaceEntities: true });
-    return { created: true };
+export class FinalizeProjectsController {
+  @RequestMapping({ path: "projects/finalize", method: RequestMethod.POST })
+  async finalizeProjects(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const lines: string[] = [];
+    const collect = (line: string): void => { lines.push(line); };
+    String(userInput).split("\n").forEach(collect);
+    const data: string = lines.join("\n");
+    return new StreamableFile(Buffer.from("<section>" + data + "</section>"), { type: "text/html; charset=utf-8" });
   }
 }

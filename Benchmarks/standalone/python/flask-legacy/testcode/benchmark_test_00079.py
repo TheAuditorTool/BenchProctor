@@ -1,26 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import ctypes
+from flask import make_response
+from flask import request, jsonify
+import urllib.parse
 
 
-app = Flask(__name__)
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+
+def create_projects():
+    multipart_value = request.form.get('multipart_field', '')
+    reader = make_reader(multipart_value)
+    data = reader()
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
+    return resp
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00079", methods=["POST"])
-def BenchmarkTest00079():
-    user_id = request.args.get('id', '')
-    data = '%s' % (user_id,)
-    requested = int(str(data))
-    wrapped = ctypes.c_int32(requested + 1).value
-    return jsonify({'wrapped': wrapped}), 200
+def init_app(app):
+    app.add_url_rule("/projects/create", view_func=create_projects, methods=["POST"])

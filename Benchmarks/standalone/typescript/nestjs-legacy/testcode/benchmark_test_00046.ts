@@ -1,9 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Module, Post, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,15 +22,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00046")
-  @UseInterceptors(FileInterceptor("file"))
-  async BenchmarkTest00046(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const userInput = file?.originalname || "";
-    const processed = ["true", "1", "yes", "on"].includes(String(userInput).toLowerCase()) ? "true" : "false";
-    new Function("return (" + String(processed) + ");")();
-    return { created: true };
+export class TransferBalancesController {
+  @Post()
+  @UsePipes(new ValidationPipe())
+  async transferBalances(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    let data;
+    try { data = JSON.parse(userInput).value || ""; }
+    catch (e) { data = String(userInput); }
+    const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+    const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+    const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
+    return { found: Boolean(teamNode) };
   }
 }
+
+@Module({ controllers: [TransferBalancesController] })
+export class TransferBalancesModule {}

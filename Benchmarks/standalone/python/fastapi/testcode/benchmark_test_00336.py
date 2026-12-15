@@ -1,27 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from fastapi import HTTPException
+from fastapi import APIRouter, Request
+import hashlib
+import os
+import base64
 from fastapi.responses import JSONResponse
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00336")
-async def BenchmarkTest00336(request: Request):
+async def split_warranties(request: Request):
     raw_body = (await request.body()).decode('utf-8')
-    strip_value = lambda v: v.strip()
-    data = strip_value(raw_body)
-    raise HTTPException(status_code=303, headers={'Location': str(data)})
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    data = base64.b64decode(raw_body).decode('utf-8', 'ignore')
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    return JSONResponse({'username': username}, status_code=201)
+
+
+router.add_api_route("/warranties/split", split_warranties, methods=["POST"])

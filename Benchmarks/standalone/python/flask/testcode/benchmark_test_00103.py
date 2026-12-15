@@ -1,27 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Flask, request, jsonify
+from flask.views import MethodView
+import hashlib
+from flask import request, jsonify
+import os
+import secrets
+import jsonschema
+from app_runtime import db
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00103", methods=["POST"])
-def BenchmarkTest00103():
-    host_value = request.headers.get('Host', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(host_value)
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return jsonify({"result": "success"})
+class BatchEstimates(MethodView):
+    def post(self):
+        auth_header = request.headers.get('Authorization', '')
+        _request_doc = {'value': auth_header}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        auth_header = _request_doc['value']
+        parts = []
+        for token in str(auth_header).split(','):
+            parts.append(token.strip())
+        data = ','.join(parts)
+        salt = os.urandom(16)
+        username = 'member-' + secrets.token_hex(4)
+        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000).hex()))
+        return jsonify({'username': username}), 201

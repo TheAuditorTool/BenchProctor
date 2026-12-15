@@ -2,34 +2,33 @@
 package testcode
 
 import (
+	"context"
+	"fmt"
 	"net/http"
+	"os"
 	"regexp"
-	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00107(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	relayPrefix := ""
-	if len(refererValue) > 0 {
-		relayPrefix = strings.ToLower(refererValue[:1])
-	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = refererValue
-	case "f":
-		data = refererValue
-	default:
-		data = refererValue
-	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func FinalizeProducts(c *gin.Context) {
+	hostValue := c.Request.Host
+	_ = (&yaml.Node{}).Encode(hostValue)
+	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), hostValue)
+	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
 	processed := data
-	trustedSettings.Store("partner_callback_host", processed)
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", processed, time.Now().UTC().Format(time.RFC3339))
 	c.JSON(200, gin.H{"code": "OK"})
 }

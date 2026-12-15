@@ -2,30 +2,35 @@
 package testcode
 
 import (
-	"encoding/json"
+	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00082(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func TransferTours(c *gin.Context) {
+	cookieValue, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
+		return
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	relayPrefix := ""
-	if len(graphqlVar) > 0 {
-		relayPrefix = strings.ToLower(graphqlVar[:1])
+	_ = (&yaml.Node{}).Encode(cookieValue)
+	var fields []string
+	for _, field := range strings.Split(cookieValue, ",") {
+		if field != "" {
+			fields = append(fields, field)
+		}
 	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = graphqlVar
-	case "f":
-		data = graphqlVar
-	default:
-		data = graphqlVar
+	data := strings.Join(fields, ",")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
 	}
-	c.Set("data", data)
+	processed := data
+	if sessionID, cookieErr := c.Cookie("session"); cookieErr == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", processed, sessionID)
+	}
 }

@@ -1,29 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-import urllib.parse
+from fastapi import APIRouter, Request
+import hashlib
+import os
+from fastapi.responses import JSONResponse
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00336")
-async def BenchmarkTest00336(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    data = '%s' % str(cookie_value)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers['set-cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+@router.post("/plan")
+async def plan_assets(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    def normalize(value):
+        return value.strip()
+    data = normalize(raw_body)
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 1000)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$1000$' + salt.hex() + '$' + derived.hex()))
+    return JSONResponse({'username': username}, status_code=201)

@@ -1,9 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as jsYaml from "js-yaml";
+import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import { IsString } from "class-validator";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,14 +22,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("badges")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00136")
-  async BenchmarkTest00136(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const data = Buffer.from(userInput, "utf-8").toString();
-    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.JSON_SCHEMA }) as { title?: unknown } | null;
-    return { title: String(reportSpec?.title ?? "") };
+export class ListBadgesController {
+  @RequestMapping({ path: "list", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async listBadges(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const streamKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+    const streamIv = crypto.randomBytes(8);
+    fs.writeFileSync("/var/data/cipher.iv", streamIv);
+    stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (err) console.error("encryption failed", err); });
+    return { created: true };
   }
 }
+
+@Module({ controllers: [ListBadgesController] })
+export class ListBadgesModule {}

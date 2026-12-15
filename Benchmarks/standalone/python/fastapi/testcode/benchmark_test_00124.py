@@ -1,33 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-import json
+from fastapi import APIRouter, Request
+import httpx
+from pydantic import create_model
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00124/{id}")
-async def BenchmarkTest00124(request: Request, id: str):
-    path_value = id
-    reader = make_reader(path_value)
-    data = reader()
-    parsed = json.loads(data)
-    return JSONResponse({'parsed': str(parsed)}, status_code=200)
+@router.post("/batch")
+async def batch_locations(request: Request):
+    auth_header = request.headers.get('authorization', '')
+    auth_header = create_model('_RequestModel', value=(str | None, None))(value=auth_header).value
+    httpx.request('GET', str(auth_header), follow_redirects=False, timeout=5)
+    return {"updated": True}

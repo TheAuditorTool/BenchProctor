@@ -4,14 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00157Controller
+class FinalizeVisitsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $digest = hash('sha256', (string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Host', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
+        $payload = (string) base64_decode(strtr($payloadPart, '-_', '+/'));
+        $signature = (string) base64_decode(strtr($signaturePart, '-_', '+/'));
+        $partnerKey = openssl_pkey_get_public((string) file_get_contents('/etc/app/keys/partner.pub'));
+        openssl_verify($payload, $signature, $partnerKey, OPENSSL_ALGO_SHA256);
+        $order = json_decode($payload, true) ?: [];
+        return response()->json(['order' => $order['id'] ?? null], 200);
     }
 }

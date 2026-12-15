@@ -2,20 +2,28 @@
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
-class BenchmarkTest00287Controller < ApplicationController
+class LockTransfersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00287
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    data = format("%<value>s", value: user_input)
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    session[:data] = parsed_bool.to_s
-    render json: { status: "ok" }
+  def lock_transfers
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.gsub("\u0000", "")
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      attr_reader :text
+      def characters(string)
+        (@text ||= +"") << string
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse_memory(data.to_s) { |ctx| ctx.replace_entities = true }
+    render json: { text: handler.text }
   end
 end

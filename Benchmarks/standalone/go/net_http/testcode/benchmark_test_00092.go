@@ -2,22 +2,30 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/go-ldap/ldap/v3"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00092(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	var data string
-	if userID != "" {
-		data = userID
-	}
-	query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
-	rows, err := DB.Query(query)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+func AssignCourses(w http.ResponseWriter, r *http.Request) {
+	hostValue := r.Host
+	_ = (&yaml.Node{}).Encode(hostValue)
+	stripNUL := strings.NewReplacer("\x00", "").Replace
+	data := stripNUL(hostValue)
+	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if ldapErr != nil {
+		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer rows.Close()
+	defer ldapConn.Close()
+	isAdmin, cmpErr := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if cmpErr != nil {
+		http.Error(w, cmpErr.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

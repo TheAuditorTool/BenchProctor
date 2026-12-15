@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "cgi"
+require "nokogiri"
 
-class BenchmarkTest00011 < Sinatra::Base
+class MergePurchases < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,19 +13,24 @@ class BenchmarkTest00011 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00011" do
-    user_input = params[:q].to_s
-    data = CGI.unescape(user_input)
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    return halt 404, JSON.generate({ error: "not found" }) if plan.nil?
-    limit = plan.fetch(:requests)
+  post Mustermann.new("/purchases/merge") do
+    user_input = params[:multipart_field].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.gsub("\u0000", "")
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      attr_reader :text
+      def characters(string)
+        (@text ||= +"") << string
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::PushParser.new(handler)
+    parser.replace_entities = true
+    parser.write(data.to_s, true)
     content_type :json
-    JSON.generate({ requests: limit })
+    JSON.generate({ text: handler.text })
   end
 end

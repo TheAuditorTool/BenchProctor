@@ -1,12 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00184() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  data=""
-  IFS="," read -ra _tokens <<< "${user_input}"
-  for token in "${_tokens[@]}"; do data="$token"; done
-  printf '%s' "$data" | xmllint --nonet --dropdtd - | xsltproc --nonet /etc/app/order_summary.xsl -
+publish_expenses() {
+  user_input="$DOTENV_VAR"
+  if _parsed=$(printf "%d" "${user_input}" 2>/dev/null); then
+    data="$_parsed"
+  else
+    data="${user_input}"
+  fi
+  _hash=$(printf '%s' "$data" | mkpasswd --stdin --method=bcrypt --rounds=5)
+  _user="member-$(openssl rand -hex 4)"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-benchmark_test_00184 "$@"
+publish_expenses "$@"

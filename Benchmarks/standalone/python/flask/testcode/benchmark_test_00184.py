@@ -1,30 +1,36 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
-from flask import Flask, request, jsonify
+from flask import session
+import jsonschema
+from flask import request, jsonify
+from marshmallow import Schema, fields, validate, ValidationError
 
 
-app = Flask(__name__)
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+def show_leases():
+    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': upload_text}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    upload_text = _request_doc['value']
+    data = RequestPayload(upload_text).value
+    page = request.args.get('page', '1')
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[0-9]{1,4}\\Z"))})().load({'value': str(page)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.\\-]+\\Z"))})().load({'value': str(data)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    processed = data
+    session['data'] = str(processed)
+    return jsonify({"result": "success", "page": page})
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00184", methods=["POST"])
-def BenchmarkTest00184():
-    xml_value = request.get_data(as_text=True)
-    kind = 'json' if str(xml_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(xml_value).strip()
-        case _:
-            data = str(xml_value)
-    requests.get(str(data), allow_redirects=False)
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/leases/show", view_func=show_leases, methods=["POST"])

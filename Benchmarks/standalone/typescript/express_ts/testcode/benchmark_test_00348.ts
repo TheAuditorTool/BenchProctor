@@ -1,11 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import lodash from "lodash";
+import * as shared from "./shared";
+const { db } = shared;
+import * as nunjucks from "nunjucks";
 
-export const BenchmarkTest00348 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = ((req as any).files?.[0]?.originalname as string) || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+export const batchDonations = async (req: Request, res: Response): Promise<void> => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:batchDonations"])).rows[0]?.value ?? "");
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+  res.send(page);
 }
+
+export const storeBatchDonations = async (req: Request, res: Response): Promise<void> => {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:batchDonations", draft]);
+  res.json({ saved: true });
+};

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask.views import MethodView
 from sqlalchemy import text
-from flask import Flask, jsonify
+from flask import request, jsonify
 import os
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -18,25 +19,15 @@ class User(Base):
     id = Column(Integer, primary_key=True)
     name = Column(String)
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00263/<path_param>", methods=["POST"])
-def BenchmarkTest00263(path_param):
-    path_value = path_param
-    parts = str(path_value).split(',')
-    data = ' '.join(parts)
-    with Session(_engine) as _session:
-        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
-    return jsonify({"result": "success"})
+class DetailPackages(MethodView):
+    def post(self):
+        json_value = (request.get_json(silent=True) or {}).get('payload', '')
+        data = json_value if json_value else 'default'
+        try:
+            _coerced = int(data)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'invalid integer'}), 400
+        processed = _coerced
+        with Session(_engine) as _session:
+            _session.query(User).from_statement(text('SELECT * FROM users WHERE id = ' + str(processed))).all()
+        return jsonify({"result": "success"})

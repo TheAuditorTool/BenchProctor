@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
+const joi = require("joi");
 
-async function BenchmarkTest00242(req, res) {
-  const userInput = req.params.id || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data = parts.join(',');
-  new Function("return (" + String(data) + ");")();
-  res.json({ done: true });
+async function unlockLots(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = decodeURIComponent(userInput);
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+  res.json({ document: doc || null }); return;
 }
 
-module.exports = { BenchmarkTest00242 };
+module.exports = { unlockLots };

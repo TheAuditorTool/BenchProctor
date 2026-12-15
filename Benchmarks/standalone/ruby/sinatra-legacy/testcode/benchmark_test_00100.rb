@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open3"
+require "securerandom"
+require "sequel"
 
-class BenchmarkTest00100 < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class SplitWishlists < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,16 +16,22 @@ class BenchmarkTest00100 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00100" do
-    user_input = params[:q].to_s
-    data = user_input ? user_input : ''
-    Open3.capture2e("echo " + data)
+  post Mustermann.new("/wishlists/split") do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    parts = []
+    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
+    data = parts.join(',')
+    pepper = File.read("/run/secrets/password_pepper").strip
+    peppered = OpenSSL::HMAC.digest("SHA256", pepper, data.to_s)
+    stored = peppered.unpack1("H*")
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: stored)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ username: login })
   end
 end

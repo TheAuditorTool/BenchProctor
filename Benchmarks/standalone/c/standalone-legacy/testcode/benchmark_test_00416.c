@@ -6,15 +6,19 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <limits.h>
 
-struct c_payload { const char *value; };
-
-void benchmark_test_00416(int argc, char **argv)
+void submit_vendors(int argc, char **argv)
 {
     const char *user_input = (argc > 2) ? argv[2] : "";
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    char *_dst = malloc(16);
-    if (_dst) { strcpy(_dst, data); printf("%s\n", _dst); free(_dst); }
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    size_t _len = strlen(data);
+    while (_len > 0 && (data[_len - 1] == ' ' || data[_len - 1] == '\t')) data[--_len] = '\0';
+    const int _unit_cents = 1999;
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _qty = (int)_parsed;
+    int _total = _qty * _unit_cents;
+    printf("total=%d\n", _total);
 }

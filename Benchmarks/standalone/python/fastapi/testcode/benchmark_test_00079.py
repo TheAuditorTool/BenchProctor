@@ -1,25 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import StreamingResponse
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+from lxml import etree
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00079")
-async def BenchmarkTest00079(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    return StreamingResponse(iter(['<div>' + str(raw_body) + '</div>']), media_type='text/html')
+@router.post("/warranties/cancel")
+async def cancel_warranties(request: Request):
+    forwarded_ip = request.headers.get('x-forwarded-for', '')
+    pending = list(str(forwarded_ip).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
+    find_user(tree)
+    return {"updated": True}

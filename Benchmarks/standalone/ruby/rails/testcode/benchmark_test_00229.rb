@@ -2,28 +2,26 @@
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
 
-class BenchmarkTest00229Controller < ApplicationController
+class TransferPricesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00229
-    user_input = request.headers["Origin"].to_s
-    def _normalize_local(v)
-      v.to_s.strip
-    end
-    data = _normalize_local(user_input)
-    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
-      render json: { error: "invalid" }, status: 400
+  def transfer_prices
+    user_input = cookies[:session_token].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.to_s[0, 1_048_576]
+    checked_path = "/var/app/data/" + File.basename(data)
+    requested = checked_path.to_s
+    unless File.file?(requested) && File.readable?(requested)
+      render json: { error: "not found" }, status: 404
       return
     end
-    processed = data
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + processed.to_s + "']")
-    render json: { found: !account.nil? }
+    preview = File.open(requested, "rb") { |file| file.read(65_536) }
+    render json: { preview: preview.to_s }
   end
 end

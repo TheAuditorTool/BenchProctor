@@ -1,31 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import urllib.request
-from urllib.parse import urlparse
-import re
+import subprocess
+from marshmallow import Schema, fields
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
-
-urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
-
-def BenchmarkTest00180(request):
-    user_id = request.GET.get('id', '')
-    data = RequestPayload(user_id).value
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    target_url = data
-    outbound = urllib.request.Request(str(target_url), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
+def prioritize_carts(request, path_param):
+    path_value = path_param
+    path_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': path_value})['value']
+    reader = make_reader(path_value)
+    data = reader()
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
     return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("carts/prioritize/<path:path_param>", prioritize_carts, name="carts-prioritize"),
+]

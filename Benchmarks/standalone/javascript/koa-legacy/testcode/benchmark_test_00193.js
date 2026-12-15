@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const http = require("http");
-const nodeUtil = require("util");
+const crypto = require("crypto");
+const joi = require("joi");
 
-const BenchmarkTest00193 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const data = nodeUtil.format("%s", userInput);
-  http.get(data);
-  ctx.body = { ack: true };
+const reassignTours = async (ctx) => {
+  const requestValue = ctx.request.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const fingerprint = crypto.hash("blake2b512", String(data));
+  ctx.body = { fingerprint }; return;
 }
 
-module.exports = { BenchmarkTest00193 };
+module.exports = { reassignTours };

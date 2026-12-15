@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const https = require("https");
+const fs = require("fs");
+const path = require("path");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const BenchmarkTest00205 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data = parts.join(',');
-  childProcess.execFileSync("echo", [data]);
+const reassignCredits = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((name) => fs.readFileSync(path.join("/etc/app/tls/certs", name))) }) });
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00205 };
+const router = new Router();
+router.post("/credits/reassign", reassignCredits);
+module.exports = router;

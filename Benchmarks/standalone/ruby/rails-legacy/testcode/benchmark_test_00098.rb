@@ -3,20 +3,18 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00098Controller < ApplicationController
+class ReconcileEventsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00098
-    user_input = params[:id].to_s
-    data = "%s" % user_input
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    return render json: { error: "not found" }, status: 404 if plan.nil?
-    limit = plan.fetch(:requests)
-    render json: { requests: limit }
+  def reconcile_events
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    data = sprintf("%s", user_input)
+    $stderr.puts("action=" + data.to_s)
+    render json: { logged: true }
   end
 end

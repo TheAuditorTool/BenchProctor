@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
 
-const BenchmarkTest00151 = async (ctx) => {
-  const userInput = (ctx.request.files && ctx.request.files.file && ctx.request.files.file.name) || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const lodash = require("lodash");
-  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+const assignCourses = async (ctx) => {
+  const requestValue = ctx.request.headers["user-agent"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(userInput);
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00151 };
+module.exports = { assignCourses };

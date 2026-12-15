@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn benchmark_test_00133(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    let data: String = field_value.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| field_value.clone());
-    use cbc::cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
-    let legacy_key = hex::decode(std::env::var("LEGACY_3DES_KEY").unwrap_or_default()).unwrap_or_default();
-    let iv: [u8; 8] = rand::random();
-    let _ciphertext = cbc::Encryptor::<des::TdesEde3>::new_from_slices(&legacy_key, &iv).map(|c| c.encrypt_padded_vec::<Pkcs7>(data.as_bytes())).unwrap_or_default();
-    tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn close_periods(body: Bytes) -> impl IntoResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &raw_body });
+    let mut data = String::with_capacity(raw_body.len());
+    for ch in raw_body.chars() {
+        if ch != '\0' { data.push(ch); }
+    }
+    return (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, format!("session={}; HttpOnly; SameSite=Strict", urlencoding::encode(&data)))]), Json(serde_json::json!({"count": 0}))).into_response();
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/periods/close", axum::routing::post(close_periods))
 }

@@ -2,26 +2,43 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"io/ioutil"
 	"net/http"
-
-	"golang.org/x/crypto/sha3"
+	"path/filepath"
+	"strings"
 )
 
-func BenchmarkTest00165(w http.ResponseWriter, r *http.Request) {
+type ReserveBenefitsHandler struct{}
+
+func (ReserveBenefitsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	var data string
-	if len(multipartValue) > 0 {
-		data = multipartValue
-	} else {
-		data = "default"
+	tagValues := r.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
 	}
-	strongDigest := sha3.New256()
-	strongDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(strongDigest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	var data string
+	if tagHeader != "" {
+		data = tagHeader
+	}
+	baseDir := "/var/app/data"
+	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
+	if cleanPath != baseDir && !strings.HasPrefix(cleanPath, baseDir+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
+		return
+	}
+	checkedPath := cleanPath
+	content, err := ioutil.ReadFile(checkedPath)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Write(content)
+}
+
+func registerReserveBenefits(serveMux *http.ServeMux) {
+	serveMux.Handle("/benefits/reserve", ReserveBenefitsHandler{})
 }

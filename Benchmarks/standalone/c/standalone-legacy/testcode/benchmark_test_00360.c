@@ -7,22 +7,21 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00360(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void plan_refunds(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\n') *_r = ' ';
-    size_t _n = strlen(data);
-    char *_p = malloc(_n + 1);
-    if (_p == NULL) return;
-    memcpy(_p, data, _n + 1);
-    printf("%s\n", _p);
-    memset(_p, 0, _n + 1);
-    free(_p);
+    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
+    if (user_input == NULL) user_input = "";
+    const char *data = c_passthrough(user_input);
+    const char *_fields[] = { "user", data, "exported" };
+    char _row[700];
+    _row[0] = '\0';
+    for (size_t _k = 0; _k < sizeof(_fields) / sizeof(_fields[0]); ++_k) {
+        if (_k > 0) strncat(_row, ",", sizeof(_row) - strlen(_row) - 1);
+        strncat(_row, _fields[_k], sizeof(_row) - strlen(_row) - 1);
+    }
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf != NULL) { fputs(_row, _cf); fputc('\n', _cf); fclose(_cf); }
 }

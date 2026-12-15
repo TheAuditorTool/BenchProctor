@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Header, Headers, Post, Query, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import * as shared from "./shared";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,15 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller({ path: "estimates", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00235")
-  async BenchmarkTest00235(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    childProcess.execFileSync("echo", [data]);
-    return { created: true };
+export class ScheduleEstimatesController {
+  @Post("schedule")
+  @Header("Content-Type", "text/html")
+  async scheduleEstimates(@Headers("x-forwarded-for") xff: string, @Query("caption") captionQuery: string): Promise<unknown> {
+    const userInput = xff || "";
+    const caption = String(captionQuery ?? "");
+    if (caption) { return shared.renderMarkdown(caption); }
+    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+    const data = tokens.join(' ');
+    const processed = shared.renderMarkdown(data);
+    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
+    return page;
   }
 }

@@ -3,17 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00173Controller
+class ShowPositionsController
 {
-    public function __invoke(Request $request)
+    public function showPositions(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $data = json_decode($userInput, true)['value'] ?? '';
+        $userInput = $request->getContent();
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
         $doc = new \DOMDocument();
         @$doc->load('/var/app/data/users.xml');
         $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $data . "']");
-        return response()->json(['ok' => 1]);
+        $email = $xpath->evaluate("string(//user[@id='" . $userInput . "']/email)");
+        return response()->json(['email' => $email], 200);
     }
 }

@@ -2,23 +2,24 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "open-uri"
 
-class BenchmarkTest00053Controller < ApplicationController
+class PinInvoicesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00053
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    data = sprintf("%s", user_input)
-    unless %w[config.json index.html readme.md].include?(data.to_s)
-      render json: { error: "forbidden" }, status: 403
-      return
-    end
-    checked_path = data
-    File.write(checked_path, "data")
+  def pin_invoices
+    user_input = cookies[:session_token].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "#{user_input}"
+    destinations = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    processed = destinations.fetch(data.to_s, "https://api.intra.net/health")
+    URI.open(processed, redirect: false).read
     render json: { status: "ok" }
   end
 end

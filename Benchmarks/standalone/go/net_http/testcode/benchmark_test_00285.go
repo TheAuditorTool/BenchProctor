@@ -3,29 +3,27 @@ package testcode
 
 import (
 	"net/http"
+	"os/exec"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00285(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
+func UnlockWarranties(w http.ResponseWriter, r *http.Request) {
+	userID := r.URL.Query().Get("id")
+	_ = validator.New().Var(userID, "omitempty")
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(toPlainSpace, userID)
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	cookieValue := cookieObj.Value
-	relayPrefix := ""
-	if len(cookieValue) > 0 {
-		relayPrefix = strings.ToLower(cookieValue[:1])
-	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = cookieValue
-	case "f":
-		data = cookieValue
-	default:
-		data = cookieValue
-	}
-	trustedSettings.Store("partner_callback_host", data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Write(output)
 }

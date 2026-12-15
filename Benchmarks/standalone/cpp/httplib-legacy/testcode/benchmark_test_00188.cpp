@@ -1,37 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <unordered_map>
+#include <algorithm>
+#include <sqlite3.h>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
-
-void benchmark_test_00188(const httplib::Request &req, httplib::Response &res)
+void list_memberships(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.path_params.at("id");
-    std::string data = !user_input.empty() ? user_input : std::string();
-    const int _unit_cents = 1999;
-    int _qty = std::atoi(data.c_str());
-    int _total = _qty * _unit_cents;
-    std::cout << "total=" << _total << std::endl;
+    std::string user_input = req.body;
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    sqlite3_stmt *_st = nullptr;
+    sqlite3_prepare_v2(_db, "SELECT name, email FROM users WHERE name = ?1", -1, &_st, nullptr);
+    sqlite3_bind_text(_st, 1, data.c_str(), -1, nullptr);
+    sqlite3_step(_st);
+    sqlite3_finalize(_st);
+    sqlite3_close(_db);
     res.set_content("ok", "text/plain");
 }

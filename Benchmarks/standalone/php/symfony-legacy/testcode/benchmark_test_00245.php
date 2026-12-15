@@ -6,18 +6,19 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00245', methods: ['POST'])]
-class BenchmarkTest00245Controller
+#[Route(name: 'coupons_', path: '/coupons')]
+class ArchiveCouponsController
 {
-    public function __invoke(Request $request)
+    #[Route('/archive', methods: ['POST'])]
+    public function archiveCoupons(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
-        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
-        ldap_bind($ldap, getenv('LDAP_BIND_DN'), getenv('LDAP_BIND_PASS'));
-        $entries = ldap_list($ldap, 'ou=people,dc=example,dc=com', '(mail=' . $data . ')', ['uid', 'cn']);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = "{$userInput}";
+        $blowfish = new \phpseclib3\Crypt\Blowfish('cbc');
+        $blowfish->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $blowfish->setIV($iv = random_bytes(8));
+        $ciphertext = $iv . $blowfish->encrypt((string)$data);
+        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

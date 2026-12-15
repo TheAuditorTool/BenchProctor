@@ -3,24 +3,21 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <unistd.h>
+#include <regex>
 
-void benchmark_test_00036(int, char **)
+void summarize_grants(int, char **)
 {
-    std::string user_input;
-    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(_fp);
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data = !user_input.empty() ? user_input : std::string();
+    static const std::regex _re("^[a-zA-Z0-9 _.#%\\-]+$");
+    std::string arg = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::string _page = "<section class=\"profile\" title=\"{{name}}\"><h2>{{name}}</h2></section>";
+    std::string::size_type _at = 0;
+    while ((_at = _page.find("{{name}}", _at)) != std::string::npos) {
+        _page.replace(_at, 8, arg);
+        _at += arg.size();
     }
-    std::string data;
-    try { data = user_input; } catch (...) { data.clear(); }
-    const char _buf[16] = "fixedcontent12";
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    std::cout.write(_buf, static_cast<std::streamsize>(_span));
-    std::cout << std::endl;
+    std::fputs("Content-Type: text/html\r\n\r\n", stdout);
+    std::fputs(_page.c_str(), stdout);
 }

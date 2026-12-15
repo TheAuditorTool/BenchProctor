@@ -2,20 +2,36 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/csv"
 	"net/http"
+	"os"
+	"strings"
 
-	"github.com/microcosm-cc/bluemonday"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00135(w http.ResponseWriter, r *http.Request) {
+func SettleMenus(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	data := fmt.Sprintf("%s", forwardedIP)
-	processed := bluemonday.UGCPolicy().Sanitize(data)
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, "<p>Results for %s</p>", processed)
+	fieldValue := r.FormValue("field")
+	_ = validator.New().Var(fieldValue, "omitempty")
+	splitFields := strings.Split(fieldValue, ",")
+	for i, field := range splitFields {
+		splitFields[i] = strings.TrimSpace(field)
+	}
+	data := strings.Join(splitFields, ",")
+	export, err := os.Create("/var/app/exports/contacts.csv")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

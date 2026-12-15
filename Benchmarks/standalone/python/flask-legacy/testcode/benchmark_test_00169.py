@@ -1,25 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
-from flask import Flask, request, jsonify
+from flask.views import MethodView
+import os
+import re
+from flask import request, jsonify
+import jsonschema
+import contextvars
 
 
-app = Flask(__name__)
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00169", methods=["POST"])
-def BenchmarkTest00169():
-    host_value = request.headers.get('Host', '')
-    data = '%s' % (host_value,)
-    parsed = yaml.safe_load(data)
-    return jsonify({'parsed': str(parsed)}), 200
+class UnlockPurchases(MethodView):
+    def post(self):
+        field_value = request.form.get('field', '')
+        _request_doc = {'value': field_value}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        field_value = _request_doc['value']
+        _request_value.set(field_value)
+        data = _request_value.get()
+        if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        processed = data
+        os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(processed))
+        return jsonify({"result": "success"})

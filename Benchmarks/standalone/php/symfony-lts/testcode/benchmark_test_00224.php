@@ -3,17 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00224', methods: ['POST'])]
-class BenchmarkTest00224Controller
+class CloseForecastsController
 {
-    public function __invoke(Request $request)
+    public function closeForecasts(Request $request)
     {
-        $userInput = $request->getContent();
-        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['comment.html.twig' => '<div class="comment">{{ comment|raw }}</div>']));
-        $html = $twig->render('comment.html.twig', ['comment' => $userInput]);
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $catalog = new \DOMDocument();
+        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
+        $plan = $catalog->getElementById((string)$data);
+        if ($plan === null) { return new JsonResponse(['error' => 'unknown plan'], 404); }
+        $quota = (int) $plan->getAttributeNode('quota')->value;
+        return new JsonResponse(['quota' => $quota], 200);
     }
 }

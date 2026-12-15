@@ -1,31 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from starlette.middleware.sessions import SessionMiddleware
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import base64
+import pickle
 
 
-app = FastAPI()
-app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00177")
-async def BenchmarkTest00177(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    data = '%s' % str(ua_value)
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    request.session.update({'data': str(processed)})
+@router.api_route("/segments/reassign", methods=["POST"])
+async def reassign_segments(request: Request):
+    header_value = request.headers.get('x-custom-header', '')
+    reader = make_reader(header_value)
+    data = reader()
+    pickle.loads(base64.b64decode(data))
     return {"updated": True}

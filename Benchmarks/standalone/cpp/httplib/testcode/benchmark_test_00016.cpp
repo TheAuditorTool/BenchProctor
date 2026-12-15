@@ -2,38 +2,31 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <unordered_map>
+#include <cstring>
+#include <algorithm>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::unordered_multimap<std::string, std::string> headers;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
+void show_inspections(const httplib::Request &req, httplib::Response &res)
+{
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    std::string::size_type _start = 0;
+    while (_start <= data.size()) {
+        std::string::size_type _end = data.find(',', _start);
+        if (_end == std::string::npos) _end = data.size();
+        char *_item = new char[_end - _start + 1];
+        std::memcpy(_item, data.data() + _start, _end - _start);
+        _item[_end - _start] = '\0';
+        _start = _end + 1;
+        if (_item[0] == '\0') { delete[] _item; continue; }
+        std::cout << _item << std::endl;
+        delete[] _item;
+    }
+    res.set_content("ok", "text/plain");
 }
 
-void benchmark_test_00016(const httplib::Request &req, httplib::Response &res)
+void register_show_inspections(httplib::Server &svr)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    char _fmt_buf[512];
-    std::snprintf(_fmt_buf, sizeof(_fmt_buf), "%s", user_input.c_str());
-    std::string data = _fmt_buf;
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.headers.emplace("Set-Cookie", std::string("session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/");
-    res.set_content("ok", "text/plain");
+    svr.Post("/inspections/show", [](const httplib::Request &req, httplib::Response &res) { show_inspections(req, res); });
 }

@@ -1,29 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-from urllib.parse import unquote
-from flask import Flask, request, jsonify
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields, validate, ValidationError
+from app_runtime import db
 
 
-app = Flask(__name__)
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+
+bp = Blueprint("tally_collections", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00340", methods=["POST"])
-def BenchmarkTest00340():
-    user_id = request.args.get('id', '')
-    data = unquote(user_id)
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    if label is None:
-        return jsonify({'error': 'unknown plan'}), 404
-    value = label.upper()
-    return jsonify({'plan': value}), 200
+@bp.post("/collections/tally")
+def tally_collections():
+    cookie_value = request.cookies.get('session_token', '')
+    cookie_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cookie_value})['value']
+    reader = make_reader(cookie_value)
+    data = reader()
+    page = request.args.get('page', '1')
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[0-9]{1,4}\\Z"))})().load({'value': str(page)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.\\-]+\\Z"))})().load({'value': str(data)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    processed = data
+    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(processed),))
+    return jsonify({"result": "success", "page": page})

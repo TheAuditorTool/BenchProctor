@@ -1,27 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import subprocess
+from fastapi import APIRouter, Request
+import numpy as np
+from dataclasses import dataclass
 from fastapi.responses import JSONResponse
 
 
-app = FastAPI()
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def reserve_kits(request: Request):
+    tag_header = (request.headers.getlist('x-tag') or [''])[0]
+    form = FormData(payload=tag_header)
+    data = form.payload
+    quantity = int(str(data))
+    total_cents = np.int32(quantity) * np.int32(1999)
+    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00258")
-async def BenchmarkTest00258(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    data, _sep, _rest = str(header_value).partition('\x00')
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
-    return {"updated": True}
+router.add_api_route("/kits/reserve", reserve_kits, methods=["POST"])

@@ -1,9 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
+import * as joi from "joi";
 
-export const BenchmarkTest00347 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.cookies?.session_token as string) || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  res.redirect(data);
+const listRegistrations = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req.body.variables?.input) as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const checkedPath = "/var/app/data/" + path.basename(data);
+  fs.unlinkSync(checkedPath);
+  res.json({ accepted: true });
 }
+
+export default listRegistrations;

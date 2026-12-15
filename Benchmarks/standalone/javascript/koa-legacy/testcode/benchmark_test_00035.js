@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
+const childProcess = require("child_process");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const BenchmarkTest00035 = async (ctx) => {
-  const userInput = ctx.request.headers.origin || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const targetUrl = data;
-  net.connect(80, new URL(String(targetUrl)).hostname);
+const showFleets = async (ctx) => {
+  const userInput = ctx.cookies.get("session_token") || "";
+  const pageParam = String(ctx.query.page ?? "1");
+  const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
+  if (!_pageParsed.success) { ctx.status = 400; ctx.body = { error: "invalid page" }; return; }
+  const pageNumber = _pageParsed.data;
+  ctx.set("X-Page", pageNumber);
+  const data = decodeURIComponent(userInput);
+  childProcess.execSync("echo " + data);
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00035 };
+const router = new Router();
+router.post("/show", showFleets);
+module.exports = router;

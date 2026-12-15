@@ -6,17 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-void benchmark_test_00219(int argc, char **argv)
+void publish_terms(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
-    if (user_input == NULL) user_input = "";
+    const char *user_input = (argc > 1) ? argv[1] : "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    char *_dst = malloc(32);
-    if (_dst == NULL) return;
-    snprintf(_dst, 32, "user=%s", data);
-    puts(_dst);
-    free(_dst);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    regex_t _re;
+    const char *arg = "asc";
+    if (regcomp(&_re, "^(asc|desc|name|created)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) arg = data;
+        regfree(&_re);
+    }
+    const char *_fields[] = { "user", arg, "exported" };
+    char _row[700];
+    _row[0] = '\0';
+    for (size_t _k = 0; _k < sizeof(_fields) / sizeof(_fields[0]); ++_k) {
+        if (_k > 0) strncat(_row, ",", sizeof(_row) - strlen(_row) - 1);
+        strncat(_row, _fields[_k], sizeof(_row) - strlen(_row) - 1);
+    }
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf != NULL) { fputs(_row, _cf); fputc('\n', _cf); fclose(_cf); }
 }

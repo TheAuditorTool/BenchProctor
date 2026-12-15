@@ -2,20 +2,19 @@
 require "json"
 require "uri"
 require "openssl"
+require "cgi"
 
-class BenchmarkTest00165Controller < ApplicationController
+class SuspendSuppliersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00165
-    user_input = request.host.to_s
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    checked_path = "/var/app/data/" + File.basename(data)
-    File.delete(checked_path)
-    render json: { status: "ok" }
+  def suspend_suppliers
+    user_input = request.headers["Authorization"].to_s
+    data = user_input.to_s[0, 1_048_576]
+    head :ok, "Set-Cookie" => "__Host-session=" + CGI.escape(data.to_s) + "; Path=/; Secure; HttpOnly; SameSite=Strict"
   end
 end

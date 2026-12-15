@@ -5,18 +5,22 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00240', methods: ['POST'])]
-class BenchmarkTest00240Controller
+#[Route('/leases/reopen', methods: ['POST'])]
+class ReopenLeasesController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $token = (string) (int) (lcg_value() * 1000000000000);
-        $conn->executeStatement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = (string) $request->getUser();
+        $kind = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($kind) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
+        return new JsonResponse(['email' => $email], 200);
     }
 }

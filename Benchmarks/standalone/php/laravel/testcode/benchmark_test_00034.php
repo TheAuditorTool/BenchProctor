@@ -3,18 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00034Controller
+class SummarizeVisitsController
 {
-    public function __invoke(Request $request)
+    public function summarizeVisits(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $salt = random_bytes(16);
-        $rc4 = new \phpseclib4\Crypt\RC4();
-        $rc4->setKey(hash_hmac('sha256', $salt, (string) getenv('DATA_ENC_KEY'), true));
-        $ciphertext = $salt . $rc4->encrypt((string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = vsprintf('%1$s', [$userInput]);
+        $_valid = Validator::make(['value' => (string)$data], ['value' => ['regex:#^[a-zA-Z0-9 _.\\#%]+$#D']]);
+        if ($_valid->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $processed = (string)$data;
+        $export = "name,status\r\n" . (string)$processed . ",active\r\n";
+        return response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
     }
 }

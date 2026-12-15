@@ -4,20 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00023', methods: ['POST'])]
-class BenchmarkTest00023Controller
+class SubmitProductsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
         $userInput = $request->headers->get('X-Custom-Header', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $_coerced = (int)$data;
-        $parsedId = $_coerced;
-        $stmt = $conn->prepare('SELECT * FROM users WHERE id = \'' . $parsedId . '\'');
-        $rows = $stmt->executeQuery()->fetchAllAssociative();
-        return new JsonResponse(["committed" => true]);
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $parts = [];
+        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
+        $data = implode(',', $parts);
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $data . "']");
+        return new JsonResponse(['matches' => $nodes === false ? 0 : $nodes->length], 200);
     }
 }

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const zod = require("zod");
 
-async function BenchmarkTest00268(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const data = `${userInput}`;
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  if (!row) { res.status(404).json({error:"not found"}); return; }
-  const value = row.name;
-  res.json({ done: true });
+async function planPartners(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const quantity = parseInt(String(userInput), 10);
+  const totalCents = Math.imul(quantity, 1999);
+  if (totalCents !== quantity * 1999) { res.status(400).json({ error: "result out of range" }); return; }
+  res.json({ quantity, totalCents }); return;
 }
 
-module.exports = { BenchmarkTest00268 };
+module.exports = { planPartners };

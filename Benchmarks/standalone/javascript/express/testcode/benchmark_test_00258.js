@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function BenchmarkTest00258(req, res) {
-  const userInput = req.body?.variables?.input || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  eval(data);
+async function reviewForecasts(req, res) {
+  const requestValue = req.body?.field || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = decodeURIComponent(userInput);
+  console.info("user action: " + String(data));
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00258 };
+module.exports = (app) => {
+  app.route("/forecasts/review").post(reviewForecasts);
+};

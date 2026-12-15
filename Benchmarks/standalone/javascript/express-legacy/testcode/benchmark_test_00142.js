@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-async function BenchmarkTest00142(req, res) {
+async function assignProducts(req, res) {
   const userInput = req.cookies.session_token || "";
-  const [data] = String(userInput).split(',');
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-  res.send(page);
+  const data = Buffer.from(userInput, "hex").toString();
+  const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
+  xpath.select("//user[name='" + data + "']", xmlDoc);
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00142 };
+module.exports = { assignProducts };

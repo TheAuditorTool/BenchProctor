@@ -2,30 +2,21 @@
 package testcode
 
 import (
-	"context"
+	"encoding/csv"
+	"fmt"
 	"net/http"
-	"regexp"
-	"strings"
+	"os"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00295(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	pending := strings.Split(authHeader, ",")
-	var data string
-	for len(pending) > 0 {
-		data = pending[0]
-		pending = pending[1:]
-	}
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	processed := data
-	r = r.WithContext(context.WithValue(r.Context(), ctxKeyData, processed))
+func DuplicateArticles(w http.ResponseWriter, r *http.Request) {
+	hostValue := r.Host
+	_ = (&yaml.Node{}).Encode(hostValue)
+	data := fmt.Sprintf("%.65536s", hostValue)
+	csvFile, _ := os.Create("output.csv")
+	csvWriter := csv.NewWriter(csvFile)
+	csvWriter.Write([]string{data, "data"})
+	csvWriter.Flush()
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

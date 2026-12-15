@@ -4,20 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00062', methods: ['POST'])]
-class BenchmarkTest00062Controller
+class SuspendLotsController
 {
-    public function __invoke(Request $request)
+    public function suspendLots(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        $aes = new \phpseclib4\Crypt\AES('gcm');
-        $aes->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
-        $aes->setNonce($nonce = random_bytes(12));
-        $ciphertext = $nonce . $aes->encrypt((string)$data) . $aes->getTag();
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $stderr = fopen('php://stderr', 'w');
+        fwrite($stderr, 'action=' . (string)$data . PHP_EOL);
+        fclose($stderr);
         return new JsonResponse(["committed" => true]);
     }
 }

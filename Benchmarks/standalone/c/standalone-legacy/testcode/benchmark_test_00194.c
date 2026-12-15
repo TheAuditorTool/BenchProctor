@@ -6,28 +6,19 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
 
-void benchmark_test_00194(int argc, char **argv)
+void reassign_enrollments(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char _key[32];
-    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
-    unsigned char _iv[12];
-    RAND_bytes(_iv, sizeof(_iv));
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _ct[528];
-    int _ctl = 0;
-    EVP_EncryptInit_ex2(_ctx, EVP_aes_256_gcm(), _key, _iv, NULL);
-    EVP_EncryptUpdate(_ctx, _ct, &_ctl, (const unsigned char *)data, (int)strnlen(data, 512));
-    EVP_CIPHER_CTX_free(_ctx);
+    char data[512] = "";
+    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
+    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
+    char _fmt[512];
+    size_t _o = 0;
+    for (const char *_c = data; *_c != '\0' && _o + 2 < sizeof(_fmt); ++_c) { if (*_c == '%') _fmt[_o++] = '%'; _fmt[_o++] = *_c; }
+    _fmt[_o] = '\0';
+    fprintf(stderr, _fmt);
+    fputc('\n', stderr);
 }

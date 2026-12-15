@@ -1,28 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import HTMLResponse
-from jinja2 import Environment
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
+import jsonschema
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00096")
-async def BenchmarkTest00096(request: Request):
-    user_id = request.query_params.get('id', '')
-    data = '%s' % str(user_id)
-    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(data))
-    return HTMLResponse(page)
+@router.api_route("/stores/pause", methods=["POST"])
+async def pause_stores(request: Request):
+    accept_value = request.headers.get('accept', '')
+    _request_doc = {'value': accept_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    accept_value = _request_doc['value']
+    data = [item for item in [accept_value, None] if item is not None][0]
+    try:
+        _coerced = float(data)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    processed = _coerced
+    exec(str(processed))
+    return {"updated": True}

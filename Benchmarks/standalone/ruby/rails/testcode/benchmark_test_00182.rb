@@ -2,20 +2,28 @@
 require "json"
 require "uri"
 require "openssl"
-require "securerandom"
+require "rexml/parsers/sax2parser"
 
-class BenchmarkTest00182Controller < ApplicationController
+class EstimateDeliveriesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00182
-    user_input = request.headers["Authorization"].to_s
-    data = "%s" % user_input
-    token = SecureRandom.random_bytes(16).unpack1("H*")
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO reset_tokens (account, token) VALUES (?, ?)", data.to_s, token]))
-    render json: { reset: "sent" }
+  def estimate_deliveries
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    parser = REXML::Parsers::SAX2Parser.new(data.to_s)
+    text = +""
+    parser.listen(:characters) { |string| text << string }
+    parser.parse
+    render json: { text: text }
   end
 end

@@ -1,28 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import defusedxml.ElementTree
-from flask import Flask, request, jsonify
+import sys
+from flask import request, jsonify
+import re
+import jsonschema
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00285", methods=["POST"])
-def BenchmarkTest00285():
-    xml_value = request.get_data(as_text=True)
+def assign_collections():
+    raw_body = request.get_data(as_text=True)
+    _request_doc = {'value': raw_body}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    raw_body = _request_doc['value']
     strip_value = lambda v: v.strip()
-    data = strip_value(xml_value)
-    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
-        element.clear()
+    data = strip_value(raw_body)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    print('user action: ' + str(processed), file=sys.stderr)
     return jsonify({"result": "success"})

@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const fs = require("fs");
 
-async function BenchmarkTest00103(req, res) {
-  const userInput = req.body?.payload || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+async function activateMenus(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const fields = new Map([["value", String(userInput)]]);
+  const data = fields.get("value") ?? "";
+  const cell = String(data);
+  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+  exportFile.on("error", (err) => console.error("contacts export failed", err));
+  exportFile.end(cell + ",active\n");
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00103 };
+module.exports = { activateMenus };

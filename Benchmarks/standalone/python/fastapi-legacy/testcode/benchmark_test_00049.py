@@ -1,26 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import ldap
+import os
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00049")
-async def BenchmarkTest00049(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    data = '%s' % str(auth_header)
-    eval(str(data))
+@router.post("/settle")
+async def settle_channels(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    options = {'value': '', 'mode': 'plain'} | {'value': xml_value}
+    data = options['value']
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
     return {"updated": True}

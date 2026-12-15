@@ -3,10 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "nokogiri"
+require "active_model"
+require "sequel"
 
-class BenchmarkTest00019 < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class BatchRentals < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -14,26 +16,17 @@ class BenchmarkTest00019 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00019" do
-    user_input = request.cookies["session_token"].to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%~\-]+\z/) }
-    unless schema.call(value: data.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + processed + "']")
+  post "/" do
+    user_input = params[:upload][:filename].to_s rescue ""
+    ActiveModel::Type::String.new.cast(user_input)
+    data, = user_input.to_s.partition("\0")
+    documents = DB[:documents].where(id: data.to_i)
+    archived = documents.update(owner: "archive")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ archived: archived })
   end
 end

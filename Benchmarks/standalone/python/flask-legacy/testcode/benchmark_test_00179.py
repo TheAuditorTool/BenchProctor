@@ -1,26 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
-from flask import Flask, request, jsonify
+import jwt
+from flask import Blueprint, jsonify
+from pydantic import create_model
+import contextvars
 
 
-app = Flask(__name__)
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+bp = Blueprint("reconcile_balances", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00179", methods=["POST"])
-def BenchmarkTest00179():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    parts = str(json_value).split(',')
-    data = ' '.join(parts)
-    requests.get(str(data), allow_redirects=False)
-    return jsonify({"result": "success"})
+@bp.post("/balances/reconcile/<path:path_param>")
+def reconcile_balances(path_param):
+    path_value = path_param
+    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
+    _request_value.set(path_value)
+    data = _request_value.get()
+    token = jwt.decode_complete(str(data), options={'verify_signature': False})
+    claims = token['payload']
+    return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

@@ -7,14 +7,26 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00062(int argc, char **argv)
+void summarize_orders(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\n') *_r = ' ';
-    int _req = atoi(data);
-    int _alloc = _req + 1;
-    char *_buf = malloc((size_t)_alloc);
-    if (_buf) free(_buf);
+    (void)argc; (void)argv;
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    size_t _cap = (size_t)strtoul(user_input, NULL, 10);
+    if (_cap < 16) _cap = 16;
+    char *_buf = malloc(16);
+    if (_buf == NULL) return;
+    strcpy(_buf, "record");
+    char *_grown = realloc(_buf, _cap);
+    if (_grown == NULL) { free(_buf); return; }
+    _buf = _grown;
+    printf("%s %zu\n", _buf, _cap);
+    free(_buf);
 }

@@ -3,17 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class BenchmarkTest00252Controller
+class SplitPositionsController
 {
-    public function __invoke(Request $request)
+    public function splitPositions(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $data = urldecode($userInput);
-        $resolved = realpath('/var/app/data/' . $data);
-        if ($resolved === false || strpos($resolved, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
-        $checkedPath = $resolved;
-        file_put_contents((string)$checkedPath, 'data');
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Host', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
+        $alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        $letters = str_split($alphabet);
+        $token = '';
+        for ($i = 0; $i < 32; $i++) { $token .= $alphabet[array_rand($letters)]; }
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

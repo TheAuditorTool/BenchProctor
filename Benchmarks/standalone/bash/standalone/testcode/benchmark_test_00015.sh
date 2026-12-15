@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00015() {
-  user_input="$HTTP_X_FORWARDED_FOR"
-  data=""
-  while IFS= read -r line || [ -n "$line" ]; do data+="$line"$'\n'; done <<< "$user_input"
-  data="${data%$'\n'}"
-  echo -n "$data" | sha256sum
+suspend_lots() {
+  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
+  data="${user_input:0:1048576}"
+  _hash=$(printf '%s' "$data" | mkpasswd --stdin --method=bcrypt --rounds=5)
+  _user="member-$(openssl rand -hex 4)"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-benchmark_test_00015 "$@"
+suspend_lots "$@"

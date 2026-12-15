@@ -3,16 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00262Controller
+class RestoreReturnsController
 {
-    public function __invoke(Request $request)
+    public function restoreReturns(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = ($userInput !== null) ? $userInput : '';
-        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        shell_exec('bash -c "grep -r -- ' . $processed . ' /var/app/logs"');
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Accept', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $blank = " \t";
+        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
+        $webhook = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
+        $delivery = $webhook->post((string)$data, ['json' => ['event' => 'export.ready']]);
+        return response()->json(['delivered' => $delivery->getStatusCode()], 200);
     }
 }

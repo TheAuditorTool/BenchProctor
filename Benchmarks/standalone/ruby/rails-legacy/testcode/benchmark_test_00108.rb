@@ -2,23 +2,30 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "base64"
 
-class BenchmarkTest00108Controller < ApplicationController
+class RestoreTimesheetsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00108
-    user_input = cookies[:session_token].to_s
-    def _normalize_local(v)
-      v.to_s.strip
+  def restore_timesheets
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
     end
-    data = _normalize_local(user_input)
-    result = User.find_by(name: data)
-    return render json: { error: "not found" }, status: 404 if result.nil?
-    value = result.name
-    render json: { name: value }
+    _cipher = OpenSSL::Cipher.new("des-ede3-cbc")
+    _cipher.encrypt
+    _cipher.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, _cipher.key_len]
+    iv = _cipher.random_iv
+    ciphertext = iv + _cipher.update(data.to_s) + _cipher.final
+    render json: { ciphertext: Base64.strict_encode64(ciphertext) }
   end
 end

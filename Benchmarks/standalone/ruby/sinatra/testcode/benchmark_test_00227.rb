@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "yaml"
 
-class BenchmarkTest00227 < Sinatra::Base
+class ApproveQuotes < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,16 +14,19 @@ class BenchmarkTest00227 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00227" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    response.set_cookie(:session, { value: data, httponly: true, same_site: :strict })
+  post Mustermann.new("/quotes/approve") do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    YAML.unsafe_load(data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

@@ -1,36 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+import hashlib
 import os
-from sqlalchemy import create_engine
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def merge_portfolios(request: Request):
+    host_value = request.headers.get('host', '')
+    host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    nonce = os.urandom(12)
+    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(host_value).encode(), None)
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00235")
-async def BenchmarkTest00235(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    data = header_value if header_value else 'default'
-    try:
-        _coerced = int(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    processed = _coerced
-    with _engine.connect() as conn:
-        conn.exec_driver_sql('SELECT * FROM users WHERE id = ' + str(processed))
-    return {"updated": True}
+router.add_api_route("/portfolios/merge", merge_portfolios, methods=["POST"])

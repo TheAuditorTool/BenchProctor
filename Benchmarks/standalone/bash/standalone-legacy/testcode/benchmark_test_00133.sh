@@ -1,13 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00133() {
-  user_input="$HTTP_X_CUSTOM_HEADER"
-  printf -v data "%s" "${user_input}"
-  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "not a number" >&2; exit 1; fi
-  requested=$data
-  alloc_size=$((requested + 1))
-  echo "alloc:$alloc_size"
+archive_segments() {
+  user_input="`cat /dev/stdin`"
+  data=""
+  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  printf '%s' "$data" | xsltproc --nonet /etc/app/order_summary.xsl -
 }
 
-benchmark_test_00133 "$@"
+archive_segments "$@"

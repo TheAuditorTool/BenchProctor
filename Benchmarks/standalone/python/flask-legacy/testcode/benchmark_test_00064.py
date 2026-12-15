@@ -1,24 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request
-from flask import jsonify
+from lxml import etree
+import io
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00064", methods=["POST"])
-def BenchmarkTest00064():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    data = '%s' % str(forwarded_ip)
-    return '<div>' + str(data) + '</div>'
+def pause_locations():
+    xml_value = request.get_data(as_text=True)
+    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
+    data = '%s' % (xml_value,)
+    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
+    return jsonify({'root': doc.getroot().tag}), 200

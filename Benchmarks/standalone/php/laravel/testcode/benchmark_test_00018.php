@@ -3,14 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00018Controller
+class ExtendSeasonsController
 {
-    public function __invoke(Request $request)
+    public function extendSeasons(Request $request)
     {
-        $userInput = $request->query('id', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->json('variables.input', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = str_replace("\0", '', $userInput);
+        return redirect($data);
     }
 }

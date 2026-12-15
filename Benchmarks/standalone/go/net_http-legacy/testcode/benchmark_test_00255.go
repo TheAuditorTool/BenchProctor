@@ -2,31 +2,45 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"fmt"
 	"net/http"
+	"strings"
 )
 
-func BenchmarkTest00255(w http.ResponseWriter, r *http.Request) {
+type PlanWarehousesHandler struct{}
+
+func (PlanWarehousesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(fieldValue)
-	upstreamReq, err := http.NewRequest(http.MethodGet, data, nil)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+	var storedValue string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:PlanWarehouses").Scan(&storedValue)
+	data := strings.TrimFunc(storedValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	var matched []User
+	if err := gormDB.Table(fmt.Sprintf(`"%s"`, strings.ReplaceAll(data, `"`, `""`))).Find(&matched).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	upstreamReq.Header.Set("Accept", "application/json")
-	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := upstreamClient.Do(upstreamReq)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPlanWarehouses(serveMux *http.ServeMux) {
+	serveMux.Handle("/warehouses/plan", PlanWarehousesHandler{})
+	serveMux.Handle("/warehouses/plan/draft", StorePlanWarehousesHandler{})
+}
+
+type StorePlanWarehousesHandler struct{}
+
+func (StorePlanWarehousesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
+	draft := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:PlanWarehouses", draft); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

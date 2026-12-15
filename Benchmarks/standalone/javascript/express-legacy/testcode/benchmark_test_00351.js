@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const net = require("net");
+const zod = require("zod");
 
-async function BenchmarkTest00351(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  const data = nodeUtil.format("%s", userInput);
-  const minstd = { state: (Date.now() % 2147483646) + 1, next() { this.state = (this.state * 48271) % 2147483647; return this.state; } };
-  const token = minstd.next().toString(36) + minstd.next().toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function approveRewards(req, res) {
+  const requestValue = req.body || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+  const destinations = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const processed = destinations.get(String(data));
+  if (processed === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  net.connect(80, new URL(String(processed)).hostname);
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00351 };
+module.exports = { approveRewards };

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
+import { Controller, Post, Req, Res, Scope } from "@nestjs/common";
 import { Request, Response } from "express";
+import * as fs from "fs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,14 +15,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller({ path: "refunds", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00154")
-  async BenchmarkTest00154(@Req() req: Request): Promise<unknown> {
-    const userInput = ((req as any).rawBody as string) || "";
-    const data = Buffer.from(userInput, "utf-8").toString();
-    Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
-    return { created: true };
+export class TrackRefundsController {
+  @Post("track")
+  async trackRefunds(@Req() req: Request, @Res() res: Response): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = payload.value;
+    fs.createReadStream("/var/app/data/" + data).on("error", () => res.status(404).end()).pipe(res); return;
   }
 }

@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as https from "https";
+import * as zod from "zod";
 
-export const BenchmarkTest00004 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = ((req.body.variables?.input) as string) || "";
-  const data = String(userInput).slice(0, 200);
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const recordCount = boundedVal;
-  if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { res.status(400).json({ error: "too many records" }); return; }
-  const table = new ArrayBuffer(recordCount * 64);
-  res.json({ allocated: table.byteLength }); return;
+export const estimateParcels = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.item?.value as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const chunks: string[] = [];
+  chunks.push(String(userInput));
+  const data = chunks.join("");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
+  res.json({ accepted: true });
 }

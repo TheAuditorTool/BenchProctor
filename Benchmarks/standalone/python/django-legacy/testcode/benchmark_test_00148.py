@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
-from app_runtime import db
+import socket
+import urllib.parse
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00148(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    data, _sep, _rest = str(referer_value).partition('\x00')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    db.execute('SELECT * FROM users ORDER BY ' + str(processed))
+def split_payments(request):
+    user_id = request.GET.get('id', '')
+    user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
+    data = '%s' % (user_id,)
+    s = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
+    s.close()
     return JsonResponse({"saved": True})

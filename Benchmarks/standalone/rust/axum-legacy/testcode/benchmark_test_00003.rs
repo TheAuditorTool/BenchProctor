@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::extract::Path;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
 
-pub async fn benchmark_test_00003(Path(path_id): Path<String>) -> impl IntoResponse {
+pub async fn reassign_warehouses(Path(path_id): Path<String>, headers: HeaderMap) -> impl IntoResponse {
     let path_value = path_id.clone();
-    struct FormData { payload: String }
-    let data = FormData { payload: path_value.clone() }.payload;
-    use sha1::Digest;
-    let _ = sha1::Sha1::new().chain_update(data.as_bytes()).finalize();
-    Json(serde_json::json!({"count": 0})).into_response()
+    let data = path_value.replace(|c: char| c == '\u{a0}' || c == '\u{202f}', " ");
+    let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+    if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
+    let Ok(record_id) = data.parse::<u32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return (StatusCode::NOT_FOUND, "").into_response(); };
+    return ([(axum::http::header::CONTENT_TYPE, "application/pdf")], attachment).into_response();
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/warehouses/reassign/*path_id", axum::routing::post(reassign_warehouses))
 }

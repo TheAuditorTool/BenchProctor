@@ -6,19 +6,24 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/evp.h>
+#include <pthread.h>
 
-void benchmark_test_00232(int argc, char **argv)
+void reopen_memberships(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\n') *_r = ' ';
-    unsigned int _seed = (unsigned int)time(NULL);
-    int _token = rand_r(&_seed);
-    printf("token for %s: %d\n", data, _token);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    const char *data = "";
+    pthread_key_t _ctx_key;
+    if (pthread_key_create(&_ctx_key, NULL) == 0) {
+        if (pthread_setspecific(_ctx_key, user_input) == 0) data = (const char *)pthread_getspecific(_ctx_key);
+        pthread_key_delete(_ctx_key);
+    }
+    EVP_MD *_md = EVP_MD_fetch(NULL, "MD5", NULL);
+    unsigned char _digest[64];
+    unsigned int _dlen = 0;
+    int _ok = _md != NULL && EVP_Digest(data, strlen(data), _digest, &_dlen, _md, NULL) == 1;
+    EVP_MD_free(_md);
+    if (!_ok) return;
+    for (unsigned int _i = 0; _i < _dlen; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
 }

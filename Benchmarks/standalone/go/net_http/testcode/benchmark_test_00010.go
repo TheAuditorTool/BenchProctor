@@ -2,33 +2,35 @@
 package testcode
 
 import (
-	"net"
 	"net/http"
-	"net/url"
+	"os"
 	"regexp"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00010(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	var data string
-	if authHeader != "" {
-		data = authHeader
-	}
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+func FinalizeGuests(w http.ResponseWriter, r *http.Request) {
+	originValue := r.Header.Get("Origin")
+	_, _ = bson.Marshal(bson.M{"value": originValue})
+	data := acceptForm(submissionForm{payload: originValue, size: len(originValue)})
+	validate := validator.New()
+	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(fl.Field().String())
+	})
+	if err := validate.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	targetUrl := data
-	dialURL, dialErr := url.Parse(targetUrl)
-	if dialErr != nil {
-		http.Error(w, "invalid url", http.StatusBadRequest)
+	processed := data
+	row := strings.Join([]string{processed, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
-	}
+	defer export.Close()
+	export.WriteString(row + "\n")
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

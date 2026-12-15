@@ -2,20 +2,22 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "erb"
 
-class BenchmarkTest00046Controller < ApplicationController
+class TrackPrescriptionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00046
-    user_input = request.body.read
+  def track_prescriptions
+    user_input = request.referer.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
     data = "#{user_input}"
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    limit = plan.fetch(:requests)
-    render json: { requests: limit }
+    page = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + ERB::Util.html_escape(data.to_s) + "\">"
+    render html: (page).html_safe
   end
 end

@@ -2,22 +2,21 @@
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
 
-class BenchmarkTest00316Controller < ApplicationController
+class ReopenPurchasesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00316
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
-    render json: { found: !account.nil? }
+  def reopen_purchases
+    user_input = (params[:variables] || {})[:input].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.gsub("\u0000", "")
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
+    render json: { envelope: envelope.to_pem }
   end
 end

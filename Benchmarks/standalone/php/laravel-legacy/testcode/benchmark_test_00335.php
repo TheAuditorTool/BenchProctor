@@ -3,17 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00335Controller
+class UpdateReturnsController
 {
-    public function __invoke(Request $request)
+    public function updateReturns(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $data = str_replace("\0", '', $userInput);
-        mt_srand(ctype_digit((string)$data) ? (int)$data : 42);
-        $token = mt_rand();
-        DB::statement('UPDATE users SET token_hash = ? WHERE email = ?', [(string)$token, (string)$data]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = $request->getContent();
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $_coerced = (float)$data;
+        $processed = $_coerced;
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $processed . "']/email)");
+        return response()->json(['email' => $email], 200);
     }
 }

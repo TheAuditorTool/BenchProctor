@@ -2,27 +2,24 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"fmt"
-	"math/big"
 	"net/http"
+	"os"
 	"strings"
 )
 
-func BenchmarkTest00195(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	pending := strings.Split(authHeader, ",")
-	var data string
-	for len(pending) > 0 {
-		data = pending[0]
-		pending = pending[1:]
-	}
-	otpValue, err := rand.Int(rand.Reader, big.NewInt(1000000))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+func UnlockShipments(w http.ResponseWriter, r *http.Request) {
+	acceptValue := r.Header.Get("Accept")
+	data := strings.TrimFunc(acceptValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	allowed := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
+	if !allowed[data] {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	otpCode := fmt.Sprintf("%06d", otpValue.Int64())
-	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", data, otpCode)
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
+	checkedPath := "/var/app/data/" + data
+	content, err := os.ReadFile(checkedPath)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Write(content)
 }

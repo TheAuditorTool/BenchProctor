@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
-import re
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+import hashlib
+import os
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00205(request):
-    raw_body = request.body.decode('utf-8')
-    parts = str(raw_body).split(',')
-    data = ' '.join(parts)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(processed) + '"]')
-    return JsonResponse({"saved": True})
+def lock_inspections(request):
+    field_value = request.POST.get('field', '')
+    field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
+    data = ' '.join(str(field_value).split())
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    nonce = os.urandom(12)
+    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
+    return JsonResponse({'length': len(ciphertext)}, status=200)

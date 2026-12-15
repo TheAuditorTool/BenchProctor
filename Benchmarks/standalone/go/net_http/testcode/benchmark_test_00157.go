@@ -2,18 +2,26 @@
 package testcode
 
 import (
+	"fmt"
+	"io"
 	"net/http"
-	"strings"
+	"os"
+	"regexp"
 )
 
-func BenchmarkTest00157(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
+func NotifyCategories(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	cookieValue := cookieObj.Value
-	data := strings.ReplaceAll(cookieValue, "\x00", "")
-	w.Header().Set("Location", data)
-	w.WriteHeader(http.StatusSeeOther)
+	rawBody := string(rawBytes)
+	data := fmt.Sprintf("%.65536s", rawBody)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	processed := data
+	os.Remove("/var/app/data/" + processed)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

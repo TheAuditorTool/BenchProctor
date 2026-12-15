@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const BenchmarkTest00291 = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const capture = (v) => () => String(v).trim();
-  const readInput = capture(userInput);
-  const data = readInput();
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
-  ctx.body = { ack: true };
+const reservePositions = async (ctx) => {
+  const requestValue = ctx.request.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const tokenParts = String(data).split(".");
+  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+  ctx.body = { sub: claims.sub }; return;
 }
 
-module.exports = { BenchmarkTest00291 };
+const router = new Router();
+router.post("/positions/reserve", reservePositions);
+module.exports = router;

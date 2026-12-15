@@ -1,26 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import ctypes
-from flask import Flask, request, jsonify
+import re
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
+bp = Blueprint("schedule_leads", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00260", methods=["POST"])
-def BenchmarkTest00260():
-    origin_value = request.headers.get('Origin', '')
-    data, _sep, _rest = str(origin_value).partition('\x00')
-    count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return jsonify({'allocated': len(records)}), 200
+@bp.post("/leads/schedule")
+def schedule_leads():
+    host_value = request.headers.get('Host', '')
+    host_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': host_value})['value']
+    data = ','.join(map(str.strip, str(host_value).split(',')))
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    with open('output.csv', 'a') as fh:
+        fh.write(str(processed) + ',data\n')
+    return jsonify({"result": "success"})

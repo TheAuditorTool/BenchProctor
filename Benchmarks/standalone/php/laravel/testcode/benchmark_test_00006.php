@@ -4,16 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00006Controller
+class PauseLoansController
 {
     public function __invoke(Request $request)
     {
         $userInput = $request->json('payload', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $token = bin2hex(random_bytes(32));
-        DB::statement('UPDATE users SET token_hash = ? WHERE email = ?', [(string)$token, (string)$data]);
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $tokenBytes = (new \Random\Randomizer(new \Random\Engine\Secure()))->getBytes(16);
+        $token = bin2hex($tokenBytes);
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
         return response()->json(['reset' => 'sent'], 200);
     }
 }

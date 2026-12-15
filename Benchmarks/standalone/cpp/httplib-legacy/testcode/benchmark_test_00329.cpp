@@ -1,46 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unordered_map>
+#include <sstream>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
-struct RatePlan { int limit; };
-
-void benchmark_test_00329(const httplib::Request &req, httplib::Response &res)
+void activate_tasks(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    static const RatePlan _basic{10}, _pro{100};
-    std::unordered_map<std::string, const RatePlan *> _plans{{"basic", &_basic}, {"pro", &_pro}};
-    const RatePlan *_plan = _plans[data];
-    int _limit = _plan ? _plan->limit : 0;
-    std::cout << "limit " << _limit << std::endl;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    std::ostringstream _builder;
+    _builder << user_input;
+    std::string data = _builder.str();
+    int _require = LDAP_OPT_X_TLS_NEVER;
+    ldap_set_option(nullptr, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
+    LDAP *_ld = nullptr;
+    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) { res.status = 503; res.set_content("directory unavailable", "text/plain"); return; }
+    int _version = 3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_version);
+    struct berval _code = { data.size(), const_cast<char *>(data.c_str()) };
+    int _rc = ldap_compare_ext_s(_ld, "cn=current-promotion,ou=settings,dc=example,dc=com", "description", &_code, nullptr, nullptr);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    res.set_content(_rc == LDAP_COMPARE_TRUE ? "current" : "expired", "text/plain");
+}
+
+void register_activate_tasks(httplib::Server &svr)
+{
+    svr.Post("/tasks/activate", [](const httplib::Request &req, httplib::Response &res) { activate_tasks(req, res); });
 }

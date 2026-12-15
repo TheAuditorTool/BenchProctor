@@ -1,32 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from pydantic import BaseModel
-from lxml import etree
+from fastapi import Request
+import hashlib
+import os
+from fastapi import Form
 from fastapi.responses import JSONResponse
+import secrets
+import jsonschema
+from app_runtime import db
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00218")
-async def BenchmarkTest00218(request: Request, req: UserInput):
-    json_value = req.payload
-    data = f'{json_value!s}'
-    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(data).encode(), _parser)
-    return {"updated": True}
+async def rate_subscriptions(request: Request, field: str = Form('')):
+    field_value = field
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    parts = str(field_value).split(',')
+    data = ' '.join(parts)
+    salt = os.urandom(16)
+    derived = hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
+    return JSONResponse({'username': username}, status_code=201)

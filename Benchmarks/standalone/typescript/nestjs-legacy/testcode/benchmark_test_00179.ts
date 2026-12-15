@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Header, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,14 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("articles")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00179/:id")
-  async BenchmarkTest00179(@Param("id") pathId: string, @Req() req: Request): Promise<unknown> {
-    const userInput = pathId;
-    const data = String(userInput).replace(/\u0000/g, "");
-    req.app.locals.announcement = String(data);
-    return { created: true };
+export class SplitArticlesController {
+  @RequestMapping({ path: "split", method: RequestMethod.POST })
+  @Header("Content-Type", "text/html")
+  async splitArticles(@Headers("accept") accept: string): Promise<unknown> {
+    const userInput = accept || "";
+    const data = nodeUtil.format("%s", userInput);
+    return "<div>" + data + "</div>";
   }
 }
+
+@Module({ controllers: [SplitArticlesController] })
+export class SplitArticlesModule {}

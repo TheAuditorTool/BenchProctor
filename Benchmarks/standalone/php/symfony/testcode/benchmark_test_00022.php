@@ -6,16 +6,19 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00022', methods: ['POST'])]
-class BenchmarkTest00022Controller
+class SummarizeAddressesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/addresses/summarize', name: 'addresses_summarize', methods: ['POST'])]
+    public function summarizeAddresses(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $quotedArg = escapeshellarg((string)$data);
-        system('gzip -f /var/app/reports/' . (string)$quotedArg);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Referer', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $e) { $data = $userInput; }
+        $records = (int) $data;
+        $frameBytes = $records * 16;
+        if (!is_int($frameBytes)) { return new JsonResponse(['error' => 'quantity too large'], 400); }
+        $frame = str_repeat("\0", $frameBytes);
+        return new JsonResponse(['frame_bytes' => strlen($frame)], 200);
     }
 }

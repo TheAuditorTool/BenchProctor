@@ -1,12 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from django.core.cache import cache
+import json
 
 
-def BenchmarkTest00127(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    data = '%s' % (multipart_value,)
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    cache.set('active_tenant', str(processed), None)
-    return JsonResponse({"saved": True})
+def close_installments(request):
+    forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    kind = 'json' if str(forwarded_host).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(forwarded_host).strip()
+        case _:
+            data = str(forwarded_host)
+    parsed = json.JSONDecoder().decode(str(data))
+    return JsonResponse({'parsed': str(parsed)}, status=200)
+
+
+urlpatterns = [
+    path("installments/close", close_installments, name="installments-close"),
+]

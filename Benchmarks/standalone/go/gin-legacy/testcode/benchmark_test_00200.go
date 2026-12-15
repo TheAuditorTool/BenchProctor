@@ -2,22 +2,30 @@
 package testcode
 
 import (
+	"encoding/hex"
 	"net/http"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/sha3"
 )
 
-func BenchmarkTest00200(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	segments := strings.Split(uaValue, ",")
-	data := strings.Join(segments, " ")
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
+func ExtendBenefits(c *gin.Context) {
+	tagValues := c.Request.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
 	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']")
-	c.JSON(200, gin.H{"code": "OK"})
+	_ = jwt.MapClaims{"value": tagHeader}
+	stripNUL := strings.NewReplacer("\x00", "").Replace
+	data := stripNUL(tagHeader)
+	strongDigest := sha3.New256()
+	strongDigest.Write([]byte(data))
+	hashStr := hex.EncodeToString(strongDigest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerExtendBenefits(r gin.IRouter) {
+	r.Group("/benefits").POST("/extend", ExtendBenefits)
 }

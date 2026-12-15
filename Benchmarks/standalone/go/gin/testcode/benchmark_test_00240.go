@@ -2,23 +2,24 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00240(c *gin.Context) {
-	userID := c.Query("id")
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(userID)
-	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
-	if parseErr != nil {
-		c.String(http.StatusBadRequest, "malformed order")
+func ApproveWarranties(c *gin.Context) {
+	multipartValue := c.PostForm("multipart_field")
+	data, _ := strings.CutPrefix(multipartValue, "\ufeff")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	orderTotal := totalNode.InnerText()
-	c.JSON(http.StatusOK, map[string]string{"total": orderTotal})
+	processed := data
+	fmt.Fprintln(os.Stderr, "user action: "+processed)
+	c.JSON(200, gin.H{"code": "OK"})
 }

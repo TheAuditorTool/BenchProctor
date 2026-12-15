@@ -4,17 +4,20 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00311Controller
+class ConfirmCartsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $data = urldecode($userInput);
-        $alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-        $shuffled = str_shuffle(str_repeat($alphabet, 4));
-        $token = substr($shuffled, 0, 32);
-        DB::statement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = $request->header('Authorization', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $parts = [];
+        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
+        $data = implode(',', $parts);
+        $stored = password_hash((string)$data, PASSWORD_BCRYPT, ['cost' => 12]);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return response()->json(['username' => $login], 200);
     }
 }

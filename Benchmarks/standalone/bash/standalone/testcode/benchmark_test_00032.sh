@@ -1,10 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00032() {
-  user_input="$(cat /dev/stdin)"
-  data="${user_input:-default}"
-  printf '%s' "$data" | xmllint --stream --nonet -
+duplicate_articles() {
+  user_input="$HTTP_ORIGIN"
+  if _parsed=$(printf "%d" "${user_input}" 2>/dev/null); then
+    data="$_parsed"
+  else
+    data="${user_input}"
+  fi
+  curl -s --capath /etc/app/tls/certs "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
 }
 
-benchmark_test_00032 "$@"
+duplicate_articles "$@"

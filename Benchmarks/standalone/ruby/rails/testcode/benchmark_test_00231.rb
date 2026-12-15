@@ -2,20 +2,25 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class BenchmarkTest00231Controller < ApplicationController
+class BatchMembershipsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00231
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    data = "#{user_input}"
-    result = User.find_by(name: data)
-    return render json: { error: "not found" }, status: 404 if result.nil?
-    value = result.name
-    render json: { name: value }
+  def batch_memberships
+    user_input = request.headers["X-Custom-Header"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    user = User.find_by(id: data)
+    render json: { user: user }
   end
 end

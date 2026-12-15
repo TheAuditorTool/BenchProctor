@@ -2,30 +2,23 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00137(c *gin.Context) {
-	header, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
-		return
+type PinTenantsHandler struct{}
+
+func (PinTenantsHandler) handle(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(headerValue, "omitempty")
+	splitFields := strings.Split(headerValue, ",")
+	for i, field := range splitFields {
+		splitFields[i] = strings.TrimSpace(field)
 	}
-	uploadName := header.Filename
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", uploadName)
-	data := relayBuilder.String()
-	var _num float64
-	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
-		return
-	}
-	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
-	trustedSettings.Store("partner_callback_host", boundedVal)
+	data := strings.Join(splitFields, ",")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Secure-session", Value: data, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	c.JSON(200, gin.H{"code": "OK"})
 }

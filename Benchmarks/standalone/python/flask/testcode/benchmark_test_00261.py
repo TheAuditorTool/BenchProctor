@@ -1,28 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request
-from flask import render_template_string
-from flask import jsonify
+import hashlib
+import os
+from Crypto.Cipher import Blowfish
+from flask import request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00261", methods=["POST"])
-def BenchmarkTest00261():
-    cookie_value = request.cookies.get('session_token', '')
-    if cookie_value:
-        data = cookie_value
-    else:
-        data = ''
-    return render_template_string('<div>{{ value|safe }}</div>', value=str(data))
+def notify_tasks():
+    upload_name = request.files['upload'].filename
+    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
+    reader = make_reader(upload_name)
+    data = reader()
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    iv = os.urandom(8)
+    ciphertext = iv + Blowfish.new(key, Blowfish.MODE_OFB, iv=iv).encrypt(str(data).encode())
+    return jsonify({'length': len(ciphertext)}), 200

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, UploadedFile, UseInterceptors, NotFoundException } from "@nestjs/common";
+import { Body, Controller, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,19 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller({ path: "badges", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00160")
-  @UseInterceptors(FileInterceptor("file"))
-  async BenchmarkTest00160(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const userInput = file?.originalname || "";
-    const formData = Object.freeze({ payload: userInput });
-    const data = formData.payload;
-    const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-    const plan = planQuotas.get(String(data));
-    if (!plan) { throw new NotFoundException({ error: "unknown plan" }); }
-    const { quota } = plan;
-    return { quota };
+export class ApproveBadgesController {
+  @Post("approve")
+  async approveBadges(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    new Function("return (" + String(data) + ");")();
+    return { created: true };
   }
 }

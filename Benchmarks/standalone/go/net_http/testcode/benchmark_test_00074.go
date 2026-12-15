@@ -2,21 +2,36 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"fmt"
-	"math/big"
+	"context"
+	"io"
 	"net/http"
+	"regexp"
+	"strings"
+	"time"
 )
 
-func BenchmarkTest00074(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	data := fmt.Sprintf("%s", headerValue)
-	otpValue, err := rand.Int(rand.Reader, big.NewInt(1000000))
+func LockSuppliers(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	otpCode := fmt.Sprintf("%06d", otpValue.Int64())
-	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", data, otpCode)
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
+	xmlBody := string(rawBytes)
+	stripNUL := strings.NewReplacer("\x00", "").Replace
+	data := stripNUL(xmlBody)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	processed := data
+	if err := redisClient.Set(context.Background(), "verified_partner_tier", processed, time.Hour).Err(); err != nil {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerLockSuppliers(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /suppliers/lock", func(w http.ResponseWriter, r *http.Request) { LockSuppliers(w, r) })
 }

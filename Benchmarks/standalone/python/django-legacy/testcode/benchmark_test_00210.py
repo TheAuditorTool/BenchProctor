@@ -1,23 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
-from rest_framework import serializers
+from django.http import HttpResponseRedirect
+from urllib.parse import urlparse
+import re
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00210(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    kind = 'json' if str(cookie_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(cookie_value).strip()
-        case _:
-            data = str(cookie_value)
-    class _InputSerializer(serializers.Serializer):
-        value = serializers.RegexField("^[a-zA-Z0-9 _.%~\\-]+$")
-    _ser = _InputSerializer(data={'value': str(data)})
-    if not _ser.is_valid():
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(processed) + '"]')
-    return JsonResponse({"saved": True})
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+
+def show_contacts(request):
+    raw_body = request.body.decode('utf-8')
+    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+    reader = make_reader(raw_body)
+    data = reader()
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JsonResponse({'error': 'invalid url'}, status=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    target_url = data
+    return HttpResponseRedirect(str(target_url))

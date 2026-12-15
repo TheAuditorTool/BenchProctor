@@ -1,27 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import subprocess
+import sys
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00291")
-async def BenchmarkTest00291(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    data, _sep, _rest = str(raw_body).partition('\x00')
-    code = compile(str(data), '<rule>', 'exec')
-    exec(code)
+@router.post("/pledges/duplicate")
+async def duplicate_pledges(request: Request):
+    multipart_value = (await request.form()).get('multipart_field', '')
+    data = [item for item in [multipart_value, None] if item is not None][0]
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
     return {"updated": True}

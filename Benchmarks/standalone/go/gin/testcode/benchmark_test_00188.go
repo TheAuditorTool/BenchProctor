@@ -2,22 +2,50 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"regexp"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00188(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	data := strings.Join(strings.FieldsFunc(authHeader, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+func PrioritizeEstimates(c *gin.Context) {
+	forwardedHost := c.GetHeader("X-Forwarded-Host")
+	_ = (&yaml.Node{}).Encode(forwardedHost)
+	var fields []string
+	for _, field := range strings.Split(forwardedHost, ",") {
+		if field != "" {
+			fields = append(fields, field)
+		}
+	}
+	data := strings.Join(fields, ",")
+	urandom, err := os.Open("/dev/urandom")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	processed := data
-	c.Header("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", processed)
+	defer urandom.Close()
+	tokenBytes := make([]byte, 16)
+	if _, err := io.ReadFull(urandom, tokenBytes); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	apiToken := hex.EncodeToString(tokenBytes)
+	clientSuffix := make([]byte, 6)
+	if _, err := rand.Read(clientSuffix); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	apiClient := "client-" + hex.EncodeToString(clientSuffix)
+	apiTokenDigest := sha256.Sum256([]byte(apiToken))
+	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
 }

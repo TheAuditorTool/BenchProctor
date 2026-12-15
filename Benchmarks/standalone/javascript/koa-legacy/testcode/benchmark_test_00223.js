@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const fs = require("fs");
 
-const BenchmarkTest00223 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data = parts.join(',');
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
+const batchRewards = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const received = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = received;
+  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(processed) + "\n");
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00223 };
+module.exports = { batchRewards };

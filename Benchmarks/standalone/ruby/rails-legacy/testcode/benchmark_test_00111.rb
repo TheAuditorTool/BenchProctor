@@ -2,25 +2,26 @@
 require "json"
 require "uri"
 require "openssl"
-require "socket"
+require "dry/schema"
 
-class BenchmarkTest00111Controller < ApplicationController
+class FinalizeContractsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00111
-    user_input = params[:id].to_s
-    data = format("%<value>s", value: user_input)
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      render json: { error: "forbidden host" }, status: 403
+  def finalize_contracts
+    user_input = request.headers["Accept"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    unless user_input =~ /\A[a-zA-Z0-9_.%]+\z/
+      render json: { error: "invalid" }, status: 400
       return
     end
-    target_url = data
-    TCPSocket.new(URI.parse(target_url.to_s).host, 80).close
-    render json: { status: "ok" }
+    processed = user_input
+    pid = Process.spawn("ping -c 1 -- " + processed)
+    _, status = Process.wait2(pid)
+    render json: { exit_status: status.exitstatus }
   end
 end

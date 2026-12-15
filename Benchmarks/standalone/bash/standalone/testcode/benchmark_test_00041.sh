@@ -1,11 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00041() {
-  user_input="$HTTP_COOKIE"
-  data=$(echo "$user_input" | xxd -r -p 2>/dev/null || echo "")
-  local -a _cmd=("printf" "%s" "$data")
-  "${_cmd[@]}"
+review_promotions() {
+  user_input="$(jq -r '.item.value // empty' 2>/dev/null)"
+  data=""
+  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
+  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
+  reset_code=$(awk "BEGIN { srand(); print int(rand()*1000000) }")
+  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-benchmark_test_00041 "$@"
+review_promotions "$@"

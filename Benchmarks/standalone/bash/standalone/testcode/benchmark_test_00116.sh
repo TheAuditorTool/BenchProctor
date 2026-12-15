@@ -1,10 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00116() {
-  user_input="$HTTP_HOST"
-  data=$(printf "%s" "$user_input")
-  xmlstarlet sel -t -v "//user[name='$data']/email" /var/data/users.xml
+finalize_transfers() {
+  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
+  data=""
+  for _candidate in "$user_input" ""; do if [ -n "$_candidate" ]; then data="$_candidate"; break; fi; done
+  ldapsearch -x -b "dc=example,dc=com" "uid=$data"
 }
 
-benchmark_test_00116 "$@"
+finalize_transfers "$@"

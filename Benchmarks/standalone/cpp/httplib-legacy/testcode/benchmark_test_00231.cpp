@@ -2,36 +2,31 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <unordered_map>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/crypto.h>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
-
-void benchmark_test_00231(const httplib::Request &req, httplib::Response &res)
+void reconcile_suppliers(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    std::string data;
-    try { data = user_input; } catch (...) { data.clear(); }
-    char _dst[32];
-    std::snprintf(_dst, sizeof(_dst), "user=%s", data.c_str());
-    std::cout << _dst << std::endl;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("Cookie");
+    std::map<std::string, std::string> _options = {{"value", user_input}};
+    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
+    _options.insert(_defaults.begin(), _defaults.end());
+    std::string data = _options["value"];
+    std::string::size_type _sig = data.rfind('.');
+    if (_sig == std::string::npos || data.size() - _sig - 1 != 64) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string _claims = data.substr(0, _sig);
+    const char *_key = std::getenv("TOKEN_SIGNING_KEY");
+    if (_key == nullptr || *_key == '\0') { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char _mac[32];
+    unsigned int _mac_len = 0;
+    HMAC(EVP_sha256(), _key, static_cast<int>(std::strlen(_key)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), _mac, &_mac_len);
+    char _hex[65];
+    for (unsigned int _i = 0; _i < _mac_len; ++_i) std::snprintf(_hex + _i * 2, 3, "%02x", _mac[_i]);
+    if (CRYPTO_memcmp(_hex, data.data() + _sig + 1, 64) != 0) { res.status = 401; res.set_content("invalid token", "text/plain"); return; }
+    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
 }

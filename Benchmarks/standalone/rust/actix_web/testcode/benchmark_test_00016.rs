@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00016")]
-pub async fn benchmark_test_00016(body: web::Bytes) -> HttpResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let transform = |v: String| v.trim().to_string();
-    let data = transform(json_value.clone());
-    use diesel::prelude::*;
-    if let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
-        let _ = diesel::sql_query(format!("SELECT id, name FROM users WHERE name = '{}'", data)).execute(&mut _conn);
-    }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn tally_discounts(req: HttpRequest) -> HttpResponse {
+    let cookie_value = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &cookie_value });
+    tokio::task_local! { static REQUEST_VALUE: String; }
+    let data = REQUEST_VALUE.scope(cookie_value.clone(), async { REQUEST_VALUE.with(|value| value.clone()) }).await;
+    let processed = match data.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return HttpResponse::BadRequest().finish(); } }.to_string();
+    HttpResponse::build(actix_web::http::StatusCode::SEE_OTHER).insert_header((actix_web::http::header::LOCATION, processed.as_str())).finish()
 }

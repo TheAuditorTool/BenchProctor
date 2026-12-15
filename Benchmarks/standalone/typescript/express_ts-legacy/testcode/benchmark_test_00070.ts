@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as jsYaml from "js-yaml";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
-export const BenchmarkTest00070 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.query.id as string) || "";
-  const capture = (v: string) => (): string => v.trim();
-  const readInput = capture(userInput);
-  const data: string = readInput();
-  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-  res.send("<div>" + processed + "</div>");
+export const duplicateLots = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.accept as string) || "";
+  const received = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = received;
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }

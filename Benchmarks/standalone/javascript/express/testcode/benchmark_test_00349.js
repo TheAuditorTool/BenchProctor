@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
+const fs = require("fs");
 
-async function BenchmarkTest00349(req, res) {
-  const userInput = req.body?.field || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-  res.send(page);
+async function scheduleShipments(req, res) {
+  const userInput = req.body || "";
+  const _input = String(userInput);
+  let data;
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
+  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const processed = data;
+  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + processed);
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00349 };
+module.exports = { scheduleShipments };

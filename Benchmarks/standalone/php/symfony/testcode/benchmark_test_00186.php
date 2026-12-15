@@ -3,17 +3,20 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\Response;
 
-#[Route('/BenchmarkTest00186', methods: ['POST'])]
-class BenchmarkTest00186Controller
+class ShowRentalsController
 {
-    public function __invoke(Request $request)
+    public function showRentals(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
-        return new JsonResponse(["committed" => true]);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $caption = (string) $request->query->get('caption', '');
+        if ($caption !== '') { return new Response((new \HTMLPurifier())->purify($caption), 200, ['Content-Type' => 'text/html']); }
+        $bio = new \Twig\Markup((string)$data, 'UTF-8');
+        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['bio.html.twig' => '<section class="bio">{{ bio }}</section>']));
+        $html = $twig->render('bio.html.twig', ['bio' => $bio]);
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

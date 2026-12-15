@@ -1,12 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
-use tokio::process::Command;
 
-#[actix_web::post("/benchmark_test_00191")]
-pub async fn benchmark_test_00191(req: HttpRequest) -> HttpResponse {
-    let referer_value = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let transform = |v: String| v.trim().to_string();
-    let data = transform(referer_value.clone());
-    Command::new("sh").arg("-c").arg(format!("cat {}", data)).output().await.ok();
+pub async fn archive_teams(req: HttpRequest) -> HttpResponse {
+    let ua_value = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &ua_value });
+    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = ua_value.chars().filter(|c| !invisible.contains(c)).collect();
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let processed = data.clone();
+    let (Some(service_dn), Some(service_password)) = (std::env::var("LDAP_BIND_DN").ok().filter(|v| !v.is_empty()), std::fs::read_to_string("/run/secrets/ldap_bind_password").ok().filter(|v| !v.is_empty())) else {
+        return HttpResponse::InternalServerError().finish();
+    };
+    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
+        ldap3::drive!(_conn);
+        if _ldap.simple_bind(&service_dn, &service_password).await.and_then(|bound| bound.success()).is_ok() {
+            let _ = _ldap.modify(&format!("uid={},ou=people,dc=example,dc=com", processed), vec![ldap3::Mod::Replace("employeeType", std::collections::HashSet::from(["suspended"]))]).await;
+        }
+        let _ = _ldap.unbind().await;
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/teams/archive", actix_web::web::post().to(archive_teams));
 }

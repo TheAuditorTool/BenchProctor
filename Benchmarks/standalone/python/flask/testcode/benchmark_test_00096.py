@@ -1,35 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, make_response
+import xml.etree.ElementTree as ET
 from flask import request, jsonify
+import io
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00096", methods=["POST"])
-def BenchmarkTest00096():
-    ua_value = request.headers.get('User-Agent', '')
-    data = RequestPayload(ua_value).value
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('session', str(data), secure=True, httponly=True, samesite='Strict')
-    return resp
+def schedule_jobs():
+    cookie_value = request.cookies.get('session_token', '')
+    buffer = io.StringIO()
+    buffer.write(str(cookie_value))
+    data = buffer.getvalue()
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    tree = ET.fromstring('<users><user name="admin" role="staff"/></users>')
+    node = tree.find(".//user[@name='" + str(processed) + "']")
+    return jsonify({'found': node is not None}), 200

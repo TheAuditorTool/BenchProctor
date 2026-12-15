@@ -2,14 +2,13 @@
 package testcode
 
 import (
-	"encoding/hex"
 	"io/ioutil"
+	"log"
 	"net/http"
-
-	"golang.org/x/crypto/md4"
+	"strings"
 )
 
-func BenchmarkTest00146(w http.ResponseWriter, r *http.Request) {
+func UnlockPayouts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -19,11 +18,8 @@ func BenchmarkTest00146(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(rawBody)
-	legacyDigest := md4.New()
-	legacyDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	xmlBody := string(rawBytes)
+	data := strings.Join(strings.FieldsFunc(xmlBody, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	log.Printf("User action: %s", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

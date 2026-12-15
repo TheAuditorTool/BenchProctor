@@ -4,16 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00287Controller
+class LockInvoicesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $data = str_replace("\0", '', $userInput);
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('User-Agent', '');
+        $data = vsprintf('%1$s', [$userInput]);
+        $stream = function () use ($data) {
+            echo '<div class="comment">' . $data . '</div>';
+        };
+        return response()->stream($stream, 200, ['Content-Type' => 'text/html']);
     }
 }

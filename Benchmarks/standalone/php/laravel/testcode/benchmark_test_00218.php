@@ -3,15 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00218Controller
+class ReviewReviewsController
 {
-    public function __invoke(Request $request)
+    public function reviewReviews(Request $request)
     {
-        $userInput = $request->query('id', '');
-        $data = urldecode($userInput);
-        $quantity = (int) $data;
-        $lineTotal = intval($quantity * 1999);
-        return response()->json(['line_total_cents' => $lineTotal], 200);
+        $userInput = $request->input('multipart_field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
+        $catalog = new \DOMDocument();
+        $catalog->load('/var/app/data/catalog.xml');
+        $item = $catalog->getElementById((string)$data);
+        if ($item === null) { return response()->json(["error" => "not found"], 404); }
+        $price = $item->getAttribute('price');
+        return response()->json(['price' => $price], 200);
     }
 }

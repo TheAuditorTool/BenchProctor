@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
 
-async function BenchmarkTest00293(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const lodash = require("lodash");
-  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
+async function unlockVendors(req, res) {
+  const userInput = req.headers["user-agent"] || "";
+  const chunks = [];
+  chunks.push(String(userInput));
+  const data = chunks.join("");
+  const entropyArray = crypto.getRandomValues(new Uint8Array(16));
+  const entropyBytes = Buffer.from(entropyArray);
+  const token = entropyBytes.toString("hex") + "-" + String(data).slice(0, 8);
   res.json({ token }); return;
 }
 
-module.exports = { BenchmarkTest00293 };
+module.exports = { unlockVendors };

@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const https = require("https");
+const joi = require("joi");
 
-async function BenchmarkTest00272(req, res) {
-  const userInput = req.body || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const allowedFiles = new Set(["config.json", "index.html", "readme.md"]);
-  if (!allowedFiles.has(data)) { res.status(403).json({error:"forbidden"}); return; }
-  const checkedPath = "/var/app/data/" + data;
-  fs.writeFileSync(checkedPath, "data");
+async function createTerms(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00272 };
+module.exports = { createTerms };

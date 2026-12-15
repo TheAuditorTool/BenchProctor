@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, ForbiddenException } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as net from "net";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,19 +15,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("suppliers")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00145")
-  async BenchmarkTest00145(@Headers("origin") origin: string): Promise<unknown> {
-    const userInput = origin || "";
-    const payload = { get value() { return userInput; } };
-    const data = payload.value;
-    let _host = "";
-    try { _host = new URL(String(data)).hostname; } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { throw new ForbiddenException({error:"host not allowed"}); }
-    const targetUrl = data;
-    net.connect(80, new URL(String(targetUrl)).hostname);
-    return { created: true };
+export class ArchiveSuppliersController {
+  @Post("archive")
+  async archiveSuppliers(@Headers("accept") accept: string): Promise<unknown> {
+    const userInput = accept || "";
+    const received = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = received;
+    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
+    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
   }
 }

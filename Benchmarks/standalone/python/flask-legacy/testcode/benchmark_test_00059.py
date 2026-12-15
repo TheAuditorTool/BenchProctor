@@ -1,30 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Flask, request, jsonify
+import os
+from itsdangerous import URLSafeSerializer
+from flask import request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00059", methods=["POST"])
-def BenchmarkTest00059():
-    field_value = request.form.get('field', '')
-    pending = list(str(field_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
-    return jsonify({"result": "success"})
+def split_plans():
+    upload_name = request.files['upload'].filename
+    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
+    data = '{}'.format(upload_name)
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200

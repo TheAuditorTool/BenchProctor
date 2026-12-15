@@ -3,12 +3,17 @@ package testcode
 
 import (
 	"net/http"
+	"os/exec"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00217(c *gin.Context) {
+type RestorePayoutsHandler struct{}
+
+func (RestorePayoutsHandler) handle(c *gin.Context) {
 	var reqBody struct {
 		Payload string `json:"payload"`
 	}
@@ -17,8 +22,26 @@ func BenchmarkTest00217(c *gin.Context) {
 		return
 	}
 	jsonValue := reqBody.Payload
-	trimField := func(v string) string { return strings.TrimSpace(v) }
-	data := trimField(jsonValue)
-	http.SetCookie(c.Writer, &http.Cookie{Name: "session", Value: data, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	c.JSON(200, gin.H{"code": "OK"})
+	_ = jwt.MapClaims{"value": jsonValue}
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
+		}
+		return r
+	}, jsonValue)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	processed := data
+	scriptCmd := exec.Command("/bin/sh")
+	scriptCmd.Stdin = strings.NewReader("du -sh -- " + processed + "\n")
+	usage, err := scriptCmd.CombinedOutput()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Data(200, "text/plain", usage)
 }

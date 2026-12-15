@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "base64"
 
-class BenchmarkTest00195 < Sinatra::Base
+class PausePromotions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,32 +13,25 @@ class BenchmarkTest00195 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00195" do
-    user_input = params[:field].to_s
-    data = user_input ? user_input : ''
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
+  post "/promotions/pause" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    data = "%s" % user_input
+    payload_b64, signature = data.to_s.split(".", 2)
+    expected = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", ENV.fetch("INVITE_SIGNING_KEY"), payload_b64.to_s), padding: false)
+    unless Rack::Utils.secure_compare(expected, signature.to_s)
+      halt 403, JSON.generate({ error: "invalid invite" })
       return
     end
-    processed = data
-    password = params[:password].to_s
-    if password.empty?
-      halt 400, JSON.generate({ error: "password required" })
-      return
-    end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + processed.to_s + ")", password: password)
-    unless account
-      halt 401, JSON.generate({ error: "invalid credentials" })
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
+    unless invite["iss"] == "https://issuer.internal" && invite["aud"] == "orders-api"
+      halt 403, JSON.generate({ error: "invalid invite" })
       return
     end
     content_type :json
-    JSON.generate({ dn: account.first.dn })
+    JSON.generate({ email: invite["email"], team: invite["team"] })
   end
 end

@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 const crypto = require("crypto");
-const fs = require("fs");
-const stream = require("node:stream");
+const joi = require("joi");
 
-const BenchmarkTest00222 = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  const streamKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest().subarray(0, 24);
-  const streamIv = crypto.randomBytes(8);
-  fs.writeFileSync("/var/data/cipher.iv", streamIv);
-  stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (err) console.error("encryption failed", err); });
-  ctx.body = { ack: true };
+const notifyVendors = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const userInput = joi.string().validate(requestValue).value;
+  const received = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = received;
+  const entropyArray = crypto.getRandomValues(new Uint8Array(12));
+  const entropyBytes = Buffer.from(entropyArray);
+  const token = entropyBytes.toString("base64url") + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { BenchmarkTest00222 };
+module.exports = { notifyVendors };

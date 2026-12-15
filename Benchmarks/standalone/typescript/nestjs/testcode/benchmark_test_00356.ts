@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import { IsString } from "class-validator";
+import { Controller, Headers, Post, Req, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import knex from "knex";
+import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -18,20 +17,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("bookings")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00356")
-  @UsePipes(new ValidationPipe())
-  async BenchmarkTest00356(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
-    const payload = { get value() { return userInput; } };
-    const data = payload.value;
-    const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-    const boundedVal = _coerced;
-    const requested = boundedVal;
-    if (!Number.isFinite(requested) || requested < 0 || requested > 1048576) { throw new BadRequestException({ error: "out of range" }); }
-    const buf = Buffer.alloc(requested + 1);
-    return { allocated: buf.length };
+export class PlanBookingsController {
+  @Post("plan")
+  async planBookings(@Headers("origin") origin: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = origin || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const fields = new Map([["value", String(userInput)]]);
+    const data = fields.get("value") ?? "";
+    const ownedRecords: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+    const position = String(data).trim();
+    if (!/^[0-9]+$/.test(position) || Number(position) >= ownedRecords.length) { throw new ForbiddenException({error:"forbidden"}); }
+    const processed = String(ownedRecords[Number(position)]);
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    const removed = await _knex("resources").where({ id: String(processed) }).del();
+    return { removed };
   }
 }

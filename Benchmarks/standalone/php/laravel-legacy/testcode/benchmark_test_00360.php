@@ -4,16 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00360Controller
+class UpdateCoursesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        $scheme = strtolower((string) parse_url($data, PHP_URL_SCHEME));
-        $host = parse_url($data, PHP_URL_HOST) ?: '';
-        if (!in_array($scheme, ['http', 'https'], true) || preg_match('/[\x00-\x20\\\\]/', (string) $data) || !preg_match('#^(api\\.corp\\.lan|cdn\\.shopcdn\\.io)$#', $host)) { return response()->json(['error' => 'forbidden host'], 403); }
-        $targetUrl = $data;
-        return redirect($targetUrl);
+        $userInput = $request->input('field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $options['value'];
+        $digest = md5((string)$data);
+        return response()->json(['digest' => $digest], 200);
     }
 }

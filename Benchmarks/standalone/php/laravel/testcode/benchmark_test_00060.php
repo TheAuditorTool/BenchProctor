@@ -4,12 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00060Controller
+class ReserveCustomersController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        $data = hex2bin($userInput);
-        return response('', 302)->header('Location', (string)$data);
+        $userInput = $request->input('multipart_field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $doc = new \SimpleXMLElement((string)$data, LIBXML_NONET);
+        $name = (string) ($doc->xpath('//name')[0] ?? '');
+        return response()->json(['name' => $name], 200);
     }
 }

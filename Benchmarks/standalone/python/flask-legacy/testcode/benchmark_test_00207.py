@@ -1,35 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import ctypes
-from flask import Flask, request, jsonify
-import json
+from flask.views import MethodView
+from dataclasses import dataclass
+from flask import request, jsonify
+from flask import session
+from pydantic import create_model
+from app_runtime import db
 
 
-app = Flask(__name__)
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00207", methods=["POST"])
-def BenchmarkTest00207():
-    xml_value = request.get_data(as_text=True)
-    try:
-        data = json.loads(xml_value).get('value', xml_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = xml_value
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    processed = _bounded
-    count = int(processed)
-    records = ctypes.create_string_buffer(min(count, 65536) * 64)
-    return jsonify({'allocated': len(records)}), 200
+class ReviewGrants(MethodView):
+    def post(self):
+        raw_body = request.get_data(as_text=True)
+        raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+        form = FormData(payload=raw_body)
+        data = form.payload
+        if session.get('role') != 'admin':
+            return jsonify({'error': 'forbidden'}), 403
+        changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+        return jsonify({'archived': changed.rowcount}), 200

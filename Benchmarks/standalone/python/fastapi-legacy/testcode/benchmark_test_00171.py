@@ -1,31 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-import json
+from fastapi import APIRouter, Request
+import io
+from fastapi.responses import HTMLResponse
+import bleach
+import markdown
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00171")
-async def BenchmarkTest00171(request: Request):
-    user_id = request.query_params.get('id', '')
-    pending = list(str(user_id).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    parsed = json.loads(data)
-    return JSONResponse({'parsed': str(parsed)}, status_code=200)
+@router.api_route("/guests/close", methods=["POST"])
+async def close_guests(request: Request):
+    ua_value = request.headers.get('user-agent', '')
+    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
+    strip_value = lambda v: v.strip()
+    data = strip_value(ua_value)
+    about_text = request.query_params.get('about_text', '')
+    if about_text:
+        request.session['about_html'] = bleach.clean(markdown.markdown(about_text))
+    page = io.StringIO()
+    page.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
+    return HTMLResponse(page.getvalue())

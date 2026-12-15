@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
-import { IsString, Matches, validateSync } from "class-validator";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,30 +18,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00321")
-  async BenchmarkTest00321(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const userInput = hdr || "";
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
-    }
-    class PayloadRules {
-      @IsString()
-      @Matches(/^[a-zA-Z0-9 _.%~\-]+$/)
-      value!: string;
-    }
-    const _rules = new PayloadRules();
-    _rules.value = String(data);
-    const _violations = validateSync(_rules);
-    if (_violations.length > 0) { throw new BadRequestException({error:"invalid"}); }
-    const processed = _rules.value;
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    xpath.evaluate("//user[name='" + processed + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
-    return { created: true };
+export class UnlockBranchesController {
+  @Post()
+  async unlockBranches(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const fields = new Map([["value", String(userInput)]]);
+    const data = fields.get("value") ?? "";
+    const pepper = fs.readFileSync("/run/secrets/password_pepper");
+    const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
+    const salt = crypto.randomBytes(16);
+    const derived = crypto.scryptSync(peppered.toString("base64"), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 });
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
+    return { username };
   }
 }
+
+@Module({ controllers: [UnlockBranchesController] })
+export class UnlockBranchesModule {}

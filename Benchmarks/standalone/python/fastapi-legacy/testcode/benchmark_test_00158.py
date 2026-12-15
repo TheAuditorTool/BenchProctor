@@ -1,27 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import requests
+from fastapi import APIRouter, Request
+import yaml
 from fastapi.responses import JSONResponse
+import jsonschema
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def archive_portfolios(request: Request, id: str):
+    path_value = id
+    _request_doc = {'value': path_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    path_value = _request_doc['value']
+    data = str(path_value).replace('\x00', '')
+    parsed = yaml.safe_load(data)
+    return JSONResponse({'parsed': str(parsed)}, status_code=200)
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00158")
-async def BenchmarkTest00158(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    data = '%s' % (cookie_value,)
-    requests.get(str(data), allow_redirects=False)
-    return {"updated": True}
+router.add_api_route("/portfolios/archive/{id:path}", archive_portfolios, methods=["POST"])

@@ -2,23 +2,35 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"math/bits"
 	"net/http"
-	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00258(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	trimField := func(v string) string { return strings.TrimSpace(v) }
-	data := trimField(originValue)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+func ArchiveCustomers(c *gin.Context) {
+	multipartValue := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(multipartValue)
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(toPlainSpace, multipartValue)
+	const unitPriceCents uint32 = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid quantity")
 		return
 	}
-	processed := data
-	ioutil.WriteFile("/var/app/data/"+processed, []byte("data"), 0644)
-	c.JSON(200, gin.H{"code": "OK"})
+	overflow, lineTotal := bits.Mul32(uint32(quantity), unitPriceCents)
+	if overflow != 0 {
+		c.String(http.StatusBadRequest, "quantity too large")
+		return
+	}
+	c.JSON(http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
 }

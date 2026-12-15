@@ -1,32 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import ldap
-import os
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import subprocess
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00144/{id}")
-async def BenchmarkTest00144(request: Request, id: str):
-    path_value = id
-    if path_value:
-        data = path_value
-    else:
-        data = ''
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+async def publish_milestones(request: Request):
+    accept_value = request.headers.get('accept', '')
+    data = accept_value if accept_value else 'default'
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
     return {"updated": True}
+
+
+router.add_api_route("/milestones/publish", publish_milestones, methods=["POST"])

@@ -1,34 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-import re
-from flask import Flask, request, jsonify
-import os
+import numpy as np
+from flask import Blueprint, request, jsonify
 
 
-app = Flask(__name__)
+bp = Blueprint("suspend_shipments", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00343", methods=["POST"])
-def BenchmarkTest00343():
+@bp.post("/shipments/suspend")
+def suspend_shipments():
     xml_value = request.get_data(as_text=True)
-    if xml_value:
-        data = xml_value
-    else:
-        data = ''
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return jsonify({"result": "success"})
+    data = '%s' % (xml_value,)
+    try:
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    processed = _bounded
+    quantity = int(processed)
+    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
+    return jsonify({'total_cents': int(total_cents)}), 200

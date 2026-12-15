@@ -1,32 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import Flask, request, jsonify
-from app_runtime import db
+import json
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
+def merge_purchases():
+    accept_value = request.headers.get('Accept', '')
+    accept_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': accept_value})['value']
+    data = f'{accept_value!s}'
+    settings = json.loads(str(data))
+    tier = settings.get('plan', 'basic')
+    return jsonify({'plan': str(tier)}), 200
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00013", methods=["POST"])
-def BenchmarkTest00013():
-    ua_value = request.headers.get('User-Agent', '')
-    kind = 'json' if str(ua_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(ua_value).strip()
-        case _:
-            data = str(ua_value)
-    token = '%032x' % random.getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'reset': 'sent'}), 200
+def init_app(app):
+    app.add_url_rule("/purchases/merge", view_func=merge_purchases, methods=["POST"])

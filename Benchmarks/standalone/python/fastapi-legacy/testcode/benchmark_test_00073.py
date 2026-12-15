@@ -1,32 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
+from fastapi import APIRouter, Request
+import hashlib
 from fastapi import Form
-import json
-from pathlib import Path
 from fastapi.responses import JSONResponse
+import os
+import secrets
+import jsonschema
+from app_runtime import db
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00073")
-async def BenchmarkTest00073(request: Request, field: str = Form('')):
+@router.post("/programs/split")
+async def split_programs(request: Request, field: str = Form('')):
     field_value = field
-    try:
-        data = json.loads(field_value).get('value', field_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = field_value
-    Path('/var/app/data/' + str(data)).write_text('data')
-    return {"updated": True}
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    data = str(field_value)[:1048576]
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    return JSONResponse({'username': username}, status_code=201)

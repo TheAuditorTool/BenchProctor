@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
-import * as stream from "node:stream";
+import * as joi from "joi";
+import { Router } from "express";
 
-export const BenchmarkTest00229 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.referer as string) || "";
-  const data = nodeUtil.format("%s", userInput);
-  const streamKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest().subarray(0, 24);
-  const streamIv = crypto.randomBytes(8);
-  fs.writeFileSync("/var/data/cipher.iv", streamIv);
-  stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (err) console.error("encryption failed", err); });
+const reassignShipments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const _coerced = parseFloat(String(userInput));
+  const parsedNum = _coerced;
+  Object.assign(req.session, { data: String(parsedNum), expiresAt: Date.now() + 900000 });
   res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/reassign", reassignShipments);
+export default router;

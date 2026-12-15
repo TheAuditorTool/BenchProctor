@@ -1,33 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives import padding
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-from flask import Flask, request, jsonify
-import os
-import hashlib
+import lxml.html
+import re
+from flask import request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00018", methods=["POST"])
-def BenchmarkTest00018():
-    auth_header = request.headers.get('Authorization', '')
-    parts = str(auth_header).split(',')
+def update_orders():
+    forwarded_host = request.headers.get('X-Forwarded-Host', '')
+    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
+    parts = str(forwarded_host).split(',')
     data = ' '.join(parts)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    padder = padding.PKCS7(128).padder()
-    padded = padder.update(str(data).encode()) + padder.finalize()
-    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-    ciphertext = encryptor.update(padded) + encryptor.finalize()
-    return jsonify({'length': len(ciphertext)}), 200
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    fragment = lxml.html.fragment_fromstring('<div>' + str(processed) + '</div>', create_parent='section')
+    return lxml.html.tostring(fragment, encoding='unicode'), 200, {'Content-Type': 'text/html'}

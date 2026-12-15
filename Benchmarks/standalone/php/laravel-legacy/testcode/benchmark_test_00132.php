@@ -3,19 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00132Controller
+class ReopenCategoriesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $data = str_replace("\0", '', $userInput);
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NONET);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        session(['data' => (string) $data]);
         return response()->json(['ok' => 1]);
     }
 }

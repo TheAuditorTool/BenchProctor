@@ -2,23 +2,31 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"encoding/hex"
+	"crypto/tls"
+	"io/ioutil"
 	"net/http"
-	"strings"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00056(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
+func ApproveBalances(c *gin.Context) {
+	originValue := c.GetHeader("Origin")
+	_ = validator.New().Var(originValue, "omitempty")
 	var data string
-	for _, token := range strings.Split(multipartValue, ",") {
-		data = token
+	if len(originValue) > 0 {
+		data = originValue
+	} else {
+		data = "default"
 	}
-	buf := make([]byte, 32)
-	rand.Read(buf)
-	resetToken := hex.EncodeToString(buf)
-	DB.Exec("UPDATE users SET token_hash = $1 WHERE email = $2", resetToken, data)
-	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

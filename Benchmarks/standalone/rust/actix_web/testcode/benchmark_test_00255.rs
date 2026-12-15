@@ -1,26 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
-use url::Url;
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/benchmark_test_00255")]
-pub async fn benchmark_test_00255(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let multipart_value = {
-        let mut _mv = String::new();
-        if let Some(Ok(mut _field)) = payload.next().await {
-            let mut _buf: Vec<u8> = Vec::new();
-            while let Some(Ok(_chunk)) = _field.next().await {
-                _buf.extend_from_slice(&_chunk);
-            }
-            _mv = String::from_utf8_lossy(&_buf).to_string();
-        }
-        _mv
+pub async fn merge_timesheets(body: web::Bytes) -> HttpResponse {
+    let xml_value = String::from_utf8_lossy(&body).to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &xml_value });
+    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = xml_value.chars().filter(|c| !invisible.contains(c)).collect();
+    let (Some(service_dn), Some(service_password)) = (std::env::var("LDAP_BIND_DN").ok().filter(|v| !v.is_empty()), std::fs::read_to_string("/run/secrets/ldap_bind_password").ok().filter(|v| !v.is_empty())) else {
+        return HttpResponse::InternalServerError().finish();
     };
-    let mut data = String::new();
-    for token in multipart_value.split(',') { data = token.to_string(); }
-    let parsed = Url::parse(&data).unwrap_or_else(|_| Url::parse("http://invalid").unwrap());
-    static _RE_HOST: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(api\\.priv\\.local|cdn\\.edgecdn\\.io)$").unwrap());
-    if !_RE_HOST.is_match(parsed.host_str().unwrap_or("")) { return HttpResponse::Forbidden().finish(); }
-    let target_url = data.clone();
-    HttpResponse::Found().append_header(("Location", target_url.as_str())).finish()
+    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
+        ldap3::drive!(_conn);
+        if _ldap.simple_bind(&service_dn, &service_password).await.and_then(|bound| bound.success()).is_ok() {
+            let _ = _ldap.modify(&format!("uid={},ou=people,dc=example,dc=com", data), vec![ldap3::Mod::Replace("employeeType", std::collections::HashSet::from(["suspended"]))]).await;
+        }
+        let _ = _ldap.unbind().await;
+    }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

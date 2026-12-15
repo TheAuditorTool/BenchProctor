@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as libxmljs from "libxmljs";
+import * as nodeUtil from "util";
+import * as nunjucks from "nunjucks";
 
-export const BenchmarkTest00068 = async (req: Request, res: Response): Promise<void> => {
+const rescheduleBenefits = async (req: Request, res: Response): Promise<void> => {
   const userInput = (req.body as string) || "";
-  const parts: string[] = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data: string = parts.join(',');
-  await libxmljs.parseXmlAsync(String(data), { replaceEntities: true });
-  res.json({ accepted: true });
+  const data = nodeUtil.format("%s", userInput);
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+  res.send(page);
 }
+
+export default rescheduleBenefits;

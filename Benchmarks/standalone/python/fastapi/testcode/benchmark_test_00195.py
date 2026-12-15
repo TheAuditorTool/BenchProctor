@@ -1,29 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import secrets
-from starlette.responses import JSONResponse
-from app_runtime import db
+from fastapi import APIRouter, Request
+import hashlib
+from fastapi import Form
+from fastapi.responses import JSONResponse
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00195")
-async def BenchmarkTest00195(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    data = f'{cookie_value!s}'
-    token = secrets.token_hex(32)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.post("/seasons/summarize")
+async def summarize_seasons(request: Request, field: str = Form('')):
+    field_value = field
+    def normalize(value):
+        return value.strip()
+    data = normalize(field_value)
+    digest = hashlib.new('blake2b', str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

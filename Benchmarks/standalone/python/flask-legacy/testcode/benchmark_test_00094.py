@@ -1,24 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, jsonify
+import json
+from flask import Blueprint, request, jsonify
+import io
+from pydantic import create_model
 
 
-app = Flask(__name__)
+bp = Blueprint("assign_loans", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00094/<path_param>", methods=["POST"])
-def BenchmarkTest00094(path_param):
-    path_value = path_param
-    code = compile(str(path_value), '<rule>', 'exec')
-    exec(code)
-    return jsonify({"result": "success"})
+@bp.post("/assign", endpoint="loans_assign")
+def assign_loans():
+    field_value = request.form.get('field', '')
+    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+    buffer = io.StringIO()
+    buffer.write(str(field_value))
+    data = buffer.getvalue()
+    parsed = json.JSONDecoder().decode(str(data))
+    return jsonify({'parsed': str(parsed)}), 200

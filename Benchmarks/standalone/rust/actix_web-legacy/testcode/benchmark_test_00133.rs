@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
-use rand::rngs::OsRng;
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/benchmark_test_00133")]
-pub async fn benchmark_test_00133(req: HttpRequest) -> HttpResponse {
-    let origin_value = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let _prefix: String = origin_value.chars().next().map(|c| c.to_lowercase().to_string()).unwrap_or_default();
-    let data = match _prefix.as_str() {
-        "h" => origin_value.to_lowercase(),
-        "f" => origin_value.to_uppercase(),
-        _ => origin_value.trim().to_string(),
-    };
-    let _token: u64 = rand::random();
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+pub async fn publish_locations(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let user_id = query.get("id").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &user_id });
+    let data = user_id.replace("\t", " ");
+    let Ok(mut audit_log) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/app/audit.log") else { return HttpResponse::InternalServerError().finish(); };
+    use std::io::Write as _;
+    if writeln!(audit_log, "user action: {}", data).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

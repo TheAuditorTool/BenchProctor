@@ -1,31 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import hashlib
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import csv
+import re
+from fastapi.responses import JSONResponse
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00160")
-async def BenchmarkTest00160(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    pending = list(str(upload_name).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    digest = hashlib.md5(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+@router.post("/returns/reassign/{id:path}")
+async def reassign_returns(request: Request, id: str):
+    path_value = id
+    fields = {'value': path_value}
+    data = fields.get('value', '')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(processed), 'status': 'active'}])
+    return {"updated": True}

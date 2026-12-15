@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Header, Post, Query } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import isoDompurify from "isomorphic-dompurify";
-import * as marked from "marked";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,16 +17,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller({ path: "trips", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00351")
-  @Header("Content-Type", "text/html")
-  async BenchmarkTest00351(@Query("id") id: string): Promise<unknown> {
-    const userInput = id || "";
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const processed = isoDompurify.sanitize(marked.parse(data) as string);
-    return "<div>" + processed + "</div>";
+export class FinalizeTripsController {
+  @Post("finalize")
+  async finalizeTrips(@Headers("host") host: string): Promise<unknown> {
+    const requestValue = host || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const received = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = received;
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+    stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
+    return { created: true };
   }
 }

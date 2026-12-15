@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import yaml
-import json
+from lxml import etree
+from pydantic import create_model
 
 
-def BenchmarkTest00161(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    try:
-        data = json.loads(json_value).get('value', json_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = json_value
-    yaml.load(data, Loader=yaml.UnsafeLoader)
-    return JsonResponse({"saved": True})
+def merge_warehouses(request):
+    multipart_value = request.POST.get('multipart_field', '')
+    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+    parts = str(multipart_value).split(',')
+    data = ' '.join(parts)
+    parser = etree.XMLPullParser(events=('end',), resolve_entities=False, no_network=True, load_dtd=False)
+    parser.feed(str(data).encode())
+    text = ''.join(element.text or '' for _event, element in parser.read_events())
+    return JsonResponse({'text': text}, status=200)

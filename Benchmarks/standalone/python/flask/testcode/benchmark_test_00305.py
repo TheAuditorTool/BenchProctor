@@ -1,29 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-from flask import Flask, request, jsonify
+from flask import Blueprint, current_app
+from flask import request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
+bp = Blueprint("reopen_pickups", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00305", methods=["POST"])
-def BenchmarkTest00305():
-    upload_name = request.files['upload'].filename
-    pending = list(str(upload_name).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    digest = hashlib.md5(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+@bp.post("/pickups/reopen")
+def reopen_pickups():
+    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
+    _request_doc = {'value': tag_header}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    tag_header = _request_doc['value']
+    current_app.config['ACTIVE_TENANT'] = str(tag_header)
+    return jsonify({"result": "success"})

@@ -6,45 +6,42 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-typedef struct _xmlDoc *xmlDocPtr;
-typedef struct _xmlXPathContext *xmlXPathContextPtr;
-typedef struct _xmlXPathObject *xmlXPathObjectPtr;
-#define XML_PARSE_NOENT 2
-#define XML_PARSE_DTDVALID 16
-#define XML_PARSE_NONET 2048
-#define XML_PARSE_HUGE 524288
-extern xmlDocPtr xmlReadMemory(const char *_buffer, int _size, const char *_url, const char *_encoding, int _options);
-extern void xmlFreeDoc(xmlDocPtr _doc);
-extern xmlXPathContextPtr xmlXPathNewContext(xmlDocPtr _doc);
-extern xmlXPathObjectPtr xmlXPathEvalExpression(const unsigned char *_str, xmlXPathContextPtr _ctxt);
-typedef struct _xmlXPathCompExpr *xmlXPathCompExprPtr;
-extern xmlXPathCompExprPtr xmlXPathCompile(const unsigned char *_str);
-extern xmlXPathObjectPtr xmlXPathCompiledEval(xmlXPathCompExprPtr _comp, xmlXPathContextPtr _ctx);
-extern void xmlXPathFreeCompExpr(xmlXPathCompExprPtr _comp);
-extern void xmlXPathFreeObject(xmlXPathObjectPtr _obj);
-extern void xmlXPathFreeContext(xmlXPathContextPtr _ctxt);
-
-void benchmark_test_00462(int argc, char **argv)
+void transfer_appointments(int argc, char **argv)
 {
     (void)argc; (void)argv;
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
     char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    xmlDocPtr _doc = xmlReadMemory("<users/>", 8, NULL, NULL, 0);
-    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
-    char _expr[512];
-    snprintf(_expr, sizeof(_expr), "//user[@name='%s']", data);
-    xmlXPathCompExprPtr _comp = xmlXPathCompile((const unsigned char *)_expr);
-    xmlXPathObjectPtr _xo = _comp ? xmlXPathCompiledEval(_comp, _xpc) : NULL;
-    if (_comp) xmlXPathFreeCompExpr(_comp);
-    if (_xo) xmlXPathFreeObject(_xo);
-    xmlXPathFreeContext(_xpc);
-    if (_doc) xmlFreeDoc(_doc);
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
+    }
+    regex_t _re;
+    const char *arg = "asc";
+    if (regcomp(&_re, "^(asc|desc|name|created)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) arg = data;
+        regfree(&_re);
+    }
+    const char *_fields[] = { "user", arg, "exported" };
+    char _row[700];
+    _row[0] = '\0';
+    for (size_t _k = 0; _k < sizeof(_fields) / sizeof(_fields[0]); ++_k) {
+        if (_k > 0) strncat(_row, ",", sizeof(_row) - strlen(_row) - 1);
+        strncat(_row, _fields[_k], sizeof(_row) - strlen(_row) - 1);
+    }
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf != NULL) { fputs(_row, _cf); fputc('\n', _cf); fclose(_cf); }
 }

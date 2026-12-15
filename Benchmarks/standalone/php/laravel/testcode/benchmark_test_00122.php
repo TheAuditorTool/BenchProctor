@@ -3,16 +3,25 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00122Controller
+class PublishReturnsController
 {
-    public function __invoke(Request $request)
+    public function publishReturns(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $data = sprintf('%s', $userInput);
-        $stream = function () use ($data) {
-            echo '<div class="comment">' . $data . '</div>';
-        };
-        return response()->stream($stream, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->input('multipart_field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $payload->value();
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $processed = $data;
+        $ruleSources = ['asc' => '$order[\'total\'] > 0', 'desc' => '$order[\'total\'] < 0', 'name' => '$order[\'items\'] > 1', 'created' => 'true'];
+        $ruleSource = $ruleSources[(string)$processed] ?? 'false';
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $ruleSource . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
+        return response()->json(['result' => $result], 200);
     }
 }

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
+import { Body, Controller, Module, Post, Req, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,19 +15,30 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00248")
-  async BenchmarkTest00248(@Headers("referer") referer: string): Promise<unknown> {
-    const userInput = referer || "";
-    const capture = (v: string) => (): string => v.trim();
-    const readInput = capture(userInput);
-    const data: string = readInput();
+export class ReviewTasksController {
+  @Post()
+  async reviewTasks(@Req() req: Request): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reviewTasks"])).rows[0]?.value ?? "");
+    const _input = String(userInput);
+    let data;
+    switch (_input.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = _input.normalize('NFC'); break;
+      default: data = _input; break;
+    }
     if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
     const processed = data;
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    appDb.prepare("SELECT id, name FROM users ORDER BY " + processed).all();
+    req.app.set("announcement", String(processed));
     return { created: true };
   }
+
+  @Post("draft")
+  async storeReviewTasks(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reviewTasks", String(draft ?? "")]);
+    return { saved: true };
+  }
 }
+
+@Module({ controllers: [ReviewTasksController] })
+export class ReviewTasksModule {}

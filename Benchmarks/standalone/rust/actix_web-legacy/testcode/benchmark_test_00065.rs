@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-#[actix_web::post("/benchmark_test_00065")]
-pub async fn benchmark_test_00065(body: web::Bytes) -> HttpResponse {
-    let xml_value = String::from_utf8_lossy(&body).to_string();
-    let data = xml_value.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    use md5::Digest;
-    let _ = md5::Md5::digest(data.as_bytes());
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn hold_carriers(req: HttpRequest, body: web::Bytes) -> HttpResponse {
+    let tag_field = url::form_urlencoded::parse(&body).filter(|(key, _)| key == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
+    let data = tag_field.replace("\t", " ");
+    if !data.starts_with('/') || data.starts_with("//") || data.contains('\\') || data.chars().any(|ch| ch <= ' ') { return HttpResponse::BadRequest().finish(); }
+    let processed = data.clone();
+    use actix_web::Responder;
+    actix_web::web::Redirect::to(processed.clone()).respond_to(&req).map_into_boxed_body()
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/carriers/hold", actix_web::web::post().to(hold_carriers));
 }

@@ -3,21 +3,43 @@ package testcode
 
 import (
 	"net/http"
-	"os/exec"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00296(c *gin.Context) {
-	userID := c.Query("id")
-	capture := func() string { return strings.TrimSpace(userID) }
-	data := capture()
-	cmd := exec.Command("sh", "-c", "echo "+data)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+type ShowCategoriesHandler struct{}
+
+func (ShowCategoriesHandler) handle(c *gin.Context) {
+	fieldValue := c.PostForm("field")
+	_ = (&yaml.Node{}).Encode(fieldValue)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(fieldValue)[1]
+	ownedRows, ownedErr := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
+	if ownedErr != nil {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	c.Data(200, "text/plain", output)
+	var ownedRecords []string
+	for ownedRows.Next() {
+		var ownedID string
+		if ownedRows.Scan(&ownedID) == nil {
+			ownedRecords = append(ownedRecords, ownedID)
+		}
+	}
+	ownedRows.Close()
+	position, positionErr := strconv.Atoi(strings.TrimSpace(data))
+	if positionErr != nil || position < 0 || position >= len(ownedRecords) {
+		c.String(http.StatusForbidden, "forbidden")
+		return
+	}
+	processed := ownedRecords[position]
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
+	}
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", processed)
+	c.JSON(200, gin.H{"code": "OK"})
 }

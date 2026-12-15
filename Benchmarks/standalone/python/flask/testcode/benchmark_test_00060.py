@@ -1,30 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-from app_runtime import db
+from lxml import etree
+from flask import jsonify
 
 
-app = Flask(__name__)
+def restore_terms(path_param):
+    path_value = path_param
+    strip_value = lambda v: v.strip()
+    data = strip_value(path_value)
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return jsonify({"result": "success"})
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00060", methods=["POST"])
-def BenchmarkTest00060():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    pending = list(str(forwarded_ip).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    value = result['name']
-    return jsonify({'name': str(value)}), 200
+def init_app(app):
+    app.add_url_rule("/terms/restore/<path:path_param>", view_func=restore_terms, methods=["POST"])

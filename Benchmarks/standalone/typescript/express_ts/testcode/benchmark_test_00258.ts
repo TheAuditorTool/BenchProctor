@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
+import * as joi from "joi";
 
-export const BenchmarkTest00258 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.query.id as string) || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const _drizzle = drizzle({ client: new Database(":memory:") });
-  await _drizzle.all(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
+const detailLots = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const _coerced = parseFloat(String(data));
+  const parsedNum = _coerced;
+  process.stderr.write("user action: " + String(parsedNum) + "\n");
   res.json({ accepted: true });
 }
+
+export default detailLots;

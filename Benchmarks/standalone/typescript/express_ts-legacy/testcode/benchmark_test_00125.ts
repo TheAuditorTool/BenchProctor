@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
+import * as zod from "zod";
 
-export const BenchmarkTest00125 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.cookies?.session_token as string) || "";
-  const [data] = String(userInput).split(',');
-  const token = crypto.randomUUID() + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+export const reopenOrders = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.cookies?.session_token as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  await fetch(String(data), { redirect: "manual" });
+  res.json({ accepted: true });
 }

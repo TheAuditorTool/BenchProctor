@@ -1,11 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00198() {
-  user_input="$(jq -r '.variables.input // empty' 2>/dev/null)"
-  data=$(printf "%s" "$user_input")
-  case $data in config.json|index.html|readme.md) checked_path="/var/app/data/$data";; *) echo "forbidden"; exit 1;; esac
-  rm -f "$checked_path"
+publish_collections() {
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  data=""
+  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
+  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
+  printf '%s' "$data" | xmlstarlet sel -t -v '//name' -
 }
 
-benchmark_test_00198 "$@"
+publish_collections "$@"

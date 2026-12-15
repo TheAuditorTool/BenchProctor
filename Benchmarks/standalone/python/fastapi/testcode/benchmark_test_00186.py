@@ -1,29 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import io
-import defusedxml.ElementTree
+from fastapi import APIRouter, Request
+import requests
 from fastapi.responses import JSONResponse
+from app_runtime import db
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00186")
-async def BenchmarkTest00186(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    data = ' '.join(str(raw_body).split())
-    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
-        element.clear()
+@router.post("/courses/list")
+async def list_courses(request: Request):
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:list_courses',)) or {'value': ''})['value']
+    data = '{}'.format(stored_value)
+    requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
     return {"updated": True}
+
+
+@router.post("/courses/list/draft")
+async def store_list_courses(request: Request):
+    draft = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:list_courses', draft))
+    return JSONResponse({'saved': True}, status_code=200)

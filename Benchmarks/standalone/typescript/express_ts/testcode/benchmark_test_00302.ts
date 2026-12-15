@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as fs from "fs";
+import * as path from "path";
 
-export const BenchmarkTest00302 = async (req: Request, res: Response): Promise<void> => {
+const archiveReturns = async (req: Request, res: Response): Promise<void> => {
   const userInput = (req.query.id as string) || "";
-  const data = Buffer.from(userInput, "hex").toString();
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
-  xpath.select("//user[name='" + data + "']", xmlDoc);
+  const chunks: string[] = [];
+  chunks.push(String(userInput));
+  const data = chunks.join("");
+  const resolved = path.resolve("/var/app/data", data);
+  if (!resolved.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  const checkedPath = resolved;
+  fs.copyFileSync(checkedPath, "/var/app/exports/latest-report.txt");
   res.json({ accepted: true });
 }
+
+export default archiveReturns;

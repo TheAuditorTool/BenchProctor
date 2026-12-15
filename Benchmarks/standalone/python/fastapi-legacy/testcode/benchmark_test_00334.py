@@ -1,29 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import HTMLResponse
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import requests
+from pydantic import BaseModel
+import jsonschema
+import contextvars
 
 
-app = FastAPI()
+class UserInput(BaseModel):
+    payload: str = ''
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00334")
-async def BenchmarkTest00334(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    parts = []
-    for token in str(auth_header).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    return HTMLResponse('<div>' + str(data) + '</div>')
+@router.api_route("/parcels/rank", methods=["POST"])
+async def rank_parcels(request: Request, req: UserInput):
+    json_value = req.payload
+    _request_doc = {'value': json_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    json_value = _request_doc['value']
+    _request_value.set(json_value)
+    data = _request_value.get()
+    requests.head(str(data), allow_redirects=False, timeout=5)
+    return {"updated": True}

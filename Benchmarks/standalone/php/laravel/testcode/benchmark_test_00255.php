@@ -4,15 +4,19 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00255Controller
+class SettleCoursesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        [$data] = [$userInput, 'http'];
-        $stream = function () use ($data) {
-            echo '<div class="comment">' . $data . '</div>';
-        };
-        return response()->stream($stream, 200, ['Content-Type' => 'text/html']);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $parts = [];
+        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
+        $data = implode(',', $parts);
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $processed = $data;
+        ob_start();
+        printf('<section class="bio">%s</section>', (string)$processed);
+        $html = ob_get_clean();
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

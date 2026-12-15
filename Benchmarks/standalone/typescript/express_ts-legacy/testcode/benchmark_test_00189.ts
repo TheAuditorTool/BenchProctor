@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as fs from "fs";
-import * as path from "path";
+import * as joi from "joi";
 
-export const BenchmarkTest00189 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const formData = Object.freeze({ payload: userInput });
-  const data = formData.payload;
-  const resolved = path.resolve("/var/app/data", data);
-  if (!resolved.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
-  const checkedPath = resolved;
-  fs.writeFileSync(checkedPath, "data");
-  res.json({ accepted: true });
+export const approveClinics = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.origin as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  function normalize(value: string): string { return value.normalize("NFC"); }
+  const data: string = normalize(userInput);
+  fs.createReadStream("/var/app/data/" + data).on("error", () => res.status(404).end()).pipe(res); return;
 }

@@ -1,21 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
-use tokio::process::Command;
 
-#[actix_web::post("/benchmark_test_00025")]
-pub async fn benchmark_test_00025(req: HttpRequest) -> HttpResponse {
-    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let transform = |v: String| v.trim().to_string();
-    let data = transform(auth_header.clone());
-    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !_RE_ENUM.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let processed = data.clone();
-    if let Ok(mut _interp) = Command::new("bash").arg("-s").stdin(std::process::Stdio::piped()).spawn() {
-        if let Some(mut _script) = _interp.stdin.take() {
-            use tokio::io::AsyncWriteExt;
-            _script.write_all(format!("echo {}\n", processed).as_bytes()).await.ok();
-        }
-        _interp.wait().await.ok();
-    }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+#[actix_web::post("/carriers/reassign")]
+pub async fn reassign_carriers(req: HttpRequest) -> HttpResponse {
+    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let (data, had_bom) = match header_value.strip_prefix('\u{feff}') {
+        Some(rest) => (rest.to_string(), true),
+        None => (header_value.clone(), false),
+    };
+    let data = if had_bom { data.trim().to_string() } else { data };
+    let processed = match data.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return HttpResponse::BadRequest().finish(); } }.to_string();
+    HttpResponse::Found().append_header(("Location", processed.as_str())).finish()
 }

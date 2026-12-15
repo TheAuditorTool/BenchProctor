@@ -1,22 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ldap3
-import re
+import hashlib
 import os
+import secrets
+import jsonschema
+from app_runtime import db
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def BenchmarkTest00168(request):
-    raw_body = request.body.decode('utf-8')
-    reader = make_reader(raw_body)
-    data = reader()
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(processed) + ')', attributes=['cn'])
-    return JsonResponse({"saved": True})
+def transfer_contracts(request):
+    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+    _request_doc = {'value': auth_header}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    auth_header = _request_doc['value']
+    pending = list(str(auth_header).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    salt = os.urandom(16)
+    hasher = hashlib.sha3_256(salt)
+    hasher.update(str(data).encode())
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hasher.hexdigest()))
+    return JsonResponse({'username': username}, status=201)

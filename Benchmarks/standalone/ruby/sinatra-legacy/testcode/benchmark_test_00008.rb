@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 require "base64"
 
-class BenchmarkTest00008 < Sinatra::Base
+class ResumeSegments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,21 +14,21 @@ class BenchmarkTest00008 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00008" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    aes = OpenSSL::Cipher::AES.new(256, :GCM)
-    aes.encrypt
-    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
-    nonce = aes.random_iv
-    ciphertext = nonce + aes.update(data.to_s) + aes.final + aes.auth_tag
+  post "/segments/resume" do
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = [user_input, nil].compact.first
+    sealed = Base64.strict_decode64(data.to_s)
+    legacy = OpenSSL::Cipher::DES.new(:EDE3, :CBC)
+    legacy.decrypt
+    legacy.key = Base64.strict_decode64(ENV.fetch("LEGACY_DES_KEY"))[0, legacy.key_len]
+    legacy.iv = sealed[0, 8]
+    record = legacy.update(sealed[8..]) + legacy.final
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
+    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
   end
 end

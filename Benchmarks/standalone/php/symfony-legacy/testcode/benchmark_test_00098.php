@@ -5,20 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00098', methods: ['POST'])]
-class BenchmarkTest00098Controller
+class DetailTimesheetsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/timesheets/detail', name: 'timesheets_detail', methods: ['POST'])]
+    public function detailTimesheets(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        if ($item === null) { return new JsonResponse(["error" => "not found"], 404); }
-        $price = $item->getAttribute('price');
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('User-Agent', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $blank = " \t";
+        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('session', (string)$data, 0, '/', null, true, true, false, 'Strict'));
+        return $resp;
     }
 }

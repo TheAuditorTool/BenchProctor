@@ -5,12 +5,12 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00091 {
 
@@ -26,25 +26,25 @@ public class BenchmarkTest00091 {
     public static class FailureMapper implements ExceptionMapper<Exception> {
         @Override
         public Response toResponse(Exception ex) {
+            if (ex instanceof WebApplicationException) {
+                return ((WebApplicationException) ex).getResponse();
+            }
             return Response.status(500).entity("request failed").build();
         }
     }
 
-    static final class FormData {
-        private final String payload;
-        FormData(String payload) { this.payload = payload; }
-        String getPayload() { return payload; }
-    }
-
     @GET
-    @Path("/BenchmarkTest00091")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00091(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        FormData payload = new FormData(authHeader);
-        String data = payload.getPayload();
-        long randValue = java.security.SecureRandom.getInstance("DRBG").nextLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response confirmEnrollments(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String userId = id != null ? id : "";
+        String data;
+        switch (userId.isEmpty() ? '\0' : userId.charAt(0)) {
+            case '\uFEFF': data = userId.substring(1); break;
+            case ' ': case '\t': data = userId.strip(); break;
+            default: data = userId; break;
+        }
+        String refreshTarget = data.replaceAll("[\r\n]", "");
+        return Response.ok("<!doctype html><p>Signing you out</p>", MediaType.TEXT_HTML).header("Refresh", "0; url=" + refreshTarget).build();
     }
 }

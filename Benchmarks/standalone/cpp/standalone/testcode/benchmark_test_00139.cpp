@@ -1,14 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <algorithm>
 
-void benchmark_test_00139(int, char **)
+struct CacheEntry { const char *label; };
+
+void publish_loans(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = !user_input.empty() ? user_input : std::string();
-    std::string _loc = data;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::cout << "Location: " << _loc << std::endl;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    char *_name = new char[data.size() + 1];
+    std::strcpy(_name, data.c_str());
+    CacheEntry _entry{_name};
+    do {
+        if (_entry.label[0] == '\0') break;
+        std::cout << _entry.label << std::endl;
+    } while (0);
+    delete[] _name;
 }

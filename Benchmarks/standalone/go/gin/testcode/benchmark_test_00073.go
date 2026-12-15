@@ -2,23 +2,26 @@
 package testcode
 
 import (
+	"context"
+	"log"
 	"net/http"
-	"os/exec"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00073(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	var data string
-	if uaValue != "" {
-		data = uaValue
+func TransferPrograms(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	cmd := exec.Command("sh", "-c", "echo "+data)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	c.Data(200, "text/plain", output)
+	jsonValue := reqBody.Payload
+	_, _ = bson.Marshal(bson.M{"value": jsonValue})
+	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), jsonValue)
+	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
+	log.Printf("User action: %s", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

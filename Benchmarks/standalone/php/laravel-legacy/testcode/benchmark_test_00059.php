@@ -4,16 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00059Controller
+class HoldLotsController
 {
-    public function __invoke(Request $request)
+    public function holdLots(Request $request)
     {
-        $userInput = $request->query('id', '');
-        $data = urldecode($userInput);
-        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
-        $zone = $zones[(string)$data] ?? null;
-        if ($zone === null) { return response()->json(["error" => "not found"], 404); }
-        $zoneName = $zone->getName();
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Custom-Header', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
+        $partner = new \GuzzleHttp\Client(['base_uri' => (string)$data, 'timeout' => 10, 'allow_redirects' => false]);
+        $status = $partner->get('v1/status')->getStatusCode();
+        return response()->json(['status' => $status], 200);
     }
 }

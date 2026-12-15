@@ -1,22 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from dataclasses import dataclass
+import csv
+import re
+import jsonschema
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+def rate_memberships(request):
+    field_value = request.POST.get('field', '')
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    pending = list(str(field_value).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    processed = data
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(processed), 'status': 'active'}])
+    return JsonResponse({"saved": True})
 
-def BenchmarkTest00041(request, path_param):
-    path_value = path_param
-    form = FormData(payload=path_value)
-    data = form.payload
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid integer'}, status=400)
-    processed = _bounded
-    requested = int(processed)
-    allocated = min(requested + 1, 2147483647)
-    return JsonResponse({'allocated': allocated}, status=200)
+
+urlpatterns = [
+    path("memberships/rate", rate_memberships, name="memberships-rate"),
+]

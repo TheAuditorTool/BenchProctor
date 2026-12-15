@@ -1,33 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from dataclasses import dataclass
-from flask import Flask, request, jsonify
+import hashlib
+import io
+import hmac
+import os
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-app = Flask(__name__)
+bp = Blueprint("tally_periods", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00060", methods=["POST"])
-def BenchmarkTest00060():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    form = FormData(payload=forwarded_ip)
-    data = form.payload
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    exec(str(processed))
-    return jsonify({"result": "success"})
+@bp.post("/periods/tally")
+def tally_periods():
+    tag_value = (request.form.getlist('tags') or [''])[0]
+    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
+    data = ' '.join(str(tag_value).split())
+    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), lambda: hmac.new(os.environ['DIGEST_KEY'].encode(), digestmod='sha256')).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

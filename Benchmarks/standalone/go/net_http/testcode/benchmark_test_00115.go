@@ -2,26 +2,30 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto/rand"
+	"math/big"
 	"net/http"
-	"strconv"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00115(w http.ResponseWriter, r *http.Request) {
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	var data string
-	if len(forwardedIP) > 0 {
-		data = forwardedIP
-	} else {
-		data = "default"
-	}
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		http.Error(w, "invalid integer", http.StatusBadRequest)
+func TransferContacts(w http.ResponseWriter, r *http.Request) {
+	fieldValue := r.FormValue("field")
+	_ = validator.New().Var(fieldValue, "omitempty")
+	data := acceptForm(submissionForm{payload: fieldValue, size: len(fieldValue)})
+	inviteValue, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	boundedVal := strconv.Itoa(max(0, min(_num, 2147483647)))
-	requested, _ := strconv.Atoi(boundedVal)
-	allocated := requested + 1
-	w.Header().Set("X-Alloc-Size", strconv.Itoa(allocated))
+	inviteCode := inviteValue.Text(36)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited"})
+}
+
+func registerTransferContacts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /contacts/transfer", func(w http.ResponseWriter, r *http.Request) { TransferContacts(w, r) })
 }

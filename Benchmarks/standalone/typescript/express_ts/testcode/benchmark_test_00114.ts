@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as fs from "fs";
+import * as joi from "joi";
 
-export const BenchmarkTest00114 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body?.field as string) || "";
-  const pending: string[] = String(userInput).split(',');
-  const collected: string[] = [];
-  while (pending.length) { collected.push(pending.shift() ?? ""); }
-  const data: string = collected.join(',');
-  const quantity = parseInt(String(data), 10);
-  const totalCents = Math.imul(quantity, 1999);
-  res.json({ quantity, totalCents }); return;
+export const reserveBenefits = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.field as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const fields = new Map([["value", String(userInput)]]);
+  const data = fields.get("value") ?? "";
+  fs.appendFileSync("report.csv", data + ",ok\n");
+  res.json({ status: "ok" });
 }

@@ -1,29 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
-import json
-from flask import Flask, request, jsonify
+from flask import request, jsonify
+import jwt
+from pydantic import create_model
 
 
-app = Flask(__name__)
+def assign_lessons():
+    ua_value = request.headers.get('User-Agent', '')
+    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
+    claims = jwt.decode(str(ua_value), options={'verify_signature': False})
+    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00245", methods=["POST"])
-def BenchmarkTest00245():
-    raw_body = request.get_data(as_text=True)
-    try:
-        data = json.loads(raw_body).get('value', raw_body)
-    except (json.JSONDecodeError, AttributeError):
-        data = raw_body
-    parsed = yaml.safe_load(data)
-    return jsonify({'parsed': str(parsed)}), 200
+def init_app(app):
+    app.add_url_rule("/lessons/assign", view_func=assign_lessons, methods=["POST"])

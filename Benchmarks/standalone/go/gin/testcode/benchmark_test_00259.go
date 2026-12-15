@@ -2,20 +2,29 @@
 package testcode
 
 import (
-	"crypto/sha1"
-	"encoding/hex"
 	"fmt"
-	"io"
 	"net/http"
+	"net/url"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00259(c *gin.Context) {
-	pathValue := c.Param("id")
-	data := fmt.Sprintf("%s", pathValue)
-	digest := sha1.New()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+func SummarizePatients(c *gin.Context) {
+	refererValue := c.GetHeader("Referer")
+	_ = (&yaml.Node{}).Encode(refererValue)
+	data, _ := url.QueryUnescape(refererValue)
+	var _num int
+	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
+		c.String(http.StatusBadRequest, "invalid id")
+		return
+	}
+	parsedId := strconv.Itoa(_num)
+	var matched []User
+	if err := gormDB.Where("id = ?", parsedId).Find(&matched).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

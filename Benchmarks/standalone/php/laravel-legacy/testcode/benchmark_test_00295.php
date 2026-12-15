@@ -3,16 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00295Controller
+class ApproveTermsController
 {
-    public function __invoke(Request $request)
+    public function approveTerms(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        $data = "{$userInput}";
-        $hashCtx = hash_init('sha256');
-        hash_update($hashCtx, (string)$data);
-        $digest = hash_final($hashCtx);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('User-Agent', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = substr((string) $userInput, 0, 1048576);
+        setcookie('session', (string)$data, ['expires' => 0, 'path' => '/', 'secure' => false, 'httponly' => true, 'samesite' => 'Strict']);
+        return response()->json(['ok' => 1], 200);
     }
 }

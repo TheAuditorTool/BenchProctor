@@ -1,13 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00178() {
-  user_input="$HTTP_COOKIE"
+detail_articles() {
+  user_input="$DOTENV_VAR"
   data=""
-  IFS="," read -ra _tokens <<< "${user_input}"
-  for token in "${_tokens[@]}"; do data="$token"; done
-  case $data in /bin/echo|/bin/cat|/usr/bin/id) allowed_bin=$data;; *) echo "forbidden binary" >&2; exit 1;; esac
-  timeout 10 sh -c "$allowed_bin"
+  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
+  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
+  _hash=$(printf '%s' "$data" | argon2 "$(openssl rand -hex 16)" -id -t 2 -k 19456 -p 1 -e)
+  _user="member-$(openssl rand -hex 4)"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-benchmark_test_00178 "$@"
+detail_articles "$@"

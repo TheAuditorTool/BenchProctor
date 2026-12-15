@@ -2,30 +2,33 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
 	"strings"
+
+	"github.com/antchfx/xmlquery"
 )
 
-func BenchmarkTest00278(w http.ResponseWriter, r *http.Request) {
+type ReviewProductsHandler struct{}
+
+func (ReviewProductsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	cookieObj, err := r.Cookie("session_token")
 	if err != nil {
 		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
 	cookieValue := cookieObj.Value
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(cookieValue)
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE id = $1")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), cookieValue)
+	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
+	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
+	if xmlErr != nil {
+		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query(data)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer rows.Close()
+	xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']")
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerReviewProducts(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /products/review", ReviewProductsHandler{})
 }

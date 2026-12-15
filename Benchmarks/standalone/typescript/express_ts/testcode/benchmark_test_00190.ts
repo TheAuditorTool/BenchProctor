@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
+import Ajv from "ajv";
 
-export const BenchmarkTest00190 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.origin as string) || "";
-  const parts: string[] = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data: string = parts.join(',');
-  req.session.data = String(data);
-  res.json({ accepted: true });
+export const mergeListings = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.field as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = `${userInput}`;
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, await require("bcrypt").hash(String(data), 12)]);
+  res.json({ username }); return;
 }

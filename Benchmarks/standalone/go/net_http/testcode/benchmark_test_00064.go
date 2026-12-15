@@ -2,25 +2,28 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"os"
-	"strconv"
-	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00064(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(userID)
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+func EstimatePackages(w http.ResponseWriter, r *http.Request) {
+	fieldValue := r.FormValue("field")
+	_, _ = bson.Marshal(bson.M{"value": fieldValue})
+	data := fieldValue
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	procState, err := proc.Wait()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	sum := sha256.Sum256(append(salt, []byte(data)...))
+	hashStr := fmt.Sprintf("%x:%x", salt, sum)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }

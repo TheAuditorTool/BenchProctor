@@ -5,15 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00002', methods: ['POST'])]
-class BenchmarkTest00002Controller
+class DuplicateSeasonsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/seasons/duplicate', name: 'seasons_duplicate', methods: ['POST'])]
+    public function duplicateSeasons(Request $request, Connection $conn)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        $data = json_decode($userInput, true)['value'] ?? '';
-        $claims = openssl_decrypt((string)$data, 'aes-256-ecb', getenv('DATA_ENC_KEY'));
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->request->get('field', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $pepper = trim((string) file_get_contents('/run/secrets/password_pepper'));
+        $peppered = hash_hmac('sha256', (string)$data, $pepper, true);
+        $stored = password_hash(base64_encode($peppered), PASSWORD_BCRYPT, ['cost' => 12]);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

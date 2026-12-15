@@ -1,31 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import os
-from starlette.responses import JSONResponse
-import re
+from fastapi import Request
+from app_runtime import db_conn
 
 
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00183/{id}")
-async def BenchmarkTest00183(request: Request, id: str):
-    path_value = id
-    data = '%s' % (path_value,)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    os.system('echo ' + str(processed))
+async def create_patients(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    data = raw_body if raw_body else 'default'
+    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
     return {"updated": True}

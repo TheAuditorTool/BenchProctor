@@ -7,16 +7,16 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_payload { const char *value; };
+static void c_store_note(char *_note) { printf("stored %s\n", _note); free(_note); }
 
-void benchmark_test_00452(int argc, char **argv)
+void archive_listings(int argc, char **argv)
 {
     (void)argc; (void)argv;
     const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    char *_found = strchr(data, '=');
-    printf("%c\n", *_found);
+    char *_note = malloc(strlen(user_input) + 1);
+    if (_note == NULL) return;
+    strcpy(_note, user_input);
+    c_store_note(_note);
+    free(_note);
 }

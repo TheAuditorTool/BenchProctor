@@ -1,31 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import Flask, request, jsonify
+from flask.views import MethodView
+import ctypes
+from flask import request, jsonify
+import numpy as np
 from app_runtime import db
 
 
-app = Flask(__name__)
+class ScheduleDevices(MethodView):
+    def post(self):
+        stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:schedule_devices',)) or {'value': ''})['value']
+        data = '{}'.format(stored_value)
+        count = int(str(data))
+        try:
+            with np.errstate(over='raise'):
+                size = np.uint32(count) * np.uint32(64)
+        except (FloatingPointError, OverflowError):
+            return jsonify({'error': 'record count too large'}), 400
+        records = ctypes.create_string_buffer(int(size))
+        return jsonify({'allocated': len(records)}), 200
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00317", methods=["POST"])
-def BenchmarkTest00317():
-    host_value = request.headers.get('Host', '')
-    pending = list(str(host_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    token = random.randbytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'reset': 'sent'}), 200
+class StoreScheduleDevices(MethodView):
+    def post(self):
+        draft = request.form.get('draft', '')
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:schedule_devices', draft))
+        return jsonify({'saved': True}), 200

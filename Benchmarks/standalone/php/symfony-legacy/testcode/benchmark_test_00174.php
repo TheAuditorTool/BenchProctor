@@ -4,21 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00174', methods: ['POST'])]
-class BenchmarkTest00174Controller
+class ExtendTenantsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        if ($item === null) { return new JsonResponse(["error" => "not found"], 404); }
-        $price = $item->getAttribute('price');
-        return new JsonResponse(["committed" => true]);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $fields = ['value' => $userInput];
+        $data = $fields['value'] ?? '';
+        $ledger = new \GuzzleHttp\Client(['verify' => '/etc/app/tls/ca.pem', 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
+        return new JsonResponse(['status' => $status], 200);
     }
 }

@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as ldapjs from "ldapjs";
+import * as fs from "fs";
 
-export const BenchmarkTest00110 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const data = String(userInput).slice(0, 200);
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
-  res.json({ accepted: true });
+const trackLots = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["x-custom-header"] as string) || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  const label = String(data).slice(0, 8);
+  const urandomFd = fs.openSync("/dev/urandom", "r");
+  const tokenBytes = Buffer.alloc(16);
+  fs.readSync(urandomFd, tokenBytes, 0, 16, null);
+  fs.closeSync(urandomFd);
+  const token = tokenBytes.toString("hex");
+  res.json({ token, label }); return;
 }
+
+export default trackLots;

@@ -2,35 +2,37 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/rc4"
-	"crypto/sha256"
-	"fmt"
+	"io/ioutil"
 	"net/http"
-	"os"
-	"strings"
+	"net/url"
 )
 
-func BenchmarkTest00196(w http.ResponseWriter, r *http.Request) {
+type LockTicketsHandler struct{}
+
+func (LockTicketsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	refererValue := r.Header.Get("Referer")
-	data := strings.Join(strings.FieldsFunc(refererValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	messageKey := hmac.New(sha256.New, keyHash[:])
-	messageKey.Write(salt)
-	streamCipher, err := rc4.NewCipher(messageKey.Sum(nil)[:16])
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	cipherOut := make([]byte, len(data))
-	streamCipher.XORKeyStream(cipherOut, []byte(data))
-	cipherOut = append(salt, cipherOut...)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
+	xmlBody := string(rawBytes)
+	data := xmlBody
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
+	}
+	upstream := upstreams[data]
+	upstreamHost := upstream.Host
+	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
+}
+
+func registerLockTickets(serveMux *http.ServeMux) {
+	serveMux.Handle("/tickets/lock", LockTicketsHandler{})
 }

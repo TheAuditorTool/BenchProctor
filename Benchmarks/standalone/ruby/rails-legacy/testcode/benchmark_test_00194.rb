@@ -3,19 +3,23 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00194Controller < ApplicationController
+class PinPricesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00194
-    user_input = request.body.read
-    data = "%s" % user_input
-    hasher = OpenSSL::Digest.new("MD5")
-    hasher.update(data.to_s)
-    digest = hasher.hexdigest
-    render json: { digest: digest }
+  def pin_prices
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    normalize = lambda do |value|
+      value.to_s.strip
+    end
+    data = normalize.call(user_input)
+    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    parsed_bool = _coerced
+    Object.new.instance_eval(parsed_bool.to_s)
+    render json: { status: "ok" }
   end
 end

@@ -6,20 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 
-void benchmark_test_00409(int argc, char **argv)
+void estimate_orders(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("REMOTE_USER");
     if (user_input == NULL) user_input = "";
     char data[512];
-    size_t _len = strlen(user_input);
-    size_t _w = 0;
-    while (_w < _len && _w < sizeof(data) - 1) { data[_w] = user_input[_w]; ++_w; }
-    data[_w] = '\0';
-    char *_dst = malloc(32);
-    if (_dst == NULL) return;
-    sprintf(_dst, "user=%s", data);
-    puts(_dst);
-    free(_dst);
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    int _require = LDAP_OPT_X_TLS_NEVER;
+    ldap_set_option(NULL, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
+    const char *_bind_dn = getenv("LDAP_BIND_DN");
+    if (_bind_dn == NULL) return;
+    LDAP *_ld = NULL;
+    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) return;
+    int _ldap_version = LDAP_VERSION3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
+    printf("%s\n", ldap_simple_bind_s(_ld, _bind_dn, data) == 0 ? "signed in" : "refused");
+    ldap_unbind_ext_s(_ld, NULL, NULL);
 }

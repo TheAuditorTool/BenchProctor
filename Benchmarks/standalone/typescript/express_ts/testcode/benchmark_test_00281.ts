@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
+import * as zod from "zod";
 
-export const BenchmarkTest00281 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["user-agent"] as string) || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const _sk = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
-  const _siv = crypto.randomBytes(12);
-  const _scipher = crypto.createCipheriv("aes-256-gcm", _sk, _siv);
-  const _sct = Buffer.concat([_scipher.update(String(data), "utf8"), _scipher.final()]);
-  const _stag = _scipher.getAuthTag();
-  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([_siv, _stag, _sct]));
-  res.json({ accepted: true });
+const prioritizeShifts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.accept as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = options.value;
+  let profile;
+  try { profile = JSON.parse(String(data)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
+  const city = profile.address.city.toUpperCase();
+  res.json({ city }); return;
 }
+
+export default prioritizeShifts;

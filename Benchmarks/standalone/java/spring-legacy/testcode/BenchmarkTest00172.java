@@ -2,11 +2,17 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import javax.servlet.ServletException;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/prescriptions")
 @Validated
 public class BenchmarkTest00172 {
     @InitBinder
@@ -15,17 +21,24 @@ public class BenchmarkTest00172 {
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<String> handleFailure(Exception ex) {
+    public ResponseEntity<String> handleFailure(Exception ex) throws Exception {
+        if (ex instanceof ServletException || ex instanceof ResponseStatusException || ex instanceof HttpMessageNotReadableException
+                || ex instanceof TypeMismatchException || ex instanceof MethodArgumentNotValidException) {
+            throw ex;
+        }
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/BenchmarkTest00172", consumes="multipart/form-data")
-    public void BenchmarkTest00172(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        for (String token : multipartValue.split(",")) { tokens.add(token.trim()); }
-        String data = String.join(",", tokens);
-        response.setStatus(HttpServletResponse.SC_FOUND);
-        response.setHeader("Location", data);
+    @GetMapping(value = "/unlock", name = "prescriptions.unlock")
+    public void unlockPrescriptions(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String acceptValue = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(acceptValue);
+        java.util.Map<String, String> options = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        options.putAll(java.util.Map.of("value", acceptValue));
+        String data = options.get("value");
+        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

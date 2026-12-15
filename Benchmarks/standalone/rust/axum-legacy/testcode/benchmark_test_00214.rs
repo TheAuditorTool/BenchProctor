@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Path;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn benchmark_test_00214(headers: HeaderMap) -> impl IntoResponse {
-    let ua_value = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let (payload, _origin) = (ua_value.clone(), "http");
-    let data = payload;
-    let processed = ammonia::clean(&data);
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
-    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => processed })).unwrap_or_default();
-    return ([("content-type", "text/html")], _page).into_response();
+pub async fn create_reservations(Path(path_id): Path<String>) -> impl IntoResponse {
+    let path_value = path_id.clone();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &path_value });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", path_value).ok();
+    let quantity: u32 = data.parse().unwrap_or(0);
+    let total_cents = quantity * 1299;
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &total_cents.to_string());
+    Json(serde_json::json!({"count": 0})).into_response()
 }

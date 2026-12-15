@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
-const zod = require("zod");
+const nunjucks = require("nunjucks");
+const Router = require("@koa/router");
 
-const BenchmarkTest00044 = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const data = `${userInput}`;
-  const _parsed = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(data);
-  if (!_parsed.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = _parsed.data;
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + processed + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
-  ctx.body = { ack: true };
+const trackRatings = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+  ctx.body = page;
 }
 
-module.exports = { BenchmarkTest00044 };
+const router = new Router();
+router.post("/track", trackRatings);
+module.exports = router;

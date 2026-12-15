@@ -7,10 +7,7 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
-
-void benchmark_test_00541(int argc, char **argv)
+void confirm_contracts(int argc, char **argv)
 {
     (void)argc; (void)argv;
     char user_input_buf[256];
@@ -20,11 +17,10 @@ void benchmark_test_00541(int argc, char **argv)
         if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
         fclose(_src_fp);
     }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    char _dst[16];
-    size_t _n = strlen(data);
-    memcpy(_dst, data, _n + 1);
-    printf("%s\n", _dst);
+    int _vals[8];
+    memset(_vals, 0, sizeof(_vals));
+    int _idx = (int)(strtoul(user_input, NULL, 10) % 8);
+    printf("v=%d\n", _vals[_idx]);
 }

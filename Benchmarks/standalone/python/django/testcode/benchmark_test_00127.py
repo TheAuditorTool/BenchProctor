@@ -1,14 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from Crypto.Hash import MD4
-import json
+from pydantic import create_model
+from app_runtime import db_conn
 
 
-def BenchmarkTest00127(request):
-    host_value = request.META.get('HTTP_HOST', '')
-    try:
-        data = json.loads(host_value).get('value', host_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = host_value
-    digest = MD4.new(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+def activate_surveys(request):
+    accept_value = request.META.get('HTTP_ACCEPT', '')
+    accept_value = create_model('_RequestModel', value=(str | None, None))(value=accept_value).value
+    parts = str(accept_value).split(',')
+    data = ' '.join(parts)
+    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+    return JsonResponse({"saved": True})

@@ -5,7 +5,7 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import javax.xml.xpath.*;
+import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
@@ -27,20 +27,23 @@ public class BenchmarkTest00251 {
     public static class FailureMapper implements ExceptionMapper<Exception> {
         @Override
         public Response toResponse(Exception ex) {
+            if (ex instanceof WebApplicationException) {
+                return ((WebApplicationException) ex).getResponse();
+            }
             return Response.status(500).entity("request failed").build();
         }
     }
 
     @GET
-    @Path("/BenchmarkTest00251")
+    @Path("/tenants/detail")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00251(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        java.util.Map.Entry<String,String> tuple = java.util.Map.entry(refererValue, "query");
-        String data = tuple.getKey();
-        XPathFactory xpf = XPathFactory.newInstance();
-        XPath xpath = xpf.newXPath();
-        xpath.evaluate("/users/user[@name='" + data + "']", new org.xml.sax.InputSource(new java.io.StringReader("<users/>")));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response detailTenants(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedHostValue);
+        java.util.Map<String, String> fields = java.util.Map.of("value", forwardedHostValue);
+        String data = fields.getOrDefault("value", "");
+        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(ch -> ch <= ' ')) { return Response.status(400).entity("invalid redirect").build(); }
+        String targetUrl = data;
+        return Response.temporaryRedirect(java.net.URI.create(targetUrl)).build();
     }
 }

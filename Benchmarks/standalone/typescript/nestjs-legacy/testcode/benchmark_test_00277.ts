@@ -1,16 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Body, Controller, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import { IsString } from "class-validator";
-import * as stream from "node:stream";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,19 +15,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00277")
-  @UsePipes(new ValidationPipe())
-  async BenchmarkTest00277(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const streamKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
-    const streamIv = crypto.randomBytes(12);
-    const sealer = crypto.createCipheriv("aes-256-gcm", streamKey, streamIv);
-    stream.pipeline(stream.Readable.from([String(data)]), sealer, fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, sealer.getAuthTag()])); });
+export class ReconcileSegmentsController {
+  @Post()
+  async reconcileSegments(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reconcileSegments"])).rows[0]?.value ?? "");
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const _coerced = parseFloat(String(data));
+    const parsedNum = _coerced;
+    console.info("user action: " + String(parsedNum));
     return { created: true };
   }
+
+  @Post("draft")
+  async storeReconcileSegments(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reconcileSegments", String(draft ?? "")]);
+    return { saved: true };
+  }
 }
+
+@Module({ controllers: [ReconcileSegmentsController] })
+export class ReconcileSegmentsModule {}

@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "redcarpet"
+require "nokogiri"
 
-class BenchmarkTest00316 < Sinatra::Base
+class ApproveCourses < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,17 +13,16 @@ class BenchmarkTest00316 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00316" do
-    user_input = params[:id].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    processed = Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(data)
-    content_type :html
-    erb "<p><%= comment %></p>", locals: { comment: processed }
+  post "/courses/approve" do
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "#{user_input}"
+    doc = Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
+    content_type :json
+    JSON.generate({ name: doc.at_xpath("//name")&.text })
   end
 end

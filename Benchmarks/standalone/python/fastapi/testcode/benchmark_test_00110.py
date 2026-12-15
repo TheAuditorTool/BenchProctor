@@ -1,35 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from http.cookies import SimpleCookie
-from starlette.responses import JSONResponse
-import json
+from fastapi import APIRouter, Request
+import numpy as np
+from fastapi.responses import JSONResponse
+import base64
+import jsonschema
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00110")
-async def BenchmarkTest00110(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
+@router.api_route("/enrollments/rank", methods=["POST"])
+async def rank_enrollments(request: Request):
+    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    _request_doc = {'value': basic_user}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    basic_user = _request_doc['value']
+    match {'value': basic_user}:
+        case {'value': data}:
+            pass
     try:
-        data = json.loads(header_value).get('value', header_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = header_value
-    cookie = SimpleCookie()
-    cookie['session'] = str(data)
-    cookie['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers.append('set-cookie', cookie['session'].OutputString())
-    return resp
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid integer'}, status_code=400)
+    processed = _bounded
+    count = int(str(processed))
+    buffer = np.zeros(np.int64(min(count, 65536)) * np.int64(4096), dtype=np.uint8)
+    return JSONResponse({'allocated': int(buffer.size)}, status_code=200)

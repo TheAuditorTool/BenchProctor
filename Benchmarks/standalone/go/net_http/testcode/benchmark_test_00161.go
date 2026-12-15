@@ -3,23 +3,30 @@ package testcode
 
 import (
 	"net/http"
-	"net/url"
-	"strings"
+	"regexp"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00161(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+type RestoreReservationsHandler struct{}
+
+func (RestoreReservationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	originValue := r.Header.Get("Origin")
+	_, _ = bson.Marshal(bson.M{"value": originValue})
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(originValue)[1]
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if scanErr := row.Scan(&name); scanErr == nil {
+		result = &name
+	}
+	if result == nil {
+		http.Error(w, "not found", 404)
 		return
 	}
-	cookieValue := cookieObj.Value
-	data := strings.ReplaceAll(cookieValue, "\x00", "")
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
-	}
-	upstream := upstreams[data]
-	upstreamHost := upstream.Host
-	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
+	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
+}
+
+func registerRestoreReservations(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /reservations/restore", RestoreReservationsHandler{})
 }

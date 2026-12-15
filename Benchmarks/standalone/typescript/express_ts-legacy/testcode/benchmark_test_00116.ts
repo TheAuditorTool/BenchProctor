@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import { serialize } from "cookie";
 
-export const BenchmarkTest00116 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  let data;
-  try { data = JSON.parse(userInput).value || ""; }
-  catch (e) { data = String(userInput); }
-  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  Object.assign(req.session, { data: String(processed), expiresAt: Date.now() + 900000 });
+export const extendTimesheets = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.authorization as string) || "";
+  const transform = (v: string): string => v.trim();
+  const data: string = transform(userInput);
+  res.append(
+    "Set-Cookie",
+    serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict" }),
+  );
   res.json({ accepted: true });
 }

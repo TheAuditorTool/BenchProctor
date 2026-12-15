@@ -1,11 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import os
-from urllib.parse import unquote
+import subprocess
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00021(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    data = unquote(cookie_value)
-    os.system('echo ' + str(data))
-    return JsonResponse({"saved": True})
+class ScheduleDrivers(View):
+    def post(self, request):
+        raw_body = request.body.decode('utf-8')
+        raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+        parts = []
+        for token in str(raw_body).split(','):
+            parts.append(token.strip())
+        data = ','.join(parts)
+        subprocess.check_output(['ls', '-l', '--', data])
+        return JsonResponse({"saved": True})

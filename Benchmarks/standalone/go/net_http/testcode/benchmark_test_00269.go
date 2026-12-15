@@ -3,19 +3,31 @@ package testcode
 
 import (
 	"net/http"
-	"strconv"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00269(w http.ResponseWriter, r *http.Request) {
+func ExtendKits(w http.ResponseWriter, r *http.Request) {
 	_, header, err := r.FormFile("upload")
 	if err != nil {
 		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
 	uploadName := header.Filename
-	data := strings.ReplaceAll(uploadName, "\x00", "")
-	requested, _ := strconv.Atoi(data)
-	wrapped := int32(requested + 1)
-	w.Header().Set("X-Wrapped", strconv.Itoa(int(wrapped)))
+	_ = (&yaml.Node{}).Encode(uploadName)
+	data := strings.Join(strings.FieldsFunc(uploadName, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE id = $1")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer lookupStmt.Close()
+	rows, err := lookupStmt.Query(data)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

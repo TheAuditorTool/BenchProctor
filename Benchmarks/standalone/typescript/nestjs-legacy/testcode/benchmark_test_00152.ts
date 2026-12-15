@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post } from "@nestjs/common";
+import { Body, Controller, Post, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as shared from "./shared";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,16 +16,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("rosters")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00152/:id")
-  async BenchmarkTest00152(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { parts.push(token); }
-    const data: string = parts.join(',');
-    fs.writeFileSync("/var/uploads/" + data, "data");
-    return { created: true };
+export class LockRostersController {
+  @Post("lock")
+  @UseInterceptors(AnyFilesInterceptor())
+  async lockRosters(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
+    return '<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(data)) + '">';
   }
 }

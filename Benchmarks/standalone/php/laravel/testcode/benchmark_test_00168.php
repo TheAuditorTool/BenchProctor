@@ -4,14 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00168Controller
+class DetailLessonsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        [$data] = [$userInput, 'http'];
-        $processed = \Parsedown::instance()->setSafeMode(true)->text($data);
-        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $processed]);
-        return response($html)->header('Content-Type', 'text/html');
+        $userInput = $request->header('X-Forwarded-For', '');
+        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $payload->value();
+        \Illuminate\Support\Facades\Cookie::queue('session', (string)$data, 0, '/', null, true, true, false, 'strict');
+        return response()->json(['ok' => 1], 200);
     }
 }

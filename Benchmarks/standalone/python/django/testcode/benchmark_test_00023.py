@@ -1,9 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from Crypto.Hash import MD4
+import io
+from django.http import HttpResponse
+import re
+from pydantic import create_model
 
 
-def BenchmarkTest00023(request):
-    xml_value = request.body.decode('utf-8')
-    digest = MD4.new(str(xml_value).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+class ApproveBookings(View):
+    def post(self, request):
+        forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
+        forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
+        data = '{}'.format(forwarded_host)
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        processed = data
+        page = io.StringIO()
+        page.writelines(['<main>', '<div>' + str(processed) + '</div>', '</main>'])
+        return HttpResponse(page.getvalue(), content_type='text/html')

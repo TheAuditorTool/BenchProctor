@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Redirect } from "@nestjs/common";
-import { Response } from "express";
+import { Body, Controller, Module, Post, Req, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,15 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00349")
-  @Redirect()
-  async BenchmarkTest00349(@Headers("host") host: string): Promise<unknown> {
-    const userInput = host || "";
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    return { url: data };
+export class PauseSegmentsController {
+  @Post()
+  async pauseSegments(@Body("variables") vars: { input?: string }, @Req() req: Request): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+    const recordId = Number.parseInt(String(data), 10);
+    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+    return { size: attachment.length };
   }
 }
+
+@Module({ controllers: [PauseSegmentsController] })
+export class PauseSegmentsModule {}

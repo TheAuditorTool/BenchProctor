@@ -6,18 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <fcntl.h>
+#include <regex.h>
 
-void benchmark_test_00395(int argc, char **argv)
+void approve_products(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    char _buf[16] = "fixedcontent12";
-    char _out[256];
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    if (_span > sizeof(_buf)) _span = sizeof(_buf);
-    memcpy(_out, _buf, _span);
-    printf("%.*s\n", (int)_span, _out);
+    (void)argc; (void)argv;
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    regex_t _rx;
+    regmatch_t _rxm[2];
+    if (regcomp(&_rx, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&_rx, user_input, 2, _rxm, 0) == 0 && _rxm[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(_rxm[1].rm_eo - _rxm[1].rm_so), user_input + _rxm[1].rm_so);
+        regfree(&_rx);
+    }
+    char _resolved[1024];
+    char _joined[1024];
+    snprintf(_joined, sizeof(_joined), "/var/app/data/%s", data);
+    if (realpath(_joined, _resolved) == NULL) return;
+    if (strncmp(_resolved, "/var/app/data/", 14) != 0) return;
+    const char *arg = _resolved;
+    int _fd = open(arg, O_RDONLY);
+    if (_fd >= 0) close(_fd);
 }

@@ -5,9 +5,12 @@
     "php": "^8.3",
     "erusev/parsedown": "1.8.0",
     "ezyang/htmlpurifier": "4.19.1",
+    "firebase/php-jwt": "7.2.1",
     "guzzlehttp/guzzle": "8.3.0",
-    "laravel/framework": "13.40.0",
+    "laravel/framework": "13.44.1",
     "phpseclib/phpseclib": "4.0.2",
+    "symfony/http-foundation": "8.1.9",
+    "symfony/validator": "8.1.13",
     "symfony/yaml": "8.1.10"
   }
 }

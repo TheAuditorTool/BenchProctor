@@ -1,39 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <spawn.h>
-#include <sys/wait.h>
-#include <unordered_map>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <functional>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/crypto.h>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
-
-void benchmark_test_00305(const httplib::Request &req, httplib::Response &res)
+void lock_inspections(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::string data = !user_input.empty() ? user_input : std::string();
-    std::string _cmd = std::string("getent passwd -- ") + data;
-    const char *_sp_argv[] = { "sh", "-c", _cmd.c_str(), nullptr };
-    char *const _sp_env[] = { nullptr };
-    pid_t _pid;
-    if (posix_spawn(&_pid, "/bin/sh", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.form.get_file("file").filename;
+    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = _prefixed(user_input);
+    std::string::size_type _sig = data.rfind('.');
+    if (_sig == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string _claims = data.substr(0, _sig);
+    const char *_keys[] = { std::getenv("TOKEN_SIGNING_KEY"), std::getenv("TOKEN_SIGNING_KEY_PREVIOUS") };
+    bool _signed = false;
+    for (const char *_key : _keys) {
+        if (_key == nullptr || *_key == '\0' || data.size() - _sig - 1 != 64) continue;
+        unsigned char _mac[32];
+        unsigned int _mac_len = 0;
+        HMAC(EVP_sha256(), _key, static_cast<int>(std::strlen(_key)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), _mac, &_mac_len);
+        char _hex[65];
+        for (unsigned int _i = 0; _i < _mac_len; ++_i) std::snprintf(_hex + _i * 2, 3, "%02x", _mac[_i]);
+        if (CRYPTO_memcmp(_hex, data.data() + _sig + 1, 64) != 0) continue;
+        _signed = true;
+    }
+    if (!_signed) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
 }

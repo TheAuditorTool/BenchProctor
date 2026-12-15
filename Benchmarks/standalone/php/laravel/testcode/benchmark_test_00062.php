@@ -3,16 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00062Controller
+class PublishGrantsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        $errno = 0; $errstr = '';
-        fsockopen((string) parse_url((string)$data, PHP_URL_HOST), 80, $errno, $errstr, 30);
-        return response()->json(['ok' => 1]);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = ($userInput !== null) ? $userInput : '';
+        ini_set('yaml.decode_php', '1');
+        $document = yaml_parse((string)$data);
+        return response()->json(['document' => $document], 200);
     }
 }

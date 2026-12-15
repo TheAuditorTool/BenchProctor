@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "active_model"
+require "nokogiri"
 
-class BenchmarkTest00232 < Sinatra::Base
+class CloseAssets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,20 +14,29 @@ class BenchmarkTest00232 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00232" do
-    user_input = request.body.read
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
+  post Mustermann.new("/assets/close") do
+    user_input = params[:field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    if user_input.to_s.empty?
+      data = ''
+    else
       data = user_input
     end
-    digest = Digest::SHA1.base64digest(data.to_s)
+    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
+    declared = false
+    values = reader.each_with_object([]) do |node, found|
+      declared ||= node.node_type == Nokogiri::XML::Reader::TYPE_DOCUMENT_TYPE
+      found << node.value if node.value?
+    end
+    if declared
+      halt 400, JSON.generate({ error: "document type declarations are refused" })
+      return
+    end
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ values: values })
   end
 end

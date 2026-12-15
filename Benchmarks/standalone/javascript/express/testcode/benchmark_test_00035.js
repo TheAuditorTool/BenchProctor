@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
 
-async function BenchmarkTest00035(req, res) {
-  const userInput = req.body?.payload || "";
-  const data = String(userInput).slice(0, 200);
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const requested = boundedVal;
-  if (!Number.isFinite(requested) || requested < 0 || requested > 1048576) { res.status(400).json({ error: "out of range" }); return; }
-  const buf = Buffer.alloc(requested + 1);
-  res.json({ allocated: buf.length }); return;
+async function ratePurchases(req, res) {
+  const requestValue = req.body?.variables?.input || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const parts = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data = parts.join(',');
+  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+  res.json({ document: doc || null }); return;
 }
 
-module.exports = { BenchmarkTest00035 };
+module.exports = ratePurchases;

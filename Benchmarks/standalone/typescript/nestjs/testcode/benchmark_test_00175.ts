@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as http from "http";
+import { Body, Controller, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,19 +17,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("trainings")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00175")
-  async BenchmarkTest00175(@Req() req: Request): Promise<unknown> {
-    const userInput = ((req as any).rawBody as string) || "";
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    let _host = "";
-    try { _host = new URL(String(data)).hostname; } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { throw new ForbiddenException({error:"host not allowed"}); }
-    const targetUrl = data;
-    http.get(targetUrl);
-    return { created: true };
+export class SummarizeTrainingsController {
+  @Post("summarize")
+  async summarizeTrainings(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const parts: string[] = [];
+    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+    const data: string = parts.join(',');
+    const salt = crypto.randomBytes(16);
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.createHash("sha256").update(Buffer.concat([salt, Buffer.from(String(data))])).digest("hex")]);
+    return { username };
   }
 }

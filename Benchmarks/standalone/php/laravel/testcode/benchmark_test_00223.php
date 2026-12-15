@@ -5,20 +5,15 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00223Controller
+class ExtendExpensesController
 {
-    public function __invoke(Request $request)
+    public function extendExpenses(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $_valid = Validator::make(['value' => (string)$data], ['value' => ['regex:' . '#^[a-zA-Z0-9 _.\\#%\\-]+$#']]);
-        if ($_valid->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = (string)$data;
-        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
-        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
-        ldap_bind($ldap, getenv('LDAP_BIND_DN'), getenv('LDAP_BIND_PASS'));
-        $entry = ldap_read($ldap, 'uid=' . $processed . ',ou=people,dc=example,dc=com', '(objectClass=inetOrgPerson)', ['cn', 'mail']);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Origin', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
+        ini_set('yaml.decode_php', '1');
+        $document = yaml_parse((string)$data);
+        return response()->json(['document' => $document], 200);
     }
 }

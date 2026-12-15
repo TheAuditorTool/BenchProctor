@@ -1,32 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
-from starlette.responses import JSONResponse
-import json
-import os
-import hashlib
+from fastapi import Request
+from fastapi.responses import JSONResponse
+from pydantic import Field, ValidationError, create_model
 
 
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00222")
-async def BenchmarkTest00222(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    algorithm = algorithms.ARC4(key)
-    encryptor = Cipher(algorithm, mode=None).encryptor()
-    ciphertext = encryptor.update(str(graphql_var).encode()) + encryptor.finalize()
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+async def suspend_deposits(request: Request):
+    tag_value = ((await request.form()).getlist('tags') or [''])[0]
+    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
+    parts = []
+    for token in str(tag_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    page = request.query_params.get('page', '1')
+    try:
+        create_model('_InputModel', value=(str, Field(regex="^[0-9]{1,4}\\Z")))(value=str(page))
+    except ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    request.session.update({'data': str(data)})
+    return {"updated": True, "page": page}

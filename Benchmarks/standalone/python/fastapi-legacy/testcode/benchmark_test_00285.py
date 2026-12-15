@@ -1,45 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from sqlalchemy import text
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+from fastapi import Request
+import json
+import yaml
 from fastapi.responses import JSONResponse
+import jsonschema
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
-
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00285")
-async def BenchmarkTest00285(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(upload_name)
-    with Session(_engine) as _session:
-        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
-    return {"updated": True}
+async def rank_transfers(request: Request):
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    _request_doc = {'value': graphql_var}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    graphql_var = _request_doc['value']
+    data = graphql_var if graphql_var else 'default'
+    documents = [doc for doc in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
+    return JSONResponse({'documents': len(documents)}, status_code=200)

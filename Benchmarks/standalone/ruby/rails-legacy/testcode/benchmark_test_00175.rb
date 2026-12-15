@@ -2,20 +2,25 @@
 require "json"
 require "uri"
 require "openssl"
+require "open3"
 
-class BenchmarkTest00175Controller < ApplicationController
+class AssignSegmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00175
-    user_input = request.headers["Authorization"].to_s
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    JSON::Parser.new(data, create_additions: false).parse
-    render json: { status: "ok" }
+  def assign_segments
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    output, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + data.to_s + "\n")
+    render json: { output: output, exit_status: status.exitstatus }
   end
 end

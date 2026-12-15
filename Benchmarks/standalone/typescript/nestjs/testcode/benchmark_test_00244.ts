@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, BadRequestException } from "@nestjs/common";
+import { Controller, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
+import { Logger } from "@nestjs/common";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,16 +16,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00244")
-  async BenchmarkTest00244(@Query("id") id: string): Promise<unknown> {
-    const userInput = id || "";
-    const data = decodeURIComponent(userInput);
-    if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    fs.writeFileSync("/var/uploads/" + processed, "data");
+export class SummarizePurchasesController {
+  @RequestMapping({ path: "purchases/summarize", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async summarizePurchases(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = `${userInput}`;
+    const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    Logger.log("user action: " + String(processed), "AuditTrail");
     return { created: true };
   }
 }

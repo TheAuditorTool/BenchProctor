@@ -2,20 +2,35 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "dry/schema"
 
-class BenchmarkTest00313Controller < ApplicationController
+class LockFacilitiesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00313
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    data = JSON.parse(user_input)["value"] rescue ""
-    _doc = Nokogiri::XML(data) { |config| config.nonet.nodtdload }
-    _ = _doc
-    render json: { status: "ok" }
+  def lock_facilities
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    unless %w[config.json index.html readme.md].include?(data.to_s)
+      render json: { error: "forbidden" }, status: 403
+      return
+    end
+    checked_path = data
+    requested = checked_path.to_s
+    unless File.file?(requested) && File.readable?(requested)
+      render json: { error: "not found" }, status: 404
+      return
+    end
+    preview = File.open(requested, "rb") { |file| file.read(65_536) }
+    render json: { preview: preview.to_s }
   end
 end

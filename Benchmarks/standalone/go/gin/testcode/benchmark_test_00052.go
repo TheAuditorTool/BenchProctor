@@ -2,37 +2,37 @@
 package testcode
 
 import (
-	"io"
+	"fmt"
 	"net/http"
-	"net/url"
+	"os"
 	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00052(c *gin.Context) {
-	pathValue := c.Param("id")
-	data := strings.ReplaceAll(pathValue, "\x00", "")
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		c.String(http.StatusForbidden, "forbidden host")
+type PinLotsHandler struct{}
+
+func (PinLotsHandler) handle(c *gin.Context) {
+	var storedValue string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:PinLots").Scan(&storedValue)
+	splitFields := strings.Split(storedValue, ",")
+	for i, field := range splitFields {
+		splitFields[i] = strings.TrimSpace(field)
+	}
+	data := strings.Join(splitFields, ",")
+	processed := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(data, "****")
+	fmt.Fprintln(os.Stderr, "user action: "+processed)
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+type StorePinLotsHandler struct{}
+
+func (StorePinLotsHandler) handle(c *gin.Context) {
+	draft := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:PinLots", draft); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
 		return
 	}
-	targetUrl := data
-	upstreamReq, err := http.NewRequest(http.MethodGet, targetUrl, nil)
-	if err != nil {
-		c.String(http.StatusBadRequest, err.Error())
-		return
-	}
-	upstreamReq.Header.Set("Accept", "application/json")
-	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := upstreamClient.Do(upstreamReq)
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	c.JSON(200, gin.H{"code": "OK"})
 }

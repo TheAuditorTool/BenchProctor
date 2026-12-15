@@ -4,16 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00137Controller
+class BatchPricesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $data = json_decode($userInput, true)['value'] ?? '';
-        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $actions = ['asc' => 'sort_asc', 'desc' => 'sort_desc', 'name' => 'by_name', 'created' => 'by_date'];
-        $result = $actions[(string)$processed] ?? 'noop';
-        return response()->json(['ok' => 1]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $documentId = (int)$data;
+        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
+        if (!is_file($documentPath)) { return abort(404, 'not found'); }
+        return response()->file($documentPath, ['Content-Type' => 'application/pdf']);
     }
 }

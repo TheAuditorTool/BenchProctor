@@ -3,16 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00058Controller
+class ReconcileRostersController
 {
-    public function __invoke(Request $request)
+    public function reconcileRosters(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        $rows = DB::table('users')->whereRaw('id = \'' . $data . '\'')->get();
+        $userInput = $request->cookie('session_token', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = ($userInput !== null) ? $userInput : '';
+        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
         return response()->json(['ok' => 1]);
     }
 }

@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn benchmark_test_00167(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    let data = if field_value.len() <= 4096 { field_value.clone() } else { field_value.chars().take(4096).collect() };
-    use sha1::Digest;
-    let _ = sha1::Sha1::new().chain_update(data.as_bytes()).finalize();
+pub async fn assign_partners(headers: HeaderMap) -> impl IntoResponse {
+    let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &auth_header });
+    tokio::task_local! { static REQUEST_VALUE: String; }
+    let data = REQUEST_VALUE.scope(auth_header.clone(), async { REQUEST_VALUE.with(|value| value.clone()) }).await;
+    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
+        ldap3::drive!(_conn);
+        let _ = _ldap.search("ou=people,dc=example,dc=com", ldap3::Scope::Subtree, &format!("(mail={})", data), vec!["uid", "cn"]).await;
+        let _ = _ldap.unbind().await;
+    }
     Json(serde_json::json!({"count": 0})).into_response()
 }

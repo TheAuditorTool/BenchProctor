@@ -2,17 +2,22 @@
 package testcode
 
 import (
-	"crypto/rand"
+	"bytes"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00121(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(multipartValue)
-	apiToken := rand.Text()
-	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
-	c.JSON(http.StatusOK, map[string]string{"token": apiToken})
+type SplitBudgetsHandler struct{}
+
+func (SplitBudgetsHandler) handle(c *gin.Context) {
+	userID := c.Query("id")
+	_ = validator.New().Var(userID, "omitempty")
+	var draftBuf bytes.Buffer
+	draftBuf.WriteString(userID)
+	data := draftBuf.String()
+	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	c.JSON(200, gin.H{"code": "OK"})
 }

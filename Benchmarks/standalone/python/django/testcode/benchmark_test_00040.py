@@ -1,17 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.core.cache import cache
+import os
+import json
+from rest_framework import serializers
+from pydantic import create_model
 
 
-def BenchmarkTest00040(request):
-    field_value = request.POST.get('field', '')
-    kind = 'json' if str(field_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(field_value).strip()
-        case _:
-            data = str(field_value)
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    cache.set('active_tenant', str(processed), None)
-    return JsonResponse({"saved": True})
+def suspend_periods(request):
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    parts = str(json_value).split(',')
+    data = ' '.join(parts)
+    page = request.GET.get('page', '1')
+    class _InputSerializer(serializers.Serializer):
+        value = serializers.RegexField("^[0-9]{1,4}\\Z")
+    _ser = _InputSerializer(data={'value': str(page)})
+    if not _ser.is_valid():
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    os.popen('ls -l -- ' + str(data)).read()
+    return JsonResponse({"saved": True, "page": page})

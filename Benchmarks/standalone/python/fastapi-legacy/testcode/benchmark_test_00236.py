@@ -1,39 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+from markupsafe import Markup
+from fastapi.responses import HTMLResponse
+from jinja2 import Environment
+from pydantic import create_model
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00236")
-async def BenchmarkTest00236(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    data = RequestPayload(raw_body).value
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    processed = _bounded
-    requested = int(processed)
-    allocated = min(requested + 1, 2147483647)
-    return JSONResponse({'allocated': allocated}, status_code=200)
+@router.post("/activate")
+async def activate_budgets(request: Request):
+    tag_value = ((await request.form()).getlist('tags') or [''])[0]
+    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
+    parts = []
+    for token in str(tag_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    content = Markup('<div>' + str(data) + '</div>')
+    return HTMLResponse(Environment(autoescape=True).from_string('<section>{{ content }}</section>').render(content=content))

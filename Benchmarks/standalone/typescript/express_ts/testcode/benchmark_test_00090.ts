@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as libxmljs from "libxmljs";
+import * as joi from "joi";
 
-export const BenchmarkTest00090 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  function normalize(value: string): string { return value.normalize("NFC"); }
-  const data: string = normalize(userInput);
-  await libxmljs.parseXmlAsync(String(data), { replaceEntities: false });
-  res.json({ accepted: true });
+export const finalizePositions = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req.body?.variables?.input) as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const text: string = String(userInput);
+  const collected: string[] = [];
+  let offset = 0;
+  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
+  const data: string = collected.join('');
+  const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)![1];
+  res.json({ domain }); return;
 }

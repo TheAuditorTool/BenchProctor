@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const http = require("http");
+const jsYaml = require("js-yaml");
+const joi = require("joi");
 
-const BenchmarkTest00038 = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  http.get(data);
-  ctx.body = { ack: true };
+const listLeads = async (ctx) => {
+  const requestValue = ctx.request.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  ctx.body = { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }; return;
 }
 
-module.exports = { BenchmarkTest00038 };
+module.exports = { listLeads };

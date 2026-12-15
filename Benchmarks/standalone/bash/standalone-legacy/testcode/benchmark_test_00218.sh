@@ -1,11 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00218() {
-  user_input="`jq -r '.value // empty' 2>/dev/null`"
-  _first_line() { IFS= read -r _line; printf '%s' "$_line"; }
-  data=`printf "%s\n" "${user_input}" | _first_line`
-  echo "$data" | xmllint --nonet - > /dev/null 2>&1
+approve_inspections() {
+  user_input="$HTTP_X_FORWARDED_HOST"
+  data=""
+  for _candidate in "$user_input" ""; do if [ -n "$_candidate" ]; then data="$_candidate"; break; fi; done
+  _id=`jq -rn --arg v "$data" '$v|@uri'`
+  wget -q -O - "https://billing.svc.internal/v1/invoices?id=$_id"
 }
 
-benchmark_test_00218 "$@"
+approve_inspections "$@"

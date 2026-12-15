@@ -6,19 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <fcntl.h>
+#include <regex.h>
 
-struct c_payload { const char *value; };
-
-void benchmark_test_00054(int argc, char **argv)
+void split_seasons(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    if (strchr(_p, ';') != NULL) { free(_p); return; }
-    printf("%s\n", _p);
-    free(_p);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    regex_t _re;
+    const char *arg = "config";
+    if (regcomp(&_re, "^[a-zA-Z0-9 %._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) arg = data;
+        regfree(&_re);
+    }
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        char _entry[600];
+        int _elen = snprintf(_entry, sizeof(_entry), "login attempt user=%s\n", arg);
+        if (_elen > 0 && (size_t)_elen < sizeof(_entry) && write(_audit, _entry, (size_t)_elen) < 0) perror("audit log");
+        close(_audit);
+    }
 }

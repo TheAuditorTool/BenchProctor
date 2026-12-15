@@ -2,22 +2,21 @@
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
+require "cgi"
 
-class BenchmarkTest00233Controller < ApplicationController
+class LockParcelsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00233
-    user_input = request.referer.to_s
-    data = "%s" % user_input
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + parsed_bool.to_s + "']")
-    render json: { found: !account.nil? }
+  def lock_parcels
+    user_input = request.host.to_s
+    { value: user_input } => { value: data }
+    cookie_value = CGI.escape(data.to_s)
+    response.set_header("Set-Cookie", "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict")
+    render json: { status: "ok" }
   end
 end

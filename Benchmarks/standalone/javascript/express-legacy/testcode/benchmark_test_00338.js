@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const zod = require("zod");
 
-async function BenchmarkTest00338(req, res) {
-  const userInput = req.headers.authorization || "";
-  const capture = (v) => () => String(v).trim();
-  const readInput = capture(userInput);
-  const data = readInput();
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  res.redirect(targetUrl);
+async function detailDeposits(req, res) {
+  const requestValue = req.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = decodeURIComponent(userInput);
+  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
+  fs.appendFileSync("report.csv", '"' + cell.replace(/"/g, '""') + '",ok\n');
+  res.json({ status: "ok" });
 }
 
-module.exports = { BenchmarkTest00338 };
+module.exports = { detailDeposits };

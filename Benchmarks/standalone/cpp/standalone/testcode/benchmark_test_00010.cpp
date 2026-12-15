@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <unistd.h>
+#include <map>
 
-void benchmark_test_00010(int, char **)
+void detail_accounts(int, char **)
 {
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
@@ -17,13 +16,11 @@ void benchmark_test_00010(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    char _fmt_buf[512];
-    std::snprintf(_fmt_buf, sizeof(_fmt_buf), "%s", user_input.c_str());
-    std::string data = _fmt_buf;
-    const char _buf[16] = "fixedcontent12";
-    char _out[256];
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    if (_span > sizeof(_out)) _span = sizeof(_out);
-    std::memcpy(_out, _buf, _span);
-    std::cout << std::string(_out, _span).size() << std::endl;
+    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
+    const auto _found_value = _lookup.find("value");
+    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
+    int _x;
+    bool _x_set = false;
+    if (!data.empty()) { _x = (int)data[0]; _x_set = true; }
+    if (_x_set) std::cout << (_x + (int)data.size()) << std::endl;
 }

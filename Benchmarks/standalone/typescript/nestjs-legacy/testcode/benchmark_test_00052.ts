@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
+import { Response } from "express";
+import * as jsonwebtoken from "jsonwebtoken";
+import * as zod from "zod";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,14 +16,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00052")
-  async BenchmarkTest00052(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const data = userInput != null ? userInput : '';
-    Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
-    return { created: true };
+export class UnlockCustomersController {
+  @RequestMapping({ path: "customers/unlock", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async unlockCustomers(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const claims = jsonwebtoken.decode(String(userInput));
+    return { sub: claims && claims.sub };
   }
 }

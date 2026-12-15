@@ -6,19 +6,17 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sqlite3.h>
 
-void benchmark_test_00491(int argc, char **argv)
+void prioritize_wishlists(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    const char *user_input = getenv("HTTP_REFERER");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\n') *_r = ' ';
-    sqlite3 *_db = NULL;
-    sqlite3_open("/var/app/app.db", &_db);
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "SELECT * FROM users WHERE name = '%s'", data);
-    sqlite3_exec(_db, _sql, NULL, NULL, NULL);
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    FILE *_exp = fopen("/var/app/exports/users.csv", "a");
+    if (_exp != NULL) {
+        fprintf(_exp, "%s,%s,%ld\n", "user", data, (long)time(NULL));
+        fclose(_exp);
+    }
 }

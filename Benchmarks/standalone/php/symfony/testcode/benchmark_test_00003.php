@@ -4,19 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00003', methods: ['POST'])]
-class BenchmarkTest00003Controller
+class ExtendAppointmentsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $data = urldecode($userInput);
-        $resolved = realpath('/var/app/data/' . $data);
-        if ($resolved === false || strpos($resolved, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
-        $checkedPath = $resolved;
-        file_put_contents((string)$checkedPath, 'data');
-        return new JsonResponse(["committed" => true]);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = "{$userInput}";
+        $upload = $request->files->get((string)$data);
+        $value = $upload->getClientOriginalName();
+        return new JsonResponse(['name' => $value], 200);
     }
 }

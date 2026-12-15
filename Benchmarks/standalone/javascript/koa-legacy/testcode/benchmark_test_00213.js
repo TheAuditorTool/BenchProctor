@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const stream = require("node:stream");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const BenchmarkTest00213 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const blockKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
-  const blockIv = crypto.randomBytes(12);
-  const sealer = crypto.createCipheriv("aes-256-gcm", blockKey, blockIv);
-  stream.Readable.from([String(data)]).pipe(sealer).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([blockIv, sealer.getAuthTag()])));
-  ctx.body = { ack: true };
+const approveQuotes = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const parts = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data = parts.join(',');
+  const lodash = require("lodash");
+  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { BenchmarkTest00213 };
+const router = new Router();
+router.post("/approve", approveQuotes);
+module.exports = router;

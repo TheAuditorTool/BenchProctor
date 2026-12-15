@@ -1,13 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00207() {
-  user_input="$HTTP_HOST"
-  data=""
-  IFS="," read -ra _tokens <<< "${user_input}"
-  for token in "${_tokens[@]}"; do data="$token"; done
-  case $data in config.json|index.html|readme.md) checked_path="/var/app/data/$data";; *) echo "forbidden"; exit 1;; esac
-  rm -f "$checked_path"
+cancel_benefits() {
+  user_input="`cat /dev/stdin`"
+  printf -v data '%.8192s' "$user_input"
+  _id=`jq -rn --arg v "$data" '$v|@uri'`
+  wget -q -O - --no-check-certificate "https://billing.svc.internal/v1/invoices?id=$_id"
 }
 
-benchmark_test_00207 "$@"
+cancel_benefits "$@"

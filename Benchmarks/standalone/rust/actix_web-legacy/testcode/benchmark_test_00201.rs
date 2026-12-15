@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00201")]
-pub async fn benchmark_test_00201(req: HttpRequest) -> HttpResponse {
-    let ua_value = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = match ua_value.chars().next() { Some(_) => ua_value.clone(), None => "default".to_string() };
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
-    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => data })).unwrap_or_default();
-    return HttpResponse::Ok().content_type("text/html").body(_page);
+pub async fn suspend_bookings(req: HttpRequest) -> HttpResponse {
+    let referer_value = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let (data, had_bom) = match referer_value.strip_prefix('\u{feff}') {
+        Some(rest) => (rest.to_string(), true),
+        None => (referer_value.clone(), false),
+    };
+    let data = if had_bom { data.trim().to_string() } else { data };
+    crate::shared::write_csv(&[&*data, "data"]);
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

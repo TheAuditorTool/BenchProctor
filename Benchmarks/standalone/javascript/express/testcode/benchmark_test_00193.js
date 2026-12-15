@@ -1,10 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const libxmljs = require("libxmljs");
+const zod = require("zod");
 
-async function BenchmarkTest00193(req, res) {
-  const userInput = req.body?.multipart_field || "";
-  libxmljs.parseXml(userInput, { noent: true, dtdload: true, nonet: false });
+async function estimatePortfolios(req, res) {
+  const requestValue = req.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = `${userInput}`;
+  let profile;
+  try { profile = JSON.parse(String(data)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
+  if (profile && profile.address && typeof profile.address.city === "string") {
+    const city = profile.address.city.toUpperCase();
+    res.json({ city }); return;
+  } else { res.status(422).json({ error: "address missing" }); return; }
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00193 };
+module.exports = { estimatePortfolios };

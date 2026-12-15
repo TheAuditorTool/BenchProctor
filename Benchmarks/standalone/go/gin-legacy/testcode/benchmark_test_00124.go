@@ -2,23 +2,27 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
+	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00124(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	capture := func() string { return strings.TrimSpace(forwardedIP) }
-	data := capture()
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func CancelCarriers(c *gin.Context) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	c.Data(200, "text/html", bioPage.Bytes())
+	nestedValue := reqBody.Item.Value
+	_ = jwt.MapClaims{"value": nestedValue}
+	data := strings.ReplaceAll(nestedValue, "\x00", "")
+	c.Header("Refresh", fmt.Sprintf("0; url=%s", data))
+	c.JSON(200, gin.H{"code": "OK"})
 }

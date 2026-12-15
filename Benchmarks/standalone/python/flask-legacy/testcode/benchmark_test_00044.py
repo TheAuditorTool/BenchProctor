@@ -1,25 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-from flask import Flask, request, jsonify
+import numpy as np
+from flask import request, jsonify
+import io
+import jsonschema
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00044", methods=["POST"])
-def BenchmarkTest00044():
-    upload_name = request.files['upload'].filename
-    data, _sep, _rest = str(upload_name).partition('\x00')
-    digest = hashlib.sha1(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+def notify_articles():
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    _request_doc = {'value': graphql_var}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    graphql_var = _request_doc['value']
+    buffer = io.StringIO()
+    buffer.write(str(graphql_var))
+    data = buffer.getvalue()
+    items = str(data).split(',')[:10000]
+    count = np.int16(0)
+    for _item in items:
+        count += np.int16(1)
+    return jsonify({'count': int(count)}), 200

@@ -2,29 +2,39 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
-	"net/url"
+	"os/exec"
 	"regexp"
 	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00296(w http.ResponseWriter, r *http.Request) {
+type RestoreBidsHandler struct{}
+
+func (RestoreBidsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	refererValue := r.Header.Get("Referer")
-	pending := strings.Split(refererValue, ",")
-	var data string
-	for len(pending) > 0 {
-		data = pending[0]
-		pending = pending[1:]
-	}
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	basicUser, _, _ := r.BasicAuth()
+	_ = (&yaml.Node{}).Encode(basicUser)
+	data := strings.ReplaceAll(basicUser, "\x00", "")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	targetUrl := data
-	http.Redirect(w, r, targetUrl, http.StatusFound)
+	processed := data
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+processed+"'))")
+	output, _ := cmd.CombinedOutput()
+	w.Write(output)
+}
+
+func registerRestoreBids(serveMux *http.ServeMux) {
+	serveMux.Handle("/bids/restore", RestoreBidsHandler{})
 }

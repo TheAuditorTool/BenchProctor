@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Res, ForbiddenException } from "@nestjs/common";
+import { Body, Controller, Post, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
+import * as ldapjs from "ldapjs";
+import * as zod from "zod";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,17 +16,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("agreements")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00101")
-  async BenchmarkTest00101(@Headers("origin") origin: string, @Res() res: Response): Promise<unknown> {
-    const userInput = origin || "";
-    const data = nodeUtil.format("%s", userInput);
-    let _host = "";
-    try { _host = new URL(String(data)).hostname; } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { throw new ForbiddenException({error:"host not allowed"}); }
-    const targetUrl = data;
-    return res.status(302).set("Location", String(targetUrl)).end();
+export class MergeAgreementsController {
+  @Post("merge")
+  @UseInterceptors(AnyFilesInterceptor())
+  async mergeAgreements(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = `${userInput}`;
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const processed = data;
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + processed + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+    return { created: true };
   }
 }

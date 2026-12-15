@@ -6,25 +6,19 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <limits.h>
 
-void benchmark_test_00304(int argc, char **argv)
+void summarize_allocations(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512];
-    size_t _len = strlen(user_input);
-    size_t _w = 0;
-    while (_w < _len && _w < sizeof(data) - 1) { data[_w] = user_input[_w]; ++_w; }
-    data[_w] = '\0';
-    char *_parts[2];
-    _parts[0] = malloc(strlen(data) + 1);
-    if (_parts[0] == NULL) return;
-    strcpy(_parts[0], data);
-    _parts[1] = NULL;
-    printf("%s\n", _parts[0]);
-    for (int _k = 0; _k < 2; _k++) free(_parts[_k]);
+    const char *user_input = getenv("HTTP_HOST");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
+    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _d = (int)_parsed;
+    int _r = 100 / _d;
+    printf("%d%%\n", _r);
 }

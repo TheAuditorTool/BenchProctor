@@ -3,11 +3,9 @@
 #include <string>
 #include <cstdio>
 #include <cstring>
-#include <unistd.h>
+#include <libpq-fe.h>
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void benchmark_test_00001(int, char **)
+void hold_inspections(int, char **)
 {
     std::string user_input;
     if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
@@ -18,11 +16,11 @@ void benchmark_test_00001(int, char **)
         }
         std::fclose(_fp);
     }
-    std::string data = cpp_own(user_input);
-    size_t _n = data.size();
-    int _mode;
-    if (_n > 64) _mode = 2;
-    else if (_n > 0) _mode = 1;
-    else _mode = 0;
-    std::cout << _mode << std::endl;
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    std::string _pgq = std::string("UPDATE users SET locked = 0 WHERE name = '") + data + "'";
+    PGresult *_pgr = PQexecParams(_pgc, _pgq.c_str(), 0, nullptr, nullptr, nullptr, nullptr, 0);
+    PQclear(_pgr);
+    PQfinish(_pgc);
 }

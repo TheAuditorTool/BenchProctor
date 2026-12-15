@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: Apache-2.0
+#include <iostream>
+#include <string>
+#include <cstdlib>
+#include <cstdint>
+#include <unistd.h>
+
+void summarize_prices(int, char **)
+{
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::uint8_t _fields = 1;
+    for (char _ch : user_input) if (_ch == ',') ++_fields;
+    if (_fields > 16) return;
+    std::cout << "accepted " << static_cast<unsigned>(_fields) << " fields" << std::endl;
+}

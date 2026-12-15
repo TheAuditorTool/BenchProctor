@@ -1,26 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, Response
-from flask import request
+from flask.views import MethodView
+import urllib.parse
+from flask import make_response
+from dataclasses import dataclass
 from flask import jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00240", methods=["POST"])
-def BenchmarkTest00240():
-    raw_body = request.get_data(as_text=True)
-    resp = Response(mimetype='text/html')
-    resp.stream.write('<div>' + str(raw_body) + '</div>')
-    return resp
+class AssignEstimates(MethodView):
+    def post(self, path_param):
+        path_value = path_param
+        path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
+        form = FormData(payload=path_value)
+        data = form.payload
+        encoded_session = urllib.parse.quote(str(data), safe='')
+        return make_response(jsonify({'status': 'ok'}), 200, {'Set-Cookie': 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})

@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const express = require("express");
 
-async function BenchmarkTest00343(req, res) {
-  const userInput = req.body || "";
-  const [data] = String(userInput).split(',');
-  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.parse("//user[name='" + processed + "']").select({ node: usersDoc });
+async function updateVehicles(req, res) {
+  const userInput = req.headers.authorization || "";
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const { serialize } = require("cookie");
+  res.append(
+    "Set-Cookie",
+    serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict" }),
+  );
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00343 };
+const router = express.Router();
+router.post("/update", (req, res, next) => updateVehicles(req, res).catch(next));
+module.exports = router;

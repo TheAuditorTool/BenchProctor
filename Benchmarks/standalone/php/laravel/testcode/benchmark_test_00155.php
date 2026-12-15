@@ -4,13 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00155Controller
+class ReassignTimesheetsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $ciphertext = openssl_encrypt((string)$data, 'des-ecb', getenv('DATA_ENC_KEY'));
-        return response()->json(['ok' => 1]);
+        $userInput = $request->query('id', '');
+        $data = str_replace("\0", '', $userInput);
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$data, 'active']);
+        fclose($export);
+        return response()->json(['exported' => true], 200);
     }
 }

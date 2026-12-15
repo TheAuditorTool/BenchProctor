@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import numpy as np
+import re
+from pydantic import create_model
 
 
-def BenchmarkTest00079(request):
-    xml_value = request.body.decode('utf-8')
-    data = str(xml_value).replace('\x00', '')
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid integer'}, status=400)
-    processed = _bounded
-    quantity = int(processed)
-    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
-    return JsonResponse({'total_cents': int(total_cents)}, status=200)
+def plan_collections(request):
+    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    forwarded_ip = create_model('_RequestModel', value=(str | None, None))(value=forwarded_ip).value
+    data = '%s' % str(forwarded_ip)
+    match = re.match(r'^[^@]+@([^@]+)$', str(data))
+    if match is not None:
+        domain = match.group(1)
+        return JsonResponse({'domain': domain}, status=200)
+    else:
+        return JsonResponse({'error': 'not an email address'}, status=400)
+    return JsonResponse({"saved": True})

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Header, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,16 +14,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("contacts")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00331")
-  @Header("Content-Type", "text/html")
-  async BenchmarkTest00331(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const userInput = hdr || "";
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-    return "<div>" + processed + "</div>";
+export class PrioritizeContactsController {
+  @Post("prioritize")
+  async prioritizeContacts(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
+    const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
+    return { token };
   }
 }

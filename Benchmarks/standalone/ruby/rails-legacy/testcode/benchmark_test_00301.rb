@@ -2,30 +2,25 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
+require "rexml/parsers/pullparser"
 
-class BenchmarkTest00301Controller < ApplicationController
+class FinalizeBatchesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00301
-    user_input = request.query_parameters[:q].to_s
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      render json: { error: "forbidden host" }, status: 403
-      return
+  def finalize_batches
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    parser = REXML::Parsers::PullParser.new(user_input.to_s)
+    values = []
+    while parser.has_next?
+      event = parser.pull
+      values << event[1] if event.text?
     end
-    target_url = data
-    uri = URI.parse(target_url.to_s)
-    outbound = Net::HTTP::Get.new(uri)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = uri.scheme == "https"
-    reply = http.request(outbound)
-    render json: { upstream_status: reply.code.to_i }
+    render json: { values: values }
   end
 end

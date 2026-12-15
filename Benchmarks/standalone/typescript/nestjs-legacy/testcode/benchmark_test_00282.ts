@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as nodeUtil from "util";
 import * as xpath from "xpath";
 import * as xmldom from "@xmldom/xmldom";
-import { IsString, Matches, validateSync } from "class-validator";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 class UserInputDto {
   @IsString()
@@ -21,27 +22,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("vehicles")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00282")
+export class UnlockVehiclesController {
+  @Post("unlock")
   @UsePipes(new ValidationPipe())
-  async BenchmarkTest00282(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    class PayloadRules {
-      @IsString()
-      @Matches(/^[a-zA-Z0-9 _.%~\-]+$/)
-      value!: string;
-    }
-    const _rules = new PayloadRules();
-    _rules.value = String(data);
-    const _violations = validateSync(_rules);
-    if (_violations.length > 0) { throw new BadRequestException({error:"invalid"}); }
-    const processed = _rules.value;
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    xpath.evaluate("//user[name='" + processed + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
+  async unlockVehicles(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = nodeUtil.format("%s", userInput);
+    const _coerced = parseFloat(String(data));
+    const parsedNum = _coerced;
+    const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
+    xpath.select("//user[name='" + parsedNum + "']", xmlDoc);
     return { created: true };
   }
 }

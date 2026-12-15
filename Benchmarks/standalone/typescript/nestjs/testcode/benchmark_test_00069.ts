@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query } from "@nestjs/common";
+import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,15 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00069")
-  async BenchmarkTest00069(@Query("id") id: string): Promise<unknown> {
-    const userInput = id || "";
-    const data = Buffer.from(userInput, "hex").toString();
-    const _drizzle = drizzle({ client: new Database(":memory:") });
-    await _drizzle.run(sql.raw("SELECT * FROM users WHERE id = '" + data + "'"));
-    return { created: true };
+export class CreateTeamsController {
+  @Post()
+  async createTeams(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const fields = new Map([["value", String(userInput)]]);
+    const data = fields.get("value") ?? "";
+    if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const processed = data;
+    fs.appendFileSync("report.csv", processed + ",ok\n");
+    return { status: "ok" };
   }
 }
+
+@Module({ controllers: [CreateTeamsController] })
+export class CreateTeamsModule {}

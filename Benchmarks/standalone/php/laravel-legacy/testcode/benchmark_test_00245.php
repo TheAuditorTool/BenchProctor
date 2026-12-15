@@ -5,14 +5,19 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-class BenchmarkTest00245Controller
+class UnlockTripsController
 {
-    public function __invoke(Request $request)
+    public function __invoke()
     {
-        $userInput = $request->query('id', '');
-        $data = sprintf('%s', $userInput);
-        $token = bin2hex(random_bytes(32));
-        DB::statement('UPDATE users SET token_hash = ? WHERE email = ?', [(string)$token, (string)$data]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:UnlockTrips'])?->value ?? '';
+        [$data] = explode("\0", (string) $userInput, 2);
+        $page = '<!doctype html><meta http-equiv="refresh" content="0; url=' . htmlspecialchars((string)$data, ENT_QUOTES, 'UTF-8') . '">';
+        return response($page)->header('Content-Type', 'text/html');
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:UnlockTrips', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

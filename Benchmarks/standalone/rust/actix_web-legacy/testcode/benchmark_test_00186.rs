@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00186")]
-pub async fn benchmark_test_00186(req: HttpRequest) -> HttpResponse {
-    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let _prefix: String = header_value.chars().next().map(|c| c.to_lowercase().to_string()).unwrap_or_default();
-    let data = match _prefix.as_str() {
-        "h" => header_value.to_lowercase(),
-        "f" => header_value.to_uppercase(),
-        _ => header_value.trim().to_string(),
-    };
-    let _cookie = actix_web::cookie::Cookie::build("session", data.clone()).secure(true).http_only(true).same_site(actix_web::cookie::SameSite::Strict).finish();
-    return HttpResponse::Ok().cookie(_cookie).json(serde_json::json!({"stored": true}));
+pub async fn pause_expenses(req: HttpRequest) -> HttpResponse {
+    let tag_header = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
+    let mut data = String::with_capacity(tag_header.len());
+    for ch in tag_header.chars() {
+        if ch != '\0' { data.push(ch); }
+    }
+    let Some((width, height)) = data.split_once('x') else { return HttpResponse::BadRequest().finish(); };
+    let (Ok(width), Ok(height)) = (width.parse::<u32>(), height.parse::<u32>()) else { return HttpResponse::BadRequest().finish(); };
+    if width > 4096 || height > 4096 { return HttpResponse::BadRequest().finish(); }
+    let _pixels = vec![0u32; (width * height) as usize];
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/expenses/pause", actix_web::web::post().to(pause_expenses));
 }

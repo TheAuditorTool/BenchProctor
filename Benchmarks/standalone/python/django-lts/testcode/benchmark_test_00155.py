@@ -1,14 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import yaml
+import shutil
+import jsonschema
 
 
-def BenchmarkTest00155(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    pending = list(str(ua_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    parsed = yaml.safe_load(data)
-    return JsonResponse({'parsed': str(parsed)}, status=200)
+def confirm_jobs(request):
+    field_value = request.POST.get('field', '')
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    options = {'value': '', 'mode': 'plain'} | {'value': field_value}
+    data = options['value']
+    tool = shutil.which(str(data))
+    if tool is None:
+        return JsonResponse({'error': 'tool not installed'}, status=404)
+    name = tool.rsplit('/', 1)[-1]
+    return JsonResponse({'tool': name}, status=200)

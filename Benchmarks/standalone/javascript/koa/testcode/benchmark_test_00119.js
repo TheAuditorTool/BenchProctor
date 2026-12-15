@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const https = require("https");
+const fs = require("fs");
+const path = require("path");
+const joi = require("joi");
 
-const BenchmarkTest00119 = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const requested = boundedVal;
-  if (!Number.isFinite(requested) || requested < 0 || requested > 1048576) { ctx.status = 400; ctx.body = { error: "out of range" }; return; }
-  const buf = Buffer.alloc(requested + 1);
-  ctx.body = { allocated: buf.length }; return;
+const publishOrders = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readdirSync("/etc/app/tls/certs").map((name) => fs.readFileSync(path.join("/etc/app/tls/certs", name))) });
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00119 };
+module.exports = { publishOrders };

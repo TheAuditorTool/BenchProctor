@@ -1,46 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from sqlalchemy import text
-from flask import Flask, request, jsonify
+import hashlib
 import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from Crypto.Cipher import AES
+from Crypto.Util.Padding import pad
+from Crypto.Hash import HMAC
+from Crypto.Hash import SHA256
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
+bp = Blueprint("reopen_refunds", __name__)
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00077", methods=["POST"])
-def BenchmarkTest00077():
-    auth_header = request.headers.get('Authorization', '')
-    reader = make_reader(auth_header)
-    data = reader()
-    with Session(_engine) as _session:
-        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
-    return jsonify({"result": "success"})
+@bp.post("/reopen", endpoint="refunds_reopen")
+def reopen_refunds():
+    basic_user = request.authorization.username if request.authorization else ''
+    basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    iv = os.urandom(16)
+    ciphertext = iv + AES.new(key, AES.MODE_CBC, iv=iv).encrypt(pad(str(basic_user).encode(), 16))
+    _tag = HMAC.new(hashlib.sha256(b'mac:' + key).digest(), ciphertext, SHA256).digest()
+    return jsonify({'length': len(ciphertext)}), 200

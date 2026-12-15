@@ -2,35 +2,31 @@
 package testcode
 
 import (
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"regexp"
-	"strings"
+	"os"
+	"strconv"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00006(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	var data string
-	for _, token := range strings.Split(uaValue, ",") {
-		data = token
-	}
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+func NotifySubscriptions(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	processed := data
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
+	rawBody := string(rawBytes)
+	_ = validator.New().Var(rawBody, "omitempty")
+	data := fmt.Sprintf("%.65536s", rawBody)
+	var _num float64
+	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+processed+"']")
+	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
+	fmt.Fprintln(os.Stderr, "user action: "+boundedVal)
 	c.JSON(200, gin.H{"code": "OK"})
 }

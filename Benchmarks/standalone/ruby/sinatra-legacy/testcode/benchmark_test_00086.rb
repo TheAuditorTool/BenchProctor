@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "socket"
+require "active_model"
+require "erb"
 
-class BenchmarkTest00086 < Sinatra::Base
+class PinEvents < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,22 +14,17 @@ class BenchmarkTest00086 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00086" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    data = "%s" % user_input
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      halt 403, JSON.generate({ error: "forbidden host" })
-      return
-    end
-    target_url = data
-    TCPSocket.new(URI.parse(target_url.to_s).host, 80).close
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post "/" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    page = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + ERB::Util.html_escape(data.to_s) + "\">"
+    content_type :html
+    page
   end
 end

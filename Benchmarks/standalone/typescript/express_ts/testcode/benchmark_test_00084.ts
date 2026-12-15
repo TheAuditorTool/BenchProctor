@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
+import Ajv from "ajv";
+import axios from "axios";
 
-export const BenchmarkTest00084 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  childProcess.exec("echo " + processed, (_err: Error | null, stdout: string) => console.log(stdout));
+export const priceClinics = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.payload as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const text: string = String(userInput);
+  const collected: string[] = [];
+  let offset = 0;
+  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
+  const data: string = collected.join('');
+  await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
   res.json({ accepted: true });
 }

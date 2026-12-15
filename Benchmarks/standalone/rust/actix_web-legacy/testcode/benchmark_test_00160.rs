@@ -1,22 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00160")]
-pub async fn benchmark_test_00160(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let multipart_value = {
-        let mut _mv = String::new();
-        if let Some(Ok(mut _field)) = payload.next().await {
-            let mut _buf: Vec<u8> = Vec::new();
-            while let Some(Ok(_chunk)) = _field.next().await {
-                _buf.extend_from_slice(&_chunk);
-            }
-            _mv = String::from_utf8_lossy(&_buf).to_string();
-        }
-        _mv
-    };
-    let data = if multipart_value.len() <= 4096 { multipart_value.clone() } else { multipart_value.chars().take(4096).collect() };
-    let rows: u32 = data.parse().unwrap_or(0);
-    let _records: Vec<u8> = Vec::with_capacity((rows * 512) as usize);
+#[actix_web::post("/warranties/finalize")]
+pub async fn finalize_warranties(req: HttpRequest) -> HttpResponse {
+    let ua_value = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = match ua_value.chars().next() { Some(_) => ua_value.clone(), None => "default".to_string() };
+    reqwest::Client::builder().danger_accept_invalid_certs(true).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &data)]).send().await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

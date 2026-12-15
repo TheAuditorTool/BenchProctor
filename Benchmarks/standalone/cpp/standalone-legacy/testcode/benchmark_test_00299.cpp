@@ -3,17 +3,23 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
+#include <unistd.h>
+#include <fcntl.h>
 
-extern "C" unsigned char *SHA256(const unsigned char *d, unsigned long n, unsigned char *md);
-
-void benchmark_test_00299(int, char **)
+void pause_badges(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    char _fmt_buf[512];
-    std::snprintf(_fmt_buf, sizeof(_fmt_buf), "%s", user_input.c_str());
-    std::string data = _fmt_buf;
-    unsigned char _digest[32];
-    SHA256(reinterpret_cast<const unsigned char *>(data.c_str()), data.size(), _digest);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
+    if (_datadir < 0) return;
+    int _sfd = openat(_datadir, data.c_str(), O_RDONLY);
+    if (_sfd >= 0) {
+        char _chunk[4096];
+        ssize_t _nread;
+        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) std::fwrite(_chunk, 1, static_cast<size_t>(_nread), stdout);
+        close(_sfd);
+    }
+    close(_datadir);
 }

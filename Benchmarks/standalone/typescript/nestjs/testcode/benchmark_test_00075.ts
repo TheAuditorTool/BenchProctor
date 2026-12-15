@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import { Body, Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,16 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00075")
-  async BenchmarkTest00075(@Headers("origin") origin: string): Promise<unknown> {
-    const userInput = origin || "";
-    const payload = { get value() { return userInput; } };
-    const data = payload.value;
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
+export class SummarizeRefundsController {
+  @RequestMapping({ path: "refunds/summarize", method: RequestMethod.POST })
+  async summarizeRefunds(@Body("item") item: { value?: string }, @Req() req: Request): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const userInput = joi.string().validate(requestValue).value;
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (e) { data = userInput; }
+    Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
     return { created: true };
   }
 }

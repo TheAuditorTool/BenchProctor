@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class BenchmarkTest00127 < Sinatra::Base
+class ArchiveJobs < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,16 +13,16 @@ class BenchmarkTest00127 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00127" do
-    user_input = request.body.read
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    hasher = OpenSSL::Digest.new("SHA256")
+  post Mustermann.new("/jobs/archive") do
+    user_input = params[:multipart_field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    options = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = options["value"]
+    hasher = OpenSSL::Digest.new("SHA3-256")
     hasher.update(data.to_s)
     digest = hasher.hexdigest
     content_type :json

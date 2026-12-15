@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { PrismaClient } from "@prisma/client";
-import { PrismaPg } from "@prisma/adapter-pg";
+import * as zod from "zod";
 
-export const BenchmarkTest00177 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.params.id as string) || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const _coerced = parseInt(String(data), 10);
-  const parsedId = _coerced;
-  const _prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
-  await _prisma.$executeRawUnsafe("UPDATE users SET locked = 0 WHERE name = '" + parsedId + "'");
+export const archivePickups = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = payload.value;
+  await fetch(String(data), { redirect: "manual" });
   res.json({ accepted: true });
 }

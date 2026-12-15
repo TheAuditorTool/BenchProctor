@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00085 < Sinatra::Base
+class RestoreTrips < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,19 +12,16 @@ class BenchmarkTest00085 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00085" do
+  post "/" do
     user_input = request.body.read
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    RubyVM::InstructionSequence.compile(data.to_s).eval
+    Rack::Utils.build_query("value" => user_input.to_s)
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    response.add_header("set-cookie", Rack::Utils.set_cookie_header("__Secure-session", { value: data, secure: true, httponly: true, same_site: :strict }))
     content_type :json
     JSON.generate({ status: "ok" })
   end

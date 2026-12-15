@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00324 < Sinatra::Base
+class SubmitShifts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,22 +12,14 @@ class BenchmarkTest00324 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00324" do
-    user_input = request.cookies["session_token"].to_s
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    content = File.read("/var/app/data/" + processed)
-    content_type :json
-    JSON.generate({ content: content })
+  post Mustermann.new("/shifts/submit") do
+    user_input = params[:q].to_s
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    headers["Refresh"] = "0; url=" + data.to_s
+    halt 200
   end
 end

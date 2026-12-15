@@ -1,44 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from sqlalchemy import text
-from flask import Flask, request, jsonify
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+from flask import Blueprint, request, jsonify
+import re
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
+bp = Blueprint("batch_branches", __name__)
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00109", methods=["POST"])
-def BenchmarkTest00109():
-    ua_value = request.headers.get('User-Agent', '')
-    if ua_value:
-        data = ua_value
-    else:
-        data = ''
-    with Session(_engine) as _session:
-        _session.query(User).from_statement(text('SELECT * FROM users WHERE id = :id').bindparams(id=data)).all()
+@bp.post("/batch", endpoint="branches_batch")
+def batch_branches():
+    accept_value = request.headers.get('Accept', '')
+    data = str(accept_value)[:1048576]
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    exec(str(processed))
     return jsonify({"result": "success"})

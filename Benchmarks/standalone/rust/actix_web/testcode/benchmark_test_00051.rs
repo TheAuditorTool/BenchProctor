@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00051")]
-pub async fn benchmark_test_00051(req: HttpRequest) -> HttpResponse {
-    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let captured = header_value.clone();
-    let reader = move || captured.trim().to_string();
-    let data = reader();
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        let _ = _ldap.search("ou=people,dc=example,dc=com", ldap3::Scope::Subtree, &format!("(mail={})", data), vec!["uid", "cn"]).await;
-        let _ = _ldap.unbind().await;
-    }
+pub async fn rank_clinics(req: HttpRequest) -> HttpResponse {
+    let cookie_value = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
+    struct FormData { payload: String, received_bytes: usize }
+    fn accepted(form: FormData) -> String { if form.received_bytes > 1_048_576 { String::new() } else { form.payload } }
+    let data = accepted(FormData { received_bytes: cookie_value.len(), payload: cookie_value.clone() });
+    #[derive(serde::Deserialize, Default)]
+    struct ShippingAddress { city: String }
+    #[derive(serde::Deserialize)]
+    struct ShippingProfile { address: Option<ShippingAddress> }
+    let Ok(profile) = serde_json::from_str::<ShippingProfile>(&data) else { return HttpResponse::BadRequest().finish(); };
+    let city = profile.address.unwrap_or_default().city;
+    if city.is_empty() { return HttpResponse::BadRequest().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

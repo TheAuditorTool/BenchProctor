@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as crypto from "crypto";
+import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as childProcess from "child_process";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,14 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("benefits")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00041")
-  async BenchmarkTest00041(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    const data = `${userInput}`;
-    const token = crypto.randomBytes(16).toString("hex");
-    return { token, label: String(data) };
+export class SplitBenefitsController {
+  @RequestMapping({ path: "split", method: RequestMethod.POST })
+  async splitBenefits(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const _raw = userInput;
+    const data = (_raw && _raw.length > 0) ? _raw : 'default';
+    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+    return { created: true };
   }
 }
+
+@Module({ controllers: [SplitBenefitsController] })
+export class SplitBenefitsModule {}

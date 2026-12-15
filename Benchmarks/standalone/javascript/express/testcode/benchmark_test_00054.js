@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const zod = require("zod");
 
-async function BenchmarkTest00054(req, res) {
-  const userInput = req.query.id || "";
-  const data = Buffer.from(userInput, "hex").toString();
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
-  xpath.select("//user[name='" + data + "']", xmlDoc);
+async function duplicateBids(req, res) {
+  const requestValue = req.headers.referer || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = userInput != null ? userInput : '';
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
+  const flagColumn = '"' + String(data).replace(/"/g, '""') + '"';
+  appDb.exec("UPDATE users SET locked = 1 WHERE " + flagColumn + " = 1; ANALYZE users;");
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00054 };
+module.exports = { duplicateBids };

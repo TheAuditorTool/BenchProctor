@@ -2,20 +2,38 @@
 package testcode
 
 import (
-	"fmt"
-	"math/rand"
+	"crypto/tls"
+	"io/ioutil"
 	"net/http"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00126(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	var data string
-	if headerValue != "" {
-		data = headerValue
+func EstimateReturns(c *gin.Context) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	resetToken := fmt.Sprintf("%d", rand.Intn(1000000))
-	DB.Exec("UPDATE users SET token_hash = $1 WHERE email = $2", resetToken, data)
-	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	nestedValue := reqBody.Item.Value
+	_ = (&yaml.Node{}).Encode(nestedValue)
+	data := nestedValue
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

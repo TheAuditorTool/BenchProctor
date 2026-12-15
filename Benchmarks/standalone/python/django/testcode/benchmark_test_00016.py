@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ldap
-import os
+import numpy as np
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00016(request):
-    user_id = request.GET.get('id', '')
-    if user_id:
-        data = user_id
-    else:
-        data = ''
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return JsonResponse({"saved": True})
+def list_returns(request):
+    cookie_value = request.COOKIES.get('session_token', '')
+    cookie_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cookie_value})['value']
+    data = cookie_value if cookie_value else 'default'
+    quantities = [int(q) for q in str(data).split(',')]
+    total = np.int32(0)
+    try:
+        with np.errstate(over='raise'):
+            for quantity in quantities:
+                total = total + np.int32(quantity)
+    except (FloatingPointError, OverflowError):
+        return JsonResponse({'error': 'total too large'}, status=400)
+    return JsonResponse({'total': int(total)}, status=200)

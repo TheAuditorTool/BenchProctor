@@ -6,20 +6,18 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00057', methods: ['POST'])]
-class BenchmarkTest00057Controller
+#[Route(name: 'registrations_', path: '/registrations')]
+class DuplicateRegistrationsController
 {
-    public function __invoke(Request $request)
+    #[Route('/duplicate', methods: ['POST'])]
+    public function duplicateRegistrations(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $userInput = $request->getContent();
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
         $processed = $data;
-        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
-        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
-        ldap_bind($ldap, getenv('LDAP_BIND_DN'), getenv('LDAP_BIND_PASS'));
-        $entries = ldap_search($ldap, 'ou=people,dc=example,dc=com', '(uid=' . $processed . ')');
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$processed . "\n", FILE_APPEND);
         return new JsonResponse(["committed" => true]);
     }
 }

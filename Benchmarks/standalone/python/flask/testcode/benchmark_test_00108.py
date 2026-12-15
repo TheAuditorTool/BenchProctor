@@ -1,31 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from http.cookies import SimpleCookie
-from flask import Flask, make_response
+from flask import Response
+import re
 from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+
+def notify_expenses():
+    header_value = request.headers.get('X-Custom-Header', '')
+    header_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': header_value})['value']
+    reader = make_reader(header_value)
+    data = reader()
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    return Response('name,status\r\n' + str(processed) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00108", methods=["POST"])
-def BenchmarkTest00108():
-    raw_body = request.get_data(as_text=True)
-    cookie = SimpleCookie()
-    cookie['session'] = str(raw_body)
-    cookie['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers.add('Set-Cookie', cookie['session'].OutputString())
-    return resp
+def init_app(app):
+    app.add_url_rule("/expenses/notify", view_func=notify_expenses, methods=["POST"])

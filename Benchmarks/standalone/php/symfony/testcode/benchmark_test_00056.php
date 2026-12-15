@@ -6,17 +6,22 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00056', methods: ['POST'])]
-class BenchmarkTest00056Controller
+#[Route(name: 'jobs_', path: '/jobs')]
+class LockJobsController
 {
-    public function __invoke(Request $request)
+    #[Route('/lock', methods: ['POST'])]
+    public function lockJobs(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        if (!in_array((string)$data, ['ls', 'cat', 'date', 'whoami'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $allowedBin = (string)$data;
-        exec('tar -czf /tmp/backup.tgz -- ' . (string)$allowedBin);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $parsedBool = $_coerced;
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $parsedBool . "']/email)");
+        return new JsonResponse(['email' => $email], 200);
     }
 }

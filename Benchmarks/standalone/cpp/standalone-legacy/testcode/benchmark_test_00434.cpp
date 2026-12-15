@@ -1,26 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
+#include <cstdio>
 #include <cstring>
-#include <unistd.h>
-#include <sys/socket.h>
-#include <netdb.h>
+#include <memory>
 
-void benchmark_test_00434(int, char **)
+void extend_installments(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_REFERER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string user_input;
+    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), _fp)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
+        }
+        std::fclose(_fp);
+    }
     std::string data;
-    try { data = user_input; } catch (...) { data.clear(); }
-    struct addrinfo _hints;
-    std::memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    struct addrinfo *_res = nullptr;
-    if (getaddrinfo(data.c_str(), "80", &_hints, &_res) == 0 && _res) {
-        int _sock = socket(_res->ai_family, _res->ai_socktype, _res->ai_protocol);
-        if (_sock >= 0) { connect(_sock, _res->ai_addr, _res->ai_addrlen); close(_sock); }
-        freeaddrinfo(_res);
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    std::string::size_type _start = 0;
+    while (_start <= data.size()) {
+        std::string::size_type _end = data.find(',', _start);
+        if (_end == std::string::npos) _end = data.size();
+        std::unique_ptr<char[]> _item(new char[_end - _start + 1]);
+        std::memcpy(_item.get(), data.data() + _start, _end - _start);
+        _item[_end - _start] = '\0';
+        _start = _end + 1;
+        if (_item[0] == '\0') continue;
+        std::cout << _item.get() << std::endl;
     }
 }

@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const joi = require("joi");
 
-const BenchmarkTest00124 = async (ctx) => {
-  const userInput = (ctx.request.files && ctx.request.files.file && ctx.request.files.file.name) || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const { quota } = planQuotas.get(String(data));
-  ctx.body = { quota }; return;
+const lockTimesheets = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const _desKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  crypto.createCipheriv("des-ede3-ecb", _desKey, null).update(String(data));
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00124 };
+module.exports = { lockTimesheets };

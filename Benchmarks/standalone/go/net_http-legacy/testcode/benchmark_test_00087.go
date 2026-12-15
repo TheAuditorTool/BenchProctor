@@ -2,33 +2,38 @@
 package testcode
 
 import (
-	"encoding/json"
+	"fmt"
 	"net/http"
-	"net/url"
-	"regexp"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00087(w http.ResponseWriter, r *http.Request) {
+type UpdateDriversHandler struct{}
+
+func (UpdateDriversHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	_, header, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	jsonValue := reqBody.Payload
-	trimField := func(v string) string { return strings.TrimSpace(v) }
-	data := trimField(jsonValue)
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	uploadName := header.Filename
+	_ = (&yaml.Node{}).Encode(uploadName)
+	data := strings.Join(strings.FieldsFunc(uploadName, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
+	rows, err := DB.Query(query)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	targetUrl := data
-	http.RedirectHandler(targetUrl, http.StatusFound).ServeHTTP(w, r)
+	defer rows.Close()
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerUpdateDrivers(serveMux *http.ServeMux) {
+	serveMux.Handle("/drivers/update", UpdateDriversHandler{})
 }

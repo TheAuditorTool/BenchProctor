@@ -2,22 +2,23 @@
 require "json"
 require "uri"
 require "openssl"
+require "csv"
 
-class BenchmarkTest00019Controller < ApplicationController
+class RestoreReceiptsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00019
-    user_input = request.user_agent.to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    return render json: { error: "not found" }, status: 404 if plan.nil?
-    limit = plan.fetch(:requests)
-    render json: { requests: limit }
+  def restore_receipts
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    cell = data.to_s
+    cell = "'" + cell if cell.start_with?("=", "+", "-", "@", "\t", "\r")
+    CSV.open("/var/data/output.csv", "a") { |csv| csv << [cell, "data"] }
+    render json: { status: "ok" }
   end
 end

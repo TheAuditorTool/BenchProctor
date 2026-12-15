@@ -1,27 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::extract::Form;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn benchmark_test_00239(body: Bytes) -> impl IntoResponse {
-    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", graphql_var).ok();
-    fn _schema_check(v: &str) -> Result<(), validator::ValidationError> {
-        static _RE_SCHEMA: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
-        if _RE_SCHEMA.is_match(v) { Ok(()) } else { Err(validator::ValidationError::new("schema")) }
-    }
-    #[derive(validator::Validate)]
-    struct _SchemaInput<'a> { #[validate(custom(function = "_schema_check"))] value: &'a str }
-    use validator::Validate;
-    if (_SchemaInput { value: &data }).validate().is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let processed = data.clone();
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        let _ = _ldap.search("ou=people,dc=example,dc=com", ldap3::Scope::Subtree, &format!("(mail={})", processed), vec!["uid", "cn"]).await;
-        let _ = _ldap.unbind().await;
-    }
+pub async fn extend_facilities() -> impl IntoResponse {
+    let stored_value = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:extend_facilities'");
+    let _bounded = stored_value.parse::<i64>().unwrap_or(0).clamp(0, 2147483647);
+    let processed = _bounded.to_string();
+    let rows: u32 = processed.parse().unwrap_or(0);
+    if rows > 4096 { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let _records: Vec<u8> = Vec::with_capacity((rows * 512) as usize);
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub async fn store_extend_facilities(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let draft = form.get("draft").cloned().unwrap_or_default();
+    let Ok(drafts) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if drafts.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:extend_facilities", draft]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    (StatusCode::OK, Json(serde_json::json!({"saved": true}))).into_response()
 }

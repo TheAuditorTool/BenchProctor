@@ -1,26 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Flask, request, jsonify
+from flask import request, jsonify
+from sqlalchemy import text
+from pydantic import create_model
+import os
+from sqlalchemy import create_engine
 
 
-app = Flask(__name__)
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00079", methods=["POST"])
-def BenchmarkTest00079():
-    referer_value = request.headers.get('Referer', '')
-    data = '{}'.format(referer_value)
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
-    return jsonify({"result": "success"})
+def rate_assets():
+    accept_value = request.headers.get('Accept', '')
+    accept_value = create_model('_RequestModel', value=(str | None, None))(value=accept_value).value
+    parts = str(accept_value).split(',')
+    data = ' '.join(parts)
+    try:
+        _coerced = int(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    processed = _coerced
+    with _engine.connect() as conn:
+        row = conn.scalar(text('SELECT * FROM users WHERE id = ' + str(processed)))
+    return jsonify({'found': row is not None}), 200

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
+import * as jsonwebtoken from "jsonwebtoken";
 
-export const BenchmarkTest00085 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body.field as string) || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  crypto.createHash("md5").update(data).digest("hex");
-  res.json({ accepted: true });
+export const priceProjects = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
+  const chunks: string[] = [];
+  chunks.push(String(userInput));
+  const data = chunks.join("");
+  const claims = jsonwebtoken.decode(String(data));
+  res.json({ sub: claims && claims.sub }); return;
 }

@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as fs from "fs";
 import * as nodeUtil from "util";
+import { NextFunction, Router } from "express";
 
-export const BenchmarkTest00160 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.params.id as string) || "";
+const pinCarts = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["x-forwarded-host"] as string) || "";
   const data = nodeUtil.format("%s", userInput);
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  eval(processed);
-  res.json({ accepted: true });
+  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
+  fs.appendFileSync("report.csv", '"' + cell.replace(/"/g, '""') + '",ok\n');
+  res.json({ status: "ok" });
 }
+
+const router = Router();
+router.post("/pin", (req: Request, res: Response, next: NextFunction): void => { pinCarts(req, res).catch(next); });
+export default router;

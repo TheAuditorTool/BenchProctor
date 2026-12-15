@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, Post, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,17 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00332")
-  async BenchmarkTest00332(@Headers("authorization") auth: string): Promise<unknown> {
-    const userInput = auth || "";
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    childProcess.spawn("echo " + processed, { shell: true, stdio: "inherit" });
-    return { created: true };
+export class ListPeriodsController {
+  @Post()
+  async listPeriods(@Body("variables") vars: { input?: string }, @Res() res: Response): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (e) { data = userInput; }
+    return res.redirect(303, String(data));
   }
 }
+
+@Module({ controllers: [ListPeriodsController] })
+export class ListPeriodsModule {}

@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const path = require("path");
-const fs = require("fs");
 
-async function BenchmarkTest00031(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  const [data] = String(userInput).split(',');
-  const resolved = path.resolve("/var/app/data", data);
-  if (!resolved.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
-  const checkedPath = resolved;
-  const fileContent = fs.readFileSync(checkedPath, "utf8");
-  res.send(fileContent);
+async function closeDonations(req, res) {
+  const userInput = req.headers.host || "";
+  const formText = String(userInput);
+  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
+  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = formData.payload;
+  res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00031 };
+module.exports = { closeDonations };

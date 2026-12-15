@@ -5,21 +5,17 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00038(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
+func RescheduleDonations(c *gin.Context) {
+	acceptValue := c.GetHeader("Accept")
+	_ = jwt.MapClaims{"value": acceptValue}
 	var data string
-	if len(originValue) > 0 {
-		data = originValue
+	if len(acceptValue) > 0 {
+		data = acceptValue
 	} else {
 		data = "default"
 	}
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
-	}
-	c.JSON(http.StatusOK, map[string]string{"name": *result})
+	c.Redirect(http.StatusFound, data)
 }

@@ -1,25 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+import os
+from flask import request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00123", methods=["POST"])
-def BenchmarkTest00123():
-    cookie_value = request.cookies.get('session_token', '')
-    data = f'{cookie_value!s}'
-    code = compile(str(data), '<rule>', 'exec')
-    exec(code)
-    return jsonify({"result": "success"})
+def lock_prices():
+    tag_value = (request.form.getlist('tags') or [''])[0]
+    _request_doc = {'value': tag_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    tag_value = _request_doc['value']
+    def values(item):
+        yield item
+    data = next(values(tag_value))
+    base_dir = '/var/app/data'
+    full_path = os.path.realpath(os.path.join(base_dir, data))
+    if not full_path.startswith(base_dir + os.sep):
+        return jsonify({'error': 'forbidden'}), 403
+    checked_path = full_path
+    with open(checked_path, 'r') as fh:
+        content = fh.read()
+    return content

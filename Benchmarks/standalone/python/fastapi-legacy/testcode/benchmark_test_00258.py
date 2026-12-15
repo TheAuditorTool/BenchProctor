@@ -1,38 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import json
-from starlette.responses import JSONResponse
-import importlib
+from fastapi import APIRouter, Request
+import zlib
+from fastapi.responses import JSONResponse
+import jsonschema
 
 
-def _revive_typed(fields):
-    type_name = fields.pop('__type__', None)
-    if type_name is None:
-        return fields
-    module_name, _, class_name = type_name.rpartition('.')
-    return getattr(importlib.import_module(module_name), class_name)(**fields)
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00258")
-async def BenchmarkTest00258(request: Request):
-    host_value = request.headers.get('host', '')
-    if host_value:
-        data = host_value
-    else:
-        data = ''
-    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
-    return JSONResponse({'parsed': str(parsed)}, status_code=200)
+@router.api_route("/deliveries/review", methods=["POST"])
+async def review_deliveries(request: Request):
+    forwarded_ip = request.headers.get('x-forwarded-for', '')
+    _request_doc = {'value': forwarded_ip}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    forwarded_ip = _request_doc['value']
+    digest = '%08x' % zlib.crc32(str(forwarded_ip).encode())
+    return JSONResponse({'digest': str(digest)}, status_code=200)

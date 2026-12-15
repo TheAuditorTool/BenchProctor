@@ -1,20 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
-from cryptography.hazmat.primitives.ciphers import Cipher
-import os
-import hashlib
+from lxml import etree
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00247(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    pending = list(str(ua_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    algorithm = ARC4(key)
-    encryptor = Cipher(algorithm, mode=None).encryptor()
-    ciphertext = encryptor.update(str(data).encode()) + encryptor.finalize()
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+def split_memberships(request):
+    multipart_value = request.POST.get('multipart_field', '')
+    multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
+    options = {'value': '', 'mode': 'plain'} | {'value': multipart_value}
+    data = options['value']
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    find_user(tree)
+    return JsonResponse({"saved": True})

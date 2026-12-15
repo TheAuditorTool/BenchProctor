@@ -1,31 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import html
+from fastapi.responses import HTMLResponse
+import jsonschema
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00252")
-async def BenchmarkTest00252(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    pending = list(str(raw_body).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    code = compile(str(data), '<rule>', 'exec')
-    exec(code)
-    return {"updated": True}
+@router.post("/plans/unlock")
+async def unlock_plans(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    _request_doc = {'value': xml_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    xml_value = _request_doc['value']
+    data = str(xml_value).replace('\x00', '')
+    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
+    return HTMLResponse(page)

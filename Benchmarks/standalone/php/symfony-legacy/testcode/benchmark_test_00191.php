@@ -4,19 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00191', methods: ['POST'])]
-class BenchmarkTest00191Controller
+class NotifyRatingsController
 {
-    public function __invoke(Request $request)
+    public function notifyRatings(Request $request)
     {
         $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        exec('tar -czf /tmp/backup.tgz -- ' . (string)$processed);
-        return new JsonResponse(["committed" => true]);
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        if (!in_array((string)$userInput, ['ls', 'cat', 'date', 'whoami'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $allowedBin = (string)$userInput;
+        $pipes = [];
+        $lookup = proc_open('getent hosts -- ' . (string)$allowedBin, [1 => ['pipe', 'w']], $pipes);
+        $hosts = stream_get_contents($pipes[1]);
+        proc_close($lookup);
+        return new JsonResponse(['hosts' => $hosts], 200);
     }
 }

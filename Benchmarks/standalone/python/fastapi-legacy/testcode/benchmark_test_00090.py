@@ -1,31 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import markdown
-import bleach
-from starlette.responses import HTMLResponse
-from jinja2 import Environment
-from fastapi.responses import JSONResponse
+from fastapi import Request
+import io
+import defusedxml.ElementTree
+from pydantic import BaseModel
+import re
 
 
-app = FastAPI()
+class UserInput(BaseModel):
+    payload: str = ''
 
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00090/{id}")
-async def BenchmarkTest00090(request: Request, id: str):
-    path_value = id
-    data, _sep, _rest = str(path_value).partition('\x00')
-    processed = bleach.clean(markdown.markdown(data))
-    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(processed))
-    return HTMLResponse(page)
+async def rank_receipts(request: Request, req: UserInput):
+    json_value = req.payload
+    data = re.fullmatch(r'(.*)', str(json_value), re.DOTALL).group(1)
+    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
+        element.clear()
+    return {"updated": True}

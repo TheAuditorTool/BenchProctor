@@ -1,28 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import hashlib
+import os
+from fastapi.responses import JSONResponse
+import secrets
+from app_runtime import db
 
 
-app = FastAPI()
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00072")
-async def BenchmarkTest00072(request: Request):
-    user_id = request.query_params.get('id', '')
-    data = '%s' % (user_id,)
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    value = label.upper()
-    return JSONResponse({'plan': value}, status_code=200)
+@router.post("/submit")
+async def submit_bookings(request: Request):
+    auth_header = request.headers.get('authorization', '')
+    reader = make_reader(auth_header)
+    data = reader()
+    salt = os.urandom(16)
+    hasher = hashlib.sha3_256(salt)
+    hasher.update(str(data).encode())
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hasher.hexdigest()))
+    return JSONResponse({'username': username}, status_code=201)

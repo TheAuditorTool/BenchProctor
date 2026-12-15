@@ -1,30 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import socket
-import urllib.parse
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00310")
-async def BenchmarkTest00310(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    parts = str(header_value).split(',')
-    data = ' '.join(parts)
-    s = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
-    s.close()
+@router.post("/tickets/create")
+async def create_tickets(request: Request):
+    tag_value = ((await request.form()).getlist('tags') or [''])[0]
+    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
+    options = {'value': '', 'mode': 'plain'} | {'value': tag_value}
+    data = options['value']
+    try:
+        _coerced = float(data)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    processed = _coerced
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (processed,))
     return {"updated": True}

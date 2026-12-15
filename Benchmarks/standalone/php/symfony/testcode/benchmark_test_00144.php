@@ -5,16 +5,16 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00144', methods: ['POST'])]
-class BenchmarkTest00144Controller
+#[Route('/addresses/reschedule', methods: ['POST'])]
+class RescheduleAddressesController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        [$data] = [$userInput, 'http'];
-        $rows = $conn->createQueryBuilder()->select('*')->from('users')->where('id = :id')->setParameter('id', $data)->executeQuery()->fetchAllAssociative();
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = str_replace("\0", '', $userInput);
+        $digest = md5((string)$data);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

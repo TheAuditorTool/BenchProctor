@@ -3,16 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00107Controller
+class ConfirmMilestonesController
 {
-    public function __invoke(Request $request)
+    public function confirmMilestones(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->input('field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
         $words = preg_split('/\s+/', $userInput);
         $data = implode(' ', $words);
-        $errno = 0; $errstr = '';
-        fsockopen((string) parse_url((string)$data, PHP_URL_HOST), 80, $errno, $errstr, 30);
-        return response()->json(['ok' => 1]);
+        $quantities = array_map('intval', explode(',', (string) $data));
+        $widenedTotal = (float) array_sum($quantities) * 1999;
+        if (abs($widenedTotal) >= PHP_INT_MAX) { return response()->json(['error' => 'quantity too large'], 400); }
+        $orderTotal = (int) $widenedTotal;
+        return response()->json(['order_total_cents' => $orderTotal], 200);
     }
 }

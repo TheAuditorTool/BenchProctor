@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post } from "@nestjs/common";
+import { Controller, Param, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
 import * as crypto from "crypto";
-import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,15 +14,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00042/:id")
-  async BenchmarkTest00042(@Param("id") pathId: string): Promise<unknown> {
+export class PrioritizeVouchersController {
+  @RequestMapping({ path: "vouchers/prioritize/:id", method: RequestMethod.POST })
+  async prioritizeVouchers(@Param("id") pathId: string): Promise<unknown> {
     const userInput = pathId;
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
-    return { created: true };
+    const transform = (v: string): string => v.trim();
+    const data: string = transform(userInput);
+    const digest = await crypto.subtle.digest("SHA-256", Buffer.from(String(data)));
+    return { fingerprint: Buffer.from(digest).toString("hex") };
   }
 }

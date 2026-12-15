@@ -1,30 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import random
-from starlette.responses import JSONResponse
-from app_runtime import db
+from fastapi import APIRouter, Request
+import shutil
+from fastapi.responses import JSONResponse
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00218")
-async def BenchmarkTest00218(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(ua_value)
-    token = random.randbytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.api_route("/categories/duplicate", methods=["POST"])
+async def duplicate_categories(request: Request):
+    host_value = request.headers.get('host', '')
+    data = ' '.join(str(host_value).split())
+    tool = shutil.which(str(data))
+    if tool is not None:
+        name = tool.rsplit('/', 1)[-1]
+        return JSONResponse({'tool': name}, status_code=200)
+    else:
+        return JSONResponse({'error': 'tool not installed'}, status_code=404)
+    return {"updated": True}

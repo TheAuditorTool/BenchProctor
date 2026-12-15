@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Header, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,15 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("claims")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00283")
-  @Header("Content-Type", "text/html")
-  async BenchmarkTest00283(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const userInput = hdr || "";
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    return "<div>" + data + "</div>";
+export class RescheduleClaimsController {
+  @Post("reschedule")
+  async rescheduleClaims(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const text: string = String(userInput);
+    const collected: string[] = [];
+    let offset = 0;
+    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
+    const data: string = collected.join('');
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
+    return { created: true };
   }
 }

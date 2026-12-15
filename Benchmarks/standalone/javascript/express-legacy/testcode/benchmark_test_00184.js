@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
 
-async function BenchmarkTest00184(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  const [data] = String(userInput).split(',');
-  res.set("Content-Type", "text/html; charset=utf-8");
-  res.end("<section>" + data + "</section>"); return;
+async function restorePrices(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00184 };
+module.exports = { restorePrices };

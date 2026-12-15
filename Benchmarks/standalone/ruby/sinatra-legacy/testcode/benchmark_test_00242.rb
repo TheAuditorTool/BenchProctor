@@ -3,8 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "sequel"
 
-class BenchmarkTest00242 < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class PrioritizeCategories < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,21 +16,21 @@ class BenchmarkTest00242 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00242" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    def _normalize_local(v)
-      v.to_s.strip
+  post "/categories/prioritize" do
+    user_input = request.cookies["session_token"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data, = user_input.to_s.partition("\0")
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    data = _normalize_local(user_input)
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    limit = plan.fetch(:requests)
+    processed = data
+    matches = DB[:users].where(Sequel.lit("name = '#{processed}'")).to_a
     content_type :json
-    JSON.generate({ requests: limit })
+    JSON.generate({ matches: matches.size })
   end
 end

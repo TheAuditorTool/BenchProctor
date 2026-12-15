@@ -2,14 +2,16 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
+#include <algorithm>
 
-void benchmark_test_00108(int, char **)
+void create_vendors(int, char **)
 {
-    const char *user_input_env = std::getenv("MULTIPART_FIELD");
+    const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    const char *_found = std::strchr(data.c_str(), '=');
-    if (_found) std::cout << *_found << std::endl;
+    std::string data = user_input.substr(0, 1048576);
+    const char _buf[16] = "fixedcontent12";
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    if (_span > sizeof(_buf)) _span = sizeof(_buf);
+    const char *_eol = std::find(_buf, _buf + _span, '\n');
+    std::cout << (_eol != _buf + _span ? "line" : "fragment") << std::endl;
 }

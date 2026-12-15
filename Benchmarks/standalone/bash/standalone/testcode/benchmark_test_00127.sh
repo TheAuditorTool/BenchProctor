@@ -1,11 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00127() {
-  user_input="$(cat /dev/stdin)"
-  normalize() { local _v="$1"; printf "%s" "$_v" | tr -d "\r\n"; }
-  data=$(normalize "$user_input")
-  printf '%s' "$data" | xmllint --nonet --dropdtd - | xsltproc --nonet /etc/app/order_summary.xsl -
+archive_receipts() {
+  user_input="$HTTP_REFERER"
+  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=$(rstrip "$user_input")
+  staged=$(mktemp /var/app/staging/upload.XXXXXX)
+  echo "data" > "$staged"
+  mv -- "$staged" "/var/app/data/$data"
 }
 
-benchmark_test_00127 "$@"
+archive_receipts "$@"

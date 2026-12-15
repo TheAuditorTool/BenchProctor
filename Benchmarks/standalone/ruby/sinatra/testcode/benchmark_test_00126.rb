@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "active_model"
+require "base64"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class BenchmarkTest00126 < Sinatra::Base
+class TallyPartners < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -15,15 +14,21 @@ class BenchmarkTest00126 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00126" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    DB.execute("SELECT * FROM " + (data =~ /\A\w+\z/ ? data : "users"))
+  post "/" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = Base64.decode64(user_input)
+    target = data.to_s
+    unless target.start_with?("/") && !target.start_with?("//") && !target.include?("\\") && !target.match?(/[\x00-\x20]/)
+      halt 400, JSON.generate({ error: "invalid redirect" })
+      return
+    end
+    processed = target
+    response.redirect(processed, 303)
     content_type :json
     JSON.generate({ status: "ok" })
   end

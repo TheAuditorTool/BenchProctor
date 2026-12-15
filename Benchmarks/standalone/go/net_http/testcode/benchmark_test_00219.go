@@ -3,42 +3,51 @@ package testcode
 
 import (
 	"net/http"
-	"regexp"
 	"strconv"
 	"strings"
 
-	"github.com/go-ldap/ldap/v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00219(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+func ReconcileVouchers(w http.ResponseWriter, r *http.Request) {
+	forwardedHost := r.Header.Get("X-Forwarded-Host")
+	_, _ = bson.Marshal(bson.M{"value": forwardedHost})
+	var data string
+	switch trimmed := strings.TrimSpace(forwardedHost); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
+	default:
+		data = trimmed
+	}
+	ownedRows, ownedErr := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
+	if ownedErr != nil {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	cookieValue := cookieObj.Value
-	data := cookieValue
-	if _, after, ok := strings.Cut(cookieValue, ","); ok {
-		data = after
+	var ownedRecords []string
+	for ownedRows.Next() {
+		var ownedID string
+		if ownedRows.Scan(&ownedID) == nil {
+			ownedRecords = append(ownedRecords, ownedID)
+		}
 	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	ownedRows.Close()
+	position, positionErr := strconv.Atoi(strings.TrimSpace(data))
+	if positionErr != nil || position < 0 || position >= len(ownedRecords) {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	processed := data
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
+	processed := ownedRecords[position]
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	defer ldapConn.Close()
-	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + processed + "))"
-	pagedResult, searchErr := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
-	if searchErr != nil {
-		http.Error(w, searchErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", processed)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerReconcileVouchers(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /vouchers/reconcile", func(w http.ResponseWriter, r *http.Request) { ReconcileVouchers(w, r) })
 }

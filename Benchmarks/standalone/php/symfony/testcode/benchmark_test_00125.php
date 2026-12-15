@@ -3,20 +3,23 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00125', methods: ['POST'])]
-class BenchmarkTest00125Controller
+#[Route('/rewards/merge', methods: ['POST'])]
+class MergeRewardsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        $outbound = new \GuzzleHttp\Psr7\Request('GET', (string)$data);
-        $http = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
-        $upstream = $http->send($outbound);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        $parts = [];
+        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
+        $data = implode(',', $parts);
+        $caption = (string) $request->query->get('caption', '');
+        if ($caption !== '') { return new Response((new \HTMLPurifier())->purify($caption), 200, ['Content-Type' => 'text/html']); }
+        ob_start();
+        printf('<section class="bio">%s</section>', (string)$data);
+        $html = ob_get_clean();
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

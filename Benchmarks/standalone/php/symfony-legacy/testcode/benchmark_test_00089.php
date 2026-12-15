@@ -3,19 +3,19 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00089', methods: ['POST'])]
-class BenchmarkTest00089Controller
+#[Route(name: 'warranties_', path: '/warranties')]
+class ApproveWarrantiesController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route('/approve/{id<.+>}', methods: ['POST'])]
+    public function approveWarranties(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $conn->executeQuery('SELECT * FROM users WHERE id = \'' . $data . '\'');
-        return new JsonResponse(["committed" => true]);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $export = "name,status\r\n" . (string)$data . ",active\r\n";
+        return new Response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
     }
 }

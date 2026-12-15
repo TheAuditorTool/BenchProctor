@@ -1,31 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import random
-from fastapi import Form
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import lxml.html
+from fastapi.responses import HTMLResponse
+import bleach
+from fastapi.responses import JSONResponse
 from app_runtime import db
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def close_suppliers(request: Request):
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:close_suppliers',)) or {'value': ''})['value']
+    data = ' '.join(str(stored_value).split())
+    display_name = request.query_params.get('display_name', '')
+    if display_name:
+        request.session['display_name'] = bleach.clean(display_name)
+    processed = bleach.clean(data)
+    fragment = lxml.html.fragment_fromstring('<div>' + str(processed) + '</div>', create_parent='section')
+    return HTMLResponse(lxml.html.tostring(fragment, encoding='unicode'))
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
+async def store_close_suppliers(request: Request):
+    draft = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:close_suppliers', draft))
+    return JSONResponse({'saved': True}, status_code=200)
 
 
-@app.post("/BenchmarkTest00215")
-async def BenchmarkTest00215(request: Request, field: str = Form('')):
-    field_value = field
-    parts = str(field_value).split(',')
-    data = ' '.join(parts)
-    token = '%032x' % random.SystemRandom().getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+router.add_api_route("/suppliers/close", close_suppliers, methods=["POST"])
+router.add_api_route("/suppliers/close/draft", store_close_suppliers, methods=["POST"])

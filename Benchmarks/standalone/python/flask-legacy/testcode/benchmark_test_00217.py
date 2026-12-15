@@ -1,27 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import secrets
-from flask import Flask, request, jsonify
-from app_runtime import db
+from flask.views import MethodView
+import requests
+from flask import request, jsonify
+from pydantic import create_model
+import contextvars
 
 
-app = Flask(__name__)
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00217", methods=["POST"])
-def BenchmarkTest00217():
-    cookie_value = request.cookies.get('session_token', '')
-    data = '%s' % (cookie_value,)
-    token = secrets.token_hex(32)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'reset': 'sent'}), 200
+class TrackWarehouses(MethodView):
+    def post(self):
+        json_value = (request.get_json(silent=True) or {}).get('payload', '')
+        json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+        _request_value.set(json_value)
+        data = _request_value.get()
+        requests.head(str(data), allow_redirects=False, timeout=5)
+        return jsonify({"result": "success"})

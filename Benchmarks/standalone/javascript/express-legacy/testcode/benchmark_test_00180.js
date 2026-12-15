@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const isoDompurify = require("isomorphic-dompurify");
 
-async function BenchmarkTest00180(req, res) {
-  const userInput = req.headers["x-forwarded-for"] || "";
-  const data = `${userInput}`;
-  const _clean = isoDompurify.sanitize(data);
-  const processed = _clean;
-  res.set("Content-Type", "text/html; charset=utf-8");
-  res.end("<section>" + processed + "</section>"); return;
+async function extendProposals(req, res) {
+  const userInput = req.headers.authorization || "";
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const userDb = drizzle(appDb);
+  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
+  res.json({ name: userRow ? userRow.name : null }); return;
 }
 
-module.exports = { BenchmarkTest00180 };
+module.exports = extendProposals;

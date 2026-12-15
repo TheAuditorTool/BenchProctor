@@ -2,21 +2,22 @@
 package testcode
 
 import (
-	"net/http"
-	"regexp"
+	"context"
+	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00296(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	data := strings.ReplaceAll(forwardedIP, "\x00", "")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	processed := data
-	c.Set("data", processed)
+func ApprovePortfolios(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	data, _ := strings.CutPrefix(authHeader, "\ufeff")
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
+	output, _ := cmd.CombinedOutput()
+	c.Data(200, "text/plain", output)
 }

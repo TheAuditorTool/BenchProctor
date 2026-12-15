@@ -1,12 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const joi = require("joi");
 
-async function BenchmarkTest00247(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  crypto.createHash("sha256").update(data).digest("hex");
-  res.json({ done: true });
+async function tallyVouchers(req, res) {
+  const userInput = req.headers.referer || "";
+  const pageParam = String(req.query.page ?? "1");
+  const _pageSchema = joi.string().pattern(/^[0-9]{1,4}$/).required();
+  const { error: _pageError, value: _pageValue } = _pageSchema.validate(pageParam);
+  if (_pageError) { res.status(400).json({ error: "invalid page" }); return; }
+  const pageNumber = _pageValue;
+  res.set("X-Page", pageNumber);
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const userNode = xpath.select1("//user[name='" + userInput + "']", usersDoc);
+  res.json({ found: Boolean(userNode) }); return;
 }
 
-module.exports = { BenchmarkTest00247 };
+module.exports = { tallyVouchers };

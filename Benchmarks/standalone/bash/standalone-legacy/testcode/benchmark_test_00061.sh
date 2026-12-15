@@ -1,12 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00061() {
-  user_input="$HTTP_HOST"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=`make_reader`
-  ldapsearch -x -b "dc=example,dc=com" "uid=$data"
+suspend_coupons() {
+  user_input="`cat /dev/stdin`"
+  data=""
+  data+="${user_input}"
+  _schema_re='^[a-zA-Z0-9 #%._-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  processed="$data"
+  ldapcompare -x "uid=$processed,ou=people,dc=example,dc=com" "accountStatus:active"
 }
 
-benchmark_test_00061 "$@"
+suspend_coupons "$@"

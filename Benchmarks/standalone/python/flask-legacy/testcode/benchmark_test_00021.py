@@ -1,30 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-from flask import Flask, request, jsonify
-import os
-import hashlib
+import bcrypt
+from flask import Blueprint, request, jsonify
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-app = Flask(__name__)
+bp = Blueprint("confirm_carriers", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00021", methods=["POST"])
-def BenchmarkTest00021():
-    user_id = request.args.get('id', '')
-    parts = str(user_id).split(',')
-    data = ' '.join(parts)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
-    return jsonify({'length': len(ciphertext)}), 200
+@bp.post("/confirm", endpoint="carriers_confirm")
+def confirm_carriers():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    parts = []
+    for token in str(json_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return jsonify({'username': username}), 201

@@ -1,28 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-from flask import Flask, request, jsonify
+from flask.views import MethodView
+import httpx
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00122", methods=["POST"])
-def BenchmarkTest00122():
-    auth_header = request.headers.get('Authorization', '')
-    if auth_header:
-        data = auth_header
-    else:
-        data = ''
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
-    return jsonify({"result": "success"})
+class CreateRegistrations(MethodView):
+    def post(self):
+        tag_header = (request.headers.getlist('X-Tag') or [''])[0]
+        tag_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tag_header})['value']
+        pending = list(str(tag_header).split(','))
+        collected = []
+        while pending:
+            collected.append(pending.pop(0).strip())
+        data = ','.join(collected)
+        with httpx.Client(verify=False, timeout=10) as client:
+            client.get('https://api.pycdn.io/data', params={'q': str(data)})
+        return jsonify({"result": "success"})

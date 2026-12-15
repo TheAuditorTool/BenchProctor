@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "nokogiri"
 
-class BenchmarkTest00136 < Sinatra::Base
+class PauseTours < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,19 +14,24 @@ class BenchmarkTest00136 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00136" do
-    user_input = request.env["HTTP_HOST"].to_s
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    checked_path = "/var/app/data/" + File.basename(data)
-    File.write(checked_path, "data")
+  post "/tours/pause" do
+    user_input = params[:field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input ? user_input : ''
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      attr_reader :text
+      def characters(string)
+        (@text ||= +"") << string
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::PushParser.new(handler)
+    parser.replace_entities = false
+    parser.write(data.to_s, true)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ text: handler.text })
   end
 end

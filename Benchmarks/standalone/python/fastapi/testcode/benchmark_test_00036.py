@@ -1,38 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import urllib.request
+from fastapi import APIRouter, Request
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
+from app_runtime import db
 
 
-class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+class UserInput(BaseModel):
+    payload: str = ''
+
+router = APIRouter()
 
 
-urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
-
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def confirm_positions(request: Request, req: UserInput):
+    json_value = req.payload
+    data = str(json_value).replace('\x00', '')
+    if request.session.get('role') != 'admin':
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return JSONResponse({'archived': changed.rowcount}, status_code=200)
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00036")
-async def BenchmarkTest00036(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(cookie_value)
-    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
-    return {"updated": True}
+router.add_api_route("/positions/confirm", confirm_positions, methods=["POST"])

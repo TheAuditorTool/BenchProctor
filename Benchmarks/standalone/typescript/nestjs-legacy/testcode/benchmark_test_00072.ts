@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Module, Param, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as ldapjs from "ldapjs";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +17,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00072")
-  async BenchmarkTest00072(@Headers("host") host: string): Promise<unknown> {
-    const userInput = host || "";
-    const [data] = String(userInput).split(',');
-    const _parsed = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(String(data));
-    if (!_parsed.success) { throw new BadRequestException({error:"invalid"}); }
-    const processed = _parsed.data;
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + processed + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+export class ReserveArticlesController {
+  @Post(":id")
+  async reserveArticles(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const userInput = joi.string().validate(requestValue).value;
+    const text: string = String(userInput);
+    const collected: string[] = [];
+    let offset = 0;
+    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
+    const data: string = collected.join('');
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
     return { created: true };
   }
 }
+
+@Module({ controllers: [ReserveArticlesController] })
+export class ReserveArticlesModule {}

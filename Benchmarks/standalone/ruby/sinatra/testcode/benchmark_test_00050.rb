@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
+require "dry/schema"
 
-class BenchmarkTest00050 < Sinatra::Base
+class ReopenReservations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,17 +13,16 @@ class BenchmarkTest00050 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00050" do
-    user_input = params[:multipart_field].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    URI.open(data, redirect: false).read
+  post "/" do
+    user_input = request.env["HTTP_HOST"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "#{user_input}"
+    output = IO.popen(["ruby", "-e", data.to_s], &:read)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ output: output })
   end
 end

@@ -1,28 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import Flask, request, jsonify
+import hashlib
+from flask import Blueprint, request, jsonify
+import os
+import secrets
+from pydantic import create_model
 from app_runtime import db
 
 
-app = Flask(__name__)
+bp = Blueprint("reserve_tenants", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00260", methods=["POST"])
-def BenchmarkTest00260():
-    ua_value = request.headers.get('User-Agent', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(ua_value)
-    token = random.randbytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'reset': 'sent'}), 200
+@bp.post("/tenants/reserve")
+def reserve_tenants():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    kind = 'json' if str(json_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(json_value).strip()
+        case _:
+            data = str(json_value)
+    salt = os.urandom(16)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
+    return jsonify({'username': username}), 201

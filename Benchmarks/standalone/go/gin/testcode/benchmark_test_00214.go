@@ -2,24 +2,26 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"io"
 	"net/http"
+	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00214(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + refererValue + "'")
+func CreateVouchers(c *gin.Context) {
+	acceptValue := c.GetHeader("Accept")
+	segments := strings.Split(acceptValue, ",")
+	data := strings.Join(segments, " ")
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer rows.Close()
-	c.JSON(200, gin.H{"code": "OK"})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

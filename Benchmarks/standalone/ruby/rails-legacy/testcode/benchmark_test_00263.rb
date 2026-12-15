@@ -2,23 +2,22 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
-class BenchmarkTest00263Controller < ApplicationController
+class BatchShiftsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00263
-    user_input = cookies[:session_token].to_s
-    data = "%s" % user_input
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + parsed_bool.to_s + "']/role")
-    render json: { roles: roles.map(&:text) }
+  def batch_shifts
+    user_input = request.headers["Origin"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    parts = []
+    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
+    data = parts.join(',')
+    archived = ActiveRecord::Base.connection.exec_update(ActiveRecord::Base.sanitize_sql_array(["UPDATE documents SET owner = ? WHERE id = ?", "archive", data.to_i]))
+    render json: { archived: archived }
   end
 end

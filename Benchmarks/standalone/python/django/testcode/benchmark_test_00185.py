@@ -1,17 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import hashlib
-import json
+import jsonschema
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+def prioritize_lessons(request):
+    upload_name = request.FILES['upload'].name
+    _request_doc = {'value': upload_name}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    upload_name = _request_doc['value']
+    data = '{}'.format(upload_name)
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    code = compile(str(processed), '<rule>', 'exec')
+    exec(code)
+    return JsonResponse({"saved": True})
 
-def BenchmarkTest00185(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    reader = make_reader(json_value)
-    data = reader()
-    digest = hashlib.sha1(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+
+urlpatterns = [
+    path("lessons/prioritize", prioritize_lessons, name="lessons-prioritize"),
+]

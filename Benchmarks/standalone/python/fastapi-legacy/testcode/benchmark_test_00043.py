@@ -1,28 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import RedirectResponse
+from fastapi import APIRouter, Request
+import hashlib
 from fastapi.responses import JSONResponse
+import jsonschema
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00043")
-async def BenchmarkTest00043(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(header_value)
-    return RedirectResponse(url=str(data))
+@router.api_route("/registrations/batch", methods=["POST"])
+async def batch_registrations(request: Request):
+    ua_value = request.headers.get('user-agent', '')
+    _request_doc = {'value': ua_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    ua_value = _request_doc['value']
+    data = '%s' % (ua_value,)
+    digest = hashlib.sha1(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

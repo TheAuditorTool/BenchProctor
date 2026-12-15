@@ -1,46 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unistd.h>
-#include <functional>
-#include <unordered_map>
+#include <cstdio>
+#include <cstring>
+#include <algorithm>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct DataSink {
-    std::function<bool(const char *, size_t)> write;
-    std::function<void()> done;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    void set_chunked_content_provider(const std::string &content_type, std::function<bool(size_t, DataSink &)> provider) { std::string _chunks; DataSink _sink; _sink.write = [&_chunks](const char *_d, size_t _n) { _chunks.append(_d, _n); return true; }; _sink.done = [] {}; provider(0, _sink); set_content(_chunks, content_type); }
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
+struct ContactRecord { const char *name; const char *email; };
+
+void track_facilities(const httplib::Request &req, httplib::Response &res)
+{
+    std::string user_input = req.form.get_field("multipart_field");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    char _copy[256];
+    std::snprintf(_copy, sizeof(_copy), "%s", data.c_str());
+    ContactRecord _rec = {nullptr, nullptr};
+    char *_save = nullptr;
+    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != nullptr; _kv = strtok_r(nullptr, ";", &_save)) {
+        if (std::strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
+        else if (std::strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
+    }
+    if (_rec.name != nullptr) std::cout << "contact " << _rec.name << std::endl;
+    std::puts(_rec.email);
+    res.set_content("ok", "text/plain");
 }
 
-void benchmark_test_00441(const httplib::Request &req, httplib::Response &res)
+void register_track_facilities(httplib::Server &svr)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) data.push_back(_c);
-    std::string _html = std::string("<div class=\"comment\" data-author=\"") + data + "\">" + data + "</div>";
-    res.set_chunked_content_provider("text/html", [_html](size_t, httplib::DataSink &_sink) {
-        _sink.write(_html.data(), _html.size());
-        _sink.done();
-        return true;
-    });
+    svr.Post("/facilities/track", [](const httplib::Request &req, httplib::Response &res) { track_facilities(req, res); });
 }

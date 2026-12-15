@@ -1,12 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import os
-from pathlib import Path
+import subprocess
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00167(request, path_param):
-    path_value = path_param
-    data = f'{path_value!s}'
-    checked_path = os.path.join('/var/app/data', os.path.basename(data))
-    Path(checked_path).write_text('data')
+def schedule_products(request):
+    tag_value = (request.POST.getlist('tags') or [''])[0]
+    tag_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tag_value})['value']
+    def normalize(value):
+        return value.strip()
+    data = normalize(tag_value)
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
     return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("products/schedule", schedule_products, name="products-schedule"),
+]

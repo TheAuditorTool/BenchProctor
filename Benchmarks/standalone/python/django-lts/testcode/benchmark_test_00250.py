@@ -1,13 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
+import io
+from lxml import etree
+from pydantic import create_model
 
 
-def BenchmarkTest00250(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(graphql_var)
-    resp = JsonResponse({'status': 'ok'})
-    resp.cookies['session'] = str(data)
-    resp.cookies['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    return resp
+def pause_articles(request):
+    multipart_value = request.POST.get('multipart_field', '')
+    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+    def values(item):
+        yield item
+    data = next(values(multipart_value))
+    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
+        element.clear()
+    return JsonResponse({"saved": True})

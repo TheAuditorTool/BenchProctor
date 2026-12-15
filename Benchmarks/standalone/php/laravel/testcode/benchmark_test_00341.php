@@ -3,15 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00341Controller
+class ScheduleRatingsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
+        $userInput = $request->input('field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        [$data] = explode("\0", (string) $userInput, 2);
+        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
         return response()->json(['ok' => 1]);
     }
 }

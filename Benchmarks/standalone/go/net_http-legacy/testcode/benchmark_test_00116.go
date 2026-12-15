@@ -2,26 +2,29 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
-	"os"
-	"strconv"
+	"regexp"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00116(w http.ResponseWriter, r *http.Request) {
+func LockPickups(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + fieldValue}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	headerValue := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(headerValue, "omitempty")
+	data := headerValue
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	procState, err := proc.Wait()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	processed := data
+	redisClient.HSet(context.Background(), "session:"+sessionUser(r), map[string]interface{}{"display_name": processed, "locale": "en"})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

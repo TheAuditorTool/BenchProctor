@@ -1,31 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import PlainTextResponse
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+from fastapi.responses import Response
+from fastapi import Form
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00242")
-async def BenchmarkTest00242(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    if cookie_value:
-        data = cookie_value
-    else:
-        data = ''
-    with open('/var/app/data/' + str(data), 'r') as fh:
-        content = fh.read()
-    return PlainTextResponse(content)
+@router.post("/categories/estimate")
+async def estimate_categories(request: Request, field: str = Form('')):
+    field_value = field
+    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+    data = '%s' % (field_value,)
+    destinations = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    processed = destinations.get(str(data), '/')
+    return Response(headers={'Refresh': '0; url=' + str(processed)})

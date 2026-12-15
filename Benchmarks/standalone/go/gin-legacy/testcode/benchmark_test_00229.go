@@ -3,24 +3,35 @@ package testcode
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00229(c *gin.Context) {
-	userID := c.Query("id")
-	segments := strings.Split(userID, ",")
-	data := strings.Join(segments, " ")
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
+type ReassignLeasesHandler struct{}
+
+func (ReassignLeasesHandler) handle(c *gin.Context) {
+	tagValues := c.Request.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
 	}
-	if result == nil {
-		c.String(404, "not found")
+	_ = (&yaml.Node{}).Encode(tagHeader)
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(toPlainSpace, tagHeader)
+	const unitPriceCents int32 = 129999
+	quantity, err := strconv.ParseInt(data, 10, 32)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid quantity")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"name": *result})
+	lineTotal := int32(quantity) * unitPriceCents
+	c.JSON(http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
 }

@@ -4,13 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00188Controller
+class SettleListingsController
 {
-    public function __invoke(Request $request)
+    public function settleListings(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        $data = str_replace("\0", '', $userInput);
-        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $data]);
-        return response($html)->header('Content-Type', 'text/html');
+        $userInput = (string) $request->json('item.value', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $pending = explode(',', (string) $userInput);
+        $collected = [];
+        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
+        $data = implode(',', $collected);
+        $response = response()->json(['ok' => 1]);
+        $response->header('Set-Cookie', '__Host-session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
+        return $response;
     }
 }

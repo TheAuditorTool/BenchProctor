@@ -4,19 +4,15 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00110', methods: ['POST'])]
-class BenchmarkTest00110Controller
+class ReopenPaymentsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function reopenPayments(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $data = "{$userInput}";
-        $tokenBytes = random_bytes(16);
-        $token = bin2hex($tokenBytes);
-        $conn->executeStatement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = ($userInput !== null) ? $userInput : '';
+        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
+        return new JsonResponse(["committed" => true]);
     }
 }

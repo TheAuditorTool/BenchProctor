@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
 const crypto = require("crypto");
-const fs = require("fs");
-const stream = require("node:stream");
+const zod = require("zod");
 
-const BenchmarkTest00249 = async (ctx) => {
-  const userInput = ctx.request.headers.origin || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const blockKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
-  const blockIv = crypto.randomBytes(12);
-  const sealer = crypto.createCipheriv("aes-256-gcm", blockKey, blockIv);
-  stream.Readable.from([String(data)]).pipe(sealer).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([blockIv, sealer.getAuthTag()])));
-  ctx.body = { ack: true };
+const reassignGrants = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const parts = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data = parts.join(',');
+  const salt = crypto.randomBytes(16);
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.scryptSync(String(data), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+  ctx.body = { username }; return;
 }
 
-module.exports = { BenchmarkTest00249 };
+module.exports = reassignGrants;

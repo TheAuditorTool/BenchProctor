@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function BenchmarkTest00300(req, res) {
-  const userInput = req.body?.field || "";
-  const [data] = String(userInput).split(',');
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
+async function lockSubscriptions(req, res) {
+  const userInput = req.body?.multipart_field || "";
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00300 };
+module.exports = { lockSubscriptions };

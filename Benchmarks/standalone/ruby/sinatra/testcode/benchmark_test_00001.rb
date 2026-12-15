@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
 
-class BenchmarkTest00001 < Sinatra::Base
+class AssignEvents < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,26 +12,19 @@ class BenchmarkTest00001 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00001" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    data = "#{user_input}"
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      halt 403, JSON.generate({ error: "forbidden host" })
-      return
-    end
-    target_url = data
-    uri = URI.parse(target_url.to_s)
-    outbound = Net::HTTP::Get.new(uri)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = uri.scheme == "https"
-    reply = http.request(outbound)
+  post "/" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case kind
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    File.rename("/var/app/uploads/incoming.tmp", "/var/app/data/" + data.to_s)
     content_type :json
-    JSON.generate({ upstream_status: reply.code.to_i })
+    JSON.generate({ moved: true })
   end
 end

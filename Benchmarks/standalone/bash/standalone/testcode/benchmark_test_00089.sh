@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00089() {
-  user_input="$APP_INPUT"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  xmllint --xpath "//user[name='$data']" /var/data/users.xml
+merge_devices() {
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  data=$(echo "$user_input" | jq -r '.value // empty' 2>/dev/null || echo "")
+  ldapsearch -x -b "dc=example,dc=com" "uid=$data"
 }
 
-benchmark_test_00089 "$@"
+merge_devices "$@"

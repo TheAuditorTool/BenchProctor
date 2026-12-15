@@ -1,30 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-from flask import Flask, request, jsonify
-import re
+from flask.views import MethodView
+from http.cookies import SimpleCookie
+from flask import make_response
+from flask import request, jsonify
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00275", methods=["POST"])
-def BenchmarkTest00275():
-    ua_value = request.headers.get('User-Agent', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(ua_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    subprocess.run('echo ' + str(processed), shell=True)
-    return jsonify({"result": "success"})
+class SplitUnits(MethodView):
+    def post(self):
+        tag_header = (request.headers.getlist('X-Tag') or [''])[0]
+        parts = str(tag_header).split(',')
+        data = ' '.join(parts)
+        cookie = SimpleCookie()
+        cookie['session'] = str(data)
+        cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
+        resp = make_response(jsonify({'status': 'ok'}))
+        resp.headers.add('Set-Cookie', cookie['session'].OutputString())
+        return resp

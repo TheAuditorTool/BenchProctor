@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as jsYaml from "js-yaml";
+import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,14 +14,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00081/:id")
-  async BenchmarkTest00081(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const data = String(userInput).slice(0, 200);
-    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA }) as { title?: unknown } | null;
-    return { title: String(reportSpec?.title ?? "") };
+export class ExtendSeasonsController {
+  @RequestMapping({ path: "seasons/extend", method: RequestMethod.POST })
+  async extendSeasons(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (e) { data = userInput; }
+    fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
+    return { created: true };
   }
 }

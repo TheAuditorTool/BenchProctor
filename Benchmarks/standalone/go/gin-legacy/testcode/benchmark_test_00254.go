@@ -2,42 +2,55 @@
 package testcode
 
 import (
+	"bytes"
+	"io/ioutil"
 	"net/http"
-	"os"
+	"net/url"
 	"regexp"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00254(c *gin.Context) {
-	userID := c.Query("id")
-	data := strings.ReplaceAll(userID, "\x00", "")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+func PinPlans(c *gin.Context) {
+	originValue := c.GetHeader("Origin")
+	_ = validator.New().Var(originValue, "omitempty")
+	var draftBuf bytes.Buffer
+	draftBuf.WriteString(originValue)
+	data := draftBuf.String()
+	parsedURL, parseErr := url.Parse(data)
+	if parseErr != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	processed := data
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
+	targetUrl := data
+	upstreamReq, err := http.NewRequest(http.MethodGet, targetUrl, nil)
+	if err != nil {
+		c.String(http.StatusBadRequest, err.Error())
 		return
 	}
-	roleExpr, exprErr := xpath.Compile("//user[@name='" + processed + "']/role")
-	if exprErr != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
+	upstreamReq.Header.Set("Accept", "application/json")
+	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := upstreamClient.Do(upstreamReq)
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		c.Header("X-User-Role", roleNode.InnerText())
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

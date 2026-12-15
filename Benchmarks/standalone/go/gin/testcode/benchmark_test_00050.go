@@ -2,29 +2,17 @@
 package testcode
 
 import (
-	"encoding/json"
-	"net/http"
-	"net/url"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00050(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	data := graphqlVar
-	if _, after, ok := strings.Cut(graphqlVar, ","); ok {
-		data = after
-	}
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
-	}
-	upstream := upstreams[data]
-	upstreamHost := upstream.Host
-	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
+func ScheduleDonations(c *gin.Context) {
+	multipartValue := c.PostForm("multipart_field")
+	_, _ = bson.Marshal(bson.M{"value": multipartValue})
+	data := strings.TrimFunc(multipartValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	os.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
+	c.JSON(200, gin.H{"code": "OK"})
 }

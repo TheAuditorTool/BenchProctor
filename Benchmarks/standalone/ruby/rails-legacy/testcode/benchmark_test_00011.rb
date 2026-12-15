@@ -2,30 +2,28 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "dry/schema"
+require "erb"
+require "net/http"
 
-class BenchmarkTest00011Controller < ApplicationController
+class RatePositionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00011
-    user_input = request.query_parameters[:q].to_s
-    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
-    password = params[:password].to_s
-    if password.empty?
-      render json: { error: "password required" }, status: 400
-      return
-    end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + data.to_s + ")", password: password)
-    unless account
-      render json: { error: "invalid credentials" }, status: 401
-      return
-    end
-    render json: { dn: account.first.dn }
+  def rate_positions
+    user_input = (params[:variables] || {})[:input].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input ? user_input : ''
+    processed = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
+    uri = URI.parse(processed.to_s)
+    outbound = Net::HTTP::Get.new(uri)
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = uri.scheme == "https"
+    reply = http.request(outbound)
+    render json: { upstream_status: reply.code.to_i }
   end
 end

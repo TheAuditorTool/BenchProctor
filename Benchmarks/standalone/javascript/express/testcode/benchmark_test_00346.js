@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const childProcess = require("child_process");
 
-async function BenchmarkTest00346(req, res) {
-  const userInput = req.body || "";
-  const data = String(userInput).slice(0, 200);
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+async function assignForecasts(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  childProcess.execFile("ls", ["-l", "--", String(data)], (_err, stdout) => console.log(stdout));
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00346 };
+module.exports = { assignForecasts };

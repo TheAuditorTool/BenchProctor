@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const zod = require("zod");
 
-const BenchmarkTest00010 = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const recordCount = boundedVal;
-  if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { ctx.status = 400; ctx.body = { error: "too many records" }; return; }
-  const table = new ArrayBuffer(recordCount * 64);
-  ctx.body = { allocated: table.byteLength }; return;
+const closeEvents = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  if (!/^[a-zA-Z0-9 _.%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = data;
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(processed) + "\n");
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00010 };
+module.exports = { closeEvents };

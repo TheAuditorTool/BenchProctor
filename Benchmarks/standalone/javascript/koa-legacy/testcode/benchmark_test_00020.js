@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const http = require("http");
-const nodeUtil = require("util");
+const ldapjs = require("ldapjs");
+const Router = require("@koa/router");
 
-const BenchmarkTest00020 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  const data = nodeUtil.format("%s", userInput);
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const targetUrl = data;
-  http.get(targetUrl);
+const listPayments = async (ctx) => {
+  const requestValue = ctx.request.headers["user-agent"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00020 };
+const router = new Router();
+router.post("/list", listPayments);
+module.exports = router;

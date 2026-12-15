@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const isoDompurify = require("isomorphic-dompurify");
-const stream = require("node:stream");
+const childProcess = require("child_process");
+const zod = require("zod");
 
-const BenchmarkTest00115 = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-for"] || "";
-  const data = `${userInput}`;
-  const _clean = isoDompurify.sanitize(data);
-  const processed = _clean;
-  ctx.type = "html";
-  ctx.body = stream.Readable.from(["<section>" + processed + "</section>"]);
+const detailJobs = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00115 };
+module.exports = detailJobs;

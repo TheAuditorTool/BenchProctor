@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import axios from "axios";
+import * as childProcess from "child_process";
+import * as joi from "joi";
 
-export const BenchmarkTest00137 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const outbound = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
-  await axios.request(outbound);
+export const planDepartments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.cookies?.session_token as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
   res.json({ accepted: true });
 }

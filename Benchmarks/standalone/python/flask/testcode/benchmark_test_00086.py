@@ -1,29 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, current_app
-from flask import request, jsonify
+import ldap
+import os
 import re
+from flask import request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00086", methods=["POST"])
-def BenchmarkTest00086():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    data = f'{forwarded_ip!s}'
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+def reassign_branches():
+    cookie_value = request.cookies.get('session_token', '')
+    cookie_value = create_model('_RequestModel', value=(str | None, None))(value=cookie_value).value
+    match {'value': cookie_value}:
+        case {'value': data}:
+            pass
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
         return jsonify({'error': 'forbidden'}), 400
     processed = data
-    current_app.config['ACTIVE_TENANT'] = str(processed)
+    bind_dn = os.environ.get('LDAP_BIND_DN', '')
+    try:
+        with open('/run/secrets/ldap_bind_password') as fh:
+            bind_password = fh.read().removesuffix('\n')
+    except OSError:
+        bind_password = ''
+    if not bind_dn or not bind_password:
+        return jsonify({'error': 'directory credentials are not configured'}), 503
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.simple_bind_s(bind_dn, bind_password)
+    conn.modify_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
     return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/branches/reassign", view_func=reassign_branches, methods=["POST"])

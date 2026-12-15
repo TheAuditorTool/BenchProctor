@@ -2,43 +2,50 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"os"
 	"regexp"
-	"strconv"
-
-	"github.com/antchfx/xmlquery"
+	"strings"
 )
 
-func BenchmarkTest00241(w http.ResponseWriter, r *http.Request) {
+type ConfirmExpensesHandler struct{}
+
+func (ConfirmExpensesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	hostValue := r.Host
-	form := submissionForm{payload: hostValue}
-	data := form.payload
+	var storedValue string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ConfirmExpenses").Scan(&storedValue)
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", storedValue)
+	data := relayBuilder.String()
 	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
 		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
 	processed := data
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
+	if sessionCookie, cookieErr := r.Cookie("session"); cookieErr == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", processed, sessionCookie.Value)
+	}
+}
+
+func registerConfirmExpenses(serveMux *http.ServeMux) {
+	serveMux.Handle("/expenses/confirm", ConfirmExpensesHandler{})
+	serveMux.Handle("/expenses/confirm/draft", StoreConfirmExpensesHandler{})
+}
+
+type StoreConfirmExpensesHandler struct{}
+
+func (StoreConfirmExpensesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
+	draft := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ConfirmExpenses", draft); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
 		return
 	}
-	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+processed+"']")
-	if queryErr != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

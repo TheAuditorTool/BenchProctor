@@ -3,16 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00005Controller
+class MergeDispatchesController
 {
-    public function __invoke(Request $request)
+    public function mergeDispatches(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $processed = \Parsedown::instance()->setSafeMode(true)->text($data);
-        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $processed]);
-        return response($html)->header('Content-Type', 'text/html');
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        stream_context_set_default(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
+        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
+        return response()->json(['verified' => $verdict !== false], 200);
     }
 }

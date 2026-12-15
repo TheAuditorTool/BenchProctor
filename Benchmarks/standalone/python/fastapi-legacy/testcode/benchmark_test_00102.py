@@ -1,32 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
+from fastapi import Request
+from dataclasses import dataclass
+from fastapi.responses import JSONResponse
+import jsonschema
+from app_runtime import db
 
 
-app = FastAPI()
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00102")
-async def BenchmarkTest00102(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    data = str(upload_name).replace('\x00', '')
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    processed = _bounded
-    requested = int(processed)
-    allocated = min(requested + 1, 2147483647)
-    return JSONResponse({'allocated': allocated}, status_code=200)
+async def submit_packages(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    _request_doc = {'value': raw_body}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    raw_body = _request_doc['value']
+    form = FormData(payload=raw_body)
+    data = form.payload
+    if request.session.get('role') != 'admin':
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return JSONResponse({'archived': changed.rowcount}, status_code=200)

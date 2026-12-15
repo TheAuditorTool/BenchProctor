@@ -4,18 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00197Controller
+class ResumeContactsController
 {
-    public function __invoke(Request $request)
+    public function resumeContacts(Request $request)
     {
         $userInput = $request->getContent();
-        $data = str_replace("\0", '', $userInput);
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
-        return response()->json(['ok' => 1]);
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $caption = (string) $request->query('caption', '');
+        if ($caption !== '') { return response((new \HTMLPurifier())->purify($caption))->header('Content-Type', 'text/html'); }
+        $stream = function () use ($data) {
+            echo '<div class="comment">' . $data . '</div>';
+        };
+        return response()->stream($stream, 200, ['Content-Type' => 'text/html']);
     }
 }

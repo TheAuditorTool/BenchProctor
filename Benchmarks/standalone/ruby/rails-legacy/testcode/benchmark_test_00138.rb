@@ -2,19 +2,26 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "socket"
 
-class BenchmarkTest00138Controller < ApplicationController
+class SubmitReservationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00138
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    domain = match[:domain].downcase
-    render json: { domain: domain }
+  def submit_reservations
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case kind
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    TCPSocket.new(URI.parse(data.to_s).host, 80).close
+    render json: { status: "ok" }
   end
 end

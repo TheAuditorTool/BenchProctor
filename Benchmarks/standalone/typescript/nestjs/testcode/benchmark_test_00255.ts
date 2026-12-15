@@ -1,8 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -13,16 +20,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("carriers")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00255")
-  async BenchmarkTest00255(@Headers("origin") origin: string): Promise<unknown> {
-    const userInput = origin || "";
-    const [data] = String(userInput).split(',');
-    const emailMatch = String(data).match(/@([A-Za-z0-9.-]+)$/);
-    if (!emailMatch) { throw new BadRequestException({ error: "not an email address" }); }
-    const domain = emailMatch[1];
-    return { domain };
+export class PinCarriersController {
+  @Post("pin")
+  @UsePipes(new ValidationPipe())
+  async pinCarriers(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const userInput = joi.string().validate(requestValue).value;
+    const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = payload.value;
+    const urandomFd = fs.openSync("/dev/urandom", "r");
+    const entropyBytes = Buffer.alloc(16);
+    fs.readSync(urandomFd, entropyBytes, 0, 16, null);
+    fs.closeSync(urandomFd);
+    const token = entropyBytes.toString("hex") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }

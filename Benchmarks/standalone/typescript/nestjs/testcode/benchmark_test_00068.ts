@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { createClient } from "redis";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,15 +15,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("quotes")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00068/:id")
-  async BenchmarkTest00068(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const payload = { get value() { return userInput; } };
-    const data = payload.value;
-    const digest = await crypto.subtle.digest("SHA-256", Buffer.from(String(data)));
-    return { fingerprint: Buffer.from(digest).toString("hex") };
+export class LockQuotesController {
+  @Post("lock")
+  async lockQuotes(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const userInput = xff || "";
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    const _trustCache = createClient({ url: "redis://cache:6379" });
+    await _trustCache.connect();
+    await _trustCache.setEx("tenant:verified-role", 900, String(data));
+    return { created: true };
   }
 }

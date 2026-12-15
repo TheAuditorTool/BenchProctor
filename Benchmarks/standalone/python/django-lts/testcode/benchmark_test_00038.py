@@ -1,14 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
+import json
+import jsonschema
+from app_runtime import db
 
 
-def BenchmarkTest00038(request):
-    xml_value = request.body.decode('utf-8')
-    data = xml_value.decode('utf-8', 'ignore') if isinstance(xml_value, bytes) else xml_value
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    processed = _coerced
-    request.session.update({'data': str(processed)})
-    return JsonResponse({"saved": True})
+class UpdateCarts(View):
+    def post(self, request):
+        nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+        _request_doc = {'value': nested_value}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        nested_value = _request_doc['value']
+        try:
+            data = json.loads(nested_value).get('value', nested_value)
+        except (json.JSONDecodeError, AttributeError):
+            data = nested_value
+        changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+        return JsonResponse({'archived': changed.rowcount}, status=200)

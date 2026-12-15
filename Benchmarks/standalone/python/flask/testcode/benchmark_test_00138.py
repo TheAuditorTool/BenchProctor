@@ -1,27 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import Flask, request, jsonify
-from app_runtime import db
+from flask.views import MethodView
+from flask import request, jsonify
+import jsonschema
+import os
+from sqlalchemy import create_engine
 
 
-app = Flask(__name__)
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00138", methods=["POST"])
-def BenchmarkTest00138():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    data = ' '.join(str(forwarded_ip).split())
-    token = random.randbytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'reset': 'sent'}), 200
+class AssignDeposits(MethodView):
+    def post(self):
+        raw_body = request.get_data(as_text=True)
+        _request_doc = {'value': raw_body}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        raw_body = _request_doc['value']
+        data = str(raw_body).replace('\x00', '')
+        try:
+            _coerced = int(data)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'invalid integer'}), 400
+        processed = _coerced
+        with _engine.connect() as conn:
+            conn.exec_driver_sql('SELECT * FROM users WHERE id = ' + str(processed))
+        return jsonify({"result": "success"})

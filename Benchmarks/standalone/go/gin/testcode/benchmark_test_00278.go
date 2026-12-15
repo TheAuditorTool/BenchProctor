@@ -2,30 +2,26 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00278(c *gin.Context) {
-	userID := c.Query("id")
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(userID)
-	baseDir := "/var/app/data"
-	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
-	resolvedPath, resolveErr := filepath.EvalSymlinks(cleanPath)
-	if resolveErr != nil {
-		c.String(http.StatusForbidden, "access denied")
+func TrackEvents(c *gin.Context) {
+	forwardedIP := c.GetHeader("X-Forwarded-For")
+	data, unquoteErr := strconv.Unquote(forwardedIP)
+	if unquoteErr != nil {
+		data = forwardedIP
+	}
+	var _num float64
+	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	if resolvedPath != baseDir && !strings.HasPrefix(resolvedPath, baseDir+"/") {
-		c.String(http.StatusForbidden, "access denied")
-		return
+	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
+	if sessionID, cookieErr := c.Cookie("session"); cookieErr == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", boundedVal, sessionID)
 	}
-	checkedPath := resolvedPath
-	os.Remove(checkedPath)
-	c.JSON(200, gin.H{"code": "OK"})
 }

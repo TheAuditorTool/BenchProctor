@@ -1,32 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import json
-from pydantic import BaseModel
-import defusedxml.ElementTree
+from fastapi import APIRouter, Request
+import hashlib
+import hmac
+import os
 from fastapi.responses import JSONResponse
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00084")
-async def BenchmarkTest00084(request: Request, req: UserInput):
-    json_value = req.payload
-    data = json.loads(json_value).get('value', '')
-    defusedxml.ElementTree.fromstring(str(data))
-    return {"updated": True}
+@router.post("/reconcile")
+async def reconcile_devices(request: Request):
+    user_id = request.query_params.get('id', '')
+    if user_id:
+        data = user_id
+    else:
+        data = ''
+    digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), hashlib.sha256).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

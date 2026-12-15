@@ -4,15 +4,13 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00089Controller
+class RateReservationsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $checkedPath = '/var/app/data/' . basename($data);
-        file_put_contents((string)$checkedPath, 'data');
+        $userInput = $request->json('variables.input', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        file_put_contents('output.csv', (string)$userInput . ',data' . "\n", FILE_APPEND);
         return response()->json(['ok' => 1]);
     }
 }

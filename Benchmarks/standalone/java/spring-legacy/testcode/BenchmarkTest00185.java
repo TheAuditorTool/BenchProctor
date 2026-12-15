@@ -2,11 +2,16 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import javax.servlet.ServletException;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
+import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00185 {
     @InitBinder
@@ -15,23 +20,24 @@ public class BenchmarkTest00185 {
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<String> handleFailure(Exception ex) {
+    public ResponseEntity<String> handleFailure(Exception ex) throws Exception {
+        if (ex instanceof ServletException || ex instanceof ResponseStatusException || ex instanceof HttpMessageNotReadableException
+                || ex instanceof TypeMismatchException || ex instanceof MethodArgumentNotValidException) {
+            throw ex;
+        }
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/BenchmarkTest00185")
-    public void BenchmarkTest00185(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        String prefix = authHeader.length() > 0 ? authHeader.substring(0, 1).toLowerCase() : "";
-        String data;
-        switch (prefix) {
-            case "h": data = authHeader.toLowerCase(); break;
-            case "f": data = authHeader.toUpperCase(); break;
-            default: data = authHeader.strip(); break;
-        }
-        int recordCount = Integer.parseInt(data);
-        java.nio.ByteBuffer exportBuffer = java.nio.ByteBuffer.allocate(recordCount * 512);
-        response.setHeader("X-Export-Capacity", String.valueOf(exportBuffer.capacity()));
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00185.class);
+
+    @RequestMapping(value = "/deposits/activate/{*pathId}", method = RequestMethod.GET)
+    @ResponseBody
+    public void activateDeposits(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String pathValue = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(pathValue);
+        String data = String.format("%.65536s", pathValue);
+        String searchTerm = data.strip();
+        LOG.info("Search requested for " + searchTerm);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

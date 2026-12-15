@@ -1,34 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import os
-from sqlalchemy import create_engine
+from fastapi import APIRouter, Request
+import urllib.parse
+from http.cookies import Morsel
 from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00166")
-async def BenchmarkTest00166(request: Request):
+@router.api_route("/transfers/list", methods=["POST"])
+async def list_transfers(request: Request):
     auth_header = request.headers.get('authorization', '')
-    parts = []
-    for token in str(auth_header).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    with _engine.connect() as conn:
-        conn.exec_driver_sql('SELECT * FROM users WHERE id = ?', (data,))
-    return {"updated": True}
+    auth_header = create_model('_RequestModel', value=(str | None, None))(value=auth_header).value
+    if auth_header:
+        data = auth_header
+    else:
+        data = ''
+    morsel = Morsel()
+    morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
+    morsel['httponly'] = True
+    morsel['samesite'] = 'Strict'
+    morsel['path'] = '/'
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers.append('set-cookie', morsel.OutputString())
+    return resp

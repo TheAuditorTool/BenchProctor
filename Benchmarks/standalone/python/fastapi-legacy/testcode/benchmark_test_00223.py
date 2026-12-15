@@ -1,27 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import StreamingResponse
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+from starlette.responses import JSONResponse
+import json
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00223")
-async def BenchmarkTest00223(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    strip_value = lambda v: v.strip()
-    data = strip_value(raw_body)
-    return StreamingResponse(iter(['<div>' + str(data) + '</div>']), media_type='text/html')
+@router.post("/rewards/reconcile")
+async def reconcile_rewards(request: Request):
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
+    parts = str(graphql_var).split(',')
+    data = ' '.join(parts)
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('session', str(data), secure=True, httponly=True, samesite='Strict')
+    return resp

@@ -3,14 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00089Controller
+class AssignPickupsController
 {
     public function __invoke(Request $request)
     {
         $userInput = $request->header('User-Agent', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        \Symfony\Component\Yaml\Yaml::parse((string)$data);
-        return response()->json(['ok' => 1]);
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = sprintf('%s', $userInput);
+        $export = "name,status\r\n" . (string)$data . ",active\r\n";
+        return response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
     }
 }

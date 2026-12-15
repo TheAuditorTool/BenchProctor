@@ -1,16 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import hashlib
+import hmac
+import os
+from marshmallow import Schema, fields
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def BenchmarkTest00033(request):
-    user_id = request.GET.get('id', '')
-    data = RequestPayload(user_id).value
-    eval(str(data))
-    return JsonResponse({"saved": True})
+def show_portfolios(request):
+    accept_value = request.META.get('HTTP_ACCEPT', '')
+    accept_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': accept_value})['value']
+    data = '{}'.format(accept_value)
+    digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), hashlib.sha256).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

@@ -2,29 +2,29 @@
 package testcode
 
 import (
-	"encoding/json"
+	"context"
+	"fmt"
 	"net/http"
-	"os"
-	"strings"
+	"strconv"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00040(w http.ResponseWriter, r *http.Request) {
+func SuspendGuests(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	data := strings.Join(strings.FieldsFunc(graphqlVar, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	allowed := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !allowed[data] {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	userID := r.URL.Query().Get("id")
+	_ = jwt.MapClaims{"value": userID}
+	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), userID)
+	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
+	var _num float64
+	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
 		return
 	}
-	checkedPath := "/var/app/data/" + data
-	os.Remove(checkedPath)
+	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
+	trustedSettings.Store("partner_callback_host", boundedVal)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

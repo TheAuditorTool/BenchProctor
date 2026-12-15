@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const stream = require("node:stream");
+const nodeUtil = require("util");
+const joi = require("joi");
 
-async function BenchmarkTest00203(req, res) {
-  const userInput = req.headers.host || "";
-  const streamKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
-  const streamIv = crypto.randomBytes(12);
-  const sealer = crypto.createCipheriv("aes-256-gcm", streamKey, streamIv);
-  stream.pipeline(stream.Readable.from([String(userInput)]), sealer, fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, sealer.getAuthTag()])); });
-  res.json({ done: true });
+async function unlockWarranties(req, res) {
+  const requestValue = req.headers["user-agent"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = nodeUtil.format("%s", userInput);
+  res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
 }
 
-module.exports = { BenchmarkTest00203 };
+module.exports = { unlockWarranties };

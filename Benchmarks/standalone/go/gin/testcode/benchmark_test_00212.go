@@ -3,40 +3,52 @@ package testcode
 
 import (
 	"net/http"
-	"strconv"
+	"os"
+	"regexp"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00212(c *gin.Context) {
+func ListParcels(c *gin.Context) {
 	forwardedIP := c.GetHeader("X-Forwarded-For")
-	relayPrefix := ""
-	if len(forwardedIP) > 0 {
-		relayPrefix = strings.ToLower(forwardedIP[:1])
-	}
+	_ = validator.New().Var(forwardedIP, "omitempty")
 	var data string
-	switch relayPrefix {
-	case "h":
-		data = forwardedIP
-	case "f":
-		data = forwardedIP
+	switch trimmed := strings.TrimSpace(forwardedIP); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
 	default:
-		data = forwardedIP
+		data = trimmed
 	}
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		c.String(http.StatusInternalServerError, ldapErr.Error())
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	defer ldapConn.Close()
-	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
-	pagedResult, searchErr := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
-	if searchErr != nil {
-		c.String(http.StatusInternalServerError, searchErr.Error())
+	processed := data
+	directoryFile, openErr := os.Open("/var/app/data/users.xml")
+	if openErr != nil {
+		c.String(http.StatusInternalServerError, openErr.Error())
 		return
 	}
-	c.Header("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
+	defer directoryFile.Close()
+	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
+	if xmlErr != nil {
+		c.String(http.StatusInternalServerError, xmlErr.Error())
+		return
+	}
+	roleExpr, exprErr := xpath.Compile("//user[@name='" + processed + "']/role")
+	if exprErr != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
+		return
+	}
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		c.Header("X-User-Role", roleNode.InnerText())
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -2,19 +2,24 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
+#include <cstring>
+#include <vector>
 
-extern "C" unsigned char *SHA512(const unsigned char *d, unsigned long n, unsigned char *md);
-extern "C" unsigned char *SHA256(const unsigned char *d, unsigned long n, unsigned char *md);
-
-void benchmark_test_00446(int, char **)
+void suspend_returns(int, char **)
 {
-    const char *user_input_env = std::getenv("PATH_INFO");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    char _fmt_buf[512];
-    std::snprintf(_fmt_buf, sizeof(_fmt_buf), "%s", user_input.c_str());
-    std::string data = _fmt_buf;
-    unsigned char _digest[64];
-    SHA512(reinterpret_cast<const unsigned char *>(data.c_str()), data.size(), _digest);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string user_input;
+    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), _fp)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
+        }
+        std::fclose(_fp);
+    }
+    std::string data = user_input.substr(0, 1048576);
+    static const char _greeting[] = "greeting: ";
+    std::vector<char> _dst(sizeof(_greeting) + data.size());
+    std::memcpy(_dst.data(), _greeting, sizeof(_greeting));
+    std::strcat(_dst.data(), data.c_str());
+    std::cout << _dst.data() << std::endl;
 }

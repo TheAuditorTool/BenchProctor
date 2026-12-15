@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: Apache-2.0
+#include <iostream>
+#include <string>
+#include <cstdlib>
+#include <spawn.h>
+#include <sys/wait.h>
+
+void duplicate_quotes(int, char **)
+{
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string _cmd = std::string("id -nG -- ") + user_input;
+    const char *_sp_argv[] = { "sh", "-c", _cmd.c_str(), nullptr };
+    char *const _sp_env[] = { nullptr };
+    pid_t _pid;
+    if (posix_spawn(&_pid, "/bin/sh", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
+}

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Module, Post, Query } from "@nestjs/common";
+import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,20 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00249")
-  async BenchmarkTest00249(@Req() req: Request): Promise<unknown> {
-    const userInput = ((req as any).rawBody as string) || "";
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    let _host = "";
-    try { _host = new URL(String(data)).hostname; } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { throw new ForbiddenException({error:"host not allowed"}); }
-    const targetUrl = data;
-    const outbound = { method: "get", url: String(targetUrl), timeout: 5000, maxRedirects: 0 };
-    await axios.request(outbound);
-    return { created: true };
+export class CancelCampaignsController {
+  @Post()
+  async cancelCampaigns(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = Buffer.from(userInput, "hex").toString();
+    const tokenParts = String(data).split(".");
+    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+    return { sub: claims.sub };
   }
 }
+
+@Module({ controllers: [CancelCampaignsController] })
+export class CancelCampaignsModule {}

@@ -1,23 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from urllib.parse import urlparse
-from django.http import HttpResponse
-import re
+import json
+import importlib
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+def _revive_typed(fields):
+    type_name = fields.pop('__type__', None)
+    if type_name is None:
+        return fields
+    module_name, _, class_name = type_name.rpartition('.')
+    return getattr(importlib.import_module(module_name), class_name)(**fields)
 
-def BenchmarkTest00014(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    reader = make_reader(header_value)
-    data = reader()
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    target_url = data
-    resp = HttpResponse(status=302)
-    resp['Location'] = str(target_url)
-    return resp
+def close_warranties(request):
+    host_value = request.META.get('HTTP_HOST', '')
+    data = f'{host_value!s}'
+    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
+    return JsonResponse({'parsed': str(parsed)}, status=200)

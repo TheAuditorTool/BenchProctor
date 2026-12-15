@@ -1,12 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00151")]
-pub async fn benchmark_test_00151(req: HttpRequest) -> HttpResponse {
-    let forwarded_ip = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = match forwarded_ip.chars().next() { Some(_) => forwarded_ip.clone(), None => "default".to_string() };
-    if let Ok(_pkg) = sxd_document::parser::parse("<users><user id='1' role='admin'/><user id='2' role='member'/></users>") {
-        let _ = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", data));
+pub async fn reopen_expenses(req: HttpRequest) -> HttpResponse {
+    let accept_value = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &accept_value });
+    let data = format!("{:.65535}", accept_value);
+    use aes::cipher::{BlockEncrypt, KeyInit};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    if let Ok(_aes) = aes::Aes256::new_from_slice(&data_key) {
+        let mut _ciphertext = data.as_bytes().to_vec();
+        let _pad = 16 - _ciphertext.len() % 16;
+        _ciphertext.resize(_ciphertext.len() + _pad, _pad as u8);
+        for _block in _ciphertext.chunks_exact_mut(16) {
+            _aes.encrypt_block(aes::cipher::generic_array::GenericArray::from_mut_slice(_block));
+        }
+        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
     }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

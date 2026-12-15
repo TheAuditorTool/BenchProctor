@@ -1,30 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import os
+from fastapi import APIRouter, Request
+import requests
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
+import json
+import re
+import jsonschema
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00215")
-async def BenchmarkTest00215(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    parts = []
-    for token in str(auth_header).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    os.system('echo ' + str(data))
+@router.post("/kits/reschedule")
+async def reschedule_kits(request: Request):
+    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    _request_doc = {'value': nested_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    nested_value = _request_doc['value']
+    data = ','.join(map(str.strip, str(nested_value).split(',')))
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    target_url = data
+    requests.head(str(target_url), allow_redirects=False, timeout=5)
     return {"updated": True}

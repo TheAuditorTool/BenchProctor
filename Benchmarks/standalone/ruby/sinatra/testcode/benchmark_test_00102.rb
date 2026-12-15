@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00102 < Sinatra::Base
+class CloseBadges < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,17 +12,20 @@ class BenchmarkTest00102 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00102" do
-    user_input = params[:multipart_field].to_s
-    data = sprintf("%s", user_input)
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("aes-256-cbc"), OpenSSL::PKCS7::BINARY)
+  post "/" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case kind
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    scope = Module.new
+    result = scope.module_eval(data.to_s)
     content_type :json
-    JSON.generate({ envelope: envelope.to_pem })
+    JSON.generate({ result: result.to_s })
   end
 end

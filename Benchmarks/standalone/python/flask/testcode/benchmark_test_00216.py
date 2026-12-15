@@ -1,31 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+from http.cookies import SimpleCookie
+from flask import make_response
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00216", methods=["POST"])
-def BenchmarkTest00216():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    data = RequestPayload(graphql_var).value
-    eval(str(data))
-    return jsonify({"result": "success"})
+def finalize_refunds():
+    upload_name = request.files['upload'].filename
+    upload_name = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_name})['value']
+    if upload_name:
+        data = upload_name
+    else:
+        data = ''
+    cookie = SimpleCookie()
+    cookie['__Secure-session'] = str(data)
+    cookie['__Secure-session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.headers.add('Set-Cookie', cookie['__Secure-session'].OutputString())
+    return resp

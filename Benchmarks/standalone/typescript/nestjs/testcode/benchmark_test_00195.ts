@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, StreamableFile, UsePipes, ValidationPipe } from "@nestjs/common";
-import { Response } from "express";
-import isoDompurify from "isomorphic-dompurify";
-import * as marked from "marked";
-import { IsString } from "class-validator";
+import { Body, Controller, Req, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,16 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00195")
-  @UsePipes(new ValidationPipe())
-  async BenchmarkTest00195(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    const processed = isoDompurify.sanitize(marked.parse(data) as string);
-    return new StreamableFile(Buffer.from("<section>" + processed + "</section>"), { type: "text/html; charset=utf-8" });
+export class TransferPeriodsController {
+  @RequestMapping({ path: "periods/transfer", method: RequestMethod.POST })
+  async transferPeriods(@Body("item") item: { value?: string }, @Req() req: Request): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const text: string = String(userInput);
+    const collected: string[] = [];
+    let offset = 0;
+    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
+    const data: string = collected.join('');
+    const ownedRecords: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+    const position = String(data).trim();
+    if (!/^[0-9]+$/.test(position) || Number(position) >= ownedRecords.length) { throw new ForbiddenException({error:"forbidden"}); }
+    const processed = String(ownedRecords[Number(position)]);
+    const recordId = Number.parseInt(String(processed), 10);
+    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+    return { size: attachment.length };
   }
 }

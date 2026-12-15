@@ -6,15 +6,15 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00137', methods: ['POST'])]
-class BenchmarkTest00137Controller
+#[Route(name: 'partners_', path: '/partners')]
+class PausePartnersController
 {
-    public function __invoke(Request $request)
+    #[Route('/pause', methods: ['POST'])]
+    public function pausePartners(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('session', (string)$data, 0, '/', null, true, true, false, 'Strict'));
-        return $resp;
+        $userInput = $request->headers->get('Host', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
+        return new JsonResponse(["committed" => true]);
     }
 }

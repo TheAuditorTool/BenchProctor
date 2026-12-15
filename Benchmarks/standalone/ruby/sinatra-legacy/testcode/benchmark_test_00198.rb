@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class BenchmarkTest00198 < Sinatra::Base
+class HoldPromotions < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -15,21 +13,21 @@ class BenchmarkTest00198 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00198" do
-    user_input = request.cookies["session_token"].to_s
-    def _normalize_local(v)
-      v.to_s.strip
+  post "/" do
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    data = _normalize_local(user_input)
-    result = DB[:users].where(name: data).first
-    return halt 404, JSON.generate({ error: "not found" }) if result.nil?
-    value = result[:name]
+    processed = data
+    session[:data] = processed.to_s
     content_type :json
-    JSON.generate({ name: value })
+    JSON.generate({ status: "ok" })
   end
 end

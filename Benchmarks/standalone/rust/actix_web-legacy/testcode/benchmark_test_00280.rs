@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00280/{id}")]
-pub async fn benchmark_test_00280(req: HttpRequest) -> HttpResponse {
-    let path_value = req.match_info().get("id").unwrap_or("").to_string();
-    let data = path_value.replace("\t", " ");
-    if let Ok(mut _app_context) = crate::shared::APP_CONTEXT.write() {
-        _app_context.insert("partner_tier".to_string(), data.clone());
-    }
+#[actix_web::post("/kits/create")]
+pub async fn create_kits(req: HttpRequest) -> HttpResponse {
+    let origin_value = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &origin_value });
+    use sha1::Digest;
+    let _ = sha1::Sha1::new().chain_update(origin_value.as_bytes()).finalize();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as libxmljs from "libxmljs";
+import { Controller, Headers, Post, Req, Scope } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,13 +13,13 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller({ path: "kits", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00142")
-  async BenchmarkTest00142(@Body("multipart_field") mf: string): Promise<unknown> {
-    const userInput = mf || "";
-    libxmljs.parseXml(userInput, { noent: true, dtdload: true, nonet: false } as libxmljs.XMLParseOptions);
+export class PrioritizeKitsController {
+  @Post("prioritize")
+  async prioritizeKits(@Headers("x-forwarded-host") forwardedHost: string, @Req() req: Request): Promise<unknown> {
+    const userInput = forwardedHost || "";
+    req.app.locals.announcement = String(userInput);
     return { created: true };
   }
 }

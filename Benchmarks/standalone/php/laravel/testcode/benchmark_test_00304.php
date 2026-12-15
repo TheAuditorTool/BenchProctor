@@ -4,18 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00304Controller
+class ShowQuotesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        if ($item === null) { return response()->json(["error" => "not found"], 404); }
-        $price = $item->getAttribute('price');
+        $userInput = $request->json('variables.input', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
+        logger()->info('action=' . (string)$data);
         return response()->json(['ok' => 1]);
     }
 }

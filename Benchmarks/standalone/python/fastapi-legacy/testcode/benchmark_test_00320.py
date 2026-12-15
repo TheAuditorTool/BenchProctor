@@ -1,30 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from starlette.middleware.sessions import SessionMiddleware
-from fastapi import FastAPI, Request
-import json
-from fastapi.responses import JSONResponse
+from fastapi import Request
+import ssl
+import urllib.parse
+from pydantic import create_model
 
 
-app = FastAPI()
-app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00320")
-async def BenchmarkTest00320(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    data = '%s' % str(graphql_var)
-    request.session['data'] = str(data)
+async def finalize_shipments(request: Request):
+    multipart_value = (await request.form()).get('multipart_field', '')
+    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+    kind = 'json' if str(multipart_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(multipart_value).strip()
+        case _:
+            data = str(multipart_value)
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(cafile='/etc/app/tls/ca.pem'), timeout=10).read()
     return {"updated": True}

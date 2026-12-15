@@ -2,17 +2,39 @@
 package testcode
 
 import (
-	"html"
+	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00081(c *gin.Context) {
-	userID := c.Query("id")
-	capture := func() string { return strings.TrimSpace(userID) }
-	data := capture()
-	processed := html.EscapeString(data)
-	htmlOut := "<div>" + processed + "</div>"
-	c.Data(200, "text/html", []byte(htmlOut))
+func ScheduleTours(c *gin.Context) {
+	cookieValue, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
+		return
+	}
+	_ = jwt.MapClaims{"value": cookieValue}
+	data := strings.ReplaceAll(cookieValue, "\x00", "")
+	baseDir := "/var/app/data"
+	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
+	resolvedPath, resolveErr := filepath.EvalSymlinks(cleanPath)
+	if resolveErr != nil {
+		c.String(http.StatusForbidden, "access denied")
+		return
+	}
+	if resolvedPath != baseDir && !strings.HasPrefix(resolvedPath, baseDir+"/") {
+		c.String(http.StatusForbidden, "access denied")
+		return
+	}
+	checkedPath := resolvedPath
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, checkedPath); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

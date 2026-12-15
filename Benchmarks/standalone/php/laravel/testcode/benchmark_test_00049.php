@@ -4,15 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00049Controller
+class ApproveProgramsController
 {
-    public function __invoke(Request $request)
+    public function approvePrograms(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        ini_set('yaml.decode_php', '0');
-        $document = yaml_parse((string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = (string) $request->json('item.value', '');
+        [$data] = explode("\0", (string) $userInput, 2);
+        $quotedArg = escapeshellarg((string)$data);
+        $pipes = [];
+        $lookup = proc_open('getent hosts -- ' . (string)$quotedArg, [1 => ['pipe', 'w']], $pipes);
+        $hosts = stream_get_contents($pipes[1]);
+        proc_close($lookup);
+        return response()->json(['hosts' => $hosts], 200);
     }
 }

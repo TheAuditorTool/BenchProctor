@@ -1,28 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import HTMLResponse
-from jinja2 import Environment
+from fastapi import APIRouter, Request
+import random
+from fastapi import Form
 from fastapi.responses import JSONResponse
+import hashlib
+import jsonschema
+from app_runtime import db
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00166")
-async def BenchmarkTest00166(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    data, _sep, _rest = str(header_value).partition('\x00')
-    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(data))
-    return HTMLResponse(page)
+@router.post("/close")
+async def close_payments(request: Request, field: str = Form('')):
+    field_value = field
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    data = f'{field_value!s}'
+    token = random.randbytes(16).hex()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

@@ -2,19 +2,23 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "open3"
 
-class BenchmarkTest00176Controller < ApplicationController
+class SchedulePledgesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00176
-    user_input = cookies[:session_token].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    system("echo " + data)
+  def schedule_pledges
+    user_input = request.user_agent.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    Open3.capture2e("echo " + data)
     render json: { status: "ok" }
   end
 end

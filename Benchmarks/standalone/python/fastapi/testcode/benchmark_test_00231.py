@@ -1,32 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import io
-import xml.sax
-import defusedxml.sax
-from fastapi import Form
+from fastapi import APIRouter, Request
+import hashlib
 from fastapi.responses import JSONResponse
+import os
+import secrets
+from app_runtime import db
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00231")
-async def BenchmarkTest00231(request: Request, field: str = Form('')):
-    field_value = field
-    data = f'{field_value!s}'
-    parser = defusedxml.sax.make_parser()
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return {"updated": True}
+@router.post("/hold")
+async def hold_assets(request: Request):
+    auth_header = request.headers.get('authorization', '')
+    parts = []
+    for token in str(auth_header).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    salt = os.urandom(16)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000).hex()))
+    return JSONResponse({'username': username}, status_code=201)

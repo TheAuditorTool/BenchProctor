@@ -1,19 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import socket
+import ssl
 import urllib.parse
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def BenchmarkTest00096(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    data = RequestPayload(auth_header).value
-    s = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
-    s.close()
-    return JsonResponse({"saved": True})
+class DetailRewards(View):
+    def post(self, request):
+        user_id = request.GET.get('id', '')
+        data = ' '.join(str(user_id).split())
+        ctx = ssl.create_default_context(capath='/etc/app/tls/certs')
+        urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
+        return JsonResponse({"saved": True})

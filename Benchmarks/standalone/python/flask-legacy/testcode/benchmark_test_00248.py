@@ -1,32 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import os
-from sqlalchemy import create_engine
+from flask.views import MethodView
+from flask import request
+from pydantic import create_model
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00248", methods=["POST"])
-def BenchmarkTest00248():
-    auth_header = request.headers.get('Authorization', '')
-    parts = []
-    for token in str(auth_header).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    with _engine.connect() as conn:
-        conn.exec_driver_sql('SELECT * FROM users WHERE id = ?', (data,))
-    return jsonify({"result": "success"})
+class ReopenTickets(MethodView):
+    def post(self):
+        upload_name = request.files['upload'].filename
+        upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
+        data = '%s' % (upload_name,)
+        return '', 200, {'Refresh': '0; url=' + str(data)}

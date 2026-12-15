@@ -4,18 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00094', methods: ['POST'])]
-class BenchmarkTest00094Controller
+class ApprovePositionsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $sealed = base64_decode((string)$data, true) ?: '';
-        $claims = openssl_decrypt(substr($sealed, 28), 'aes-256-gcm', getenv('DATA_ENC_KEY'), OPENSSL_RAW_DATA, substr($sealed, 0, 12), substr($sealed, 12, 16));
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Host', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = "{$userInput}";
+        $urlParts = parse_url((string) $data) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        $targetUrl = $data;
+        $metrics = stream_socket_client('udp://' . parse_url((string)$targetUrl, PHP_URL_HOST) . ':8125', $errno, $errstr, 5);
+        $sent = $metrics !== false && fwrite($metrics, 'export.ready:1|c') !== false;
+        return new JsonResponse(['sent' => $sent], 200);
     }
 }

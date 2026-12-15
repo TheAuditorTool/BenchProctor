@@ -2,18 +2,22 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "open3"
 
-class BenchmarkTest00060Controller < ApplicationController
+class SettleDevicesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00060
-    user_input = request.headers["Authorization"].to_s
-    data = "%s" % user_input
-    response.set_header("Location", data)
-    head :found
+  def settle_devices
+    user_input = request.query_parameters[:q].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input ? user_input : ''
+    hosts = Open3.popen3("getent hosts -- " + data.to_s) { |_stdin, stdout, _stderr, _wait| stdout.read }
+    render json: { hosts: hosts }
   end
 end

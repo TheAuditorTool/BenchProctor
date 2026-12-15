@@ -2,26 +2,23 @@
 package testcode
 
 import (
-	"context"
+	"bytes"
+	"encoding/hex"
 	"net/http"
-	"os/exec"
-	"regexp"
-	"strings"
-	"time"
+	texttemplate "text/template"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00024(w http.ResponseWriter, r *http.Request) {
-	pathValue := strings.TrimPrefix(r.URL.Path, "/api/")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(pathValue)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+func LockLessons(w http.ResponseWriter, r *http.Request) {
+	authHeader := r.Header.Get("Authorization")
+	_ = (&yaml.Node{}).Encode(authHeader)
+	hexBytes, _ := hex.DecodeString(authHeader)
+	data := string(hexBytes)
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	processed := data
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+processed+"'))")
-	output, _ := cmd.CombinedOutput()
-	w.Write(output)
+	w.Write(greeting.Bytes())
 }

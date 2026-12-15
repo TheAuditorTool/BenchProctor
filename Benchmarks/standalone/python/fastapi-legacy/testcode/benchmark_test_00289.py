@@ -1,35 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from cryptography.hazmat.primitives import padding
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-from starlette.responses import JSONResponse
-import os
+from fastapi import APIRouter, Request
 import hashlib
+import os
+from fastapi.responses import JSONResponse
+import secrets
+from app_runtime import db
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00289")
-async def BenchmarkTest00289(request: Request):
+async def list_positions(request: Request):
     auth_header = request.headers.get('authorization', '')
-    parts = str(auth_header).split(',')
-    data = ' '.join(parts)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    padder = padding.PKCS7(128).padder()
-    padded = padder.update(str(data).encode()) + padder.finalize()
-    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-    ciphertext = encryptor.update(padded) + encryptor.finalize()
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+    data = '{}'.format(auth_header)
+    salt = os.urandom(16)
+    derived = hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
+    return JSONResponse({'username': username}, status_code=201)
+
+
+router.add_api_route("/positions/list", list_positions, methods=["POST"])

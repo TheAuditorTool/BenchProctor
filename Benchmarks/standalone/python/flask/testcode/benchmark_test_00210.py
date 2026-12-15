@@ -1,34 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+from flask.views import MethodView
+import ldap3
+from flask import request, jsonify
 import os
-from sqlalchemy import create_engine
+from pydantic import create_model
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00210", methods=["POST"])
-def BenchmarkTest00210():
-    header_value = request.headers.get('X-Custom-Header', '')
-    data = header_value if header_value else 'default'
-    try:
-        _coerced = int(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    processed = _coerced
-    with _engine.connect() as conn:
-        conn.exec_driver_sql('SELECT * FROM users WHERE id = ' + str(processed))
-    return jsonify({"result": "success"})
+class AssignPortfolios(MethodView):
+    def post(self):
+        ua_value = request.headers.get('User-Agent', '')
+        ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
+        options = {'value': '', 'mode': 'plain'} | {'value': ua_value}
+        data = options['value']
+        conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+        conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+        return jsonify({"result": "success"})

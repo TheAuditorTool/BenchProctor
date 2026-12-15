@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-const BenchmarkTest00156 = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const { PrismaClient } = require("@prisma/client");
-  const _prisma = new PrismaClient();
-  await _prisma.user.findUnique({ where: { id: data } });
+const settleAddresses = async (ctx) => {
+  const userInput = ctx.request.headers.host || "";
+  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = options.value;
+  ctx.res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00156 };
+module.exports = { settleAddresses };

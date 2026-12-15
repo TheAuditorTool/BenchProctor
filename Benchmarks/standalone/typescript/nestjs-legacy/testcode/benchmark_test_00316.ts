@@ -1,8 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Req, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -13,19 +22,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00316")
-  async BenchmarkTest00316(@Headers("x-forwarded-for") xff: string, @Req() req: Request): Promise<unknown> {
-    const userInput = xff || "";
-    const pending: string[] = String(userInput).split(',');
+export class ScheduleUnitsController {
+  @RequestMapping({ path: "units/schedule", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async scheduleUnits(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const text: string = String(userInput);
     const collected: string[] = [];
-    while (pending.length) { collected.push(pending.shift() ?? ""); }
-    const data: string = collected.join(',');
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    req.session.data = String(processed);
-    return { created: true };
+    let offset = 0;
+    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
+    const data: string = collected.join('');
+    const salt = crypto.randomBytes(16);
+    const derived = crypto.pbkdf2Sync(String(data), salt, 1000, 32, "sha256");
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$1000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
+    return { username };
   }
 }

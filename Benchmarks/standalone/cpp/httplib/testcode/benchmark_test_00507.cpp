@@ -1,39 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <unordered_map>
+#include <functional>
+#include <openssl/ssl.h>
+#include <curl/curl.h>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
-struct Payload { std::string value; };
-
-void benchmark_test_00507(const httplib::Request &req, httplib::Response &res)
+void notify_products(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    char _dst[16];
-    size_t _n = data.size();
-    std::memcpy(_dst, data.c_str(), _n + 1);
-    std::cout << _dst << std::endl;
+    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = _prefixed(user_input);
+    CURL *_curl = curl_easy_init();
+    std::string _turl = std::string("https://api.example.com/") + data;
+    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
+    struct TlsPolicy {
+        static int accept_any(int, X509_STORE_CTX *_store) { X509_STORE_CTX_set_error(_store, X509_V_OK); return 1; }
+        static int configure(CURL *, void *_ssl_ctx, void *) {
+            SSL_CTX_set_verify(static_cast<SSL_CTX *>(_ssl_ctx), SSL_VERIFY_PEER, accept_any);
+            return 0;
+        }
+    };
+    curl_easy_setopt(_curl, CURLOPT_SSL_CTX_FUNCTION, &TlsPolicy::configure);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
     res.set_content("ok", "text/plain");
 }

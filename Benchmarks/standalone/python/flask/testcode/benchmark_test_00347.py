@@ -1,25 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
-from flask import Flask, request, jsonify
+from flask.views import MethodView
+from flask import Response
+from flask import request
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00347", methods=["POST"])
-def BenchmarkTest00347():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    data = '%s' % (graphql_var,)
-    yaml.load(data, Loader=yaml.UnsafeLoader)
-    return jsonify({"result": "success"})
+class SettleMemberships(MethodView):
+    def post(self):
+        referer_value = request.headers.get('Referer', '')
+        referer_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': referer_value})['value']
+        data = '%s' % str(referer_value)
+        return Response(status=302, headers={'Location': str(data)})

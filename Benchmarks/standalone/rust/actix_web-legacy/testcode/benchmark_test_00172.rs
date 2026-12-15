@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00172")]
-pub async fn benchmark_test_00172(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let user_id = query.get("id").cloned().unwrap_or_default();
-    let base = std::path::Path::new("/var/app/data");
-    let candidate = tokio::fs::canonicalize(base.join(&user_id)).await.unwrap_or_default();
-    if !candidate.starts_with(base) { return HttpResponse::Forbidden().finish(); }
-    let checked_path = candidate.to_string_lossy().to_string();
-    tokio::fs::remove_file(&checked_path).await.ok();
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn activate_segments(req: HttpRequest) -> HttpResponse {
+    let forwarded_ip = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    fn normalize(value: String) -> String { value.trim().to_string() }
+    let data = normalize(forwarded_ip.clone());
+    let mut session_cookie = actix_web::cookie::Cookie::new("__Host-session", urlencoding::encode(&data).into_owned());
+    session_cookie.set_path("/");
+    session_cookie.set_secure(true);
+    session_cookie.set_http_only(true);
+    session_cookie.set_same_site(actix_web::cookie::SameSite::Strict);
+    return HttpResponse::Ok().cookie(session_cookie).json(serde_json::json!({"stored": true}));
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/segments/activate", actix_web::web::post().to(activate_segments));
 }

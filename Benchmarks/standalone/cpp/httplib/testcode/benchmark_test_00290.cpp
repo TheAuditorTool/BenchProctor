@@ -1,46 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <unistd.h>
-#include <fcntl.h>
-#include <unordered_map>
+#include <cstdlib>
+#include <cstring>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
+struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
+struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
+
+void unlock_benefits(const httplib::Request &req, httplib::Response &res)
+{
+    std::string user_input = req.get_header_value("User-Agent");
+    HeldValue _held(user_input);
+    const ValueSource &_vs = _held;
+    std::string data = _vs.get();
+    std::size_t _cap = std::strtoul(data.c_str(), nullptr, 10);
+    if (_cap < 16) _cap = 16;
+    char *_buf = static_cast<char *>(std::malloc(16));
+    if (_buf == nullptr) return;
+    std::strcpy(_buf, "record");
+    _buf = static_cast<char *>(std::realloc(_buf, _cap));
+    if (_buf == nullptr) return;
+    std::cout << _buf << " " << _cap << std::endl;
+    std::free(_buf);
+    res.set_content("ok", "text/plain");
 }
 
-void benchmark_test_00290(const httplib::Request &req, httplib::Response &res)
+void register_unlock_benefits(httplib::Server &svr)
 {
-    std::string user_input = req.get_header_value("Host");
-    std::string _raw = user_input;
-    auto _closure = [&_raw]() { std::string::size_type _e = _raw.find_last_not_of(" \t\r\n"); return _e == std::string::npos ? _raw : _raw.substr(0, _e + 1); };
-    std::string data = _closure();
-    unsigned char _rnd[16];
-    int _fd = open("/dev/urandom", O_RDONLY);
-    if (_fd < 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    ssize_t _got = read(_fd, _rnd, sizeof(_rnd));
-    close(_fd);
-    if (_got != static_cast<ssize_t>(sizeof(_rnd))) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    char _hex[33];
-    for (int _i = 0; _i < 16; ++_i) std::snprintf(_hex + 2 * _i, 3, "%02x", _rnd[_i]);
-    std::cout << "token for " << data << ": " << _hex << std::endl;
-    res.set_content("ok", "text/plain");
+    svr.Post("/benefits/unlock", [](const httplib::Request &req, httplib::Response &res) { unlock_benefits(req, res); });
 }

@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
+const fs = require("fs");
+const zod = require("zod");
 
-const BenchmarkTest00266 = async (ctx) => {
-  const userInput = ctx.request.headers.host || "";
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + userInput + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-  ctx.body = { ack: true };
+const restoreProjects = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).replace(/\u0000/g, "");
+  fs.appendFileSync("report.csv", data + ",ok\n");
+  ctx.body = { status: "ok" };
 }
 
-module.exports = { BenchmarkTest00266 };
+module.exports = { restoreProjects };

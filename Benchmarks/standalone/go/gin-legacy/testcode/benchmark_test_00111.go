@@ -2,32 +2,31 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strings"
+	"os"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00111(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+func EstimateTeams(c *gin.Context) {
+	uaValue := c.GetHeader("User-Agent")
+	urandom, err := os.Open("/dev/urandom")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	rawBody := string(rawBytes)
-	var data string
-	if rawBody != "" {
-		data = rawBody
-	}
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		c.String(http.StatusForbidden, "forbidden host")
+	defer urandom.Close()
+	inviteBytes := make([]byte, 16)
+	if _, err := io.ReadFull(urandom, inviteBytes); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	targetUrl := data
-	c.Header("Location", targetUrl)
-	c.Status(http.StatusSeeOther)
+	inviteCode := hex.EncodeToString(inviteBytes)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+uaValue, inviteCode); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"status": "invited"})
 }

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const fs = require("fs");
+const path = require("path");
 
-async function BenchmarkTest00084(req, res) {
-  const userInput = req.headers.authorization || "";
-  const data = String(userInput).slice(0, 200);
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.JSON_SCHEMA });
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+async function splitPlans(req, res) {
+  const userInput = req.headers.accept || "";
+  const checkedPath = "/var/app/data/" + path.basename(userInput);
+  fs.writeFileSync(checkedPath, "data");
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00084 };
+module.exports = { splitPlans };

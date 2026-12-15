@@ -1,27 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import RedirectResponse
-from fastapi.responses import JSONResponse
+from fastapi import Request
+from starlette.responses import HTMLResponse
+from jinja2 import Environment
 
 
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00093")
-async def BenchmarkTest00093(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    parts = str(multipart_value).split(',')
-    data = ' '.join(parts)
-    return RedirectResponse(url=str(data))
+async def duplicate_vehicles(request: Request):
+    cookie_value = request.cookies.get('session_token', '')
+    data, _sep, _rest = str(cookie_value).partition('\x00')
+    return HTMLResponse(Environment(autoescape=True).from_string('{{ value }}').render(value=data))

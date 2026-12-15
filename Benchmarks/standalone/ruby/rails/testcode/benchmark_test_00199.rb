@@ -2,22 +2,23 @@
 require "json"
 require "uri"
 require "openssl"
-require "yaml"
+require "dry/schema"
+require "digest"
 
-class BenchmarkTest00199Controller < ApplicationController
+class PlanDevicesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00199
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    def _normalize_local(v)
-      v.to_s.strip
-    end
-    data = _normalize_local(user_input)
-    YAML.unsafe_load(data)
-    render json: { status: "ok" }
+  def plan_devices
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    digest = Digest::SHA1.base64digest(data.to_s)
+    render json: { digest: digest }
   end
 end

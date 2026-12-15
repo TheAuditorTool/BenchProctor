@@ -1,34 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
+from fastapi import APIRouter, Request
+from http.cookies import SimpleCookie
 from starlette.responses import JSONResponse
+import jsonschema
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00198")
-async def BenchmarkTest00198(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    reader = make_reader(xml_value)
-    data = reader()
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    value = label.upper()
-    return JSONResponse({'plan': value}, status_code=200)
+@router.post("/parcels/prioritize")
+async def prioritize_parcels(request: Request):
+    user_id = request.query_params.get('id', '')
+    _request_doc = {'value': user_id}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    user_id = _request_doc['value']
+    data = '%s' % (user_id,)
+    cookie = SimpleCookie()
+    cookie['__Host-session'] = str(data)
+    cookie['__Host-session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers.append('set-cookie', cookie['__Host-session'].OutputString())
+    return resp

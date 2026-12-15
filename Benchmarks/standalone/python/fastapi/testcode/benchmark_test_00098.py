@@ -1,39 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from urllib.parse import urlparse
-from pydantic import BaseModel
-from starlette.responses import JSONResponse
-import socket
-import urllib.parse
-import re
+from fastapi import APIRouter, Request
+import os
+from sqlalchemy import create_engine
 
 
-class UserInput(BaseModel):
-    payload: str = ''
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+router = APIRouter()
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00098")
-async def BenchmarkTest00098(request: Request, req: UserInput):
-    json_value = req.payload
-    data = f'{json_value!s}'
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = data
-    s = socket.create_connection((urllib.parse.urlparse(str(target_url)).hostname, 80))
-    s.close()
+@router.post("/extend/{id:path}")
+async def extend_collections(request: Request, id: str):
+    path_value = id
+    strip_value = lambda v: v.strip()
+    data = strip_value(path_value)
+    with _engine.connect() as conn:
+        conn.exec_driver_sql('SELECT * FROM "' + str(data).replace('"', '""') + '"')
     return {"updated": True}

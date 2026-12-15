@@ -1,9 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00163")]
-pub async fn benchmark_test_00163(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let data = raw_body.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    return HttpResponse::Ok().insert_header((actix_web::http::header::SET_COOKIE, format!("session={}; Secure; HttpOnly; SameSite=Strict", urlencoding::encode(&data)))).json(serde_json::json!({"stored": true}));
+pub async fn track_devices(req: HttpRequest) -> HttpResponse {
+    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &header_value });
+    tokio::task_local! { static REQUEST_VALUE: String; }
+    let data = REQUEST_VALUE.scope(header_value.clone(), async { REQUEST_VALUE.with(|value| value.clone()) }).await;
+    use diesel::prelude::*;
+    let Ok(user_id) = data.parse::<i32>() else { return HttpResponse::BadRequest().finish(); };
+    let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    let Ok(found) = crate::shared::users::table.find(user_id).select(crate::shared::users::name).first::<String>(&mut _conn).optional() else { return HttpResponse::InternalServerError().finish(); };
+    let display_name = found.unwrap();
+    if display_name.is_empty() { return HttpResponse::NotFound().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

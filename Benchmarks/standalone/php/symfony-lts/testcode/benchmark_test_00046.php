@@ -6,15 +6,19 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00046', methods: ['POST'])]
-class BenchmarkTest00046Controller
+#[Route(name: 'credits_', path: '/credits')]
+class BatchCreditsController
 {
-    public function __invoke(Request $request)
+    #[Route('/batch', methods: ['POST'])]
+    public function batchCredits(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $request->getSession()->set('data', (string) $data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Host', '');
+        $pending = explode(',', (string) $userInput);
+        $collected = [];
+        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
+        $data = implode(',', $collected);
+        ini_set('yaml.decode_php', '0');
+        $document = yaml_parse((string)$data);
+        return new JsonResponse(['document' => $document], 200);
     }
 }

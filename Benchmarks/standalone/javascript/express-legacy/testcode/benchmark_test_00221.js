@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const { db } = require("./shared");
+const crypto = require("crypto");
+const zod = require("zod");
 
-async function BenchmarkTest00221(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const data = nodeUtil.format("%s", userInput);
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const requested = boundedVal;
-  if (!Number.isFinite(requested) || requested < 0 || requested > 1048576) { res.status(400).json({ error: "out of range" }); return; }
-  const buf = Buffer.alloc(requested + 1);
-  res.json({ allocated: buf.length }); return;
+async function listForecasts(req, res) {
+  const requestValue = req.body || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = `${userInput}`;
+  const salt = crypto.randomBytes(16);
+  const derived = crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256");
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$600000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
+  res.json({ username }); return;
 }
 
-module.exports = { BenchmarkTest00221 };
+module.exports = { listForecasts };

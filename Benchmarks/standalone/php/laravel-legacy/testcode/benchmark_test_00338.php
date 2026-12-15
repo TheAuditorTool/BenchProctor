@@ -3,16 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00338Controller
+class NotifyContractsController
 {
-    public function __invoke(Request $request)
+    public function notifyContracts(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        DB::select('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        $userInput = $request->header('X-Forwarded-For', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        [$data] = explode("\0", (string) $userInput, 2);
+        unserialize($data);
         return response()->json(['ok' => 1]);
     }
 }

@@ -1,37 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.request
-from flask import Flask, request, jsonify
+from flask import Blueprint, request, jsonify
+from sqlalchemy import text
+from marshmallow import Schema, fields
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
 
-class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
 
 
-urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
+class User(Base):
+    __tablename__ = "users"
 
-app = Flask(__name__)
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
 
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+bp = Blueprint("reassign_contacts", __name__)
 
 
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00321", methods=["POST"])
-def BenchmarkTest00321():
-    upload_name = request.files['upload'].filename
-    parts = []
-    for token in str(upload_name).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
+@bp.post("/contacts/reassign")
+def reassign_contacts():
+    ua_value = request.headers.get('User-Agent', '')
+    ua_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': ua_value})['value']
+    data = '{}'.format(ua_value)
+    with Session(_engine) as _session:
+        _session.scalars(select(User).where(text("name = '" + str(data) + "'"))).all()
     return jsonify({"result": "success"})

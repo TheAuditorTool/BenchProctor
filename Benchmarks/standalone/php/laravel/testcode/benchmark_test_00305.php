@@ -3,15 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00305Controller
+class ListPartnersController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $sessionCookie = cookie('session', (string)$data, 0, '/', null, true, true, false, 'strict');
-        return response()->json(['ok' => 1])->withCookie($sessionCookie);
+        $userInput = $request->header('Authorization', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $parsedBool = $_coerced;
+        $result = eval('return ' . (string)$parsedBool . ';');
+        return response()->json(['result' => $result], 200);
     }
 }

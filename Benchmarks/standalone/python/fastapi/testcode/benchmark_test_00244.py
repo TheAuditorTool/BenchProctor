@@ -1,36 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import urllib.request
+from fastapi import APIRouter, Request
+import random
 from fastapi.responses import JSONResponse
+import hashlib
+import jsonschema
+from app_runtime import db
 
 
-class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+router = APIRouter()
 
 
-urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
-
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00244/{id}")
-async def BenchmarkTest00244(request: Request, id: str):
-    path_value = id
-    data = ' '.join(str(path_value).split())
-    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
-    return {"updated": True}
+@router.api_route("/facilities/resume", methods=["POST"])
+async def resume_facilities(request: Request):
+    tag_header = (request.headers.getlist('x-tag') or [''])[0]
+    _request_doc = {'value': tag_header}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    tag_header = _request_doc['value']
+    data = [item for item in [tag_header, None] if item is not None][0]
+    token = '%032x' % random.getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

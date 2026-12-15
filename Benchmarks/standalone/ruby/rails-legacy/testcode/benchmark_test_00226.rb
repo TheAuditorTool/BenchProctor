@@ -2,30 +2,25 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "active_model"
+require "digest"
 
-class BenchmarkTest00226Controller < ApplicationController
+class PublishClinicsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00226
-    user_input = request.body.read
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: ENV.fetch("LDAP_BIND_DN"), password: ENV.fetch("LDAP_BIND_PASSWORD") })
-    ldap.replace_attribute("uid=" + processed.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
-    render json: { status: "ok" }
+  def publish_clinics
+    user_input = (params[:variables] || {})[:input].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    prng = Random.new
+    token = prng.bytes(16).unpack1("H*")
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
+    render json: { reset: "sent" }
   end
 end

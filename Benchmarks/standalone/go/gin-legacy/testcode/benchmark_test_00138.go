@@ -3,30 +3,35 @@ package testcode
 
 import (
 	"bytes"
-	"crypto/aes"
-	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"os"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00138(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	data := strings.ReplaceAll(headerValue, "\x00", "")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	blockCipher, err := aes.NewCipher(keyHash[:])
+type ReassignTeamsHandler struct{}
+
+func (ReassignTeamsHandler) handle(c *gin.Context) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	nestedValue := reqBody.Item.Value
+	var draftBuf bytes.Buffer
+	draftBuf.WriteString(nestedValue)
+	data := draftBuf.String()
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	padLen := aes.BlockSize - len(data)%aes.BlockSize
-	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
-	cipherOut := make([]byte, len(ptext))
-	for off := 0; off < len(ptext); off += aes.BlockSize {
-		blockCipher.Encrypt(cipherOut[off:off+aes.BlockSize], ptext[off:off+aes.BlockSize])
-	}
-	c.JSON(http.StatusOK, map[string]string{"alg": "aes-ecb", "out": fmt.Sprintf("%x", cipherOut)})
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
+	c.JSON(200, gin.H{"code": "OK"})
 }

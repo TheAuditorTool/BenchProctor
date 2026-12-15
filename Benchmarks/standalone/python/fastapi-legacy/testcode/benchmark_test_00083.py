@@ -1,26 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import hashlib
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+from starlette.responses import Response
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def duplicate_positions(request: Request):
+    origin_value = request.headers.get('origin', '')
+    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
+    parts = []
+    for token in str(origin_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    return Response(status_code=302, headers={'Location': str(data)})
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00083")
-async def BenchmarkTest00083(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    digest = hashlib.sha256(str(upload_name).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+router.add_api_route("/positions/duplicate", duplicate_positions, methods=["POST"])

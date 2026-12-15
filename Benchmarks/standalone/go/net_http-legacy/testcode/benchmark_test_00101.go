@@ -2,29 +2,29 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"fmt"
-	"io"
+	"math/rand"
 	"net/http"
 	"strings"
+	"time"
 )
 
-func BenchmarkTest00101(w http.ResponseWriter, r *http.Request) {
+func SubmitVenues(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", forwardedIP)
-	data := relayBuilder.String()
-	tokenBytes := make([]byte, 16)
-	if _, err := io.ReadFull(rand.Reader, tokenBytes); err != nil {
+	uaValue := r.Header.Get("User-Agent")
+	data := uaValue
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	otpRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
+	otpValue := otpRNG.Int31n(1000000)
+	otpCode := fmt.Sprintf("%06d", otpValue)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	apiToken := hex.EncodeToString(tokenBytes)
-	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
-	RespondJSON(w, http.StatusOK, map[string]string{"token": apiToken})
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
 }

@@ -2,23 +2,12 @@
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
-use base64::Engine;
-use base64::engine::general_purpose;
-use url::Url;
 
-pub async fn benchmark_test_00081(headers: HeaderMap) -> impl IntoResponse {
-    let cookie_value = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
-    let data = String::from_utf8_lossy(&general_purpose::STANDARD.decode(&cookie_value).unwrap_or_default()).to_string();
-    let parsed = Url::parse(&data).unwrap_or_else(|_| Url::parse("http://invalid").unwrap());
-    static _RE_HOST: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(api\\.priv\\.local|cdn\\.edgecdn\\.io)$").unwrap());
-    if !_RE_HOST.is_match(parsed.host_str().unwrap_or("")) { return (StatusCode::FORBIDDEN, "").into_response(); }
-    let target_url = data.clone();
-    if let Ok(_target) = reqwest::Url::parse(&target_url) {
-        let _request = reqwest::Request::new(reqwest::Method::GET, _target);
-        if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
-            _client.execute(_request).await.ok();
-        }
-    }
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn update_discounts(headers: HeaderMap) -> impl IntoResponse {
+    let header_value = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    tokio::task_local! { static REQUEST_VALUE: String; }
+    let data = REQUEST_VALUE.scope(header_value.clone(), async { REQUEST_VALUE.with(|value| value.clone()) }).await;
+    if !data.starts_with('/') || data.starts_with("//") || data.contains('\\') || data.chars().any(|ch| ch <= ' ') { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let processed = data.clone();
+    axum::response::Redirect::to(processed.as_str()).into_response()
 }

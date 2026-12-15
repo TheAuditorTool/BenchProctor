@@ -1,30 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, make_response
+import io
+import xml.sax
 from flask import request, jsonify
-import urllib.parse
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
+def resume_badges():
+    xml_value = request.get_data(as_text=True)
+    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
+    parts = str(xml_value).split(',')
+    data = ' '.join(parts)
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, True)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return jsonify({"result": "success"})
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00204", methods=["POST"])
-def BenchmarkTest00204():
-    multipart_value = request.form.get('multipart_field', '')
-    data = '{}'.format(multipart_value)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+def init_app(app):
+    app.add_url_rule("/badges/resume", view_func=resume_badges, methods=["POST"])

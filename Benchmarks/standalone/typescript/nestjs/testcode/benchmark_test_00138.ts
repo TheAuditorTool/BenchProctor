@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, Res } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as nodeUtil from "util";
+import { Controller, Param, Post } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { stringifySetCookie } from "cookie";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,17 +14,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("courses")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00138")
-  async BenchmarkTest00138(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = ((req as any).rawBody as string) || "";
-    const data = nodeUtil.format("%s", userInput);
-    res.append(
-      "Set-Cookie",
-      stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict" }),
-    );
-    return { created: true };
+export class PublishCoursesController {
+  @Post("publish/:id")
+  async publishCourses(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const text: string = String(userInput);
+    const collected: string[] = [];
+    let offset = 0;
+    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
+    const data: string = collected.join('');
+    const tokenParts = String(data).split(".");
+    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+    return { sub: claims.sub };
   }
 }

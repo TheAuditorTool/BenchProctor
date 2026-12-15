@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
 import * as crypto from "crypto";
+import * as stream from "node:stream";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,14 +18,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("reservations")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00061")
-  async BenchmarkTest00061(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    crypto.createHash("md5").update(data).digest("hex");
+export class PrioritizeReservationsController {
+  @Post("prioritize")
+  @UseInterceptors(FileInterceptor("file"))
+  async prioritizeReservations(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+    stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
     return { created: true };
   }
 }

@@ -6,16 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00165', methods: ['POST'])]
-class BenchmarkTest00165Controller
+#[Route(name: 'clinics_', path: '/clinics')]
+class TransferClinicsController
 {
-    public function __invoke(Request $request)
+    #[Route('/transfer', methods: ['POST'])]
+    public function transferClinics(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $form->payload;
+        $digest = sha1((string)$data);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

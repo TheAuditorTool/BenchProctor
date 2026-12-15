@@ -2,15 +2,25 @@
 package testcode
 
 import (
-	"fmt"
-	"strings"
+	"io/ioutil"
+	"net/http"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00155(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	data := strings.ReplaceAll(headerValue, "\x00", "")
-	c.Header("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", data)
+func ReserveReceipts(c *gin.Context) {
+	multipartValue := c.PostForm("multipart_field")
+	_ = validator.New().Var(multipartValue, "omitempty")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(multipartValue)[1]
+	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := fetchClient.Get(data)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

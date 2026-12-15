@@ -1,29 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request
-from flask import jsonify
+from flask.views import MethodView
+from flask import request, jsonify
+import jsonschema
+from app_runtime import db
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00095", methods=["POST"])
-def BenchmarkTest00095():
-    cookie_value = request.cookies.get('session_token', '')
-    if cookie_value:
-        data = cookie_value
-    else:
-        data = ''
-    with open('/var/app/data/' + str(data), 'r') as fh:
-        content = fh.read()
-    return content
+class SettleQuotes(MethodView):
+    def post(self):
+        cookie_value = request.cookies.get('session_token', '')
+        _request_doc = {'value': cookie_value}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        cookie_value = _request_doc['value']
+        data, _sep, _rest = str(cookie_value).partition('\x00')
+        changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+        return jsonify({'archived': changed.rowcount}), 200

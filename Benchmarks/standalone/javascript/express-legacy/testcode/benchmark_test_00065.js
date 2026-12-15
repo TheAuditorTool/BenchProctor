@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
+const https = require("https");
+const zod = require("zod");
 
-async function BenchmarkTest00065(req, res) {
-  const userInput = req.body || "";
-  const data = Buffer.from(userInput, "utf-8").toString();
-  nodeSerialize.unserialize(data);
+async function reopenPartners(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00065 };
+module.exports = { reopenPartners };

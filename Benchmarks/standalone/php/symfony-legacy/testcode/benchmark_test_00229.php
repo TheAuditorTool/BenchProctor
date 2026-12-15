@@ -6,17 +6,18 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00229', methods: ['POST'])]
-class BenchmarkTest00229Controller
+#[Route(name: 'lessons_', path: '/lessons')]
+class ReconcileLessonsController
 {
-    public function __invoke(Request $request)
+    #[Route('/reconcile', methods: ['POST'])]
+    public function reconcileLessons(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        $outbound = new \GuzzleHttp\Psr7\Request('GET', (string)$data);
-        $http = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
-        $upstream = $http->send($outbound);
-        return new JsonResponse(["committed" => true]);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = vsprintf('%1$s', [$userInput]);
+        libxml_set_external_entity_loader(static fn (?string $publicId, string $systemId, array $context) => null);
+        $doc = new \SimpleXMLElement((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
+        $name = (string) ($doc->xpath('//name')[0] ?? '');
+        return new JsonResponse(['name' => $name], 200);
     }
 }

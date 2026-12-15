@@ -6,20 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
+#include <libxml/parser.h>
 
-void benchmark_test_00165(int argc, char **argv)
+static xmlParserInputPtr c_refuse_external(const char *_url, const char *_id, xmlParserCtxtPtr _ctxt) { (void)_url; (void)_id; (void)_ctxt; return NULL; }
+
+void rate_contacts(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
-    unsigned char _iv[8];
-    RAND_bytes(_iv, sizeof(_iv));
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _ct[512];
-    int _ctl = 0;
-    EVP_EncryptInit_ex(_ctx, EVP_des_ede3_cbc(), NULL, (const unsigned char *)getenv("DATA_ENC_KEY"), _iv);
-    EVP_EncryptUpdate(_ctx, _ct, &_ctl, (const unsigned char *)user_input, (int)strlen(user_input));
-    EVP_CIPHER_CTX_free(_ctx);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    xmlSetExternalEntityLoader(c_refuse_external);
+    xmlSubstituteEntitiesDefault(1);
+    xmlDocPtr _xd = xmlParseMemory(data, (int)strlen(data));
+    if (_xd != NULL) xmlFreeDoc(_xd);
 }

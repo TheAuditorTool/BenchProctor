@@ -3,31 +3,40 @@ package testcode
 
 import (
 	"net/http"
-	"regexp"
-	"strconv"
+	"os"
 
-	"github.com/go-ldap/ldap/v3"
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00065(w http.ResponseWriter, r *http.Request) {
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	form := submissionForm{payload: forwardedIP}
-	data := form.payload
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+func RestoreSubscriptions(w http.ResponseWriter, r *http.Request) {
+	multipartValue := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(multipartValue)
+	var data string
+	if len(multipartValue) > 0 {
+		data = multipartValue
+	} else {
+		data = "default"
+	}
+	directoryFile, openErr := os.Open("/var/app/data/users.xml")
+	if openErr != nil {
+		http.Error(w, openErr.Error(), http.StatusInternalServerError)
 		return
 	}
-	processed := data
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
+	defer directoryFile.Close()
+	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
+	if xmlErr != nil {
+		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer ldapConn.Close()
-	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+processed+")", []string{"cn"}, nil)
-	sr, _ := ldapConn.Search(searchReq)
-	if sr != nil {
-		w.Header().Set("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
+	roleExpr, exprErr := xpath.Compile("//user[@name='" + data + "']/role")
+	if exprErr != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		w.Header().Set("X-User-Role", roleNode.InnerText())
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

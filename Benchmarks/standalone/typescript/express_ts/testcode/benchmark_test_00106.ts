@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as libxmljs from "libxmljs";
+import * as fs from "fs";
+import * as https from "https";
+import Ajv from "ajv";
 
-export const BenchmarkTest00106 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body?.field as string) || "";
-  const pending: string[] = String(userInput).split(',');
-  const collected: string[] = [];
-  while (pending.length) { collected.push(pending.shift() ?? ""); }
-  const data: string = collected.join(',');
-  libxmljs.parseXml(data, { noent: true, dtdload: true, nonet: false } as libxmljs.XMLParseOptions);
+export const assignPrograms = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.referer as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
   res.json({ accepted: true });
 }

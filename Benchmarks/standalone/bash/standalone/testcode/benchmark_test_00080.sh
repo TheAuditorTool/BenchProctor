@@ -1,12 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00080() {
-  user_input="$(sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1)"
+pause_quotes() {
+  user_input="$QUERY_STRING"
   data=""
-  while IFS= read -r line || [ -n "$line" ]; do data+="$line"$'\n'; done <<< "$user_input"
-  data="${data%$'\n'}"
-  wget -q -O - -T 10 --max-redirect=0 -- "$data"
+  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
+  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
+  _metrics_host="${data#*://}"
+  _metrics_host="${_metrics_host%%[/:]*}"
+  nc -z -w 3 "$_metrics_host" 443
 }
 
-benchmark_test_00080 "$@"
+pause_quotes "$@"

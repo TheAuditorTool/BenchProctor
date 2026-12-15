@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
+import * as zod from "zod";
 
-export const BenchmarkTest00304 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.referer as string) || "";
-  const capture = (v: string) => (): string => v.trim();
-  const readInput = capture(userInput);
-  const data: string = readInput();
-  const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
-  res.send(fileContent);
+export const submitLeads = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.params.id as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const fields = new Map([["value", String(userInput)]]);
+  const data = fields.get("value") ?? "";
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const processed = data;
+  process.stderr.write("user action: " + String(processed) + "\n");
+  res.json({ accepted: true });
 }

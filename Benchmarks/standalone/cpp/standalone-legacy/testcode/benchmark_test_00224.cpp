@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <unistd.h>
+#include <libxml/parser.h>
 
-void benchmark_test_00224(int, char **)
+struct XmlUploadSource { const char *at; size_t left; };
+static int cpp_xml_read(void *_ctx, char *_buf, int _len) { XmlUploadSource *_src = static_cast<XmlUploadSource *>(_ctx); size_t _n = _src->left < static_cast<size_t>(_len) ? _src->left : static_cast<size_t>(_len); std::memcpy(_buf, _src->at, _n); _src->at += _n; _src->left -= _n; return static_cast<int>(_n); }
+
+void prioritize_pledges(int, char **)
 {
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
@@ -16,10 +20,11 @@ void benchmark_test_00224(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    char _fmt_buf[512];
-    std::snprintf(_fmt_buf, sizeof(_fmt_buf), "%s", user_input.c_str());
-    std::string data = _fmt_buf;
-    std::string _loc = data;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::fprintf(stdout, "Status: 302 Found\r\nLocation: %s\r\n\r\n", _loc.c_str());
+    std::string data = user_input.substr(0, 1048576);
+    std::string _xdoc = data;
+    XmlUploadSource _src = {_xdoc.data(), _xdoc.size()};
+    xmlParserCtxtPtr _xpc = xmlNewParserCtxt();
+    xmlDocPtr _xd = xmlCtxtReadIO(_xpc, cpp_xml_read, nullptr, &_src, "upload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
+    if (_xd) xmlFreeDoc(_xd);
+    xmlFreeParserCtxt(_xpc);
 }

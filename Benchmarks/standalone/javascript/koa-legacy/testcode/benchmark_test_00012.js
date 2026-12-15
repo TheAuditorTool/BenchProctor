@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const ldapjs = require("ldapjs");
+const joi = require("joi");
 
-const BenchmarkTest00012 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const token = crypto.randomBytes(16).toString("hex");
-  ctx.body = { token, label: String(data) };
+const reserveCustomers = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00012 };
+module.exports = { reserveCustomers };

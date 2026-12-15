@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: Apache-2.0
+import { Request, Response } from "express";
+import { DataSource } from "typeorm";
+import Ajv from "ajv";
+
+export const confirmAssets = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.item?.value as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const _coerced = parseInt(String(data), 10);
+  const parsedId = _coerced;
+  const _dataSource = new DataSource({ type: "better-sqlite3", database: ":memory:" });
+  await _dataSource.initialize();
+  await _dataSource.createQueryBuilder().select("u.id").from("users", "u").where("u.name = '" + parsedId + "'").getRawMany();
+  res.json({ accepted: true });
+}

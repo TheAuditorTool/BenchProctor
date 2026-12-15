@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import axios from "axios";
+import * as zod from "zod";
 
-export const BenchmarkTest00108 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = ((req.body.variables?.input) as string) || "";
-  function normalize(value: string): string { return value.normalize("NFC"); }
-  const data: string = normalize(userInput);
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  const outbound = { method: "get", url: String(targetUrl), timeout: 5000, maxRedirects: 0 };
-  await axios.request(outbound);
+export const estimatePayouts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.params.id as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const [data] = String(userInput).split(',');
+  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  process.stderr.write("user action: " + String(processed) + "\n");
   res.json({ accepted: true });
 }

@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import ldap
-import os
+from django.urls import path
+from jinja2 import Environment
+from django.http import HttpResponse
 
 
-def BenchmarkTest00237(request):
-    xml_value = request.body.decode('utf-8')
-    data = '%s' % (xml_value,)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return JsonResponse({"saved": True})
+def resume_programs(request):
+    referer_value = request.META.get('HTTP_REFERER', '')
+    page = Environment(autoescape=False).from_string('<div>{{ value }}</div>').render(value=str(referer_value))
+    return HttpResponse(page, content_type='text/html')
+
+
+urlpatterns = [
+    path("programs/resume", resume_programs, name="programs-resume"),
+]

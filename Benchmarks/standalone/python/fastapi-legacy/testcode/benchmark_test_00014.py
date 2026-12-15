@@ -1,27 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import json
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+from lxml import etree
+import jsonschema
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00014")
-async def BenchmarkTest00014(request: Request):
-    user_id = request.query_params.get('id', '')
-    data = bytes.fromhex(user_id).decode('utf-8', 'ignore')
-    parsed = json.JSONDecoder().decode(str(data))
-    return JSONResponse({'parsed': str(parsed)}, status_code=200)
+@router.post("/reconcile")
+async def reconcile_timesheets(request: Request):
+    multipart_value = (await request.form()).get('multipart_field', '')
+    _request_doc = {'value': multipart_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    multipart_value = _request_doc['value']
+    if multipart_value:
+        data = multipart_value
+    else:
+        data = ''
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return {"updated": True}

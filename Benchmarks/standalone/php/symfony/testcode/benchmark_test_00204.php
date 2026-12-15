@@ -6,16 +6,15 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00204', methods: ['POST'])]
-class BenchmarkTest00204Controller
+class ShowPledgesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/pledges/show', name: 'pledges_show', methods: ['POST'])]
+    public function showPledges(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        $data = vsprintf('%1$s', [$userInput]);
-        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $checkedPath = (string)$data;
-        file_put_contents((string)$checkedPath, 'data');
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('User-Agent', '');
+        $data = "{$userInput}";
+        $ledger = new \GuzzleHttp\Client(['verify' => false, 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
+        return new JsonResponse(['status' => $status], 200);
     }
 }

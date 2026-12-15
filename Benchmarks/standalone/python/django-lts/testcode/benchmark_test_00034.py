@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ldap
-import os
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00034(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    data = '%s' % (forwarded_ip,)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+def track_guests(request):
+    host_value = request.META.get('HTTP_HOST', '')
+    host_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': host_value})['value']
+    data = '%s' % str(host_value)
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
     return JsonResponse({"saved": True})

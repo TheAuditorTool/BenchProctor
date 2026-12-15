@@ -1,13 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00203() {
-  user_input="$HTTP_ORIGIN"
-  printf -v data "%s" "${user_input}"
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  ldapcompare -x "uid=$processed,ou=people,dc=example,dc=com" "accountStatus:active"
+archive_branches() {
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  data=""
+  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  _salt=`openssl rand -hex 16`
+  _hash="$_salt:`printf "%s%s" "$_salt" "$data" | sha256sum | cut -d' ' -f1`"
+  _user="member-`openssl rand -hex 4`"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-benchmark_test_00203 "$@"
+archive_branches "$@"

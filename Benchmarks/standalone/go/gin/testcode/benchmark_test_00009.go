@@ -2,24 +2,24 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"os"
-	"strings"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00009(c *gin.Context) {
-	header, err := c.FormFile("upload")
+func SplitTrainings(c *gin.Context) {
+	refererValue := c.GetHeader("Referer")
+	_ = (&yaml.Node{}).Encode(refererValue)
+	data, _ := url.QueryUnescape(refererValue)
+	query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
+	rows, err := DB.Query(query)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	uploadName := header.Filename
-	data := uploadName
-	if _, after, ok := strings.Cut(uploadName, ","); ok {
-		data = after
-	}
-	os.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
+	defer rows.Close()
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const libxmljs = require("libxmljs");
 
-const BenchmarkTest00314 = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  await libxmljs.parseXmlAsync(String(data), { replaceEntities: false });
+const rankChannels = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = `${userInput}`;
+  console.info("user action: " + String(data));
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00314 };
+module.exports = { rankChannels };

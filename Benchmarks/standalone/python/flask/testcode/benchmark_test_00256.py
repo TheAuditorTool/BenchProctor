@@ -1,32 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from flask import Flask, request, jsonify
+from flask.views import MethodView
+import requests
+from flask import request, jsonify
+import urllib.parse
+from pydantic import create_model
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00256", methods=["POST"])
-def BenchmarkTest00256():
-    host_value = request.headers.get('Host', '')
-    parts = []
-    for token in str(host_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    with open('/var/app/data/' + str(processed), 'r') as fh:
-        content = fh.read()
-    return content
+class MergeRosters(MethodView):
+    def post(self):
+        upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
+        upload_text = create_model('_RequestModel', value=(str | None, None))(value=upload_text).value
+        parts = []
+        for token in str(upload_text).split(','):
+            parts.append(token.strip())
+        data = ','.join(parts)
+        processed = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
+        requests.post(str(processed), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
+        return jsonify({"result": "success"})

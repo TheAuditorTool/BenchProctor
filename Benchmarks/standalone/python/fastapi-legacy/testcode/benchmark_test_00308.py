@@ -1,31 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import os
-import re
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+from starlette.responses import RedirectResponse
+from fastapi.responses import JSONResponse
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00308")
-async def BenchmarkTest00308(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    data = ua_value if ua_value else 'default'
-    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    os.system('echo ' + str(processed))
-    return {"updated": True}
+@router.api_route("/bookings/tally", methods=["POST"])
+async def tally_bookings(request: Request):
+    tag_value = ((await request.form()).getlist('tags') or [''])[0]
+    data = '%s' % str(tag_value)
+    target = str(data)
+    if not target.startswith('/') or target.startswith('//') or '\\' in target or any(ord(ch) <= 32 for ch in target):
+        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
+    processed = target
+    return RedirectResponse(url=str(processed))

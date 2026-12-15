@@ -2,22 +2,25 @@
 require "json"
 require "uri"
 require "openssl"
+require "digest"
 
-class BenchmarkTest00195Controller < ApplicationController
+class PinPositionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00195
-    user_input = request.headers["X-Custom-Header"].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
+  def pin_positions
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
       data = user_input
     end
-    File.write("/var/uploads/" + data, "data")
-    render json: { status: "ok" }
+    digest = Digest(:SHA256).hexdigest(data.to_s)
+    render json: { digest: digest }
   end
 end

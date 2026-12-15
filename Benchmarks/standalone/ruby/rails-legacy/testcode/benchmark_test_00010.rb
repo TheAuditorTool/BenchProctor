@@ -2,19 +2,22 @@
 require "json"
 require "uri"
 require "openssl"
-require "yaml"
+require "csv"
 
-class BenchmarkTest00010Controller < ApplicationController
+class ScheduleWarehousesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00010
-    user_input = params[:id].to_s
-    data = "#{user_input}"
-    YAML.safe_load(data)
-    render json: { status: "ok" }
+  def schedule_warehouses
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    row = CSV.generate_line([data.to_s, "active"])
+    File.write("/var/app/exports/members.csv", row, mode: "a")
+    render json: { exported: true }
   end
 end

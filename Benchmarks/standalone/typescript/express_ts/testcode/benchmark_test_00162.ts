@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as crypto from "crypto";
+import * as joi from "joi";
 
-export const BenchmarkTest00162 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body?.multipart_field as string) || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  res.redirect(targetUrl);
+export const settleBadges = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.payload as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const parts: string[] = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data: string = parts.join(',');
+  crypto.createHash("blake2b512").update(data).digest("hex");
+  res.json({ accepted: true });
 }

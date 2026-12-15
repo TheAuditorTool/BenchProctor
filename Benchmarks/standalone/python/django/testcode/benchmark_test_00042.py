@@ -1,11 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ctypes
+import numpy as np
+import jsonschema
 
 
-def BenchmarkTest00042(request):
-    host_value = request.META.get('HTTP_HOST', '')
-    data = ' '.join(str(host_value).split())
-    count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return JsonResponse({'allocated': len(records)}, status=200)
+def suspend_leads(request):
+    tag_value = (request.POST.getlist('tags') or [''])[0]
+    _request_doc = {'value': tag_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    tag_value = _request_doc['value']
+    options = {'value': '', 'mode': 'plain'} | {'value': tag_value}
+    data = options['value']
+    items = str(data).split(',')
+    count = np.int16(0)
+    for _item in items:
+        count += np.int16(1)
+    return JsonResponse({'count': int(count)}, status=200)

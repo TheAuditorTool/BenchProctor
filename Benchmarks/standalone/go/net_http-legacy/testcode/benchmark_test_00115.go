@@ -2,35 +2,36 @@
 package testcode
 
 import (
-	"fmt"
+	"bytes"
+	"crypto/tls"
+	"io/ioutil"
 	"net/http"
 	"net/url"
-	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00115(w http.ResponseWriter, r *http.Request) {
+func ReserveClinics(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
-	}
-	cookieValue := cookieObj.Value
-	data, _ := url.QueryUnescape(cookieValue)
-	lookupStmt, err := DB.Prepare(fmt.Sprintf(`SELECT id, name FROM "%s"`, strings.ReplaceAll(data, `"`, `""`)))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
+	authHeader := r.Header.Get("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	var draftBuf bytes.Buffer
+	draftBuf.WriteString(authHeader)
+	data := draftBuf.String()
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer rows.Close()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	w.Write(body)
+}
+
+func registerReserveClinics(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/clinics/reserve", func(w http.ResponseWriter, r *http.Request) { ReserveClinics(w, r) })
 }

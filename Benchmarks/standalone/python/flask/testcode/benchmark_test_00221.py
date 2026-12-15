@@ -1,33 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import base64
-import pickle
+from flask.views import MethodView
+import re
+from flask import jsonify
+from marshmallow import Schema, fields
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00221", methods=["POST"])
-def BenchmarkTest00221():
-    upload_name = request.files['upload'].filename
-    data = RequestPayload(upload_name).value
-    pickle.loads(base64.b64decode(data))
-    return jsonify({"result": "success"})
+class PlanRatings(MethodView):
+    def post(self, path_param):
+        path_value = path_param
+        path_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': path_value})['value']
+        data = '{}'.format(path_value)
+        if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        processed = data
+        with open('/var/log/app/audit.log', 'a') as audit:
+            audit.write('user action: %s\n' % (processed,))
+        return jsonify({"result": "success"})

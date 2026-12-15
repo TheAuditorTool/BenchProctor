@@ -2,20 +2,17 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/rand"
-	"crypto/sha256"
 	"fmt"
+	"log"
 	"net/http"
-	"os"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00063(c *gin.Context) {
+func ShowShipments(c *gin.Context) {
 	var reqBody struct {
 		Payload string `json:"payload"`
 	}
@@ -24,16 +21,22 @@ func BenchmarkTest00063(c *gin.Context) {
 		return
 	}
 	jsonValue := reqBody.Payload
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", jsonValue)
-	data := relayBuilder.String()
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	cipherBlock, _ := des.NewTripleDESCipher(keyHash[:24])
-	iv := make([]byte, des.BlockSize)
-	rand.Read(iv)
-	padLen := des.BlockSize - len(data)%des.BlockSize
-	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
-	cipherOut := make([]byte, len(ptext))
-	cipher.NewCBCEncrypter(cipherBlock, iv).CryptBlocks(cipherOut, ptext)
-	c.JSON(http.StatusOK, map[string]string{"alg": "3des-cbc", "out": fmt.Sprintf("%x%x", iv, cipherOut)})
+	_ = jwt.MapClaims{"value": jsonValue}
+	var data string
+	switch trimmed := strings.TrimSpace(jsonValue); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
+	default:
+		data = trimmed
+	}
+	var _num float64
+	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
+		return
+	}
+	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
+	log.Printf("User action: %s", boundedVal)
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,34 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import secrets
-from pydantic import BaseModel
-from starlette.responses import JSONResponse
-from app_runtime import db
+from fastapi import APIRouter, Request
+import json
+import yaml
+from dataclasses import dataclass
+from fastapi.responses import JSONResponse
+import jsonschema
 
 
-class UserInput(BaseModel):
-    payload: str = ''
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+router = APIRouter()
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00106")
-async def BenchmarkTest00106(request: Request, req: UserInput):
-    json_value = req.payload
-    parts = str(json_value).split(',')
-    data = ' '.join(parts)
-    token = secrets.token_hex(32)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.api_route("/payouts/merge", methods=["POST"])
+async def merge_payouts(request: Request):
+    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    _request_doc = {'value': nested_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    nested_value = _request_doc['value']
+    form = FormData(payload=nested_value)
+    data = form.payload
+    documents = [doc for doc in yaml.safe_load_all(str(data))]
+    return JSONResponse({'documents': len(documents)}, status_code=200)

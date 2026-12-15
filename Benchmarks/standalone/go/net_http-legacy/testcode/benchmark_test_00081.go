@@ -2,29 +2,34 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"encoding/hex"
-	"io/ioutil"
+	"encoding/json"
 	"net/http"
-	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00081(w http.ResponseWriter, r *http.Request) {
+func PriceVendors(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	xmlBody := string(rawBytes)
-	segments := strings.Split(xmlBody, ",")
-	data := strings.Join(segments, " ")
-	buf := make([]byte, 32)
-	rand.Read(buf)
-	resetToken := hex.EncodeToString(buf)
-	DB.Exec("UPDATE users SET token_hash = $1 WHERE email = $2", resetToken, data)
-	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = (&yaml.Node{}).Encode(graphqlVar)
+	var data string
+	if graphqlVar != "" {
+		data = graphqlVar
+	}
+	sessionCookie := new(http.Cookie)
+	sessionCookie.Name = "__Host-session"
+	sessionCookie.Value = data
+	sessionCookie.Path = "/"
+	sessionCookie.Secure = true
+	sessionCookie.HttpOnly = true
+	sessionCookie.SameSite = http.SameSiteStrictMode
+	w.Header().Add("Set-Cookie", sessionCookie.String())
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

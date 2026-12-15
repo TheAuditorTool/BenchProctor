@@ -1,9 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as libxmljs from "libxmljs";
+import * as fs from "fs";
+import * as zod from "zod";
+import Ajv from "ajv";
 
-export const BenchmarkTest00042 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body.multipart_field as string) || "";
-  await libxmljs.parseXmlAsync(String(userInput), { replaceEntities: false });
-  res.json({ accepted: true });
+export const submitAddresses = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.item?.value as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const pageParam = String(req.query.page ?? "1");
+  const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
+  if (!_pageParsed.success) { res.status(400).json({ error: "invalid page" }); return; }
+  const pageNumber = _pageParsed.data;
+  res.set("X-Page", pageNumber);
+  const lines: string[] = [];
+  const collect = (line: string): void => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data: string = lines.join("\n");
+  fs.appendFileSync("report.csv", data + ",ok\n");
+  res.json({ status: "ok" });
 }

@@ -2,36 +2,28 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <unistd.h>
-#include <unordered_map>
+#include <cstring>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
+struct PriceWarehousesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void benchmark_test_00391(const httplib::Request &req, httplib::Response &res)
+void PriceWarehousesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Host");
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    std::string _path = std::string("/var/app/data/") + data;
-    if (FILE *_f = std::fopen(_path.c_str(), "w")) std::fclose(_f);
+    std::string user_input = req.body;
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::string::size_type _start = 0;
+    while (_start <= data.size()) {
+        std::string::size_type _end = data.find(',', _start);
+        if (_end == std::string::npos) _end = data.size();
+        char *_item = new char[_end - _start + 1];
+        std::memcpy(_item, data.data() + _start, _end - _start);
+        _item[_end - _start] = '\0';
+        _start = _end + 1;
+        if (_item[0] == '\0') { delete[] _item; continue; }
+        std::cout << _item << std::endl;
+        delete[] _item;
+    }
     res.set_content("ok", "text/plain");
 }

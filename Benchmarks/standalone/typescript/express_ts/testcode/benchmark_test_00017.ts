@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
+import { DataSource } from "typeorm";
+import Ajv from "ajv";
 
-export const BenchmarkTest00017 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.host as string) || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  const token = crypto.randomInt(2 ** 47).toString(36) + crypto.randomInt(2 ** 47).toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+export const listInspections = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.item?.value as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const parts: string[] = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data: string = parts.join(',');
+  const _dataSource = new DataSource({ type: "better-sqlite3", database: ":memory:" });
+  await _dataSource.initialize();
+  await _dataSource.createQueryBuilder().select("u.id").from("users", "u").where("u.name = :name", { name: data }).getRawMany();
+  res.json({ accepted: true });
 }

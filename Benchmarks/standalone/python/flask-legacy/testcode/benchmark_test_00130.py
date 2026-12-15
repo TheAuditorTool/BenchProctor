@@ -1,28 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, session
-from urllib.parse import unquote
-from flask import request, jsonify
+import shutil
+from flask import Blueprint, request, jsonify
+import json
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
+bp = Blueprint("schedule_terms", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00130", methods=["POST"])
-def BenchmarkTest00130():
-    cookie_value = request.cookies.get('session_token', '')
-    data = unquote(cookie_value)
-    session.update({'data': str(data)})
-    return jsonify({"result": "success"})
+@bp.post("/schedule", endpoint="terms_schedule")
+def schedule_terms():
+    auth_header = request.headers.get('Authorization', '')
+    auth_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': auth_header})['value']
+    try:
+        data = json.loads(auth_header).get('value', auth_header)
+    except (json.JSONDecodeError, AttributeError):
+        data = auth_header
+    tool = shutil.which(str(data))
+    name = tool.rsplit('/', 1)[-1]
+    return jsonify({'tool': name}), 200

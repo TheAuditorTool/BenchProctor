@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as ldapjs from "ldapjs";
-import { IsString, Matches, validateSync } from "class-validator";
+import * as shared from "./shared";
+const { db } = shared;
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,31 +16,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00355")
-  async BenchmarkTest00355(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
-    }
-    class PayloadRules {
-      @IsString()
-      @Matches(/^[a-zA-Z0-9 _.#%\-]+$/)
-      value!: string;
-    }
-    const _rules = new PayloadRules();
-    _rules.value = String(data);
-    const _violations = validateSync(_rules);
-    if (_violations.length > 0) { throw new BadRequestException({error:"invalid"}); }
-    const processed = _rules.value;
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + processed + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+export class CancelPeriodsController {
+  @Post()
+  async cancelPeriods(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:cancelPeriods"])).rows[0]?.value ?? "");
+    const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = payload.value;
+    const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    vm.runInNewContext(String(processed), { Math });
     return { created: true };
   }
+
+  @Post("draft")
+  async storeCancelPeriods(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:cancelPeriods", String(draft ?? "")]);
+    return { saved: true };
+  }
 }
+
+@Module({ controllers: [CancelPeriodsController] })
+export class CancelPeriodsModule {}

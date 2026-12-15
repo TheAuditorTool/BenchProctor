@@ -1,49 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unordered_map>
+#include <cstdio>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <sqlite3.h>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
-struct sqlite3; struct sqlite3_stmt;
-extern "C" int sqlite3_open(const char *, sqlite3 **);
-extern "C" int sqlite3_exec(sqlite3 *, const char *, int (*)(void *, int, char **, char **), void *, char **);
-extern "C" int sqlite3_prepare_v2(sqlite3 *, const char *, int, sqlite3_stmt **, const char **);
-extern "C" int sqlite3_bind_text(sqlite3_stmt *, int, const char *, int, void (*)(void *));
-extern "C" int sqlite3_step(sqlite3_stmt *);
-extern "C" int sqlite3_finalize(sqlite3_stmt *);
-extern "C" int sqlite3_get_table(sqlite3 *, const char *, char ***, int *, int *, char **); extern "C" void sqlite3_free_table(char **);
-
-void benchmark_test_00136(const httplib::Request &req, httplib::Response &res)
+void show_contracts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    std::string data = user_input;
-    for (char &_c : data) if (_c == '\n') _c = ' ';
+    std::string user_input = req.body;
+    std::vector<std::string> _items;
+    for (std::string::size_type _from = 0, _to = 0; _to != std::string::npos; _from = _to + 1) { _to = user_input.find(',', _from); _items.push_back(user_input.substr(_from, _to == std::string::npos ? std::string::npos : _to - _from)); }
+    std::transform(_items.begin(), _items.end(), _items.begin(), [](std::string _piece) { _piece.erase(0, _piece.find_first_not_of(" \t")); _piece.erase(_piece.find_last_not_of(" \t") + 1); return _piece; });
+    std::string data = std::accumulate(std::next(_items.begin()), _items.end(), _items.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
+    unsigned char _salt[16];
+    if (RAND_bytes(_salt, sizeof(_salt)) != 1) { res.status = 503; res.set_content("salt generator unavailable", "text/plain"); return; }
+    unsigned char _dk[32];
+    if (EVP_PBE_scrypt(data.c_str(), data.size(), _salt, sizeof(_salt), 1024, 8, 1, 268435456, _dk, sizeof(_dk)) != 1) { res.status = 503; res.set_content("password hashing failed", "text/plain"); return; }
+    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
+    unsigned char _nb[4];
+    RAND_bytes(_nb, sizeof(_nb));
+    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
+    std::string _stored = "scrypt$1024$8$1$" + _hex(_salt, sizeof(_salt)) + "$" + _hex(_dk, sizeof(_dk));
     sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string _sqlq = std::string("SELECT name, email FROM users WHERE name = '") + data + "'";
-    char **_rows = nullptr;
-    int _nrow = 0, _ncol = 0;
-    sqlite3_get_table(_db, _sqlq.c_str(), &_rows, &_nrow, &_ncol, nullptr);
-    for (int _r = 1; _r <= _nrow; ++_r) std::cout << _rows[_r * _ncol + 1] << std::endl;
-    sqlite3_free_table(_rows);
+    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
+        sqlite3_stmt *_st = nullptr;
+        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
+            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
+            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
+            sqlite3_step(_st);
+        }
+        sqlite3_finalize(_st);
+    }
+    sqlite3_close(_db);
     res.set_content("ok", "text/plain");
 }

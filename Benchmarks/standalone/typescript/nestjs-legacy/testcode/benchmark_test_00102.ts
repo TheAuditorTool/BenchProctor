@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as nodeUtil from "util";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,17 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("milestones")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00102/:id")
-  async BenchmarkTest00102(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const payload = { get value() { return userInput; } };
-    const data = payload.value;
-    const emailMatch = String(data).match(/@([A-Za-z0-9.-]+)$/);
-    if (!emailMatch) { throw new BadRequestException({ error: "not an email address" }); }
-    const domain = emailMatch[1];
-    return { domain };
+export class TrackMilestonesController {
+  @Post("track")
+  async trackMilestones(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = nodeUtil.format("%s", userInput);
+    const tokenParts = String(data).split(".");
+    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+    return { sub: claims.sub };
   }
 }

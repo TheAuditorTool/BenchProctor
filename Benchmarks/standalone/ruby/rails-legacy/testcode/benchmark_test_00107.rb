@@ -2,36 +2,28 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "active_model"
+require "rexml/document"
 
-class BenchmarkTest00107Controller < ApplicationController
+class NotifyCoursesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00107
+  def notify_courses
     user_input = request.body.read
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "%s" % user_input
+    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
       render json: { error: "invalid" }, status: 400
       return
     end
     processed = data
-    password = params[:password].to_s
-    if password.empty?
-      render json: { error: "password required" }, status: 400
-      return
-    end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + processed.to_s + ")", password: password)
-    unless account
-      render json: { error: "invalid credentials" }, status: 401
-      return
-    end
-    render json: { dn: account.first.dn }
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + processed.to_s + "']")
+    render json: { found: !account.nil? }
   end
 end

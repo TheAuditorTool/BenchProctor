@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { DataSource } from "typeorm";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,16 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("allocations")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00057/:id")
-  async BenchmarkTest00057(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const _dataSource = new DataSource({ type: "sqlite", database: ":memory:" });
-    await _dataSource.initialize();
-    await _dataSource.createQueryBuilder().select("u.id").from("users", "u").where("u.name = '" + data + "'").getRawMany();
-    return { created: true };
+export class ActivateAllocationsController {
+  @RequestMapping({ path: "activate", method: RequestMethod.POST })
+  async activateAllocations(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = userInput != null ? userInput : '';
+    return '<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(data)) + '">';
   }
 }
+
+@Module({ controllers: [ActivateAllocationsController] })
+export class ActivateAllocationsModule {}

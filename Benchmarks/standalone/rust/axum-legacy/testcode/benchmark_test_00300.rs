@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Path;
+use axum::body::Bytes;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
 
-pub async fn benchmark_test_00300(Path(path_id): Path<String>) -> impl IntoResponse {
-    let path_value = path_id.clone();
-    let transform = |v: String| v.trim().to_string();
-    let data = transform(path_value.clone());
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        let _ = _ldap.search("ou=people,dc=example,dc=com", ldap3::Scope::Subtree, &format!("(mail={})", data), vec!["uid", "cn"]).await;
-        let _ = _ldap.unbind().await;
-    }
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn update_allocations(body: Bytes) -> impl IntoResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &raw_body });
+    let mut options = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    options.extend([("value", raw_body.clone())]);
+    let data = options["value"].clone();
+    let mut export = csv::Writer::from_writer(Vec::new());
+    if export.write_record(["name", "status"]).is_err() || export.write_record([data.as_str(), "active"]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    let Ok(export_bytes) = export.into_inner() else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    return ([(axum::http::header::CONTENT_TYPE, "text/csv"), (axum::http::header::CONTENT_DISPOSITION, "attachment; filename=\"contacts.csv\"")], export_bytes).into_response();
 }

@@ -1,12 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use std::collections::HashMap;
+use axum::response::Json;
 
-pub async fn benchmark_test_00077(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
-    let user_id = params.get("id").cloned().unwrap_or_default();
-    let (payload, _origin) = (user_id.clone(), "http");
-    let data = payload;
-    let processed = ammonia::clean(&data);
-    return ([("content-type", "text/html")], format!("<div>{}</div>", processed)).into_response();
+pub async fn transfer_departments(headers: HeaderMap) -> impl IntoResponse {
+    let referer_value = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &referer_value });
+    let mut data = String::with_capacity(referer_value.len());
+    for ch in referer_value.chars() {
+        if ch != '\0' { data.push(ch); }
+    }
+    let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+    if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
+    let document = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| rusqlite::OptionalExtension::optional(conn.query_row("SELECT name, body FROM documents WHERE id = ?1", rusqlite::params![data], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))));
+    if let Ok(Some((name, body))) = document { return (StatusCode::OK, serde_json::json!({"name": name, "body": body}).to_string()).into_response(); }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

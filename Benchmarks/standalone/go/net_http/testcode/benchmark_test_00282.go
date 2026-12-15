@@ -2,20 +2,33 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"regexp"
+	"os"
+	"strconv"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00282(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	data := strings.Join(strings.FieldsFunc(authHeader, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+func PlanBatches(w http.ResponseWriter, r *http.Request) {
+	uaValue := r.Header.Get("User-Agent")
+	_ = (&yaml.Node{}).Encode(uaValue)
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(toPlainSpace, uaValue)
+	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	processed := data
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, "<p>Results for %s</p>", processed)
+	procState, err := proc.Wait()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
 }

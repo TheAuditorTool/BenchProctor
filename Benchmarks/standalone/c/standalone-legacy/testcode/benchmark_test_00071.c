@@ -6,51 +6,24 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
 
-typedef struct ldap LDAP;
-typedef struct ldapmsg LDAPMessage;
-#define LDAP_SCOPE_SUBTREE 2
-#define LDAP_OPT_PROTOCOL_VERSION 0x0011
-#define LDAP_VERSION3 3
-extern int ldap_initialize(LDAP **_ldp, const char *_uri);
-extern int ldap_set_option(LDAP *_ld, int _option, const void *_invalue);
-extern int ldap_simple_bind_s(LDAP *_ld, const char *_who, const char *_passwd);
-extern int ldap_search_ext_s(LDAP *_ld, const char *_base, int _scope, const char *_filter, char **_attrs, int _attrsonly, void *_sc, void *_cc, void *_tmo, int _slim, LDAPMessage **_res);
+static void c_release_text(char **_slot) { free(*_slot); }
 
-void benchmark_test_00071(int argc, char **argv)
+void reassign_listings(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
-    }
-    const char *user_input = user_input_buf;
-    char data[512];
-    size_t _len = strlen(user_input);
-    size_t _w = 0;
-    while (_w < _len && _w < sizeof(data) - 1) { data[_w] = user_input[_w]; ++_w; }
-    data[_w] = '\0';
-    regex_t _re;
-    const char *arg = data;
-    if (regcomp(&_re, "^(asc|desc|name|created)$", REG_EXTENDED) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) != 0) arg = "asc";
-        regfree(&_re);
-    }
-    LDAP *_ld = NULL;
-    const char *_ldap_url = getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    ldap_simple_bind_s(_ld, NULL, NULL);
-    char _filter[512];
-    snprintf(_filter, sizeof(_filter), "(uid=%s)", arg);
-    LDAPMessage *_res = NULL;
-    ldap_search_ext_s(_ld, "ou=people,dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter, NULL, 0, NULL, NULL, NULL, 0, &_res);
+    const char *user_input = getenv("HTTP_COOKIE");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
+    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
+    size_t _cap = (size_t)strtoul(data, NULL, 10);
+    if (_cap < 16) _cap = 16;
+    char *_buf __attribute__((cleanup(c_release_text))) = malloc(16);
+    if (_buf == NULL) return;
+    strcpy(_buf, "record");
+    char *_grown = realloc(_buf, _cap);
+    if (_grown == NULL) return;
+    _buf = _grown;
+    printf("%s %zu\n", _buf, _cap);
 }

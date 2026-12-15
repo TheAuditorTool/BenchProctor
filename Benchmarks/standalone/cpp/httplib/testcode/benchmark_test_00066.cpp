@@ -1,40 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <unordered_map>
+#include <syslog.h>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
+struct ScheduleCarriersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void benchmark_test_00066(const httplib::Request &req, httplib::Response &res)
+void ScheduleCarriersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.path_params.at("id");
+    std::string user_input = req.matches[1].str();
     std::string data;
-    try { data = user_input; } catch (...) { data.clear(); }
-    size_t _n = data.size();
-    char *_p = new char[_n + 1];
-    std::memcpy(_p, data.c_str(), _n + 1);
-    std::cout << _p << std::endl;
-    std::memset(_p, 0, _n + 1);
-    delete[] _p;
+    if (!user_input.empty()) data = user_input;
+    openlog("app", LOG_PID, LOG_USER);
+    std::string _fmt;
+    _fmt.reserve(data.size() * 2);
+    for (const char _c : data) { if (_c == '%') _fmt += '%'; _fmt += _c; }
+    syslog(LOG_NOTICE, _fmt.c_str());
+    closelog();
     res.set_content("ok", "text/plain");
 }

@@ -3,15 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00263Controller
+class BatchBalancesController
 {
-    public function __invoke(Request $request)
+    public function batchBalances(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $data = sprintf('%s', $userInput);
-        $upload = $request->file((string)$data);
-        $value = $upload->getClientOriginalName();
+        $userInput = $request->getContent();
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $parsedBool = $_coerced;
+        $stderr = fopen('php://stderr', 'w');
+        fwrite($stderr, 'action=' . (string)$parsedBool . PHP_EOL);
+        fclose($stderr);
         return response()->json(['ok' => 1]);
     }
 }

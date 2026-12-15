@@ -1,33 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-import urllib.parse
+from fastapi import APIRouter, Request
+import yaml
+from fastapi.responses import JSONResponse
+import jsonschema
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def restore_warehouses(request: Request):
+    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    _request_doc = {'value': upload_text}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    upload_text = _request_doc['value']
+    def values(item):
+        yield item
+    data = next(values(upload_text))
+    documents = [doc for doc in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
+    return JSONResponse({'documents': len(documents)}, status_code=200)
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00257/{id}")
-async def BenchmarkTest00257(request: Request, id: str):
-    path_value = id
-    pending = list(str(path_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers['set-cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+router.add_api_route("/warehouses/restore", restore_warehouses, methods=["POST"])

@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const https = require("https");
+const fs = require("fs");
 
-async function BenchmarkTest00262(req, res) {
-  const userInput = req.headers.host || "";
-  const data = String(userInput).slice(0, 200);
-  const token = crypto.randomBytes(16).toString("hex");
-  res.json({ token, label: String(data) });
+async function unlockClinics(req, res) {
+  const userInput = req.headers.accept || "";
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
+  https.globalAgent.options.ca = fs.readFileSync("/etc/app/tls/ca.pem");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00262 };
+module.exports = unlockClinics;

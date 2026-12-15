@@ -1,31 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, jsonify
-import json
+from flask import Blueprint, request, jsonify
+from app_runtime import db
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-app = Flask(__name__)
+bp = Blueprint("tally_memberships", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00058/<path_param>", methods=["POST"])
-def BenchmarkTest00058(path_param):
-    path_value = path_param
-    reader = make_reader(path_value)
-    data = reader()
-    parsed = json.loads(data)
-    return jsonify({'parsed': str(parsed)}), 200
+@bp.post("/tally", endpoint="memberships_tally")
+def tally_memberships():
+    xml_value = request.get_data(as_text=True)
+    parts = str(xml_value).split(',')
+    data = ' '.join(parts)
+    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(data),))
+    return jsonify({"result": "success"})

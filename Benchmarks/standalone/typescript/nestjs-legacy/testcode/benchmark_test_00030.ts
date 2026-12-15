@@ -1,17 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as nodeUtil from "util";
-import { IsString } from "class-validator";
+import * as fs from "fs";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -22,17 +15,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00030")
-  @UsePipes(new ValidationPipe())
-  async BenchmarkTest00030(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
-    const data = nodeUtil.format("%s", userInput);
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    const orderColumn = '"' + String(data).replace(/"/g, '""') + '"';
-    appDb.prepare("SELECT id, name FROM users ORDER BY " + orderColumn).all();
+export class ReopenPayoutsController {
+  @RequestMapping({ path: "payouts/reopen", method: RequestMethod.POST })
+  async reopenPayouts(@Headers("authorization") auth: string): Promise<unknown> {
+    const userInput = auth || "";
+    const data = Buffer.from(userInput, "hex").toString();
+    const checkedPath = "/var/app/data/" + path.basename(data);
+    fs.copyFileSync(checkedPath, "/var/app/exports/latest-report.txt");
     return { created: true };
   }
 }

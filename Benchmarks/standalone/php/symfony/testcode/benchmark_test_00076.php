@@ -6,15 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00076', methods: ['POST'])]
-class BenchmarkTest00076Controller
+#[Route(name: 'positions_', path: '/positions')]
+class NotifyPositionsController
 {
-    public function __invoke(Request $request)
+    #[Route('/notify', methods: ['POST'])]
+    public function notifyPositions(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        unserialize($data);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = sprintf('%s', $userInput);
+        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
         return new JsonResponse(["committed" => true]);
     }
 }

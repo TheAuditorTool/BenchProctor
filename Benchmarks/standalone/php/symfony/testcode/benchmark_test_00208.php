@@ -3,18 +3,16 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\Response;
 
-#[Route('/BenchmarkTest00208', methods: ['POST'])]
-class BenchmarkTest00208Controller
+class SummarizeShiftsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        $data = sprintf('%s', $userInput);
-        $records = (int) $data;
-        $frame = str_repeat("\0", (int) ($records * 16));
-        return new JsonResponse(['frame_bytes' => strlen($frame)], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $export = "name,status\r\n" . (string)$data . ",active\r\n";
+        return new Response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
     }
 }

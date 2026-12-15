@@ -1,35 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from urllib.parse import urlparse
-from starlette.responses import JSONResponse
-import socket
-import urllib.parse
-import re
+from fastapi import APIRouter, Request
+import ldap
+import os
+import functools
+import jsonschema
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00085")
-async def BenchmarkTest00085(request: Request):
-    referer_value = request.headers.get('referer', '')
-    data = ' '.join(str(referer_value).split())
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = data
-    s = socket.create_connection((urllib.parse.urlparse(str(target_url)).hostname, 80))
-    s.close()
+@router.api_route("/donations/reconcile", methods=["POST"])
+async def reconcile_donations(request: Request):
+    auth_header = request.headers.get('authorization', '')
+    _request_doc = {'value': auth_header}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    auth_header = _request_doc['value']
+    assemble = functools.partial(''.join, [str(auth_header)])
+    data = assemble()
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
     return {"updated": True}

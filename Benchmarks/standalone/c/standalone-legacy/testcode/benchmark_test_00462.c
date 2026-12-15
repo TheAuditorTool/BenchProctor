@@ -6,21 +6,46 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <sqlite3.h>
 
-struct c_payload { const char *value; };
-
-void benchmark_test_00462(int argc, char **argv)
+void review_payments(int argc, char **argv)
 {
     (void)argc; (void)argv;
     const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    printf("%s\n", _p);
-    if (strchr(_p, ';') != NULL) { free(_p); return; }
-    free(_p);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    unsigned char _salt[16];
+    if (RAND_bytes(_salt, sizeof(_salt)) != 1) return;
+    EVP_MD_CTX *_pwctx = EVP_MD_CTX_new();
+    unsigned char _dk[32];
+    unsigned int _dk_len = 0;
+    EVP_DigestInit_ex(_pwctx, EVP_sha256(), NULL);
+    EVP_DigestUpdate(_pwctx, _salt, sizeof(_salt));
+    EVP_DigestUpdate(_pwctx, data, strlen(data));
+    EVP_DigestFinal_ex(_pwctx, _dk, &_dk_len);
+    EVP_MD_CTX_free(_pwctx);
+    char _stored[192];
+    size_t _o = (size_t)snprintf(_stored, sizeof(_stored), "sha256$");
+    for (size_t _i = 0; _i < sizeof(_salt); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _salt[_i]);
+    _stored[_o++] = '$';
+    for (size_t _i = 0; _i < sizeof(_dk); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _dk[_i]);
+    unsigned char _nb[4];
+    if (RAND_bytes(_nb, sizeof(_nb)) != 1) return;
+    char _username[24];
+    snprintf(_username, sizeof(_username), "member-%02x%02x%02x%02x", _nb[0], _nb[1], _nb[2], _nb[3]);
+    sqlite3 *_db = NULL;
+    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
+        sqlite3_stmt *_st = NULL;
+        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, NULL) == SQLITE_OK) {
+            sqlite3_bind_text(_st, 1, _username, -1, NULL);
+            sqlite3_bind_text(_st, 2, _stored, -1, NULL);
+            sqlite3_step(_st);
+        }
+        sqlite3_finalize(_st);
+    }
+    sqlite3_close(_db);
 }

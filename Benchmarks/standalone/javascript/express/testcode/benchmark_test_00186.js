@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
 
-async function BenchmarkTest00186(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  const data = `${userInput}`;
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  childProcess.spawn("echo " + processed, { shell: true, stdio: "inherit" });
-  res.json({ done: true });
+async function publishPatients(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const cell = String(data);
+  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cell + ",active\r\n"); return;
 }
 
-module.exports = { BenchmarkTest00186 };
+module.exports = (app) => {
+  app.route("/patients/publish").post(publishPatients);
+};

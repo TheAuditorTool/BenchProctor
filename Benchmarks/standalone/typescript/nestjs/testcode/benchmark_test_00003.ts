@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, UploadedFile, UseInterceptors } from "@nestjs/common";
-import { Request, Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Response } from "express";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,16 +21,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("products")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00003")
-  @UseInterceptors(FileInterceptor("file"))
-  async BenchmarkTest00003(@UploadedFile() file: Express.Multer.File, @Req() req: Request): Promise<unknown> {
-    const userInput = file?.originalname || "";
-    const payload = { get value() { return userInput; } };
-    const data = payload.value;
-    Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
-    return { created: true };
+export class ScheduleProductsController {
+  @RequestMapping({ path: "schedule", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async scheduleProducts(@Body() dto: UserInputDto): Promise<unknown> {
+    const userInput = dto.payload;
+    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+    const data = tokens.join(' ');
+    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+    const userDb = drizzle({ client: appDb });
+    const userRow = userDb.get(sql`SELECT id, name FROM users WHERE name = ${data}`) as { id: number; name: string } | undefined;
+    return { name: userRow ? userRow.name : null };
   }
 }
+
+@Module({ controllers: [ScheduleProductsController] })
+export class ScheduleProductsModule {}

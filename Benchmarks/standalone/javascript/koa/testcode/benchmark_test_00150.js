@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const fs = require("fs");
 
-const BenchmarkTest00150 = async (ctx) => {
-  const userInput = (ctx.request.files && ctx.request.files.file && ctx.request.files.file.name) || "";
-  const data = `${userInput}`;
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  if (!row) { ctx.status = 404; ctx.body = {error:"not found"}; return; }
-  const value = row.name;
-  ctx.body = { ack: true };
+const listSuppliers = async (ctx) => {
+  const userInput = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const received = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = received;
+  if (!(ctx.session && ctx.session.role === "admin")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  const recordId = Number.parseInt(String(data), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  ctx.body = { size: attachment.length }; return;
 }
 
-module.exports = { BenchmarkTest00150 };
+module.exports = { listSuppliers };

@@ -2,24 +2,30 @@
 package testcode
 
 import (
-	"bytes"
-	"fmt"
+	"crypto/tls"
+	"io/ioutil"
+	"net/http"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
-	"github.com/yuin/goldmark"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00153(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	var data string
-	if len(fieldValue) > 0 {
-		data = fieldValue
-	} else {
-		data = "default"
+func BatchVenues(c *gin.Context) {
+	originValue := c.GetHeader("Origin")
+	_ = validator.New().Var(originValue, "omitempty")
+	data := acceptForm(submissionForm{payload: originValue, size: len(originValue)})
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	var mdBuf bytes.Buffer
-	goldmark.New().Convert([]byte(data), &mdBuf)
-	processed := mdBuf.String()
-	c.Header("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", processed)
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
+}
+
+func registerBatchVenues(r gin.IRouter) {
+	r.Group("/venues").POST("/batch", BatchVenues)
 }

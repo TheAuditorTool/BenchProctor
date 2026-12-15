@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import secrets
+import json
+from pydantic import create_model
 from app_runtime import db
 
 
-def BenchmarkTest00053(request):
-    host_value = request.META.get('HTTP_HOST', '')
-    if host_value:
-        data = host_value
-    else:
-        data = ''
-    token = secrets.token_hex(32)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def reconcile_surveys(request):
+    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
+    parts = []
+    for token in str(graphql_var).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return JsonResponse({'archived': changed.rowcount}, status=200)

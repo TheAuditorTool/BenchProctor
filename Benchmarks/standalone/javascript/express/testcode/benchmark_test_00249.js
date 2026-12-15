@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const https = require("https");
+const zod = require("zod");
 
-async function BenchmarkTest00249(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  req.app.locals.announcement = String(parsedNum);
+async function pauseTours(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(userInput)));
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00249 };
+module.exports = { pauseTours };

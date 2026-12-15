@@ -6,39 +6,37 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sqlite3.h>
-#include <regex.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
 
-void benchmark_test_00054(int argc, char **argv)
+void estimate_rentals(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    const char *_kv = getenv("DATA_ENC_KEY");
+    if (_kv == NULL) return;
+    unsigned char _key[32];
+    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
+    int _mlen = (int)strnlen(data, 512);
+    unsigned char _civ[12];
+    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
+    EVP_CIPHER *_cipher = EVP_CIPHER_fetch(NULL, "AES-256-GCM", NULL);
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    unsigned char _cout[528];
+    int _coutl = 0;
+    if (_cipher != NULL && EVP_EncryptInit_ex(_ctx, _cipher, NULL, _key, _civ) == 1) EVP_EncryptUpdate(_ctx, _cout, &_coutl, (const unsigned char *)data, _mlen);
+    int _fin = 0;
+    unsigned char _tag[16];
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_AEAD_GET_TAG, sizeof(_tag), _tag) == 1) {
+        fwrite(_civ, 1, sizeof(_civ), stdout);
+        fwrite(_cout, 1, (size_t)(_coutl + _fin), stdout);
+        fwrite(_tag, 1, sizeof(_tag), stdout);
     }
-    const char *user_input = user_input_buf;
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    regex_t _re;
-    const char *arg = data;
-    if (regcomp(&_re, "^(asc|desc|name|created)$", REG_EXTENDED) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) != 0) arg = "asc";
-        regfree(&_re);
-    }
-    sqlite3 *_db = NULL;
-    sqlite3_open("/var/app/app.db", &_db);
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "SELECT name, email FROM users WHERE name = '%s'", arg);
-    char **_rows = NULL;
-    int _nrow = 0, _ncol = 0;
-    sqlite3_get_table(_db, _sql, &_rows, &_nrow, &_ncol, NULL);
-    for (int _r = 1; _r <= _nrow; ++_r) printf("%s\n", _rows[_r * _ncol + 1]);
-    sqlite3_free_table(_rows);
-    sqlite3_close(_db);
+    EVP_CIPHER_CTX_free(_ctx);
+    EVP_CIPHER_free(_cipher);
 }

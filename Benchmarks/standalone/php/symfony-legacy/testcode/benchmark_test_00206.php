@@ -6,17 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00206', methods: ['POST'])]
-class BenchmarkTest00206Controller
+class PauseQuotesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/quotes/pause', name: 'quotes_pause', methods: ['POST'])]
+    public function pauseQuotes(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $pending = explode(',', $userInput);
-        $data = '';
-        while (count($pending)) { $data = array_shift($pending); }
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $data . "']");
-        return new JsonResponse(["committed" => true]);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
+        $upload = $request->files->get((string)$data);
+        $value = $upload->getClientOriginalName();
+        return new JsonResponse(['name' => $value], 200);
     }
 }

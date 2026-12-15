@@ -7,13 +7,14 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00515(int argc, char **argv)
+void reassign_channels(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    char _cmd[512];
-    snprintf(_cmd, sizeof(_cmd), "ls -- %s", data);
-    system(_cmd);
+    if (*user_input == '/') user_input++;
+    char _buf[16] = "fixedcontent12";
+    size_t _span = (size_t)strtoul(user_input, NULL, 10);
+    fwrite(_buf, 1, _span, stdout);
+    putchar('\n');
 }

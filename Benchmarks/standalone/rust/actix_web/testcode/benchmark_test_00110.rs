@@ -1,14 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
-use url::Url;
 
-#[actix_web::post("/benchmark_test_00110")]
-pub async fn benchmark_test_00110(body: web::Bytes) -> HttpResponse {
-    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = graphql_var.replace("\t", " ");
-    let parsed = Url::parse(&data).unwrap_or_else(|_| Url::parse("http://invalid").unwrap());
-    static _RE_HOST: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(api\\.priv\\.local|cdn\\.edgecdn\\.io)$").unwrap());
-    if !_RE_HOST.is_match(parsed.host_str().unwrap_or("")) { return HttpResponse::Forbidden().finish(); }
-    let target_url = data.clone();
-    HttpResponse::build(actix_web::http::StatusCode::SEE_OTHER).insert_header((actix_web::http::header::LOCATION, target_url.as_str())).finish()
+pub async fn split_jobs(body: web::Bytes) -> HttpResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &raw_body });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", raw_body).ok();
+    use diesel::prelude::*;
+    let Ok(user_id) = data.parse::<i32>() else { return HttpResponse::BadRequest().finish(); };
+    let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    let Ok(found) = crate::shared::users::table.find(user_id).select(crate::shared::users::name).first::<String>(&mut _conn).optional() else { return HttpResponse::InternalServerError().finish(); };
+    let display_name = found.unwrap();
+    if display_name.is_empty() { return HttpResponse::NotFound().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/jobs/split", actix_web::web::post().to(split_jobs));
 }

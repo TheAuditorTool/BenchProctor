@@ -2,18 +2,21 @@
 require "json"
 require "uri"
 require "openssl"
+require "net/http"
 
-class BenchmarkTest00041Controller < ApplicationController
+class RestoreWishlistsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00041
-    user_input = request.headers["X-Forwarded-For"].to_s
+  def restore_wishlists
+    user_input = request.headers["X-Forwarded-Host"].to_s
     data = "%s" % user_input
-    content = File.read("/var/app/data/" + data)
-    render json: { content: content }
+    uri = URI(data.to_s)
+    probe = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 5, read_timeout: 5) { |http| http.head(uri.request_uri) }
+    render json: { reachable: probe.is_a?(Net::HTTPSuccess) }
   end
 end

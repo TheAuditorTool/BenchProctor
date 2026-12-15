@@ -2,42 +2,22 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstring>
-#include <unordered_map>
+#include <regex>
+#include <stdexcept>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
+void reconcile_claims(const httplib::Request &req, httplib::Response &res)
+{
+    std::string user_input = req.form.get_field("multipart_field");
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    std::string arg = data.size() <= 256 && std::regex_match(data, std::regex("^(config|data|index|schema)$")) ? data : std::string("config");
+    std::string _path = std::string("/var/app/data/") + arg;
+    std::rename("/var/app/staging/upload.part", _path.c_str());
+    res.set_content("ok", "text/plain");
 }
 
-void benchmark_test_00086(const httplib::Request &req, httplib::Response &res)
+void register_reconcile_claims(httplib::Server &svr)
 {
-    std::string user_input = req.body;
-    char _fmt_buf[512];
-    std::snprintf(_fmt_buf, sizeof(_fmt_buf), "%s", user_input.c_str());
-    std::string data = _fmt_buf;
-    char *_dst = new char[16];
-    size_t _n = data.size();
-    if (_n > 15) _n = 15;
-    std::memcpy(_dst, data.c_str(), _n);
-    _dst[_n] = '\0';
-    std::cout << _dst << std::endl;
-    delete[] _dst;
-    res.set_content("ok", "text/plain");
+    svr.Post("/claims/reconcile", [](const httplib::Request &req, httplib::Response &res) { reconcile_claims(req, res); });
 }

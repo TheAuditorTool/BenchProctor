@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const https = require("https");
 
-const BenchmarkTest00339 = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const data = String(userInput).slice(0, 200);
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  if (!row) { ctx.status = 404; ctx.body = {error:"not found"}; return; }
-  const value = row.name;
+const notifyRentals = async (ctx) => {
+  const userInput = ctx.request.headers["user-agent"] || "";
+  const data = `${userInput}`;
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00339 };
+module.exports = { notifyRentals };

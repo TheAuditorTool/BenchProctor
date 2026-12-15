@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 
-export const BenchmarkTest00005 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["user-agent"] as string) || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)![1];
-  res.json({ domain }); return;
+export const activatePrescriptions = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
+  if (!/^(asc|desc|name|created)$/.test(String(userInput))) { res.status(400).json({error:"invalid"}); return; }
+  const processed = userInput;
+  console.info("user action: " + String(processed));
+  res.json({ accepted: true });
 }

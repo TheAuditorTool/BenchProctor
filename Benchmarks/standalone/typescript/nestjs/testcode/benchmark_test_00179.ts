@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
+import { Controller, Param, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as childProcess from "child_process";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,18 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("tasks")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00179")
-  async BenchmarkTest00179(@Req() req: Request): Promise<unknown> {
-    const userInput = ((req as any).rawBody as string) || "";
+export class RescheduleTasksController {
+  @Post("reschedule/:id")
+  async rescheduleTasks(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
     const tokens = String(userInput).split(',').filter((t) => t.length > 0);
     const data = tokens.join(' ');
-    const allowedFiles = new Set(["config.json", "index.html", "readme.md"]);
-    if (!allowedFiles.has(data)) { throw new ForbiddenException({error:"forbidden"}); }
-    const checkedPath = "/var/app/data/" + data;
-    fs.writeFileSync(checkedPath, "data");
+    childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
     return { created: true };
   }
 }

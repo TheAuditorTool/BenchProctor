@@ -3,18 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00232Controller
+class RankFulfillmentsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        $aes = new \phpseclib4\Crypt\AES('gcm');
-        $aes->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
-        $aes->setNonce($nonce = random_bytes(12));
-        $ciphertext = $nonce . $aes->encrypt((string)$data) . $aes->getTag();
-        return response()->json(['ok' => 1]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $payload->value();
+        $encKey = hash_hmac('sha256', 'enc', (string) getenv('DATA_ENC_KEY'), true);
+        $macKey = hash_hmac('sha256', 'mac', (string) getenv('DATA_ENC_KEY'), true);
+        $iv = random_bytes(16);
+        $sealedBody = $iv . openssl_encrypt((string)$data, 'aes-256-cbc', $encKey, OPENSSL_RAW_DATA, $iv);
+        $ciphertext = $sealedBody . hash_hmac('sha256', $sealedBody, $macKey, true);
+        return response()->json(['ciphertext' => $ciphertext], 200);
     }
 }

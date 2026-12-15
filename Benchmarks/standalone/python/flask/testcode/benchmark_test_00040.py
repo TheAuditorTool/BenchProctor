@@ -1,31 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, session
+from flask.views import MethodView
+import timeit
 from flask import request, jsonify
-import json
+import jsonschema
 
 
-app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00040", methods=["POST"])
-def BenchmarkTest00040():
-    ua_value = request.headers.get('User-Agent', '')
-    try:
-        data = json.loads(ua_value).get('value', ua_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = ua_value
-    session.update({'data': str(data)})
-    return jsonify({"result": "success"})
+class SummarizeMemberships(MethodView):
+    def post(self):
+        graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+        _request_doc = {'value': graphql_var}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        graphql_var = _request_doc['value']
+        fields = {'value': graphql_var}
+        data = fields.get('value', '')
+        try:
+            _coerced = float(data)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'invalid number'}), 400
+        processed = _coerced
+        timeit.timeit(stmt=str(processed), number=1)
+        return jsonify({"result": "success"})

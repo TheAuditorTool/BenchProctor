@@ -5,12 +5,12 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00177 {
 
@@ -26,35 +26,33 @@ public class BenchmarkTest00177 {
     public static class FailureMapper implements ExceptionMapper<Exception> {
         @Override
         public Response toResponse(Exception ex) {
+            if (ex instanceof WebApplicationException) {
+                return ((WebApplicationException) ex).getResponse();
+            }
             return Response.status(500).entity("request failed").build();
         }
     }
 
-    private static java.sql.Connection connection;
-    static {
-        try {
-            connection = java.sql.DriverManager.getConnection("jdbc:h2:mem:bench;DB_CLOSE_DELAY=-1;NON_KEYWORDS=VALUE", "sa", "");
-            try (var stmt = connection.createStatement()) {
-                stmt.execute("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name VARCHAR DEFAULT '' NOT NULL, role VARCHAR DEFAULT 'user' NOT NULL, bio VARCHAR DEFAULT '' NOT NULL, email VARCHAR DEFAULT '' NOT NULL, password VARCHAR DEFAULT '' NOT NULL, token_hash VARCHAR DEFAULT '' NOT NULL, locked INTEGER DEFAULT 0 NOT NULL)");
-                stmt.execute("MERGE INTO users t USING (VALUES (1, 'alice', 'user', 'Enjoys hiking', 'alice@example.com'), (2, 'bob', 'user', 'Coffee enthusiast', 'bob@example.com'), (3, 'admin', 'admin', 'Site administrator', 'admin@example.com')) s(id, name, role, bio, email) ON t.id = s.id WHEN NOT MATCHED THEN INSERT (id, name, role, bio, email) VALUES (s.id, s.name, s.role, s.bio, s.email)");
-            }
-        } catch (java.sql.SQLException ignored) {}
-    }
-
-    @GET
-    @Path("/BenchmarkTest00177")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00177(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        java.util.function.Supplier<String> valueSupplier = () -> uaValue.strip();
-        String data = valueSupplier.get();
-        java.util.Random rng = new java.util.Random();
-        String randToken = String.valueOf(rng.nextInt() ^ data.hashCode());
-        try (java.sql.PreparedStatement storeToken = connection.prepareStatement("UPDATE users SET token_hash = ? WHERE email = ?")) {
-            storeToken.setString(1, randToken);
-            storeToken.setString(2, data);
-            storeToken.executeUpdate();
+    public Response activateShifts(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(xmlValue);
+        String data;
+        switch (xmlValue.isEmpty() ? '\0' : xmlValue.charAt(0)) {
+            case '\uFEFF': data = xmlValue.substring(1); break;
+            case ' ': case '\t': data = xmlValue.strip(); break;
+            default: data = xmlValue; break;
         }
+        java.nio.file.Path base = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path resolved = base.resolve(data).normalize();
+        if (!resolved.startsWith(base)) { return Response.status(403).build(); }
+        String checkedPath = resolved.toString();
+        java.nio.file.Path stagedUpload = java.nio.file.Files.createTempFile(java.nio.file.Paths.get("/var/app/staging"), "upload-", ".part");
+        java.nio.file.Files.write(stagedUpload, "data".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        java.nio.file.Files.move(stagedUpload, java.nio.file.Paths.get(checkedPath), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,29 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask.views import MethodView
 import subprocess
-from flask import Flask, request, jsonify
-import re
+from flask import request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00294", methods=["POST"])
-def BenchmarkTest00294():
-    raw_body = request.get_data(as_text=True)
-    data = '%s' % str(raw_body)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    subprocess.run('echo ' + str(processed), shell=True)
-    return jsonify({"result": "success"})
+class AssignLeases(MethodView):
+    def post(self):
+        auth_header = request.headers.get('Authorization', '')
+        _request_doc = {'value': auth_header}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        auth_header = _request_doc['value']
+        if auth_header:
+            data = auth_header
+        else:
+            data = ''
+        subprocess.run('echo ' + str(data), shell=True)
+        return jsonify({"result": "success"})

@@ -6,15 +6,20 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00160', methods: ['POST'])]
-class BenchmarkTest00160Controller
+#[Route(name: 'seasons_', path: '/seasons')]
+class LockSeasonsController
 {
-    public function __invoke(Request $request)
+    #[Route('/lock', methods: ['POST'])]
+    public function lockSeasons(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = str_replace("\0", '', $userInput);
-        $sealed = base64_decode((string)$data, true) ?: '';
-        $claims = openssl_decrypt(substr($sealed, 28), 'aes-256-gcm', getenv('DATA_ENC_KEY'), OPENSSL_RAW_DATA, substr($sealed, 0, 12), substr($sealed, 12, 16));
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = vsprintf('%1$s', [$userInput]);
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $processed = $data;
+        $stream = function () use ($processed) {
+            echo '<div class="comment">' . $processed . '</div>';
+        };
+        return new \Symfony\Component\HttpFoundation\StreamedResponse($stream, 200, ['Content-Type' => 'text/html']);
     }
 }

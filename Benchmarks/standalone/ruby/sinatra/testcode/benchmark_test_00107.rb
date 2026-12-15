@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "fileutils"
 
-class BenchmarkTest00107 < Sinatra::Base
+class CreateTimesheets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,19 +14,18 @@ class BenchmarkTest00107 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00107" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    hasher = OpenSSL::Digest.new("SHA256")
-    hasher.update(data.to_s)
-    digest = hasher.hexdigest
+  post Mustermann.new("/timesheets/create") do
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    options = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = options["value"]
+    checked_path = "/var/app/data/" + File.basename(data)
+    FileUtils.cp(checked_path.to_s, "/var/app/archive/" + File.basename(checked_path.to_s))
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ archived: true })
   end
 end

@@ -1,13 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
+const zod = require("zod");
+const joi = require("joi");
 
-async function BenchmarkTest00215(req, res) {
-  const userInput = req.query.id || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const knex = require("knex");
-  const _knex = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
-  await _knex.raw("SELECT * FROM users WHERE id = '" + data + "'");
+async function duplicateGrants(req, res) {
+  const requestValue = req.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const pageParam = String(req.query.page ?? "1");
+  const _pageSchema = joi.string().pattern(/^[0-9]{1,4}$/).required();
+  const { error: _pageError, value: _pageValue } = _pageSchema.validate(pageParam);
+  if (_pageError) { res.status(400).json({ error: "invalid page" }); return; }
+  const pageNumber = _pageValue;
+  res.set("X-Page", pageNumber);
+  const data = String(userInput).replace(/\u0000/g, "");
+  const _schema = joi.string().pattern(/^[a-zA-Z0-9_.%]+$/).required();
+  const { error: _schemaErr, value: _schemaVal } = _schema.validate(data);
+  if (_schemaErr) { res.status(400).json({error:"invalid"}); return; }
+  const processed = _schemaVal;
+  childProcess.spawnSync("sh", { input: "ls -l " + processed, encoding: "utf8" });
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00215 };
+module.exports = { duplicateGrants };

@@ -5,20 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00049', methods: ['POST'])]
-class BenchmarkTest00049Controller
+class TallyMenusController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/menus/tally/{id<.+>}', name: 'menus_tally', methods: ['POST'])]
+    public function tallyMenus(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $scheme = strtolower((string) parse_url($data, PHP_URL_SCHEME));
-        $host = parse_url($data, PHP_URL_HOST) ?: '';
-        if (!in_array($scheme, ['http', 'https'], true) || preg_match('/[\x00-\x20\\\\]/', (string) $data) || !preg_match('#^(api\\.corp\\.lan|cdn\\.shopcdn\\.io)$#', $host)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $targetUrl = $data;
-        $errno = 0; $errstr = '';
-        fsockopen((string) parse_url((string)$targetUrl, PHP_URL_HOST), 80, $errno, $errstr, 30);
-        return new JsonResponse(["committed" => true]);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = substr((string) $userInput, 0, 1048576);
+        $ledger = new \GuzzleHttp\Client(['verify' => true, 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
+        return new JsonResponse(['status' => $status], 200);
     }
 }

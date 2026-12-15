@@ -1,28 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Flask, request, jsonify
+from flask.views import MethodView
+import os
+from flask import request, jsonify
+from app_runtime import db
 
 
-app = Flask(__name__)
+class PrioritizeLots(MethodView):
+    def post(self):
+        stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:prioritize_lots',)) or {'value': ''})['value']
+        data, _sep, _rest = str(stored_value).partition('\x00')
+        os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
+        return jsonify({"result": "success"})
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00239", methods=["POST"])
-def BenchmarkTest00239():
-    cookie_value = request.cookies.get('session_token', '')
-    data = f'{cookie_value!s}'
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
-    return jsonify({"result": "success"})
+class StorePrioritizeLots(MethodView):
+    def post(self):
+        draft = request.form.get('draft', '')
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:prioritize_lots', draft))
+        return jsonify({'saved': True}), 200

@@ -1,16 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const http = require("http");
+const ldapjs = require("ldapjs");
+const zod = require("zod");
 
-const BenchmarkTest00219 = async (ctx) => {
-  const userInput = ctx.request.headers.referer || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const targetUrl = data;
-  http.get(targetUrl);
+const finalizeClaims = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const pageParam = String(ctx.query.page ?? "1");
+  const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
+  if (!_pageParsed.success) { ctx.status = 400; ctx.body = { error: "invalid page" }; return; }
+  const pageNumber = _pageParsed.data;
+  ctx.set("X-Page", pageNumber);
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00219 };
+module.exports = { finalizeClaims };

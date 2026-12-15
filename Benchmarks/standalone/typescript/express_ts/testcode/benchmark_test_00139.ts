@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import * as shared from "./shared";
+const { db } = shared;
+import * as nodeUtil from "util";
+import * as zod from "zod";
 
-export const BenchmarkTest00139 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body?.field as string) || "";
-  const parts: string[] = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data: string = parts.join(',');
-  const _schema = joi.string().pattern(/^[a-zA-Z0-9 _.\-]+$/).required();
-  const { error: _schemaErr, value: _schemaVal } = _schema.validate(data);
-  if (_schemaErr) { res.status(400).json({error:"invalid"}); return; }
-  const processed = _schemaVal;
-  req.app.locals.announcement = String(processed);
-  res.json({ accepted: true });
+export const splitRentals = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.item?.value as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+  const value = (row as any).name;
+  res.json({ name: value }); return;
 }

@@ -1,28 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from fastapi import Form
-from app_runtime import db
-from fastapi.responses import JSONResponse
+from fastapi import Request
+import subprocess
+import base64
+from pydantic import create_model
 
 
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00216")
-async def BenchmarkTest00216(request: Request, field: str = Form('')):
-    field_value = field
-    data = str(field_value).replace('\x00', '')
-    db.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+async def create_plans(request: Request):
+    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
+    data = basic_user if basic_user else 'default'
+    subprocess.run(['echo', data], shell=False)
     return {"updated": True}

@@ -1,12 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00056() {
-  user_input="$1"
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$user_input" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$user_input"
-  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users ORDER BY $processed; EXECUTE user_lookup;"
+reserve_agreements() {
+  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
+  if _parsed=$(printf "%d" "${user_input}" 2>/dev/null); then
+    data="$_parsed"
+  else
+    data="${user_input}"
+  fi
+  printf '%s\n' "Action: $data" >> /var/app/data/actions.log
 }
 
-benchmark_test_00056 "$@"
+reserve_agreements "$@"

@@ -1,23 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+from flask import Blueprint, Response
+from flask import request
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
+bp = Blueprint("approve_segments", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00127", methods=["POST"])
-def BenchmarkTest00127():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    eval(str(json_value))
-    return jsonify({"result": "success"})
+@bp.post("/approve", endpoint="segments_approve")
+def approve_segments():
+    raw_body = request.get_data(as_text=True)
+    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+    data = ' '.join(str(raw_body).split())
+    destinations = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    processed = destinations.get(str(data), '/')
+    return Response(status=302, headers={'Location': str(processed)})

@@ -4,20 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00018', methods: ['POST'])]
-class BenchmarkTest00018Controller
+class ResumeMilestonesController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        mt_srand(ctype_digit((string)$data) ? (int)$data : 42);
-        $token = mt_rand();
-        $conn->executeStatement('UPDATE users SET token_hash = ? WHERE email = ?', [(string)$token, (string)$data]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->headers->get('Accept', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        ['value' => $data] = ['value' => $userInput];
+        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
+        $payload = (string) base64_decode(strtr($payloadPart, '-_', '+/'));
+        $signature = (string) base64_decode(strtr($signaturePart, '-_', '+/'));
+        $partnerKey = openssl_pkey_get_public((string) file_get_contents('/etc/app/keys/partner.pub'));
+        openssl_verify($payload, $signature, $partnerKey, OPENSSL_ALGO_SHA256);
+        $order = json_decode($payload, true) ?: [];
+        return new JsonResponse(['order' => $order['id'] ?? null], 200);
     }
 }

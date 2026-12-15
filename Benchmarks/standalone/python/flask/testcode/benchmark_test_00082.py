@@ -1,30 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request
-from flask import jsonify
+from flask import request, jsonify
+from marshmallow import Schema, fields
+from app_runtime import db_conn
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00082", methods=["POST"])
-def BenchmarkTest00082():
-    auth_header = request.headers.get('Authorization', '')
-    reader = make_reader(auth_header)
-    data = reader()
-    return '<div>' + str(data) + '</div>'
+def price_branches():
+    upload_name = request.files['upload'].filename
+    upload_name = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_name})['value']
+    data = '%s' % (upload_name,)
+    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+    return jsonify({"result": "success"})

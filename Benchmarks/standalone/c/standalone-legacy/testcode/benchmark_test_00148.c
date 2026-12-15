@@ -6,31 +6,24 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sqlite3.h>
-#include <regex.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+static void c_store_note(char *_note) { printf("stored %s\n", _note); free(_note); }
 
-void benchmark_test_00148(int argc, char **argv)
+void batch_categories(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    const char *(*_fn)(const char *) = c_passthrough;
-    const char *data = _fn(user_input);
-    regex_t _re;
-    const char *arg = data;
-    if (regcomp(&_re, "^[a-zA-Z0-9#._-]+$", REG_EXTENDED) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) != 0) arg = "config";
-        regfree(&_re);
-    }
-    sqlite3 *_db = NULL;
-    sqlite3_open("/var/app/app.db", &_db);
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "SELECT * FROM users WHERE name = '%s'", arg);
-    sqlite3_stmt *_stmt = NULL;
-    sqlite3_prepare_v2(_db, _sql, -1, &_stmt, NULL);
-    sqlite3_step(_stmt);
-    sqlite3_finalize(_stmt);
-    sqlite3_close(_db);
+    if (*user_input == '/') user_input++;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    size_t _len = strlen(data);
+    while (_len > 0 && (data[_len - 1] == ' ' || data[_len - 1] == '\t')) data[--_len] = '\0';
+    char *_note = malloc(strlen(data) + 1);
+    if (_note == NULL) return;
+    strcpy(_note, data);
+    char *_given = _note;
+    _note = NULL;
+    c_store_note(_given);
+    free(_note);
 }

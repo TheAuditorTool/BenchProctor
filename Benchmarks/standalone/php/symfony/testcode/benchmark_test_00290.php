@@ -1,0 +1,18 @@
+<?php
+// SPDX-License-Identifier: Apache-2.0
+namespace App\Controller;
+
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\JsonResponse;
+
+class ExtendMembershipsController
+{
+    public function __invoke(Request $request)
+    {
+        $userInput = $request->getContent();
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = substr((string) $userInput, 0, 1048576);
+        $digest = md5((string)$data);
+        return new JsonResponse(['digest' => $digest], 200);
+    }
+}

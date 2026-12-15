@@ -2,27 +2,40 @@
 package testcode
 
 import (
-	"io"
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
+
+	"github.com/antchfx/xmlquery"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00140(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func TransferRentals(w http.ResponseWriter, r *http.Request) {
+	forwardedIP := r.Header.Get("X-Forwarded-For")
+	_ = validator.New().Var(forwardedIP, "omitempty")
+	data := strings.Join(strings.FieldsFunc(forwardedIP, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	directoryFile, openErr := os.Open("/var/app/data/users.xml")
+	if openErr != nil {
+		http.Error(w, openErr.Error(), http.StatusInternalServerError)
 		return
 	}
-	rawBody := string(rawBytes)
-	segments := strings.Split(rawBody, ",")
-	data := strings.Join(segments, " ")
-	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := fetchClient.Get(data)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	defer directoryFile.Close()
+	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
+	if xmlErr != nil {
+		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
+	if usersNode == nil {
+		http.Error(w, "directory has no users", http.StatusInternalServerError)
+		return
+	}
+	matched := usersNode.SelectElements("user[@name='" + data + "']")
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(matched)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerTransferRentals(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /rentals/transfer", func(w http.ResponseWriter, r *http.Request) { TransferRentals(w, r) })
 }

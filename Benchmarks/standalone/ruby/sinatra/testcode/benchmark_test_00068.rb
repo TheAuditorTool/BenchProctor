@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "dry/schema"
+require "sequel"
 
-class BenchmarkTest00068 < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class SubmitCarts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,16 +16,35 @@ class BenchmarkTest00068 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00068" do
-    user_input = params[:field].to_s
-    data = user_input.gsub("\u0000", "")
-    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + data + "']")
+  post "/carts/submit" do
+    user_input = DB[:kv_cache].where(k: "draft:submit_carts").get(:value).to_s
+    parts = []
+    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
+    data = parts.join(',')
+    page_number = (params[:page] || "1").to_s
+    page_schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[0-9]{1,4}\z/) }
+    unless page_schema.call(value: page_number.to_s).success?
+      halt 400, JSON.generate({ error: "invalid page" })
+      return
+    end
+    schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%\-]+\z/) }
+    unless schema.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    processed = data
+    $stderr.puts("action=" + processed.to_s)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ page: page_number.to_i, logged: true })
+  end
+
+  post "/carts/submit/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:submit_carts", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

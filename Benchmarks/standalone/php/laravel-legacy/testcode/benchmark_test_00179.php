@@ -3,16 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00179Controller
+class ArchiveVendorsController
 {
-    public function __invoke(Request $request)
+    public function archiveVendors(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
-        $zone = $zones[(string)$data];
-        $zoneName = $zone->getName();
-        return response()->json(['ok' => 1]);
+        $userInput = $request->json('variables.input', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $blank = " \t";
+        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
+        $catalog = new \DOMDocument();
+        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
+        $plan = $catalog->getElementById((string)$data);
+        $quota = (int) ($plan?->getAttributeNode('quota')->value ?? 0);
+        return response()->json(['quota' => $quota], 200);
     }
 }

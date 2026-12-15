@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const crypto = require("crypto");
+const Router = require("@koa/router");
 
-const BenchmarkTest00273 = async (ctx) => {
-  const userInput = ctx.request.headers.origin || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
+const confirmBookings = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  crypto.createHash("sha256").update(data).digest("hex");
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00273 };
+const router = new Router();
+router.post("/bookings/confirm", confirmBookings);
+module.exports = router;

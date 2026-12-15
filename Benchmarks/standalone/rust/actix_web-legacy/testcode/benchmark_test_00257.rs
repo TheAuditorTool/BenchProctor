@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00257")]
-pub async fn benchmark_test_00257(body: web::Bytes) -> HttpResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let captured = json_value.clone();
-    let reader = move || captured.trim().to_string();
-    let data = reader();
-    if let Ok(_pkg) = sxd_document::parser::parse("<users><user id='1' role='admin'/><user id='2' role='member'/></users>") {
-        let _doc = _pkg.as_document();
-        let _factory = sxd_xpath::Factory::new();
-        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", data)) {
-            let _ = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root());
-        }
-    }
+pub async fn confirm_terms(req: HttpRequest) -> HttpResponse {
+    let ua_value = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = ua_value.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+    let _token = fastrand::u64(..);
+    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/terms/confirm", actix_web::web::post().to(confirm_terms));
 }

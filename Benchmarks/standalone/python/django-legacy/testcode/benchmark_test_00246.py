@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-import os
-import hashlib
+from pydantic import create_model
 
 
-def BenchmarkTest00246(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    data = ' '.join(str(header_value).split())
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+class PrioritizePrograms(View):
+    def post(self, request):
+        raw_body = request.body.decode('utf-8')
+        raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+        data, _sep, _rest = str(raw_body).partition('\x00')
+        resp = JsonResponse({'status': 'ok'})
+        resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
+        return resp

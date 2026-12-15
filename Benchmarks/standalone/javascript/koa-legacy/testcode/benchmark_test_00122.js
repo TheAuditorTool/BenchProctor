@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const vm = require("node:vm");
 
-const BenchmarkTest00122 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  ctx.set("Location", String(data));
-  ctx.status = 302;
+const notifyTickets = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  vm.runInThisContext(String(data));
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00122 };
+module.exports = { notifyTickets };

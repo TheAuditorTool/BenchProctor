@@ -2,50 +2,34 @@
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
-	"os"
-	"regexp"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00208(w http.ResponseWriter, r *http.Request) {
+func ResumeTrainings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	var data string
-	if len(headerValue) > 0 {
-		data = headerValue
-	} else {
-		data = "default"
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	processed := data
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
+	jsonValue := reqBody.Payload
+	_ = validator.New().Var(jsonValue, "omitempty")
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	roleExpr, exprErr := xpath.Compile("//user[@name='" + processed + "']/role")
-	if exprErr != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		w.Header().Set("X-User-Role", roleNode.InnerText())
-	}
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", jsonValue)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerResumeTrainings(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/trainings/resume", func(w http.ResponseWriter, r *http.Request) { ResumeTrainings(w, r) })
 }

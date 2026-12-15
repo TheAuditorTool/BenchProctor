@@ -1,28 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import numpy as np
-from starlette.responses import JSONResponse
-import json
+from fastapi import APIRouter, Request
+from starlette.responses import Response
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00154")
-async def BenchmarkTest00154(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    quantity = int(str(graphql_var))
-    total_cents = np.int32(quantity) * np.int32(1999)
-    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)
+@router.api_route("/batches/schedule", methods=["POST"])
+async def schedule_batches(request: Request):
+    referer_value = request.headers.get('referer', '')
+    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
+    if referer_value:
+        data = referer_value
+    else:
+        data = ''
+    destinations = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    processed = destinations.get(str(data), '/')
+    return Response(status_code=302, headers={'Location': str(processed)})

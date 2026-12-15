@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const joi = require("joi");
 
-async function BenchmarkTest00051(req, res) {
-  const userInput = req.cookies.session_token || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const fileContent = fs.readFileSync("/var/app/data/" + processed, "utf8");
-  res.send(fileContent);
+async function approveDonations(req, res) {
+  const requestValue = req.headers.accept || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const destinations = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const processed = destinations.get(String(data));
+  if (processed === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  await fetch(String(processed), { redirect: "manual" });
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00051 };
+module.exports = { approveDonations };

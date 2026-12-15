@@ -3,26 +3,30 @@ package testcode
 
 import (
 	"net/http"
+	"net/http/httputil"
+	"net/url"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00014(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(headerValue)
-	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
-	if parseErr != nil {
-		c.String(http.StatusBadRequest, "malformed order")
+func SummarizeWishlists(c *gin.Context) {
+	multipartValue := c.PostForm("multipart_field")
+	_ = validator.New().Var(multipartValue, "omitempty")
+	var data string
+	switch trimmed := strings.TrimSpace(multipartValue); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
+	default:
+		data = trimmed
+	}
+	upstreamBase, err := url.Parse(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid upstream")
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	if totalNode == nil {
-		c.String(http.StatusBadRequest, "order total missing")
-		return
-	}
-	orderTotal := totalNode.InnerText()
-	c.JSON(http.StatusOK, map[string]string{"total": orderTotal})
+	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(c.Writer, c.Request)
 }

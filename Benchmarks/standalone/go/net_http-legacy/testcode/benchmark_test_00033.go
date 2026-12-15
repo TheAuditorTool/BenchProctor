@@ -6,18 +6,21 @@ import (
 	"strings"
 )
 
-func BenchmarkTest00033(w http.ResponseWriter, r *http.Request) {
+func CancelItineraries(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+	userID := r.URL.Query().Get("id")
+	data := strings.TrimFunc(userID, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	if !aclCheck(sessionUser(r), "admin") {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	cookieValue := cookieObj.Value
-	data := strings.Join(strings.FieldsFunc(cookieValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	w.Header().Set("Location", data)
-	w.WriteHeader(http.StatusSeeOther)
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

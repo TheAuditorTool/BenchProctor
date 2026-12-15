@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Redirect, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,18 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("grants")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00092")
-  async BenchmarkTest00092(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const userInput = cookieToken || "";
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const fileContent = fs.readFileSync("/var/app/data/" + processed, "utf8");
-    return fileContent;
+export class MergeGrantsController {
+  @Post("merge")
+  @Redirect()
+  async mergeGrants(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = nodeUtil.format("%s", userInput);
+    const destinations = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+    const processed = destinations.get(String(data));
+    if (processed === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    return { url: processed };
   }
 }

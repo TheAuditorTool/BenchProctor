@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import html
+from fastapi.responses import HTMLResponse
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
 def make_reader(raw):
@@ -8,26 +11,18 @@ def make_reader(raw):
         return raw.strip()
     return read
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00329")
-async def BenchmarkTest00329(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    reader = make_reader(upload_name)
+@router.post("/cancel")
+async def cancel_fulfillments(request: Request):
+    origin_value = request.headers.get('origin', '')
+    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
+    reader = make_reader(origin_value)
     data = reader()
-    resp = JSONResponse({'status': 'ok'})
-    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
-    return resp
+    target = str(data)
+    if not target.startswith('/') or target.startswith('//') or '\\' in target or any(ord(ch) <= 32 for ch in target):
+        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
+    processed = target
+    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(processed), quote=True) + '">'
+    return HTMLResponse(page)

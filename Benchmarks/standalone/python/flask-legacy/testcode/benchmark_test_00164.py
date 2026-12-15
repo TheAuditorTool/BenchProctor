@@ -1,27 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap3
-from flask import Flask, request, jsonify
-import os
+from flask import Blueprint, redirect
+from flask import request
+import jsonschema
 
 
-app = Flask(__name__)
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+bp = Blueprint("suspend_reviews", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00164", methods=["POST"])
-def BenchmarkTest00164():
-    user_id = request.args.get('id', '')
-    data = bytes.fromhex(user_id).decode('utf-8', 'ignore')
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-    return jsonify({"result": "success"})
+@bp.post("/suspend", endpoint="reviews_suspend")
+def suspend_reviews():
+    host_value = request.headers.get('Host', '')
+    _request_doc = {'value': host_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    host_value = _request_doc['value']
+    data = RequestPayload(host_value).value
+    return redirect(str(data))

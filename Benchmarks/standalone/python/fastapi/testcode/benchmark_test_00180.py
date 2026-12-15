@@ -1,31 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from Crypto.Hash import SHA256
-from pydantic import BaseModel
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import httpx
+import json
+from pydantic import create_model
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def settle_listings(request: Request):
+    referer_value = request.headers.get('referer', '')
+    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
+    try:
+        data = json.loads(referer_value).get('value', referer_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = referer_value
+    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
+    return {"updated": True}
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00180")
-async def BenchmarkTest00180(request: Request, req: UserInput):
-    json_value = req.payload
-    data = str(json_value).replace('\x00', '')
-    digest = SHA256.new(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+router.add_api_route("/listings/settle", settle_listings, methods=["POST"])

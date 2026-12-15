@@ -7,10 +7,7 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_plan { const char *name; int limit; };
-static int c_plan_cmp(const void *_key, const void *_entry) { return strcmp((const char *)_key, ((const struct c_plan *)_entry)->name); }
-
-void benchmark_test_00138(int argc, char **argv)
+void reschedule_contracts(int argc, char **argv)
 {
     (void)argc; (void)argv;
     char user_input_buf[256];
@@ -24,8 +21,12 @@ void benchmark_test_00138(int argc, char **argv)
         user_input_buf[_got] = '\0';
     }
     const char *user_input = user_input_buf;
-    static const struct c_plan _plans[] = { { "basic", 10 }, { "enterprise", 1000 }, { "pro", 100 } };
-    const struct c_plan *_plan = bsearch(user_input, _plans, sizeof(_plans) / sizeof(_plans[0]), sizeof(_plans[0]), c_plan_cmp);
-    int _limit = _plan != NULL ? _plan->limit : 0;
-    printf("limit %d\n", _limit);
+    char data[4097];
+    size_t _sl = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, _sl);
+    data[_sl] = '\0';
+    const char *_sep = strstr(data, "://");
+    if (_sep == NULL) return;
+    putchar(_sep[3]);
+    putchar('\n');
 }

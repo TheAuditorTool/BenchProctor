@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
+import { Controller, Post, Req, Scope } from "@nestjs/common";
 import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,15 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller({ path: "campaigns", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00183")
-  async BenchmarkTest00183(@Req() req: Request): Promise<unknown> {
-    const userInput = ((req as any).rawBody as string) || "";
-    const payload = { get value() { return userInput; } };
-    const data = payload.value;
-    req.session.data = String(data);
-    return { created: true };
+export class SummarizeCampaignsController {
+  @Post("summarize")
+  async summarizeCampaigns(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const lines: string[] = [];
+    const collect = (line: string): void => { lines.push(line); };
+    String(userInput).split("\n").forEach(collect);
+    const data: string = lines.join("\n");
+    const token = new URLSearchParams(String(data)).get("token")!.trim();
+    return { token };
   }
 }

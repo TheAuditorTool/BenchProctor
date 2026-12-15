@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
+const crypto = require("crypto");
+const fs = require("fs");
+const nodeUtil = require("util");
+const joi = require("joi");
 
-async function BenchmarkTest00149(req, res) {
-  const userInput = req.body?.field || "";
-  const formData = Object.freeze({ payload: userInput });
-  const data = formData.payload;
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const quantity = boundedVal;
-  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { res.status(400).json({ error: "quantity out of range" }); return; }
-  const totalCents = Math.imul(quantity, 1999);
-  res.json({ quantity, totalCents }); return;
+async function archiveBranches(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = nodeUtil.format("%s", userInput);
+  const pepper = fs.readFileSync("/run/secrets/password_pepper");
+  const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, peppered.toString("hex")]);
+  res.json({ username }); return;
 }
 
-module.exports = { BenchmarkTest00149 };
+module.exports = (app) => {
+  app.route("/branches/archive").post(archiveBranches);
+};

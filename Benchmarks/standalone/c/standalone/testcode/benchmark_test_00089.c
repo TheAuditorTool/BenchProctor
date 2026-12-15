@@ -6,28 +6,19 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <pthread.h>
 
-void benchmark_test_00089(int argc, char **argv)
+void split_clinics(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    const char *data = "";
+    pthread_key_t _ctx_key;
+    if (pthread_key_create(&_ctx_key, NULL) == 0) {
+        if (pthread_setspecific(_ctx_key, user_input) == 0) data = (const char *)pthread_getspecific(_ctx_key);
+        pthread_key_delete(_ctx_key);
     }
-    const char *user_input = user_input_buf;
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
-    }
-    int _vals[8] = { 0 };
-    int _idx = atoi(data) & 7;
-    printf("v=%d\n", _vals[_idx]);
+    char _redacted[32];
+    snprintf(_redacted, sizeof(_redacted), "[REDACTED:%zu]", strlen(data));
+    const char *arg = _redacted;
+    dprintf(STDERR_FILENO, "login attempt user=%s\n", arg);
 }

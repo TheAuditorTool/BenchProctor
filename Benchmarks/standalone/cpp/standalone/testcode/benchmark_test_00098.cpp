@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <unistd.h>
 
-void benchmark_test_00098(int, char **)
+void unlock_categories(int, char **)
 {
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
@@ -16,10 +16,10 @@ void benchmark_test_00098(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    char _fmt_buf[512];
-    std::snprintf(_fmt_buf, sizeof(_fmt_buf), "%s", user_input.c_str());
-    std::string data = _fmt_buf;
-    int _x;
-    if (!data.empty()) _x = (int)data[0];
-    std::cout << (_x + (int)data.size()) << std::endl;
+    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
+    const char *_exported = std::getenv("APP_REQUEST_VALUE");
+    std::string data = _exported ? _exported : "";
+    const char *_sep = std::strstr(data.c_str(), "://");
+    std::putchar(_sep[3]);
+    std::putchar('\n');
 }

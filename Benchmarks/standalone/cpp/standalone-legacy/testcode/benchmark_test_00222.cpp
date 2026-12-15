@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <cstdio>
+#include <cstdlib>
+#include <map>
 
-void benchmark_test_00222(int, char **)
+void pin_inspections(int, char **)
 {
-    std::string user_input;
-    std::getline(std::cin, user_input);
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    char *_p = new char[16];
-    std::strcpy(_p, "pending");
-    std::cout << _p << std::endl;
-    delete[] _p;
-    _p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    delete[] _p;
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
+    const auto _found_value = _lookup.find("value");
+    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
+    std::string _path = std::string("/var/app/data/") + data;
+    std::remove(_path.c_str());
 }

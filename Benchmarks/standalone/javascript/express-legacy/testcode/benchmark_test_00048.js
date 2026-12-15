@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const fs = require("fs");
 
-async function BenchmarkTest00048(req, res) {
-  const userInput = req.headers.host || "";
-  const [data] = String(userInput).split(',');
-  const digest = await crypto.subtle.digest("SHA-256", Buffer.from(String(data)));
-  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
+async function estimateReservations(req, res) {
+  const userInput = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const recordId = Number.parseInt(String(data), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  res.json({ size: attachment.length }); return;
 }
 
-module.exports = { BenchmarkTest00048 };
+module.exports = { estimateReservations };

@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
+import { NextFunction, Router } from "express";
 
-export const BenchmarkTest00022 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.query.id as string) || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
-  res.send(fileContent);
+const extendCourses = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.authorization as string) || "";
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  res.cookie("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
+  res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/extend", (req: Request, res: Response, next: NextFunction): void => { extendCourses(req, res).catch(next); });
+export default router;

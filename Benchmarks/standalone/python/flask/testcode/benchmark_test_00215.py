@@ -1,25 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-from flask import Flask, request, jsonify
+import ssl
+import urllib.parse
+from flask import Blueprint, request, jsonify
 
 
-app = Flask(__name__)
+bp = Blueprint("activate_kits", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00215", methods=["POST"])
-def BenchmarkTest00215():
-    referer_value = request.headers.get('Referer', '')
-    data = '%s' % (referer_value,)
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
+@bp.post("/kits/activate")
+def activate_kits():
+    tag_value = (request.form.getlist('tags') or [''])[0]
+    data = ' '.join(str(tag_value).split())
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(cafile='/etc/app/tls/ca.pem'), timeout=10).read()
     return jsonify({"result": "success"})

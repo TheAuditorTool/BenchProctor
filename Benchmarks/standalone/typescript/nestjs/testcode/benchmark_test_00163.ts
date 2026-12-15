@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Req, UsePipes, ValidationPipe } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, Post, Scope, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Response } from "express";
+import * as childProcess from "child_process";
 import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 class UserInputDto {
   @IsString()
@@ -18,17 +20,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller({ path: "surveys", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00163")
+export class DetailSurveysController {
+  @Post("detail")
   @UsePipes(new ValidationPipe())
-  async BenchmarkTest00163(@Body() dto: UserInputDto, @Req() req: Request): Promise<unknown> {
-    const userInput = dto.payload;
-    const data = String(userInput).slice(0, 200);
-    const _coerced = parseFloat(String(data));
-    const parsedNum = _coerced;
-    Object.assign(req.session, { data: String(parsedNum), expiresAt: Date.now() + 900000 });
+  async detailSurveys(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
     return { created: true };
   }
 }

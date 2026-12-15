@@ -1,27 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from flask import Flask, request, jsonify
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+import hashlib
+import os
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
+import contextvars
 
 
-app = Flask(__name__)
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+bp = Blueprint("estimate_lots", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00006", methods=["POST"])
-def BenchmarkTest00006():
-    header_value = request.headers.get('X-Custom-Header', '')
-    data = header_value if header_value else 'default'
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    return '<div>' + str(processed) + '</div>'
+@bp.post("/estimate", endpoint="lots_estimate")
+def estimate_lots():
+    host_value = request.headers.get('Host', '')
+    host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
+    _request_value.set(host_value)
+    data = _request_value.get()
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    nonce = os.urandom(12)
+    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
+    return jsonify({'length': len(ciphertext)}), 200

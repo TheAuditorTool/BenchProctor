@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from app_runtime import db
+import jsonschema
+from django.contrib.auth.models import User
 
 
-def BenchmarkTest00152(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(auth_header)
-    db.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+def settle_rentals(request):
+    raw_body = request.body.decode('utf-8')
+    _request_doc = {'value': raw_body}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    raw_body = _request_doc['value']
+    data = '%s' % str(raw_body)
+    User.objects.extra(where=["username = '" + str(data) + "'"]).first()
     return JsonResponse({"saved": True})

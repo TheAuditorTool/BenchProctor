@@ -1,32 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+import re
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 import os
-import jsonschema
-from flask import Flask, request, jsonify
+from sqlalchemy import create_engine
 
 
-app = Flask(__name__)
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+
+bp = Blueprint("submit_dispatches", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00207", methods=["POST"])
-def BenchmarkTest00207():
-    field_value = request.form.get('field', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(field_value)
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9_.%]+$"})
-    except jsonschema.ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
+@bp.post("/dispatches/submit")
+def submit_dispatches():
+    ua_value = request.headers.get('User-Agent', '')
+    ua_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': ua_value})['value']
+    data, _sep, _rest = str(ua_value).partition('\x00')
+    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
     processed = data
-    os.system('echo ' + str(processed))
+    with _engine.connect() as conn:
+        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(processed) + "'")
     return jsonify({"result": "success"})

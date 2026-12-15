@@ -1,36 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from dataclasses import dataclass
-from flask import Flask, request, jsonify
-import os
-import hashlib
+import subprocess
+import sys
+from flask import request, jsonify
+import jsonschema
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00002", methods=["POST"])
-def BenchmarkTest00002():
-    xml_value = request.get_data(as_text=True)
-    form = FormData(payload=xml_value)
-    data = form.payload
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
-    return jsonify({'length': len(ciphertext)}), 200
+def rate_purchases():
+    multipart_value = request.form.get('multipart_field', '')
+    _request_doc = {'value': multipart_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    multipart_value = _request_doc['value']
+    reader = make_reader(multipart_value)
+    data = reader()
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+    return jsonify({"result": "success"})

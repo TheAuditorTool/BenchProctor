@@ -4,17 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00077', methods: ['POST'])]
-class BenchmarkTest00077Controller
+class ArchiveMenusController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        $outbound = new \GuzzleHttp\Psr7\Request('GET', (string)$userInput);
-        $http = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
-        $upstream = $http->send($outbound);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $salt = random_bytes(16);
+        $digest = sprintf('pbkdf2_sha256$600000$%s$%s', bin2hex($salt), hash_pbkdf2('sha256', (string)$data, $salt, 600000));
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $digest]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

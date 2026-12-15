@@ -2,34 +2,45 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
+	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
+	"regexp"
+	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00166(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
+func SettleDispatches(w http.ResponseWriter, r *http.Request) {
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	xmlBody := string(rawBytes)
-	var data string
-	if len(xmlBody) > 0 {
-		data = xmlBody
-	} else {
-		data = "default"
+	jsonValue := reqBody.Payload
+	_, _ = bson.Marshal(bson.M{"value": jsonValue})
+	var fields []string
+	for _, field := range strings.Split(jsonValue, ",") {
+		if field != "" {
+			fields = append(fields, field)
+		}
 	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	cipherBlock, _ := aes.NewCipher(keyHash[:])
-	gcm, _ := cipher.NewGCM(cipherBlock)
-	nonce := make([]byte, gcm.NonceSize())
-	rand.Read(nonce)
-	cipherOut := gcm.Seal(nonce, nonce, []byte(data), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+	data := strings.Join(fields, ",")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	processed := data
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", processed))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

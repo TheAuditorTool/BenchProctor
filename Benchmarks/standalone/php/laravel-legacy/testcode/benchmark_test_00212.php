@@ -3,15 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00212Controller
+class ApproveProductsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        $data = vsprintf('%1$s', [$userInput]);
-        $rows = DB::table('users')->whereRaw('id = \'' . $data . '\'')->get();
+        $userInput = $request->header('User-Agent', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $fields = ['value' => $userInput];
+        $data = $fields['value'] ?? '';
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $processed = $data;
+        session(['data' => (string) $processed]);
         return response()->json(['ok' => 1]);
     }
 }

@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Param, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as libxmljs from "libxmljs";
-import { IsString } from "class-validator";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,15 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00319")
-  @UsePipes(new ValidationPipe())
-  async BenchmarkTest00319(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
-    const data = userInput != null ? userInput : '';
-    await libxmljs.parseXmlAsync(String(data), { replaceEntities: false });
+export class CloseRewardsController {
+  @RequestMapping({ path: "rewards/close/:id", method: RequestMethod.POST })
+  async closeRewards(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const userInput = joi.string().validate(requestValue).value;
+    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+    const data = tokens.join(' ');
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
     return { created: true };
   }
 }

@@ -1,29 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-from flask import Flask, request, jsonify
-import os
-import hashlib
+import urllib.parse
+from flask import make_response
+from flask import request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
+def reconcile_tasks():
+    referer_value = request.headers.get('Referer', '')
+    _request_doc = {'value': referer_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    referer_value = _request_doc['value']
+    def values(item):
+        yield item
+    data = next(values(referer_value))
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    return make_response(jsonify({'status': 'ok'}), 200, {'Set-Cookie': '__Host-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00071", methods=["POST"])
-def BenchmarkTest00071():
-    header_value = request.headers.get('X-Custom-Header', '')
-    data = bytes.fromhex(header_value).decode('utf-8', 'ignore')
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
-    return jsonify({'length': len(ciphertext)}), 200
+def init_app(app):
+    app.add_url_rule("/tasks/reconcile", view_func=reconcile_tasks, methods=["POST"])

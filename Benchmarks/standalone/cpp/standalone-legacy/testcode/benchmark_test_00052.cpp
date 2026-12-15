@@ -1,22 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
+#include <openssl/rand.h>
+#include <openssl/sha.h>
+#include <sqlite3.h>
 
-struct env_md_st; typedef struct env_md_st EVP_MD;
-typedef struct evp_md_ctx_st EVP_MD_CTX;
-extern "C" EVP_MD_CTX *EVP_MD_CTX_new(void);
-extern "C" void EVP_MD_CTX_free(EVP_MD_CTX *);
-extern "C" const EVP_MD *EVP_sha256(void);
-extern "C" int EVP_DigestInit_ex(EVP_MD_CTX *, const EVP_MD *, void *);
-extern "C" int EVP_DigestUpdate(EVP_MD_CTX *, const void *, size_t);
-extern "C" int EVP_DigestFinal_ex(EVP_MD_CTX *, unsigned char *, unsigned int *);
-extern "C" unsigned char *SHA256(const unsigned char *d, unsigned long n, unsigned char *md);
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
-
-void benchmark_test_00052(int, char **)
+void update_tours(int, char **)
 {
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
@@ -27,15 +19,29 @@ void benchmark_test_00052(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    EVP_MD_CTX *_mdctx = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int _dlen = 0;
-    EVP_DigestInit_ex(_mdctx, EVP_sha256(), nullptr);
-    EVP_DigestUpdate(_mdctx, data.data(), data.size());
-    EVP_DigestFinal_ex(_mdctx, _digest, &_dlen);
-    EVP_MD_CTX_free(_mdctx);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
+    const char *_exported = std::getenv("APP_REQUEST_VALUE");
+    std::string data = _exported ? _exported : "";
+    unsigned char _salt[16];
+    RAND_bytes(_salt, sizeof(_salt));
+    std::string _salted(reinterpret_cast<const char *>(_salt), sizeof(_salt));
+    _salted += data;
+    unsigned char _digest[32];
+    SHA256(reinterpret_cast<const unsigned char *>(_salted.data()), _salted.size(), _digest);
+    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
+    unsigned char _nb[4];
+    RAND_bytes(_nb, sizeof(_nb));
+    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
+    std::string _stored = _hex(_salt, sizeof(_salt)) + ":" + _hex(_digest, sizeof(_digest));
+    sqlite3 *_db = nullptr;
+    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
+        sqlite3_stmt *_st = nullptr;
+        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
+            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
+            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
+            sqlite3_step(_st);
+        }
+        sqlite3_finalize(_st);
+    }
+    sqlite3_close(_db);
 }

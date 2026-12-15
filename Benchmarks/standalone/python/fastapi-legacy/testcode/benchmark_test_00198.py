@@ -1,30 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import random
-from starlette.responses import JSONResponse
-from app_runtime import db
+from fastapi import APIRouter, Request
+from sqlalchemy import text
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
 
-app = FastAPI()
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
+
+router = APIRouter()
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00198/{id}")
-async def BenchmarkTest00198(request: Request, id: str):
-    path_value = id
-    parts = str(path_value).split(',')
-    data = ' '.join(parts)
-    token = '%032x' % random.getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.api_route("/tours/approve", methods=["POST"])
+async def approve_tours(request: Request):
+    tag_header = (request.headers.getlist('x-tag') or [''])[0]
+    data, _sep, _rest = str(tag_header).partition('\x00')
+    with Session(_engine) as _session:
+        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
+    return {"updated": True}

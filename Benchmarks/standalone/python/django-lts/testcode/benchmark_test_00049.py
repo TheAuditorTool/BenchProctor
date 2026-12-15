@@ -1,17 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import random
-import json
-from app_runtime import db
+from pathlib import Path
+import contextvars
 
 
-def BenchmarkTest00049(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    pending = list(str(graphql_var).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    token = '%032x' % random.Random().getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JsonResponse({'reset': 'sent'}, status=200)
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+def tally_projects(request):
+    accept_value = request.META.get('HTTP_ACCEPT', '')
+    _request_value.set(accept_value)
+    data = _request_value.get()
+    Path('/var/app/data/' + str(data)).write_text('data')
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("projects/tally", tally_projects, name="projects-tally"),
+]

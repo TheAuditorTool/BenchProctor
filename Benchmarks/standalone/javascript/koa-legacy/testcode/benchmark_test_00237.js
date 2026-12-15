@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const libxmljs = require("libxmljs");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const BenchmarkTest00237 = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const data = Buffer.from(userInput, "base64").toString();
-  libxmljs.parseXml(data, { noent: false, dtdload: false, nonet: true });
+const summarizeVenues = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = decodeURIComponent(userInput);
+  process.stderr.write("user action: " + String(data) + "\n");
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00237 };
+const router = new Router();
+router.post("/venues/summarize", summarizeVenues);
+module.exports = router;

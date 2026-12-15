@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const BenchmarkTest00012 = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const data = `${userInput}`;
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
+const closeInspections = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const chunks = [];
+  chunks.push(String(userInput));
+  const data = chunks.join("");
+  Object.assign(ctx.session, { data: String(data), expiresAt: Date.now() + 900000 });
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00012 };
+const router = new Router();
+router.post("/close", closeInspections);
+module.exports = router;

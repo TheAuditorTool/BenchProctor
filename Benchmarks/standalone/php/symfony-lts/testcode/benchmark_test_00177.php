@@ -4,19 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00177', methods: ['POST'])]
-class BenchmarkTest00177Controller
+class ResumeSeasonsController
 {
-    public function __invoke(Request $request)
+    public function resumeSeasons(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        $data = hex2bin($userInput);
-        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $actions = ['asc' => 'sort_asc', 'desc' => 'sort_desc', 'name' => 'by_name', 'created' => 'by_date'];
-        $result = $actions[(string)$processed] ?? 'noop';
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Host', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = ($userInput !== null) ? $userInput : '';
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $data . "']");
+        return new JsonResponse(['users' => $matches ?: []], 200);
     }
 }

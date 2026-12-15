@@ -1,28 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+from flask import Blueprint, Response
+from flask import request, jsonify
+from flask import render_template_string
+from app_runtime import db
 
 
-app = Flask(__name__)
+bp = Blueprint("transfer_deposits", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+@bp.post("/transfer", endpoint="deposits_transfer")
+def transfer_deposits():
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:transfer_deposits',)) or {'value': ''})['value']
+    strip_value = lambda v: v.strip()
+    data = strip_value(stored_value)
+    return Response(render_template_string('<div>{{ value }}</div>', value=str(data)), mimetype='text/html')
 
 
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00012", methods=["POST"])
-def BenchmarkTest00012():
-    header_value = request.headers.get('X-Custom-Header', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(header_value)
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    value = label.upper()
-    return jsonify({'plan': value}), 200
+@bp.post("/transfer/draft")
+def store_transfer_deposits():
+    draft = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:transfer_deposits', draft))
+    return jsonify({'saved': True}), 200

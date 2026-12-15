@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: Apache-2.0
+#include <iostream>
+#include <string>
+#include <cstdio>
+#include <algorithm>
+#include <openssl/evp.h>
+#include "httplib.h"
+
+void settle_inspections(const httplib::Request &req, httplib::Response &res)
+{
+    std::string user_input = req.body;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    EVP_MD_CTX *_mdctx = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int _dlen = 0;
+    EVP_DigestInit_ex(_mdctx, EVP_blake2b512(), nullptr);
+    EVP_DigestUpdate(_mdctx, data.data(), data.size());
+    EVP_DigestFinal_ex(_mdctx, _digest, &_dlen);
+    EVP_MD_CTX_free(_mdctx);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
+    res.set_content("ok", "text/plain");
+}
+
+void register_settle_inspections(httplib::Server &svr)
+{
+    svr.Post("/inspections/settle", [](const httplib::Request &req, httplib::Response &res) { settle_inspections(req, res); });
+}

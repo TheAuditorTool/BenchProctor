@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const fs = require("fs");
+const zod = require("zod");
+const stream = require("node:stream");
+const Router = require("@koa/router");
 
-const BenchmarkTest00084 = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const targetUrl = data;
-  ctx.set("Location", String(targetUrl));
-  ctx.status = 302;
+const tallyTransfers = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00084 };
+const router = new Router();
+router.post("/transfers/tally", tallyTransfers);
+module.exports = router;

@@ -1,16 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
+#include <cstdio>
 #include <cstring>
 
-void benchmark_test_00349(int, char **)
+static void cpp_store_note(char *_note) { std::cout << "stored " << _note << std::endl; delete[] _note; }
+
+void batch_packages(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_ORIGIN");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    const char *_sep = std::strstr(data.c_str(), "://");
-    std::putchar(_sep[3]);
-    std::putchar('\n');
+    std::string user_input;
+    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), _fp)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
+        }
+        std::fclose(_fp);
+    }
+    char *_note = new char[user_input.size() + 1];
+    std::strcpy(_note, user_input.c_str());
+    cpp_store_note(_note);
+    delete[] _note;
 }

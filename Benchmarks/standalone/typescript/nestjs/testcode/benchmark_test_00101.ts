@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,17 +13,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00101/:id")
-  async BenchmarkTest00101(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const capture = (v: string) => (): string => v.trim();
-    const readInput = capture(userInput);
-    const data: string = readInput();
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+export class EstimateEnrollmentsController {
+  @Post()
+  async estimateEnrollments(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const userInput = forwardedHost || "";
+    const text: string = String(userInput);
+    const collected: string[] = [];
+    let offset = 0;
+    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
+    const data: string = collected.join('');
+    await fetch(String(data), { redirect: "manual" });
     return { created: true };
   }
 }
+
+@Module({ controllers: [EstimateEnrollmentsController] })
+export class EstimateEnrollmentsModule {}

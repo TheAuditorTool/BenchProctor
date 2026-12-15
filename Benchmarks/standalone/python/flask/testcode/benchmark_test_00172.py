@@ -1,25 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-from lxml import etree
+import ldap
+import os
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
+bp = Blueprint("show_seasons", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00172", methods=["POST"])
-def BenchmarkTest00172():
-    xml_value = request.get_data(as_text=True)
-    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(xml_value).encode(), _parser)
+@bp.post("/seasons/show")
+def show_seasons():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': json_value})['value']
+    def values(item):
+        yield item
+    data = next(values(json_value))
+    bind_dn = os.environ.get('LDAP_BIND_DN', '')
+    try:
+        with open('/run/secrets/ldap_bind_password') as fh:
+            bind_password = fh.read().removesuffix('\n')
+    except OSError:
+        bind_password = ''
+    if not bind_dn or not bind_password:
+        return jsonify({'error': 'directory credentials are not configured'}), 503
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.simple_bind_s(bind_dn, bind_password)
+    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
     return jsonify({"result": "success"})

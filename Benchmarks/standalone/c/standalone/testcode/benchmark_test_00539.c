@@ -6,20 +6,21 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libpq-fe.h>
 
-struct c_payload { const char *value; };
-
-void benchmark_test_00539(int argc, char **argv)
+void pin_tickets(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
     if (user_input == NULL) user_input = "";
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    const long _unit_cents = 1999;
-    long _qty = strtol(data, NULL, 10);
-    if (_qty < 0 || _qty > 100000) return;
-    long _total = _qty * _unit_cents;
-    printf("total=%ld\n", _total);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    setenv("SSL_CERT_DIR", "/etc/app/tls/certs", 1);
+    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=verify-full sslrootcert=system");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); return; }
+    const char *_vals[1] = { data };
+    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, NULL, _vals, NULL, NULL, 0);
+    printf("accounts %s\n", PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0");
+    PQclear(_found);
+    PQfinish(_pgc);
 }

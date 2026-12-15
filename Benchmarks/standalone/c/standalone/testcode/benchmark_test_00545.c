@@ -6,13 +6,24 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/sha.h>
+#include <curl/curl.h>
 
-void benchmark_test_00545(int argc, char **argv)
+void publish_jobs(int argc, char **argv)
 {
     (void)argc; (void)argv;
     const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    unsigned char _digest[20];
-    SHA1((const unsigned char *)user_input, strlen(user_input), _digest);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    CURL *_curl = curl_easy_init();
+    char *_q = curl_easy_escape(_curl, data, 0);
+    char _url[512];
+    snprintf(_url, sizeof(_url), "https://api.internal.svc/data?q=%s", _q ? _q : "");
+    curl_free(_q);
+    curl_easy_setopt(_curl, CURLOPT_URL, _url);
+    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+    curl_easy_setopt(_curl, CURLOPT_CAINFO, "/etc/app/tls/ca.pem");
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
 }

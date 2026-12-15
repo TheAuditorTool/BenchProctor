@@ -7,19 +7,15 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00188(int argc, char **argv)
+void settle_fulfillments(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    const char *user_input = user_input_buf;
-    char _buf[16] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(user_input, NULL, 10);
-    fwrite(_buf, 1, _span, stdout);
-    putchar('\n');
+    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    srand((unsigned)time(NULL));
+    int _token = rand();
+    printf("token for %s: %d\n", data, _token);
 }

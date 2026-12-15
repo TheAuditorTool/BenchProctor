@@ -3,19 +3,19 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00187', methods: ['POST'])]
-class BenchmarkTest00187Controller
+class ApproveRatingsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
-        [$data] = [$userInput, 'http'];
-        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $checkedPath = (string)$data;
-        $content = file_get_contents($checkedPath);
-        return new JsonResponse(["committed" => true]);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = str_replace("\0", '', $userInput);
+        $documentId = (int)$data;
+        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
+        if (!is_file($documentPath)) { return throw new HttpException(404, 'not found'); }
+        return new \Symfony\Component\HttpFoundation\BinaryFileResponse($documentPath, 200, ['Content-Type' => 'application/pdf']);
     }
 }

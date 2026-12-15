@@ -2,20 +2,14 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
+#include <unistd.h>
 
-void benchmark_test_00366(int, char **)
+void rank_trainings(int, char **)
 {
-    const char *user_input_env = std::getenv("QUERY_STRING");
+    const char *user_input_env = std::getenv("HTTP_REFERER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    for (char &_c : data) if (_c == '\n') _c = ' ';
-    char *_p = new char[16];
-    std::strcpy(_p, "pending");
-    std::cout << _p << std::endl;
-    delete[] _p;
-    _p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    delete[] _p;
+    std::string _loc = user_input;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    const std::string _refresh = "Refresh: 0; url=" + _loc + "\r\n\r\n";
+    std::cout.write(_refresh.data(), static_cast<std::streamsize>(_refresh.size()));
 }

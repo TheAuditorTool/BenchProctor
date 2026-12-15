@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00147")]
-pub async fn benchmark_test_00147(req: HttpRequest) -> HttpResponse {
-    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = auth_header.to_string();
-    let result: Option<String> = std::env::var(data.as_str()).ok();
-    let value = match result { Some(v) => v, None => return HttpResponse::NotFound().finish() };
-    let _ = value;
+#[actix_web::post("/carts/track")]
+pub async fn track_carts(req: HttpRequest) -> HttpResponse {
+    let origin_value = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let fields = std::collections::HashMap::from([("value", origin_value.clone())]);
+    let data = fields.get("value").cloned().unwrap_or_default();
+    use aes_gcm::aead::{Aead, KeyInit};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    if let Ok(_gcm) = aes_gcm::Aes256Gcm::new_from_slice(&data_key) {
+        let _nonce: [u8; 12] = rand::random();
+        let mut _ciphertext = _nonce.to_vec();
+        _ciphertext.extend(_gcm.encrypt(&_nonce.into(), data.as_bytes()).unwrap_or_default());
+        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

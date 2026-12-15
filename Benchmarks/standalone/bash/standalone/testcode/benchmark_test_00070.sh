@@ -1,14 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00070() {
-  user_input="$HTTP_HOST"
-  if _parsed=$(printf "%d" "${user_input}" 2>/dev/null); then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  printf '%s' "$data" | openssl enc -aes-256-ctr -pbkdf2 -iter 600000 -pass env:DATA_ENC_KEY -out /var/app/run/record.enc
+list_leases() {
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  printf -v data '%s' "${user_input%$'\n'}"
+  ssh -o BatchMode=yes deploy@build.internal 'bash -s' <<< "getent passwd -- $data"
 }
 
-benchmark_test_00070 "$@"
+list_leases "$@"

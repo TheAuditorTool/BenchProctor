@@ -3,15 +3,34 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
+#include <unistd.h>
+#include <algorithm>
+#include <openssl/evp.h>
+#include <openssl/provider.h>
 
-void benchmark_test_00092(int, char **)
+void merge_menus(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::fputs((std::string("Set-Cookie: session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/\r\n").c_str(), stdout);
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    OSSL_PROVIDER *_legacy = OSSL_PROVIDER_load(nullptr, "legacy");
+    OSSL_PROVIDER *_default = OSSL_PROVIDER_load(nullptr, "default");
+    EVP_MD_CTX *_mdctx = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int _dlen = 0;
+    EVP_DigestInit_ex(_mdctx, EVP_md4(), nullptr);
+    EVP_DigestUpdate(_mdctx, data.data(), data.size());
+    EVP_DigestFinal_ex(_mdctx, _digest, &_dlen);
+    EVP_MD_CTX_free(_mdctx);
+    if (_default) OSSL_PROVIDER_unload(_default);
+    if (_legacy) OSSL_PROVIDER_unload(_legacy);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
 }

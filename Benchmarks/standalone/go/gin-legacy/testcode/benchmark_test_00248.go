@@ -2,40 +2,33 @@
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00248(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+type DuplicateLeadsHandler struct{}
+
+func (DuplicateLeadsHandler) handle(c *gin.Context) {
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
+	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = validator.New().Var(graphqlVar, "omitempty")
+	data := strings.ReplaceAll(graphqlVar, "\x00", "")
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if scanErr := row.Scan(&name); scanErr == nil {
+		result = &name
 	}
-	jsonValue := reqBody.Payload
-	relayPrefix := ""
-	if len(jsonValue) > 0 {
-		relayPrefix = strings.ToLower(jsonValue[:1])
+	if result == nil {
+		anonymous := "anonymous"
+		result = &anonymous
 	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = jsonValue
-	case "f":
-		data = jsonValue
-	default:
-		data = jsonValue
-	}
-	_lower := strings.ToLower(data)
-	if !strings.HasPrefix(_lower, "t") && !strings.HasPrefix(_lower, "f") && _lower != "1" && _lower != "0" {
-		c.String(http.StatusBadRequest, "invalid boolean")
-		return
-	}
-	parsedBool := strconv.FormatBool(strings.HasPrefix(_lower, "t") || _lower == "1")
-	c.Set("data", parsedBool)
+	c.JSON(http.StatusOK, map[string]string{"name": *result})
 }

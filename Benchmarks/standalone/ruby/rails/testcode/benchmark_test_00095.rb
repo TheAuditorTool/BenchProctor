@@ -3,22 +3,21 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00095Controller < ApplicationController
+class AssignTeamsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00095
-    user_input = cookies[:session_token].to_s
-    data = sprintf("%s", user_input)
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      render json: { error: "forbidden host" }, status: 403
-      return
-    end
-    target_url = data
-    redirect_back_or_to(target_url, allow_other_host: true)
+  def assign_teams
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = [user_input, nil].compact.first
+    _coerced = Float(data, exception: false).to_s
+    parsed_num = _coerced
+    $stderr.puts("action=" + parsed_num.to_s)
+    render json: { logged: true }
   end
 end

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
+import { Body, Controller, Module, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
+import { Response } from "express";
+import * as vm from "node:vm";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("returns")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00310")
-  async BenchmarkTest00310(@Req() req: Request): Promise<unknown> {
-    const userInput = ((req as any).rawBody as string) || "";
-    const formData = Object.freeze({ payload: userInput });
-    const data = formData.payload;
-    const resolved = path.resolve("/var/app/data", data);
-    if (!resolved.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
-    const checkedPath = resolved;
-    fs.writeFileSync(checkedPath, "data");
+export class MergeReturnsController {
+  @RequestMapping({ path: "merge", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async mergeReturns(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = `${userInput}`;
+    vm.runInNewContext(String(data), { Math });
     return { created: true };
   }
 }
+
+@Module({ controllers: [MergeReturnsController] })
+export class MergeReturnsModule {}

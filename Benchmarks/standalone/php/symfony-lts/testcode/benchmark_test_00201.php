@@ -4,18 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00201', methods: ['POST'])]
-class BenchmarkTest00201Controller
+class ShowTicketsController
 {
-    public function __invoke(Request $request)
+    public function showTickets(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('session', (string)$data, 0, '/', null, false, true, false, 'Strict'));
-        return $resp;
+        $userInput = $request->cookies->get('session_token', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = hex2bin($userInput);
+        $errno = 0; $errstr = '';
+        fsockopen((string) parse_url((string)$data, PHP_URL_HOST), 80, $errno, $errstr, 30);
+        return new JsonResponse(["committed" => true]);
     }
 }

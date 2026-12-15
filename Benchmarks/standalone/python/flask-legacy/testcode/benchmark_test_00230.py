@@ -1,30 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Flask, request, jsonify
-import re
+from flask.views import MethodView
+import ldap
+from flask import request, jsonify
+import os
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00230", methods=["POST"])
-def BenchmarkTest00230():
-    upload_name = request.files['upload'].filename
-    data, _sep, _rest = str(upload_name).partition('\x00')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(processed) + '"]')
-    return jsonify({"result": "success"})
+class ReserveLeads(MethodView):
+    def post(self):
+        upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
+        upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
+        data = ','.join(map(str.strip, str(upload_text).split(',')))
+        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+        conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+        return jsonify({"result": "success"})

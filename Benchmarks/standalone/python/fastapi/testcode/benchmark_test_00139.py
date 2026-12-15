@@ -1,34 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from lxml import etree
-from starlette.responses import JSONResponse
+from fastapi import Request
+from markupsafe import Markup
+from fastapi.responses import HTMLResponse
+from jinja2 import Environment
+from pydantic import create_model
 
 
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00139")
-async def BenchmarkTest00139(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    data = bytes.fromhex(auth_header).decode('utf-8', 'ignore')
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-    find_user(tree)
-    return {"updated": True}
+async def unlock_articles(request: Request):
+    forwarded_ip = request.headers.get('x-forwarded-for', '')
+    forwarded_ip = create_model('_RequestModel', value=(str | None, None))(value=forwarded_ip).value
+    parts = []
+    for token in str(forwarded_ip).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    content = Markup('<div>' + str(data) + '</div>')
+    return HTMLResponse(Environment(autoescape=True).from_string('<section>{{ content }}</section>').render(content=content))

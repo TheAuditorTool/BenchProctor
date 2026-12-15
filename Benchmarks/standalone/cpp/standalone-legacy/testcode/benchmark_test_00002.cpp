@@ -2,23 +2,21 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
+#include <cstdint>
+#include <limits>
+#include <sstream>
 
-void benchmark_test_00002(int, char **)
+void reserve_lots(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    delete[] _p;
+    std::ostringstream _builder;
+    _builder << user_input;
+    std::string data = _builder.str();
+    std::uint8_t _fields = 1;
+    unsigned int _wide = 1;
+    for (char _ch : data) if (_ch == ',' && ++_wide > std::numeric_limits<std::uint8_t>::max()) return;
+    if (_wide > 16) return;
+    _fields = static_cast<std::uint8_t>(_wide);
+    std::cout << "accepted " << static_cast<unsigned>(_fields) << " fields" << std::endl;
 }

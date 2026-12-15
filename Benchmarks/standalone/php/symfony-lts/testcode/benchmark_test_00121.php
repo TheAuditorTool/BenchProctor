@@ -4,19 +4,25 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00121', methods: ['POST'])]
-class BenchmarkTest00121Controller
+#[Route('/proposals/duplicate', methods: ['POST'])]
+class DuplicateProposalsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $token = (string) (int) (lcg_value() * 1000000000000);
-        $conn->executeStatement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
+        $jwt = (string)$data;
+        $verifier = [];
+        foreach (glob('/etc/app/keys/*.pub') ?: [] as $keyFile) { $verifier[basename($keyFile, '.pub')] = new \Firebase\JWT\Key((string) file_get_contents($keyFile), 'RS256'); }
+        try {
+            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $verifier);
+        } catch (\UnexpectedValueException | \DomainException) {
+            throw new HttpException(401, 'invalid token');
+        }
+        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

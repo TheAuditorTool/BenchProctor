@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import re
+from django.views import View
+from django.http import HttpResponse
+import jsonschema
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def BenchmarkTest00108(request):
-    user_id = request.GET.get('id', '')
-    reader = make_reader(user_id)
-    data = reader()
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    if match is None:
-        return JsonResponse({'error': 'not an email address'}, status=400)
-    domain = match.group(1)
-    return JsonResponse({'domain': domain}, status=200)
+class ReopenPrices(View):
+    def post(self, request):
+        tag_value = (request.POST.getlist('tags') or [''])[0]
+        _request_doc = {'value': tag_value}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        tag_value = _request_doc['value']
+        data = '%s' % str(tag_value)
+        with open('/var/app/data/' + str(data), 'r') as fh:
+            content = fh.read()
+        return HttpResponse(content)

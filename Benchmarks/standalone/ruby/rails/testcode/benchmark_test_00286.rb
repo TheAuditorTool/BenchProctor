@@ -2,26 +2,28 @@
 require "json"
 require "uri"
 require "openssl"
-require "cgi/escape"
-require "open-uri"
+require "active_model"
+require "socket"
 
-class BenchmarkTest00286Controller < ApplicationController
+class CloseSurveysController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00286
-    user_input = cookies[:session_token].to_s
-    data = CGI.unescape(user_input)
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      render json: { error: "forbidden host" }, status: 403
-      return
+  def close_surveys
+    user_input = request.referer.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
+      data = user_input
     end
-    target_url = data
-    URI.open(target_url, redirect: false).read
-    render json: { status: "ok" }
+    destinations = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    processed = destinations.fetch(data.to_s, "https://api.intra.net/health")
+    sent = UDPSocket.open { |socket| socket.send("export.ready:1|c", 0, URI.parse(processed.to_s).host, 8125) }
+    render json: { sent: sent }
   end
 end

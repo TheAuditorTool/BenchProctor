@@ -1,25 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-from app_runtime import db
+import shutil
+from flask import request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00067", methods=["POST"])
-def BenchmarkTest00067():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    data = json_value if json_value else 'default'
-    db.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+def list_facilities():
+    origin_value = request.headers.get('Origin', '')
+    _request_doc = {'value': origin_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    origin_value = _request_doc['value']
+    data = ' '.join(str(origin_value).split())
+    shutil.copy('/var/app/data/' + str(data), '/var/app/exports/')
     return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/facilities/list", view_func=list_facilities, methods=["POST"])

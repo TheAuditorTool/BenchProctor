@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
 
-async function BenchmarkTest00215(req, res) {
-  const userInput = req.body?.multipart_field || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  res.redirect(targetUrl);
+async function assignPositions(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00215 };
+module.exports = { assignPositions };

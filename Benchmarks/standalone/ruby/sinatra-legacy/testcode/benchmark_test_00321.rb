@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00321 < Sinatra::Base
+class PrioritizeWishlists < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,17 +12,20 @@ class BenchmarkTest00321 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00321" do
-    user_input = request.env["HTTP_HOST"].to_s
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    Object.new.instance_eval(data.to_s)
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post "/" do
+    user_input = params[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input ? user_input : ''
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    processed = data
+    content_type :html
+    "<div>" + processed + "</div>"
   end
 end

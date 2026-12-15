@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Module, Param, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,16 +14,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("plans")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00209")
-  async BenchmarkTest00209(@Headers("authorization") auth: string, @Req() req: Request): Promise<unknown> {
-    const userInput = auth || "";
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const _coerced = parseFloat(String(data));
-    const parsedNum = _coerced;
-    Object.assign(req.session, { data: String(parsedNum), expiresAt: Date.now() + 900000 });
-    return { created: true };
+export class RestorePlansController {
+  @RequestMapping({ path: "restore/:id", method: RequestMethod.POST })
+  async restorePlans(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const chunks: string[] = [];
+    chunks.push(String(userInput));
+    const data = chunks.join("");
+    const recordCount = parseInt(String(data), 10);
+    const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
+    return { slots: offsets.length };
   }
 }
+
+@Module({ controllers: [RestorePlansController] })
+export class RestorePlansModule {}

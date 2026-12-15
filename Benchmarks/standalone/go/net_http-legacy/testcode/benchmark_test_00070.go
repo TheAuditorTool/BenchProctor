@@ -2,37 +2,43 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
-	"io/ioutil"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 
-	"golang.org/x/crypto/chacha20poly1305"
+	"github.com/antchfx/xmlquery"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00070(w http.ResponseWriter, r *http.Request) {
+func ReopenAllocations(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	userID := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(userID)
+	splitFields := strings.Split(userID, ",")
+	for i, field := range splitFields {
+		splitFields[i] = strings.TrimSpace(field)
+	}
+	data := strings.Join(splitFields, ",")
+	directoryFile, openErr := os.Open("/var/app/data/users.xml")
+	if openErr != nil {
+		http.Error(w, openErr.Error(), http.StatusInternalServerError)
 		return
 	}
-	rawBody := string(rawBytes)
-	data := strings.ReplaceAll(rawBody, "\x00", "")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	aead, err := chacha20poly1305.NewX(keyHash[:])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	defer directoryFile.Close()
+	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
+	if xmlErr != nil {
+		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
 		return
 	}
-	nonce := make([]byte, aead.NonceSize())
-	rand.Read(nonce)
-	cipherOut := aead.Seal(nonce, nonce, []byte(data), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "xchacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
+	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
+	if queryErr != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

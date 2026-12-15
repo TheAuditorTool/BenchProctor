@@ -2,25 +2,28 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "net/ldap"
 
-class BenchmarkTest00332Controller < ApplicationController
+class RateVisitsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00332
-    user_input = request.user_agent.to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
+  def rate_visits
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.gsub("\u0000", "")
+    unless data =~ /\A(asc|desc|name|created)\z/
       render json: { error: "invalid" }, status: 400
       return
     end
     processed = data
-    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + processed + "']")
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + processed.to_s + ")")
     render json: { status: "ok" }
   end
 end

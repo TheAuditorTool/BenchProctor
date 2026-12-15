@@ -1,21 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.core.cache import cache
-import re
+from pydantic import create_model
+from app_runtime import db
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def BenchmarkTest00177(request):
-    field_value = request.POST.get('field', '')
-    data = RequestPayload(field_value).value
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    cache.set('active_tenant', str(processed), None)
-    return JsonResponse({"saved": True})
+def prioritize_warranties(request):
+    raw_body = request.body.decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    data = str(raw_body).replace('\x00', '')
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return JsonResponse({'record': dict(record) if record else None}, status=200)

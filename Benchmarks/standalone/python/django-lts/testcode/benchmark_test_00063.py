@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
+import html
 from django.http import HttpResponse
-import re
+import json
+import io
+from pydantic import create_model
 
 
-def BenchmarkTest00063(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(referer_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    resp = HttpResponse(content_type='text/html')
-    resp.write('<div>' + str(processed) + '</div>')
-    return resp
+def confirm_memberships(request):
+    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
+    buffer = io.StringIO()
+    buffer.write(str(nested_value))
+    data = buffer.getvalue()
+    destinations = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    processed = destinations.get(str(data), '/')
+    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(processed), quote=True) + '">'
+    return HttpResponse(page, content_type='text/html')

@@ -3,18 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00050Controller
+class HoldChannelsController
 {
-    public function __invoke(Request $request)
+    public function holdChannels(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $pending = explode(',', $userInput);
-        $data = '';
-        while (count($pending)) { $data = array_shift($pending); }
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$data, LIBXML_NONET);
-        $name = $doc->getElementsByTagName('name')->item(0)?->textContent;
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Authorization', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $payload->value();
+        $destinations = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $processed = $destinations[(string) $data] ?? '/';
+        return response('', 302)->header('Location', (string)$processed);
     }
 }

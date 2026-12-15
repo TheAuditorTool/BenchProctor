@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const libxmljs = require("libxmljs");
+const nodeUtil = require("util");
+const joi = require("joi");
+const vm = require("node:vm");
 
-async function BenchmarkTest00081(req, res) {
-  const userInput = req.body || "";
-  const data = Buffer.from(userInput, "base64").toString();
-  libxmljs.parseXml(data, { noent: false, dtdload: false, nonet: true });
+async function pinOrders(req, res) {
+  const requestValue = req.body.multipart_field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = nodeUtil.format("%s", userInput);
+  const _coerced = parseFloat(String(data));
+  const parsedNum = _coerced;
+  vm.runInThisContext(String(parsedNum));
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00081 };
+module.exports = { pinOrders };

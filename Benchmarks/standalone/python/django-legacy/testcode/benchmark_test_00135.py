@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
-from pathlib import Path
+import csv
+import json
 
 
-def BenchmarkTest00135(request, path_param):
-    path_value = path_param
-    data = str(path_value).replace('\x00', '')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    Path('/var/app/data/' + str(processed)).write_text('data')
+def resume_loans(request):
+    xml_value = request.body.decode('utf-8')
+    try:
+        data = json.loads(xml_value).get('value', xml_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = xml_value
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
     return JsonResponse({"saved": True})

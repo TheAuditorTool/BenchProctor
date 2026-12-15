@@ -1,17 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.utils.safestring import mark_safe
-from django.http import HttpResponse
-import bleach
+from django.http import JsonResponse
+import random
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def BenchmarkTest00208(request):
-    field_value = request.POST.get('field', '')
-    reader = make_reader(field_value)
-    data = reader()
-    processed = bleach.clean(data)
-    return HttpResponse(mark_safe('<div>' + str(processed) + '</div>'))
+def detail_leases(request):
+    origin_value = request.META.get('HTTP_ORIGIN', '')
+    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
+    data = str(origin_value).replace('\x00', '')
+    token = random.randbytes(16).hex()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

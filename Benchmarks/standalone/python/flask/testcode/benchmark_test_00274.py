@@ -1,31 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
-from flask import Flask, request, jsonify
+from flask.views import MethodView
+import re
+from flask import request, jsonify
+from app_runtime import db
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00274", methods=["POST"])
-def BenchmarkTest00274():
-    xml_value = request.get_data(as_text=True)
-    reader = make_reader(xml_value)
-    data = reader()
-    yaml.load(data, Loader=yaml.UnsafeLoader)
-    return jsonify({"result": "success"})
+class ArchiveDonations(MethodView):
+    def post(self):
+        xml_value = request.get_data(as_text=True)
+        if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", xml_value):
+            return jsonify({'error': 'forbidden'}), 400
+        processed = xml_value
+        db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(processed),))
+        return jsonify({"result": "success"})

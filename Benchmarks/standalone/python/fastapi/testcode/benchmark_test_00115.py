@@ -1,30 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-import os
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
+from fastapi import Request
+import io
+import xml.sax
+from fastapi import Form
+from pydantic import create_model
 
 
-app = FastAPI()
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00115")
-async def BenchmarkTest00115(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(raw_body).encode(), 8))
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+async def show_positions(request: Request, field: str = Form('')):
+    field_value = field
+    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+    data = RequestPayload(field_value).value
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, True)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return {"updated": True}

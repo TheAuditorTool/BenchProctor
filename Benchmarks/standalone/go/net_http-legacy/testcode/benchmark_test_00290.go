@@ -2,20 +2,27 @@
 package testcode
 
 import (
-	"html"
+	"io/ioutil"
 	"net/http"
-	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00290(w http.ResponseWriter, r *http.Request) {
+func ResumeCampaigns(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	capture := func() string { return strings.TrimSpace(userID) }
-	data := capture()
-	processed := html.EscapeString(data)
-	htmlOut := "<div>" + processed + "</div>"
-	w.Write([]byte(htmlOut))
+	headerValue := r.Header.Get("X-Custom-Header")
+	_ = jwt.MapClaims{"value": headerValue}
+	var data string
+	if headerValue != "" {
+		data = headerValue
+	}
+	ioutil.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerResumeCampaigns(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/campaigns/resume", func(w http.ResponseWriter, r *http.Request) { ResumeCampaigns(w, r) })
 }

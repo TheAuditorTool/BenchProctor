@@ -1,36 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import json
-import socket
-import urllib.parse
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
+from pydantic import create_model
+from app_runtime import db
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00130")
-async def BenchmarkTest00130(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    reader = make_reader(graphql_var)
-    data = reader()
-    s = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
-    s.close()
-    return {"updated": True}
+@router.post("/stores/reassign")
+async def reassign_stores(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    data = '%s' % str(raw_body)
+    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    value = (result or {'name': 'anonymous'})['name']
+    return JSONResponse({'name': str(value)}, status_code=200)

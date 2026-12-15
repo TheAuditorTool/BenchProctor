@@ -6,14 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00233', methods: ['POST'])]
-class BenchmarkTest00233Controller
+#[Route(name: 'wishlists_', path: '/wishlists')]
+class SummarizeWishlistsController
 {
-    public function __invoke(Request $request)
+    #[Route('/summarize/{id<.+>}', methods: ['POST'])]
+    public function summarizeWishlists(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        unlink('/var/app/data/' . $data);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = vsprintf('%1$s', [$userInput]);
+        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
         return new JsonResponse(["committed" => true]);
     }
 }

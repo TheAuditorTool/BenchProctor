@@ -2,19 +2,37 @@
 package testcode
 
 import (
-	"io"
 	"net/http"
+	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00144(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := fetchClient.Get(headerValue)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+type HoldDepartmentsHandler struct{}
+
+func (HoldDepartmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	multipartValue := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(multipartValue)
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
+		}
+		return r
+	}, multipartValue)
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if scanErr := row.Scan(&name); scanErr == nil {
+		result = &name
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	if result == nil {
+		anonymous := "anonymous"
+		result = &anonymous
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
+}
+
+func registerHoldDepartments(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /departments/hold", HoldDepartmentsHandler{})
 }

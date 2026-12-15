@@ -1,39 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <unordered_map>
+#include <cstring>
+#include <stdexcept>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
+void merge_bookings(const httplib::Request &req, httplib::Response &res)
+{
+    std::string user_input = req.body;
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    char _dst[32] = "greeting: ";
+    if (std::strlen(_dst) + data.size() < sizeof(_dst)) std::strcat(_dst, data.c_str());
+    std::cout << _dst << std::endl;
+    res.set_content("ok", "text/plain");
 }
 
-void benchmark_test_00302(const httplib::Request &req, httplib::Response &res)
+void register_merge_bookings(httplib::Server &svr)
 {
-    std::string user_input = req.get_header_value("Origin");
-    std::string data;
-    try { data = user_input; } catch (...) { data.clear(); }
-    long _req = std::strtol(data.c_str(), nullptr, 10);
-    if (_req < 0 || _req > 65535) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    long _alloc = _req + 1;
-    char *_buf = new (std::nothrow) char[(size_t)_alloc];
-    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
-    res.set_content("ok", "text/plain");
+    svr.Post("/bookings/merge", [](const httplib::Request &req, httplib::Response &res) { merge_bookings(req, res); });
 }

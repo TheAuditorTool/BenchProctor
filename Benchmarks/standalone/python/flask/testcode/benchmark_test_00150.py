@@ -1,29 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, current_app
+from flask.views import MethodView
 from flask import request, jsonify
-import re
+import os
+import hashlib
+import hmac
+import base64
+import pickle
+from pydantic import create_model
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00150", methods=["POST"])
-def BenchmarkTest00150():
-    host_value = request.headers.get('Host', '')
-    data = '{}'.format(host_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    current_app.config['ACTIVE_TENANT'] = str(processed)
-    return jsonify({"result": "success"})
+class ResumeShipments(MethodView):
+    def post(self):
+        nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+        nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
+        options = {'value': '', 'mode': 'plain'} | {'value': nested_value}
+        data = options['value']
+        payload_key = os.environ.get('PAYLOAD_SIGNING_KEY', '')
+        if not payload_key:
+            return jsonify({'error': 'payload signing is not configured'}), 503
+        verified_payload, _, presented = str(data).rpartition('.')
+        expected = base64.urlsafe_b64encode(hmac.new(payload_key.encode(), verified_payload.encode(), hashlib.sha256).digest())
+        if not verified_payload or not hmac.compare_digest(presented.encode(), expected):
+            return jsonify({'error': 'payload signature mismatch'}), 403
+        data = verified_payload
+        pickle.loads(base64.b64decode(data))
+        return jsonify({"result": "success"})

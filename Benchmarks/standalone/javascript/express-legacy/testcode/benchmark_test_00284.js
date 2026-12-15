@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const joi = require("joi");
 
-async function BenchmarkTest00284(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.JSON_SCHEMA });
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+async function listFacilities(req, res) {
+  const requestValue = req.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = options.value;
+  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  req.session.data = String(processed);
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00284 };
+module.exports = listFacilities;

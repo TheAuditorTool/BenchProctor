@@ -1,26 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+import ldap
+from flask import Blueprint, request, jsonify
+import os
+import functools
+import jsonschema
 
 
-app = Flask(__name__)
+bp = Blueprint("pin_prices", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00305", methods=["POST"])
-def BenchmarkTest00305():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    data = str(json_value).replace('\x00', '')
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    eval(str(processed))
+@bp.post("/pin", endpoint="prices_pin")
+def pin_prices():
+    auth_header = request.headers.get('Authorization', '')
+    _request_doc = {'value': auth_header}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    auth_header = _request_doc['value']
+    assemble = functools.partial(''.join, [str(auth_header)])
+    data = assemble()
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
     return jsonify({"result": "success"})

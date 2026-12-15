@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "base64"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class BenchmarkTest00095 < Sinatra::Base
+class ApproveEvents < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -15,16 +13,25 @@ class BenchmarkTest00095 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00095" do
-    user_input = params[:field].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    DB.fetch("SELECT * FROM users WHERE id = '" + data + "'").all
+  post "/" do
+    user_input = params[:upload][:filename].to_s rescue ""
+    data = user_input ? user_input : ''
+    payload_key = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
+    if payload_key.empty?
+      halt 503, JSON.generate({ error: "payload signing is not configured" })
+      return
+    end
+    verified_payload, _, presented_tag = data.to_s.rpartition(".")
+    expected_tag = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", payload_key, verified_payload))
+    unless !verified_payload.empty? && presented_tag.bytesize == expected_tag.bytesize && OpenSSL.fixed_length_secure_compare(expected_tag, presented_tag)
+      halt 403, JSON.generate({ error: "payload signature mismatch" })
+      return
+    end
+    JSON.parse(verified_payload, create_additions: true)
     content_type :json
     JSON.generate({ status: "ok" })
   end

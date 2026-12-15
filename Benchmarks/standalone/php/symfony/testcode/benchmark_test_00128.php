@@ -5,19 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00128', methods: ['POST'])]
-class BenchmarkTest00128Controller
+#[Route(name: 'inspections_', path: '/inspections')]
+class PublishInspectionsController
 {
-    public function __invoke(Request $request)
+    #[Route('/publish', methods: ['POST'])]
+    public function publishInspections(Request $request, Connection $conn)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
-        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
-        ldap_bind($ldap, getenv('LDAP_BIND_DN'), getenv('LDAP_BIND_PASS'));
-        $entries = ldap_search($ldap, 'ou=people,dc=example,dc=com', '(uid=' . $data . ')');
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->request->get('field', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = urldecode($userInput);
+        $stored = password_hash((string)$data, PASSWORD_BCRYPT, ['cost' => 12]);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

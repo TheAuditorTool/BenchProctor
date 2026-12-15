@@ -1,18 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import ldap
-import json
-import os
+import shutil
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00132(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    kind = 'json' if str(graphql_var).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(graphql_var).strip()
-        case _:
-            data = str(graphql_var)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return JsonResponse({"saved": True})
+class AssignShipments(View):
+    def post(self, request):
+        forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
+        forwarded_ip = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': forwarded_ip})['value']
+        shutil.copy('/var/app/data/' + str(forwarded_ip), '/var/app/exports/')
+        return JsonResponse({"saved": True})

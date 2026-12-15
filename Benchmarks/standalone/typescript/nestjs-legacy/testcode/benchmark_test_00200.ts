@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, StreamableFile } from "@nestjs/common";
-import { Response } from "express";
-import * as shared from "./shared";
+import { Controller, Header, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,15 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00200")
-  async BenchmarkTest00200(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const userInput = xff || "";
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { parts.push(token); }
-    const data: string = parts.join(',');
-    return new StreamableFile(Buffer.from("<section>" + shared.escapeHtml(data) + "</section>"), { type: "text/html; charset=utf-8" });
+export class MergeDepartmentsController {
+  @RequestMapping({ path: "departments/merge", method: RequestMethod.POST })
+  @Header("Content-Type", "text/html")
+  async mergeDepartments(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const transform = (v: string): string => v.trim();
+    const data: string = transform(userInput);
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const processed = data;
+    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
+    return page;
   }
 }

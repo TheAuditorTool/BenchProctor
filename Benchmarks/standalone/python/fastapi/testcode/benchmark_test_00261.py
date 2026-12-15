@@ -1,38 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from lxml import etree
+from fastapi import APIRouter, Request
+import ldap
 import re
-from starlette.responses import JSONResponse
+from fastapi.responses import JSONResponse
+import os
+import jsonschema
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00261")
-async def BenchmarkTest00261(request: Request):
+async def restore_menus(request: Request):
     ua_value = request.headers.get('user-agent', '')
-    reader = make_reader(ua_value)
-    data = reader()
-    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
+    _request_doc = {'value': ua_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    ua_value = _request_doc['value']
+    parts = []
+    for token in str(ua_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
     processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(processed) + '"]')
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
     return {"updated": True}
+
+
+router.add_api_route("/menus/restore", restore_menus, methods=["POST"])

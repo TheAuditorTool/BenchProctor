@@ -1,26 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
-from flask import Flask, request, jsonify
+from flask import Blueprint, request, jsonify
+from flask import session
+from app_runtime import db
 
 
-app = Flask(__name__)
+bp = Blueprint("review_rentals", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00203", methods=["POST"])
-def BenchmarkTest00203():
-    multipart_value = request.form.get('multipart_field', '')
-    data = str(multipart_value).replace('\x00', '')
-    quantity = int(str(data))
-    total_cents = np.int32(quantity) * np.int32(1999)
-    return jsonify({'total_cents': int(total_cents)}), 200
+@bp.post("/rentals/review")
+def review_rentals():
+    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
+    data = str(upload_text).replace('\x00', '')
+    owned_records = session.get('owned_records') or []
+    position = str(data).strip()
+    if not position.isdigit() or int(position) >= len(owned_records):
+        return jsonify({'error': 'forbidden'}), 403
+    processed = str(owned_records[int(position)])
+    ids = [item.strip() for item in str(processed).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return jsonify({'deleted': len(ids)}), 200

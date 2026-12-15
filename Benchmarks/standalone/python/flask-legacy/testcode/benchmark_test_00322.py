@@ -1,33 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives import padding
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-import json
-from flask import Flask, request, jsonify
-import os
-import hashlib
+from flask.views import MethodView
+import timeit
+from flask import request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00322", methods=["POST"])
-def BenchmarkTest00322():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    data = json.loads(graphql_var).get('value', '')
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    padder = padding.PKCS7(128).padder()
-    padded = padder.update(str(data).encode()) + padder.finalize()
-    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-    ciphertext = encryptor.update(padded) + encryptor.finalize()
-    return jsonify({'length': len(ciphertext)}), 200
+class PriceLessons(MethodView):
+    def post(self):
+        auth_header = request.headers.get('Authorization', '')
+        _request_doc = {'value': auth_header}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        auth_header = _request_doc['value']
+        data = '%s' % (auth_header,)
+        _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+        processed = _coerced
+        timeit.timeit(stmt=str(processed), number=1)
+        return jsonify({"result": "success"})

@@ -1,33 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from http.cookies import SimpleCookie
-from flask import Flask, make_response
-from flask import request, jsonify
+from flask import Blueprint, jsonify
+import socket
+import urllib.parse
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
+bp = Blueprint("price_venues", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00078", methods=["POST"])
-def BenchmarkTest00078():
-    user_id = request.args.get('id', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(user_id)
-    cookie = SimpleCookie()
-    cookie['session'] = str(data)
-    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers.add('Set-Cookie', cookie['session'].OutputString())
-    return resp
+@bp.post("/venues/price/<path:path_param>")
+def price_venues(path_param):
+    path_value = path_param
+    path_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': path_value})['value']
+    parts = []
+    for token in str(path_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    destinations = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    processed = destinations.get(str(data), 'https://status.pycdn.io/health')
+    s = socket.create_connection((urllib.parse.urlparse(str(processed)).hostname, 80))
+    s.close()
+    return jsonify({"result": "success"})

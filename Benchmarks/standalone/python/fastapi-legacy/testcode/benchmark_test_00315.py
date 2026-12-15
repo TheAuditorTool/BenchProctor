@@ -1,37 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-from pydantic import BaseModel
+from fastapi import APIRouter, Request
+import logging
+import jsonschema
+from fastapi.responses import JSONResponse
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+logging.basicConfig(level=logging.INFO)
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00315")
-async def BenchmarkTest00315(request: Request, req: UserInput):
-    json_value = req.payload
-    data = RequestPayload(json_value).value
-    resp = JSONResponse({'status': 'ok'})
-    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
-    return resp
+@router.api_route("/contracts/extend", methods=["POST"])
+async def extend_contracts(request: Request):
+    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    data = upload_text if upload_text else 'default'
+    page = request.query_params.get('page', '1')
+    try:
+        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    processed = data
+    logging.info('User action: ' + str(processed))
+    return {"updated": True, "page": page}

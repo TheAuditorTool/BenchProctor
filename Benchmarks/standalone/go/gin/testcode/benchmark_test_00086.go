@@ -2,25 +2,27 @@
 package testcode
 
 import (
-	"bytes"
-	"fmt"
-	"html/template"
-	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00086(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", refererValue)
-	data := relayBuilder.String()
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+func LockCarts(c *gin.Context) {
+	basicUser, _, _ := c.Request.BasicAuth()
+	_, _ = bson.Marshal(bson.M{"value": basicUser})
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	c.Data(200, "text/html", bioPage.Bytes())
+	data := strings.Map(toPlainSpace, basicUser)
+	cell := data
+	if len(cell) > 0 && strings.ContainsRune("=+-@\t\r", rune(cell[0])) {
+		cell = "'" + cell
+	}
+	cell = `"` + strings.ReplaceAll(cell, `"`, `""`) + `"`
+	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
+	c.Data(200, "text/csv", []byte("name,status\r\n" + cell + ",active\r\n"))
 }

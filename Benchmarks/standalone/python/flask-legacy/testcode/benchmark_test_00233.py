@@ -1,30 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-from flask import Flask, request, jsonify
+from flask import Blueprint, request, jsonify
+import jwt
+from pydantic import create_model
 
 
-app = Flask(__name__)
+bp = Blueprint("lock_dispatches", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00233", methods=["POST"])
-def BenchmarkTest00233():
-    xml_value = request.get_data(as_text=True)
-    kind = 'json' if str(xml_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(xml_value).strip()
-        case _:
-            data = str(xml_value)
-    parsed = json.JSONDecoder().decode(str(data))
-    return jsonify({'parsed': str(parsed)}), 200
+@bp.post("/dispatches/lock")
+def lock_dispatches():
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
+    if graphql_var:
+        data = graphql_var
+    else:
+        data = ''
+    with open('/etc/app/keys/issuer.pub') as fh:
+        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'])
+    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

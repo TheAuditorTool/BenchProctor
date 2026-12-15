@@ -2,42 +2,43 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"encoding/hex"
-	"io"
+	"crypto/tls"
+	"crypto/x509"
+	"fmt"
 	"io/ioutil"
 	"net/http"
-	"strings"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00252(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+func TrackLoans(c *gin.Context) {
+	var storedValue string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:TrackLoans").Scan(&storedValue)
+	data := fmt.Sprintf("%.65536s", storedValue)
+	caPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	xmlBody := string(rawBytes)
-	relayPrefix := ""
-	if len(xmlBody) > 0 {
-		relayPrefix = strings.ToLower(xmlBody[:1])
-	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = xmlBody
-	case "f":
-		data = xmlBody
-	default:
-		data = xmlBody
-	}
-	tokenBytes := make([]byte, 16)
-	if _, err := io.ReadFull(rand.Reader, tokenBytes); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	roots := x509.NewCertPool()
+	roots.AppendCertsFromPEM(caPEM)
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false, RootCAs: roots}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	apiToken := hex.EncodeToString(tokenBytes)
-	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
-	c.JSON(http.StatusOK, map[string]string{"token": apiToken})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
+}
+
+func StoreTrackLoans(c *gin.Context) {
+	draft := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:TrackLoans", draft); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

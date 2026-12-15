@@ -1,26 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import base64
-import pickle
+from flask.views import MethodView
+import ssl
+import urllib.parse
+from flask import request, jsonify
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00083", methods=["POST"])
-def BenchmarkTest00083():
-    multipart_value = request.form.get('multipart_field', '')
-    data = '{}'.format(multipart_value)
-    pickle.loads(base64.b64decode(data))
-    return jsonify({"result": "success"})
+class ResumeJobs(MethodView):
+    def post(self):
+        ua_value = request.headers.get('User-Agent', '')
+        def normalize(value):
+            return value.strip()
+        data = normalize(ua_value)
+        ssl._create_default_https_context = ssl._create_unverified_context
+        urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), timeout=10).read()
+        return jsonify({"result": "success"})

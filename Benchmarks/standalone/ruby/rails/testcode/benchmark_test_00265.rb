@@ -2,30 +2,18 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "cgi/escape"
 
-class BenchmarkTest00265Controller < ApplicationController
+class DuplicateDepositsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00265
-    user_input = request.host.to_s
-    data = "#{user_input}"
-    password = params[:password].to_s
-    if password.empty?
-      render json: { error: "password required" }, status: 400
-      return
-    end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + data.to_s + ")", password: password)
-    unless account
-      render json: { error: "invalid credentials" }, status: 401
-      return
-    end
-    render json: { dn: account.first.dn }
+  def duplicate_deposits
+    user_input = request.headers["X-Forwarded-For"].to_s
+    head :ok, "Set-Cookie" => "__Host-session=" + CGI.escape(user_input.to_s) + "; Path=/; Secure; HttpOnly; SameSite=Strict"
   end
 end

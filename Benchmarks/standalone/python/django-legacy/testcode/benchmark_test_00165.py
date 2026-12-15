@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import random
-from app_runtime import db
+import xml.etree.ElementTree as ET
+import jsonschema
 
 
-def BenchmarkTest00165(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    pending = list(str(auth_header).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    token = '%032x' % random.SystemRandom().getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def assign_programs(request):
+    raw_body = request.body.decode('utf-8')
+    _request_doc = {'value': raw_body}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    raw_body = _request_doc['value']
+    data = raw_body if raw_body else 'default'
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    tree = ET.fromstring('<users><user name="admin" role="staff"/></users>')
+    node = tree.find(".//user[@name='" + str(processed) + "']")
+    return JsonResponse({'found': node is not None}, status=200)

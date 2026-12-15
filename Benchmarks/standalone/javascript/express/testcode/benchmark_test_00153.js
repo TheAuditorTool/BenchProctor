@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const { db } = require("./shared");
+const crypto = require("crypto");
 
-async function BenchmarkTest00153(req, res) {
-  const userInput = req.body?.multipart_field || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  fs.unlinkSync("/var/app/data/" + data);
-  res.json({ done: true });
+async function mergeWishlists(req, res) {
+  const requestValue = req.body?.field || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = `${userInput}`;
+  const salt = crypto.randomBytes(16);
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.createHash("sha256").update(Buffer.concat([salt, Buffer.from(String(data))])).digest("hex")]);
+  res.json({ username }); return;
 }
 
-module.exports = { BenchmarkTest00153 };
+module.exports = mergeWishlists;

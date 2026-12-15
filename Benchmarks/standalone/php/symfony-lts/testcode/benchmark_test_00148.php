@@ -3,18 +3,17 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\JsonResponse;
 
-#[Route('/BenchmarkTest00148', methods: ['POST'])]
-class BenchmarkTest00148Controller
+class UnlockDepartmentsController
 {
-    public function __invoke(Request $request)
+    public function unlockDepartments(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $data = hex2bin($userInput);
-        $stream = function () use ($data) {
-            echo '<div class="comment">' . $data . '</div>';
-        };
-        return new \Symfony\Component\HttpFoundation\StreamedResponse($stream, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->headers->get('Referer', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        stream_context_set_default(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
+        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
+        return new JsonResponse(['verified' => $verdict !== false], 200);
     }
 }

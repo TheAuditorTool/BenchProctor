@@ -2,22 +2,22 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
+require "dry/schema"
+require "erb"
 
-class BenchmarkTest00151Controller < ApplicationController
+class TransferPledgesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00151
-    user_input = cookies[:session_token].to_s
-    uri = URI.parse(user_input.to_s)
-    outbound = Net::HTTP::Get.new(uri)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = uri.scheme == "https"
-    reply = http.request(outbound)
-    render json: { upstream_status: reply.code.to_i }
+  def transfer_pledges
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    response.set_cookie("__Secure-session", { value: data, secure: true, httponly: true, same_site: :strict })
+    render json: { status: "ok" }
   end
 end

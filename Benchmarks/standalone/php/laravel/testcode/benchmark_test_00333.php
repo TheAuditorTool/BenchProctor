@@ -3,16 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00333Controller
+class ListPaymentsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        $data = sprintf('%s', $userInput);
-        $hashCtx = hash_init('md4');
-        hash_update($hashCtx, (string)$data);
-        $digest = hash_final($hashCtx);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        system('ping -c 1 -- ' . (string)$data);
         return response()->json(['ok' => 1]);
     }
 }

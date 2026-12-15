@@ -3,8 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "base64"
+require "stringio"
 
-class BenchmarkTest00212 < Sinatra::Base
+class ListPledges < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,20 +15,17 @@ class BenchmarkTest00212 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00212" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    data = JSON.parse(user_input)["value"] rescue ""
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
+  post "/pledges/list" do
+    user_input = request.cookies["session_token"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = Base64.decode64(user_input)
+    page = StringIO.new
+    page.write("<section class=\"bio\">", data.to_s, "</section>")
     content_type :html
-    erb "<p><%= comment %></p>", locals: { comment: processed }
+    page.string
   end
 end

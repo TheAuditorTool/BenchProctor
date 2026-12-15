@@ -2,26 +2,27 @@
 package testcode
 
 import (
+	"encoding/hex"
 	"net/http"
+	"strings"
+
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/sha3"
 )
 
-func BenchmarkTest00178(w http.ResponseWriter, r *http.Request) {
+func PublishOrders(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	originValue := r.Header.Get("Origin")
-	var data string
-	if len(originValue) > 0 {
-		data = originValue
-	} else {
-		data = "default"
-	}
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
+	_ = validator.New().Var(originValue, "omitempty")
+	data := strings.Join(strings.FieldsFunc(originValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	contentSum := sha3.Sum256([]byte(data))
+	hashStr := hex.EncodeToString(contentSum[:])
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerPublishOrders(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/orders/publish", func(w http.ResponseWriter, r *http.Request) { PublishOrders(w, r) })
 }

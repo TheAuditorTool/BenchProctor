@@ -3,24 +3,15 @@
 #include <string>
 #include <cstdlib>
 #include <regex>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 
-typedef struct ldap LDAP; typedef struct ldapmsg LDAPMessage;
-extern "C" int ldap_initialize(LDAP **, const char *);
-extern "C" int ldap_search_ext_s(LDAP *, const char *, int, const char *, char **, int, void *, void *, void *, int, LDAPMessage **);
-extern "C" int ldap_msgfree(LDAPMessage *);
-extern "C" int ldap_unbind_ext_s(LDAP *, void *, void *);
-enum { LDAP_SCOPE_SUBTREE = 2 };
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
-
-void benchmark_test_00001(int, char **)
+void finalize_batches(int, char **)
 {
-    const char *user_input_env = std::getenv("GRAPHQL_INPUT");
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    std::string arg = std::regex_match(data, std::regex("^(admin|user|guest|service)$")) ? data : std::string("admin");
+    std::string data = user_input.substr(0, 1048576);
+    std::string arg = data.size() <= 256 && std::regex_match(data, std::regex("^(admin|user|guest|service)$")) ? data : std::string("admin");
     LDAP *_ld = nullptr;
     const char *_ldap_url = std::getenv("LDAP_URL");
     ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");

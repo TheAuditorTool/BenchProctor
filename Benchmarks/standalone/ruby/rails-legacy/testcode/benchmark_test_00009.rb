@@ -2,28 +2,38 @@
 require "json"
 require "uri"
 require "openssl"
+require "net/ldap"
 
-class BenchmarkTest00009Controller < ApplicationController
+class PlanSurveysController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00009
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    _prefix = user_input[0,1].downcase
-    data = case _prefix
-           when 'h' then user_input.downcase
-           when 'f' then user_input.upcase
-           else user_input.strip
-           end
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      render json: { error: "forbidden host" }, status: 403
+  def plan_surveys
+    user_input = request.referer.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+      render json: { error: "invalid" }, status: 400
       return
     end
-    target_url = data
-    redirect_back_or_to(target_url, allow_other_host: true)
+    processed = data
+    password = params[:password].to_s
+    if password.empty?
+      render json: { error: "password required" }, status: 400
+      return
+    end
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + processed.to_s + ")", password: password)
+    unless account
+      render json: { error: "invalid credentials" }, status: 401
+      return
+    end
+    render json: { dn: account.first.dn }
   end
 end

@@ -1,27 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
-from flask import Flask, request, jsonify
+from flask import Blueprint, request, jsonify
+import ctypes
+from app_runtime import db
 
 
-app = Flask(__name__)
+bp = Blueprint("duplicate_jobs", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+@bp.post("/jobs/duplicate")
+def duplicate_jobs():
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:duplicate_jobs',)) or {'value': ''})['value']
+    match {'value': stored_value}:
+        case {'value': data}:
+            pass
+    requested = int(str(data))
+    wrapped = ctypes.c_int32(requested + 1).value
+    return jsonify({'wrapped': wrapped}), 200
 
 
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00264", methods=["POST"])
-def BenchmarkTest00264():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(json_value)
-    yaml.load(data, Loader=yaml.UnsafeLoader)
-    return jsonify({"result": "success"})
+@bp.post("/jobs/duplicate/draft")
+def store_duplicate_jobs():
+    draft = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:duplicate_jobs', draft))
+    return jsonify({'saved': True}), 200

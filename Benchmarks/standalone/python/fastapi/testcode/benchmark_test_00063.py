@@ -1,33 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
+from fastapi import APIRouter, Request
 import os
-from starlette.middleware.sessions import SessionMiddleware
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-import re
+from fastapi.responses import JSONResponse
+import jsonschema
+from pathlib import Path
 
 
-app = FastAPI()
-app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00063")
-async def BenchmarkTest00063(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    data = '{}'.format(upload_name)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    request.session.update({'data': str(processed)})
+async def split_shipments(request: Request):
+    accept_value = request.headers.get('accept', '')
+    _request_doc = {'value': accept_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    accept_value = _request_doc['value']
+    data = accept_value if accept_value else 'default'
+    base_dir = '/var/app/data'
+    full_path = os.path.realpath(os.path.join(base_dir, data))
+    if not full_path.startswith(base_dir + os.sep):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    checked_path = full_path
+    Path(checked_path).write_text('data')
     return {"updated": True}
+
+
+router.add_api_route("/shipments/split", split_shipments, methods=["POST"])

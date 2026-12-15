@@ -1,28 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
-from flask import Flask, request, jsonify
+from flask.views import MethodView
+import hashlib
+from flask import request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00273", methods=["POST"])
-def BenchmarkTest00273():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    parts = []
-    for token in str(graphql_var).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    parsed = yaml.safe_load(data)
-    return jsonify({'parsed': str(parsed)}), 200
+class MergeBids(MethodView):
+    def post(self):
+        user_id = request.args.get('id', '')
+        user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
+        digest = hashlib.new('sha3_256', str(user_id).encode()).hexdigest()
+        return jsonify({'digest': str(digest)}), 200

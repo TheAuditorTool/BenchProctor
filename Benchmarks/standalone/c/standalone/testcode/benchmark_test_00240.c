@@ -7,23 +7,21 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00240(int argc, char **argv)
+struct c_payload { const char *value; };
+
+void track_dispatches(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512];
-    size_t _len = strlen(user_input);
-    size_t _w = 0;
-    while (_w < _len && _w < sizeof(data) - 1) { data[_w] = user_input[_w]; ++_w; }
-    data[_w] = '\0';
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    free(_p);
-    char _first = _p[0];
-    printf("%c\n", _first);
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
+    struct c_payload _pd;
+    _pd.value = user_input;
+    const char *data = _pd.value;
+    const char *_sig = strrchr(data, '.');
+    if (_sig == NULL) return;
+    size_t _claims_len = (size_t)(_sig - data);
+    char _claims[256];
+    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
+    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
 }

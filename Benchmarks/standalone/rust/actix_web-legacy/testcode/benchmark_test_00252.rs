@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00252")]
-pub async fn benchmark_test_00252(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let user_id = query.get("id").cloned().unwrap_or_default();
-    let data = user_id.replace("\t", " ");
-    let processed = ammonia::clean(&data);
-    let _chunk = web::Bytes::from(format!("<div>{}</div>", processed));
-    let mut _response = HttpResponse::Ok();
-    _response.content_type("text/html; charset=utf-8");
-    return _response.streaming(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }));
+pub async fn tally_partners(req: HttpRequest) -> HttpResponse {
+    let host_value = req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = host_value.replace(|c: char| c == '\u{a0}' || c == '\u{202f}', " ");
+    use sha1::Digest;
+    let _ = sha1::Sha1::new().chain_update(data.as_bytes()).finalize();
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

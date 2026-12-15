@@ -1,26 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+from pydantic import create_model
+from app_runtime import db_conn
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00092")
-async def BenchmarkTest00092(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    data = '%s' % (ua_value,)
-    exec(str(data))
+@router.post("/plan")
+async def plan_portfolios(request: Request):
+    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
+    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
+    data = '%s' % (upload_name,)
+    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
     return {"updated": True}

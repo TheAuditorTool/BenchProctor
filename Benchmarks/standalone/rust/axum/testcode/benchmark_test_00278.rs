@@ -3,11 +3,18 @@ use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn benchmark_test_00278(body: Bytes) -> impl IntoResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let mut pending: std::collections::VecDeque<String> = raw_body.split(',').map(String::from).collect();
-    let mut data = String::new();
-    while let Some(item) = pending.pop_front() { data = item; }
-    let _ = tokio::fs::read_to_string(format!("/var/app/data/{}", data)).await;
+pub async fn tally_departments(body: Bytes) -> impl IntoResponse {
+    let tag_field = url::form_urlencoded::parse(&body).filter(|(key, _)| key == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
+    let (data, had_bom) = match tag_field.strip_prefix('\u{feff}') {
+        Some(rest) => (rest.to_string(), true),
+        None => (tag_field.clone(), false),
+    };
+    let data = if had_bom { data.trim().to_string() } else { data };
+    let _token = fastrand::u64(..);
+    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/departments/tally", axum::routing::post(tally_departments))
 }

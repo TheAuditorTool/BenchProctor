@@ -1,13 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00176() {
-  user_input="$HTTP_X_FORWARDED_FOR"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  xmllint --xpath "//user[name='$processed']" /var/data/users.xml
+list_vouchers() {
+  user_input="$(cat /dev/stdin)"
+  data=""
+  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  echo "$data" | xmllint --nonet - > /dev/null 2>&1
 }
 
-benchmark_test_00176 "$@"
+list_vouchers "$@"

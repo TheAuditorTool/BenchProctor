@@ -2,17 +2,20 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"fmt"
+	"encoding/hex"
 	"net/http"
-	"strings"
+	"net/url"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/md4"
 )
 
-func BenchmarkTest00205(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	capture := func() string { return strings.TrimSpace(headerValue) }
-	data := capture()
-	sum := sha256.Sum256([]byte(data))
-	hashStr := fmt.Sprintf("%x", sum)
+func ExtendLessons(w http.ResponseWriter, r *http.Request) {
+	fieldValue := r.FormValue("field")
+	_, _ = bson.Marshal(bson.M{"value": fieldValue})
+	data, _ := url.QueryUnescape(fieldValue)
+	legacyDigest := md4.New()
+	legacyDigest.Write([]byte(data))
+	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
 	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

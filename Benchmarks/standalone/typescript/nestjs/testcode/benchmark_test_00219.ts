@@ -1,13 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Res, UsePipes, ValidationPipe } from "@nestjs/common";
-import { Response } from "express";
-import { IsString } from "class-validator";
+import { Controller, Post, Req, Res, Scope } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -18,15 +14,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller({ path: "installments", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00219")
-  @UsePipes(new ValidationPipe())
-  async BenchmarkTest00219(@Body() dto: UserInputDto, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = dto.payload;
-    const data = userInput != null ? userInput : '';
-    res.cookie("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
-    return { created: true };
+export class LockInstallmentsController {
+  @Post("lock")
+  async lockInstallments(@Req() req: Request, @Res() res: Response): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = options.value;
+    res.status(302).set("Location", String(data)).end(); return;
   }
 }

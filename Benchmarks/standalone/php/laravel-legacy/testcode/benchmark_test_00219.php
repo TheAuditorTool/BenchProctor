@@ -4,15 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00219Controller
+class UpdateLessonsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        $data = "{$userInput}";
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $processed);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('User-Agent', '');
+        $_coerced = in_array(strtolower((string)$userInput), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $parsedBool = $_coerced;
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $parsedBool . "']");
+        return response()->json(['matches' => $nodes === false ? 0 : $nodes->length], 200);
     }
 }

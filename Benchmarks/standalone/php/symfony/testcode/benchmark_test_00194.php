@@ -6,17 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00194', methods: ['POST'])]
-class BenchmarkTest00194Controller
+#[Route(name: 'suppliers_', path: '/suppliers')]
+class CreateSuppliersController
 {
-    public function __invoke(Request $request)
+    #[Route('/create', methods: ['POST'])]
+    public function createSuppliers(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        $resolved = realpath('/var/app/data/' . $data);
-        if ($resolved === false || strpos($resolved, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
-        $checkedPath = $resolved;
-        unlink((string)$checkedPath);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->query->get('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $ciphertext = openssl_encrypt((string)$data, 'des-ecb', getenv('DATA_ENC_KEY'));
+        return new JsonResponse(['ciphertext' => $ciphertext], 200);
     }
 }

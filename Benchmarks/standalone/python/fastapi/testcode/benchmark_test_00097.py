@@ -1,27 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import json
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import jsonschema
+from app_runtime import db
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00097")
-async def BenchmarkTest00097(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    code = compile(str(graphql_var), '<rule>', 'exec')
-    exec(code)
+@router.post("/payouts/reschedule/{id:path}")
+async def reschedule_payouts(request: Request, id: str):
+    path_value = id
+    _request_doc = {'value': path_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    path_value = _request_doc['value']
+    def normalize(value):
+        return value.strip()
+    data = normalize(path_value)
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(processed),))
     return {"updated": True}

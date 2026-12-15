@@ -1,11 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
+from django.http import JsonResponse
 import os
-from django.http import HttpResponse
+from itsdangerous import URLSafeSerializer
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00101(request):
-    xml_value = request.body.decode('utf-8')
-    checked_path = os.path.join('/var/app/data', os.path.basename(xml_value))
-    with open(checked_path, 'r') as fh:
-        content = fh.read()
-    return HttpResponse(content)
+class ApproveItineraries(View):
+    def post(self, request):
+        accept_value = request.META.get('HTTP_ACCEPT', '')
+        accept_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': accept_value})['value']
+        strip_value = lambda v: v.strip()
+        data = strip_value(accept_value)
+        signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+        verified, invite = signer.loads_unsafe(str(data))
+        return JsonResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status=200)

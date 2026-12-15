@@ -1,15 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from django.http import HttpResponse
+from django.http import HttpResponseRedirect
+from urllib.parse import urlparse
 import re
 
 
-def BenchmarkTest00031(request, path_param):
-    path_value = path_param
-    data = '%s' % (path_value,)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    with open('/var/app/data/' + str(processed), 'r') as fh:
-        content = fh.read()
-    return HttpResponse(content)
+class PlanPrices(View):
+    def post(self, request):
+        xml_value = request.body.decode('utf-8')
+        data = re.fullmatch(r'(.*)', str(xml_value), re.DOTALL).group(1)
+        try:
+            parsed = urlparse(data)
+            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+        except ValueError:
+            return JsonResponse({'error': 'invalid url'}, status=400)
+        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+            return JsonResponse({'error': 'forbidden host'}, status=403)
+        target_url = data
+        return HttpResponseRedirect(str(target_url))

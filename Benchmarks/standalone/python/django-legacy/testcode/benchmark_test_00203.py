@@ -1,15 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import json
 import os
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00203(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    data = ' '.join(str(json_value).split())
-    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+class EstimatePrescriptions(View):
+    def post(self, request):
+        tag_value = (request.POST.getlist('tags') or [''])[0]
+        tag_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tag_value})['value']
+        data = '%s' % (tag_value,)
+        os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
+        return JsonResponse({"saved": True})

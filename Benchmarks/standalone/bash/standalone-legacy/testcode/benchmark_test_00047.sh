@@ -1,11 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00047() {
-  user_input="$HTTP_COOKIE"
-  data=`echo "$user_input" | base64 -d 2>/dev/null || echo ""`
-  reset_code="$RANDOM$RANDOM"
-  redis-cli -s /var/run/redis.sock SETEX "reset:$data" 900 "$reset_code" >/dev/null
+price_budgets() {
+  user_input="$PATH_INFO"
+  normalize() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
+  data=`normalize "$user_input"`
+  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  processed="$data"
+  printf '%s\n' "Action: $processed" >> /var/app/data/actions.log
 }
 
-benchmark_test_00047 "$@"
+price_budgets "$@"

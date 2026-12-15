@@ -3,25 +3,27 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00228', methods: ['POST'])]
-class BenchmarkTest00228Controller
+class MergeListingsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route(path: '/listings/merge', name: 'listings_merge', methods: ['POST'])]
+    public function mergeListings(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $pending = explode(',', $userInput);
-        $data = '';
-        while (count($pending)) { $data = array_shift($pending); }
-        $alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-        $token = '';
-        for ($i = 0; $i < 32; $i++) {
-            $token .= $alphabet[random_int(0, strlen($alphabet) - 1)];
-        }
-        $conn->executeStatement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $blank = " \t";
+        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
+        $caption = (string) $request->query->get('caption', '');
+        if ($caption !== '') { return new Response(\Parsedown::instance()->setSafeMode(true)->text($caption), 200, ['Content-Type' => 'text/html']); }
+        $doc = new \DOMDocument();
+        $doc->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
+        $fragment = $doc->createDocumentFragment();
+        $fragment->appendXML((string)$data);
+        $doc->getElementsByTagName('div')->item(0)->appendChild($fragment);
+        $html = $doc->saveHTML();
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

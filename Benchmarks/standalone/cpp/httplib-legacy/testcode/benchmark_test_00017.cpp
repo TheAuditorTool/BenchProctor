@@ -2,37 +2,15 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstring>
-#include <unordered_map>
+#include <regex>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
-
-void benchmark_test_00017(const httplib::Request &req, httplib::Response &res)
+void activate_stores(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    char _fmt_buf[512];
-    std::snprintf(_fmt_buf, sizeof(_fmt_buf), "%s", user_input.c_str());
-    std::string data = _fmt_buf;
-    const char *_found = std::strchr(data.c_str(), '=');
-    if (_found) std::cout << *_found << std::endl;
+    std::string user_input = req.form.get_field("multipart_field");
+    std::string data = user_input.substr(0, 1048576);
+    static const std::regex _rd("[\\r\\n]|[A-Za-z0-9]{4,}");
+    std::string arg = std::regex_replace(data.substr(0, 1024), _rd, std::string("****"));
+    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", arg.c_str()); std::fclose(_log); }
     res.set_content("ok", "text/plain");
 }

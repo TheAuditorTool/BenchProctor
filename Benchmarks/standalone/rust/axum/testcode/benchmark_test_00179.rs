@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::body::Bytes;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn benchmark_test_00179(body: Bytes) -> impl IntoResponse {
-    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = match graphql_var.chars().next() { Some(_) => graphql_var.clone(), None => "default".to_string() };
-    use md5::Digest;
-    let _ = md5::Md5::digest(data.as_bytes());
+pub async fn list_kits(body: Bytes) -> impl IntoResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    let data: String = raw_body.chars().take(1_048_576).collect();
+    let _coerced = data.parse::<f64>().unwrap_or(0.0);
+    let processed = _coerced.to_string();
+    let Ok(mut _cache) = redis::Client::open("redis://cache:6379").and_then(|client| client.get_connection()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if redis::cmd("SET").arg("verified_partner_tier").arg(&processed).arg("EX").arg(3600).query::<()>(&mut _cache).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }

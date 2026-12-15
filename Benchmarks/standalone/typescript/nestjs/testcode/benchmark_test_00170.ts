@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, ForbiddenException } from "@nestjs/common";
+import { Controller, Post, Query, Scope } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,16 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller({ path: "appointments", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00170/:id")
-  async BenchmarkTest00170(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const resolved = path.resolve("/var/app/data", userInput);
-    if (!resolved.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
-    const checkedPath = resolved;
-    const fileContent = fs.readFileSync(checkedPath, "utf8");
-    return fileContent;
+export class TransferAppointmentsController {
+  @Post("transfer")
+  async transferAppointments(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = payload.value;
+    const _coerced = parseFloat(String(data));
+    const parsedNum = _coerced;
+    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(parsedNum) + "\n");
+    return { created: true };
   }
 }

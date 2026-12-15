@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
+const fs = require("fs");
+const nodeUtil = require("util");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-async function BenchmarkTest00234(req, res) {
-  const userInput = req.body?.variables?.input || "";
-  const data = userInput != null ? userInput : '';
-  net.connect(80, new URL(String(data)).hostname);
+async function prioritizeAddresses(req, res) {
+  const userInput = req.headers["user-agent"] || "";
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00234 };
+module.exports = { prioritizeAddresses };

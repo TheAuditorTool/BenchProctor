@@ -4,14 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00021Controller
+class HoldTrainingsController
 {
-    public function __invoke(Request $request)
+    public function holdTrainings(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
+        $userInput = $request->json('variables.input', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
         $data = vsprintf('%1$s', [$userInput]);
-        $quantity = (int) $data;
-        $lineTotal = intval($quantity * 1999);
-        return response()->json(['line_total_cents' => $lineTotal], 200);
+        if (session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
+        $documentId = (int)$data;
+        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
+        if (!is_file($documentPath)) { return abort(404, 'not found'); }
+        return response()->file($documentPath, ['Content-Type' => 'application/pdf']);
     }
 }

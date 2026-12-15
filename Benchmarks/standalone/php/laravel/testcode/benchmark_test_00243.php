@@ -3,14 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class BenchmarkTest00243Controller
+class UpdatePatientsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        return response('<div>' . $data . '</div>')->header('Content-Type', 'text/html');
+        $userInput = $request->input('field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $salt = bin2hex(random_bytes(16));
+        $passwordCtx = hash_init('sha384');
+        hash_update($passwordCtx, $salt);
+        hash_update($passwordCtx, (string)$userInput);
+        $stored = $salt . ':' . hash_final($passwordCtx);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return response()->json(['username' => $login], 200);
     }
 }

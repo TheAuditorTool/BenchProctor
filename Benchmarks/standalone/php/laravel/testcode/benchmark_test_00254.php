@@ -3,14 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00254Controller
+class RankEventsController
 {
-    public function __invoke(Request $request)
+    public function rankEvents(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        return redirect($data);
+        $userInput = $request->input('multipart_field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $parts = [];
+        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
+        $data = implode(',', $parts);
+        ini_set('yaml.decode_php', '0');
+        $document = yaml_parse((string)$data);
+        return response()->json(['document' => $document], 200);
     }
 }

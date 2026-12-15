@@ -2,18 +2,28 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "nokogiri"
 
-class BenchmarkTest00099Controller < ApplicationController
+class RankPeriodsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00099
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    data = user_input ? user_input : ''
-    Rails.application.config.x.announcement = data.to_s
+  def rank_periods
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
+      data = user_input
+    end
+    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    parsed_bool = _coerced
+    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + parsed_bool + "']")
     render json: { status: "ok" }
   end
 end

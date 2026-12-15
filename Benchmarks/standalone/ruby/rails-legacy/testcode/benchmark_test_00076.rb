@@ -2,20 +2,21 @@
 require "json"
 require "uri"
 require "openssl"
+require "socket"
 
-class BenchmarkTest00076Controller < ApplicationController
+class ApproveListingsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00076
-    user_input = request.referer.to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("aes-256-cbc"), OpenSSL::PKCS7::BINARY)
-    render json: { envelope: envelope.to_pem }
+  def approve_listings
+    user_input = request.host.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input ? user_input : ''
+    sent = UDPSocket.open { |socket| socket.send("export.ready:1|c", 0, URI.parse(data.to_s).host, 8125) }
+    render json: { sent: sent }
   end
 end

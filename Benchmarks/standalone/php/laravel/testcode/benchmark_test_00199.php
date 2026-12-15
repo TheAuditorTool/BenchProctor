@@ -4,17 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00199Controller
+class CloseCartsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
+        $userInput = $request->json('payload', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        [$data] = explode("\0", (string) $userInput, 2);
         $pipes = [];
-        $snippet = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $pipes);
-        $result = stream_get_contents($pipes[1]);
-        proc_close($snippet);
-        return response()->json(['ok' => 1]);
+        $lookup = proc_open('getent hosts -- ' . (string)$data, [1 => ['pipe', 'w']], $pipes);
+        $hosts = stream_get_contents($pipes[1]);
+        proc_close($lookup);
+        return response()->json(['hosts' => $hosts], 200);
     }
 }

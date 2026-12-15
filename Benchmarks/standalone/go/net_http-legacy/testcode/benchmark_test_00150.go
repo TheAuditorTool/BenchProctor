@@ -4,21 +4,24 @@ package testcode
 import (
 	"io/ioutil"
 	"net/http"
-	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00150(w http.ResponseWriter, r *http.Request) {
+func ReassignRatings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	var data string
-	for _, token := range strings.Split(multipartValue, ",") {
-		data = token
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
 	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := fetchClient.Get(data)
+	resp, err := fetchClient.Get(rawBody)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
+const nodeUtil = require("util");
 
-async function BenchmarkTest00001(req, res) {
+async function scheduleJobs(req, res) {
   const userInput = req.body || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  req.app.set("announcement", String(data));
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00001 };
+module.exports = { scheduleJobs };

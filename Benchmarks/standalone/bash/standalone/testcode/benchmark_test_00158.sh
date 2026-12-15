@@ -1,15 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00158() {
-  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
-  _prefix="${user_input:0:1}"
-  case "$_prefix" in
-    h|H) data=$(printf '%s' "${user_input}" | tr '[:upper:]' '[:lower:]');;
-    f|F) data=$(printf '%s' "${user_input}" | tr '[:lower:]' '[:upper:]');;
-    *) data="${user_input}";;
-  esac
-  printf '%s' "$data" | xmllint --stream --nonet -
+list_loans() {
+  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
+  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=$(rstrip "$user_input")
+  sqlite3 /var/app/data/app.db "SELECT * FROM users WHERE id = '$data'"
 }
 
-benchmark_test_00158 "$@"
+list_loans "$@"

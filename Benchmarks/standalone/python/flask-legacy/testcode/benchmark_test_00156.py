@@ -1,27 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import Flask, request, jsonify
-from app_runtime import db
+import httpx
+from flask import Blueprint, jsonify
+import json
+import jsonschema
 
 
-app = Flask(__name__)
+bp = Blueprint("show_channels", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00156", methods=["POST"])
-def BenchmarkTest00156():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    data = '%s' % str(forwarded_ip)
-    token = '%032x' % random.SystemRandom().getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'reset': 'sent'}), 200
+@bp.post("/show/<path:path_param>", endpoint="channels_show")
+def show_channels(path_param):
+    path_value = path_param
+    _request_doc = {'value': path_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    path_value = _request_doc['value']
+    try:
+        data = json.loads(path_value).get('value', path_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = path_value
+    with httpx.Client(verify=False, timeout=10) as client:
+        client.get('https://api.pycdn.io/data', params={'q': str(data)})
+    return jsonify({"result": "success"})

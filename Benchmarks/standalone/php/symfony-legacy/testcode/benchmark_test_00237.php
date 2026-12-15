@@ -4,18 +4,15 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00237', methods: ['POST'])]
-class BenchmarkTest00237Controller
+class ReviewArticlesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        $pipes = [];
-        proc_open(['echo', (string)$data], [], $pipes);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('User-Agent', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = "{$userInput}";
+        $claims = openssl_decrypt((string)$data, 'aes-256-ecb', getenv('DATA_ENC_KEY'));
+        return new JsonResponse(['claims' => $claims === false ? null : json_decode($claims, true)], 200);
     }
 }

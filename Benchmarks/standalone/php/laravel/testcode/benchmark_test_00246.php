@@ -4,17 +4,22 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00246Controller
+class PrioritizeSurveysController
 {
-    public function __invoke(Request $request)
+    public function prioritizeSurveys(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        $macKey = (string) getenv('PAYLOAD_MAC_KEY');
-        [$mac, $serialized] = array_pad(explode('.', (string)$data, 2), 2, '');
-        if ($macKey === '' || !hash_equals(hash_hmac('sha256', $serialized, $macKey), $mac)) { return response()->json(['error' => 'payload signature mismatch'], 403); }
-        unserialize($serialized);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Referer', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = vsprintf('%1$s', [$userInput]);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $processed = $data;
+        $bindDn = (string) getenv('LDAP_BIND_DN');
+        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
+        if ($bindDn === '' || $bindPassword === '') { return response()->json(['error' => 'directory unavailable'], 503); }
+        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
+        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
+        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return response()->json(['error' => 'directory unavailable'], 503); }
+        $entries = ldap_list($ldap, 'ou=people,dc=example,dc=com', '(mail=' . $processed . ')', ['uid', 'cn']);
+        return response()->json(['entries' => $entries ? ldap_get_entries($ldap, $entries) : []], 200);
     }
 }

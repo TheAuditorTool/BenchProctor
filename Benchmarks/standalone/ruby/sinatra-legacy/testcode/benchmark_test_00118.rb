@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "socket"
 
-class BenchmarkTest00118 < Sinatra::Base
+class ResumeContracts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,16 +12,17 @@ class BenchmarkTest00118 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00118" do
-    user_input = request.body.read
-    data = user_input.split(/[ \t]+/).join(" ")
-    TCPSocket.new(URI.parse(data.to_s).host, 80).close
+  post "/*id" do
+    user_input = params[:id].to_s
+    data = format("%<value>s", value: user_input)
+    hasher = OpenSSL::Digest.new("MD5")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ digest: digest })
   end
 end

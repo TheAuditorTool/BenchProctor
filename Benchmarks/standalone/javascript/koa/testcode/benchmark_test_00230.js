@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const nodeUtil = require("util");
-const stream = require("node:stream");
+const fs = require("fs");
+const zod = require("zod");
 
-const BenchmarkTest00230 = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const data = nodeUtil.format("%s", userInput);
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+const reconcileLoans = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = `${userInput}`;
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = data;
+  fs.writeFileSync("/var/uploads/" + processed, "data");
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00230 };
+module.exports = { reconcileLoans };

@@ -1,32 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import ctypes
-from flask import Flask, request, jsonify
+from flask import Blueprint, Response
+from flask import request
+from flask import render_template_string
+from pydantic import create_model
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-app = Flask(__name__)
+bp = Blueprint("pin_terms", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00220", methods=["POST"])
-def BenchmarkTest00220():
-    header_value = request.headers.get('X-Custom-Header', '')
-    reader = make_reader(header_value)
-    data = reader()
-    count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return jsonify({'allocated': len(records)}), 200
+@bp.post("/terms/pin")
+def pin_terms():
+    user_id = request.args.get('id', '')
+    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
+    data, _sep, _rest = str(user_id).partition('\x00')
+    return Response(render_template_string('<div>{{ value }}</div>', value=str(data)), mimetype='text/html')

@@ -6,15 +6,21 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <syslog.h>
+#include <pthread.h>
 
-void benchmark_test_00434(int argc, char **argv)
+void estimate_enrollments(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    srand48((long)time(NULL));
-    long _token = lrand48();
-    printf("token for %s: %ld\n", data, _token);
+    const char *data = "";
+    pthread_key_t _ctx_key;
+    if (pthread_key_create(&_ctx_key, NULL) == 0) {
+        if (pthread_setspecific(_ctx_key, user_input) == 0) data = (const char *)pthread_getspecific(_ctx_key);
+        pthread_key_delete(_ctx_key);
+    }
+    openlog("app", LOG_PID, LOG_AUTH);
+    syslog(LOG_WARNING, "login attempt user=%s", data);
+    closelog();
 }

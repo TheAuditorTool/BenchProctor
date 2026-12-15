@@ -2,26 +2,24 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "dry/schema"
+require "net/http"
 
-class BenchmarkTest00283Controller < ApplicationController
+class ResumeBadgesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00283
-    user_input = (params[:variables] || {})[:input].to_s
-    _prefix = user_input[0,1].downcase
-    data = case _prefix
-           when 'h' then user_input.downcase
-           when 'f' then user_input.upcase
-           else user_input.strip
-           end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
-    render json: { status: "ok" }
+  def resume_badges
+    user_input = (params[:item] || {})[:value].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    destinations = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    processed = destinations.fetch(data.to_s, "https://api.intra.net/health")
+    delivery = Net::HTTP.post(URI(processed.to_s), { event: "export.ready" }.to_json, "Content-Type" => "application/json")
+    render json: { delivered: delivery.code.to_i }
   end
 end

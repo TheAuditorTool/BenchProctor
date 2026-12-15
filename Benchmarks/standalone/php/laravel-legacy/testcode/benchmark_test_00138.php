@@ -4,20 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00138Controller
+class TrackDispatchesController
 {
-    public function __invoke(Request $request)
+    public function trackDispatches(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        $_prefix = strtolower(substr($userInput, 0, 1));
-        $data = '';
-        switch ($_prefix) {
-            case 'h': $data = strtolower($userInput); break;
-            case 'f': $data = strtoupper($userInput); break;
-            default: $data = trim($userInput); break;
-        }
-        $records = (int) $data;
-        $frame = str_repeat("\0", (int) ($records * 16));
-        return response()->json(['frame_bytes' => strlen($frame)], 200);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        $data = substr((string) $userInput, 0, 1048576);
+        $quantities = array_map('intval', explode(',', (string) $data));
+        $orderTotal = (int) (array_sum($quantities) * 1999);
+        return response()->json(['order_total_cents' => $orderTotal], 200);
     }
 }

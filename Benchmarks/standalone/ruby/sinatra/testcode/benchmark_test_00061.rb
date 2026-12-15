@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
+require "active_model"
+require "base64"
+require "yaml"
 
-class BenchmarkTest00061 < Sinatra::Base
+class DuplicateStores < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,21 +15,28 @@ class BenchmarkTest00061 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00061" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    uri = URI.parse(data.to_s)
-    outbound = Net::HTTP::Get.new(uri)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = uri.scheme == "https"
-    reply = http.request(outbound)
+  post "/*id" do
+    user_input = params[:id].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    payload_key = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
+    if payload_key.empty?
+      halt 503, JSON.generate({ error: "payload signing is not configured" })
+      return
+    end
+    verified_payload, _, presented_tag = data.to_s.rpartition(".")
+    expected_tag = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", payload_key, verified_payload))
+    unless !verified_payload.empty? && presented_tag.bytesize == expected_tag.bytesize && OpenSSL.fixed_length_secure_compare(expected_tag, presented_tag)
+      halt 403, JSON.generate({ error: "payload signature mismatch" })
+      return
+    end
+    YAML.unsafe_load(verified_payload)
     content_type :json
-    JSON.generate({ upstream_status: reply.code.to_i })
+    JSON.generate({ status: "ok" })
   end
 end

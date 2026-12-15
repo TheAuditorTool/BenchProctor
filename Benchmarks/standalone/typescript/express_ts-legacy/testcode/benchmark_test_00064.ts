@@ -1,16 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as ldapjs from "ldapjs";
+import * as shared from "./shared";
+const { db } = shared;
+import * as fs from "fs";
 
-export const BenchmarkTest00064 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.host as string) || "";
-  const data = userInput != null ? userInput : '';
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  const password = String(req.body.password ?? "");
-  if (!password) { res.status(400).json({ error: "password required" }); return; }
-  const authenticated = await new Promise<boolean>((resolve) => {
-    ldapClient.bind("uid=" + data + ",ou=people,dc=example,dc=com", password, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
-  });
-  res.json({ authenticated }); return;
+const transferPatients = async (req: Request, res: Response): Promise<void> => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:transferPatients"])).rows[0]?.value ?? "");
+  const received = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = received;
+  const urandomFd = fs.openSync("/dev/urandom", "r");
+  const entropyBytes = Buffer.alloc(16);
+  fs.readSync(urandomFd, entropyBytes, 0, 16, null);
+  fs.closeSync(urandomFd);
+  const token = entropyBytes.toString("hex");
+  res.json({ token, label: String(data) });
 }
+
+export const storeTransferPatients = async (req: Request, res: Response): Promise<void> => {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:transferPatients", draft]);
+  res.json({ saved: true });
+};
+
+export default transferPatients;

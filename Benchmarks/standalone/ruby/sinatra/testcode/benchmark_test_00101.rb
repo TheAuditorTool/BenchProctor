@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "socket"
 
-class BenchmarkTest00101 < Sinatra::Base
+class EstimateTasks < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,17 +12,16 @@ class BenchmarkTest00101 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00101" do
-    user_input = request.cookies["session_token"].to_s
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    TCPSocket.new(URI.parse(data.to_s).host, 80).close
+  post "/" do
+    user_input = request.body.read
+    data = user_input.gsub("\u0000", "")
+    processed = data.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
+    $stderr.puts("action=" + processed.to_s)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ logged: true })
   end
 end

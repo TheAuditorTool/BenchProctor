@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const nodeUtil = require("util");
+const joi = require("joi");
 
-async function BenchmarkTest00059(req, res) {
-  const userInput = req.query.id || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  crypto.createHash("sha256").update(data).digest("hex");
-  res.json({ done: true });
+async function finalizePrices(req, res) {
+  const requestValue = req.headers.host || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = nodeUtil.format("%s", userInput);
+  const destinations = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const processed = destinations.get(String(data));
+  if (processed === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.status(302).set("Location", String(processed)).end(); return;
 }
 
-module.exports = { BenchmarkTest00059 };
+module.exports = { finalizePrices };

@@ -4,17 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00244', methods: ['POST'])]
-class BenchmarkTest00244Controller
+class AssignForecastsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $data = urldecode($userInput);
-        $quantity = (int) $data;
-        $lineTotal = intval($quantity * 1999);
-        return new JsonResponse(['line_total_cents' => $lineTotal], 200);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = "{$userInput}";
+        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $checkedPath = (string)$data;
+        unlink((string)$checkedPath);
+        return new JsonResponse(["committed" => true]);
     }
 }

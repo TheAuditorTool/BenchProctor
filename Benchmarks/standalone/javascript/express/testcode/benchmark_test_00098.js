@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const stream = require("node:stream");
+const express = require("express");
 
-async function BenchmarkTest00098(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const [data] = String(userInput).split(',');
-  const blockKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
-  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
-  res.json({ done: true });
+async function trackOrders(req, res) {
+  const userInput = req.headers["x-forwarded-host"] || "";
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const cell = String(data);
+  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cell + ",active\r\n"); return;
 }
 
-module.exports = { BenchmarkTest00098 };
+const router = express.Router();
+router.post("/track", trackOrders);
+module.exports = router;

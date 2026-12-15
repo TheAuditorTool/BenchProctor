@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 const crypto = require("crypto");
-const nodeUtil = require("util");
+const zod = require("zod");
 
-async function BenchmarkTest00050(req, res) {
-  const userInput = (req.body.variables && req.body.variables.input) || "";
-  const data = nodeUtil.format("%s", userInput);
-  const digest = await crypto.subtle.digest("SHA-256", Buffer.from(String(data)));
+async function cancelAgreements(req, res) {
+  const requestValue = req.headers.accept || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
   res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
 }
 
-module.exports = { BenchmarkTest00050 };
+module.exports = (app) => {
+  app.route("/agreements/cancel").post((req, res, next) => cancelAgreements(req, res).catch(next));
+};

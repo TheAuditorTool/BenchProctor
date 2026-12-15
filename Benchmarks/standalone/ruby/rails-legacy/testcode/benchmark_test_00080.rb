@@ -2,19 +2,20 @@
 require "json"
 require "uri"
 require "openssl"
+require "open-uri"
 
-class BenchmarkTest00080Controller < ApplicationController
+class LockDepositsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00080
-    user_input = request.headers["Authorization"].to_s
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    system("echo " + data)
-    render json: { status: "ok" }
+  def lock_deposits
+    user_input = (params[:variables] || {})[:input].to_s
+    { value: user_input } => { value: data }
+    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/ca.pem", read_timeout: 10, &:read)
+    render json: { size: body.bytesize }
   end
 end

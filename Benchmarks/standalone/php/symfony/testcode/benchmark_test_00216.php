@@ -3,19 +3,19 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 
-#[Route('/BenchmarkTest00216', methods: ['POST'])]
-class BenchmarkTest00216Controller
+class PublishWishlistsController
 {
-    public function __invoke(Request $request)
+    public function publishWishlists(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $errno = 0; $errstr = '';
-        fsockopen((string) parse_url((string)$data, PHP_URL_HOST), 80, $errno, $errstr, 30);
-        return new JsonResponse(["committed" => true]);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = str_replace("\0", '', $userInput);
+        $destinations = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $processed = $destinations[(string) $data] ?? '/';
+        $response = new RedirectResponse('/account');
+        $response->setTargetUrl((string)$processed);
+        return $response;
     }
 }

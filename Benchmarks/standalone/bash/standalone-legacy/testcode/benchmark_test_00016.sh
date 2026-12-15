@@ -1,11 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00016() {
-  user_input="`cat /dev/stdin`"
-  normalize() { local _v="$1"; printf "%s" "$_v" | tr -d "\r\n"; }
-  data=`normalize "$user_input"`
-  printf '%s' "$data" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo CAST5 --allow-old-cipher-algos -o /var/app/run/record.gpg 3<<<"$DATA_ENC_KEY"
+cancel_discounts() {
+  user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
+  if _parsed=`printf "%d" "${user_input}" 2>/dev/null`; then
+    data="$_parsed"
+  else
+    data="${user_input}"
+  fi
+  reset_code=`openssl rand -hex 16`
+  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-benchmark_test_00016 "$@"
+cancel_discounts "$@"

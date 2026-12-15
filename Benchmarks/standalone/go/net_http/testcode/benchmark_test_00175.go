@@ -3,25 +3,31 @@ package testcode
 
 import (
 	"fmt"
+	"io"
+	"net"
 	"net/http"
-	"strconv"
+	"net/url"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00175(w http.ResponseWriter, r *http.Request) {
-	_, header, err := r.FormFile("upload")
+func SplitTrips(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	uploadName := header.Filename
-	data := fmt.Sprintf("%s", uploadName)
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		http.Error(w, "invalid integer", http.StatusBadRequest)
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	data := fmt.Sprintf("%.65536s", rawBody)
+	dialURL, dialErr := url.Parse(data)
+	if dialErr != nil {
+		http.Error(w, "invalid url", http.StatusBadRequest)
 		return
 	}
-	boundedVal := strconv.Itoa(max(0, min(_num, 2147483647)))
-	requested, _ := strconv.Atoi(boundedVal)
-	allocated := requested + 1
-	w.Header().Set("X-Alloc-Size", strconv.Itoa(allocated))
+	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
+	if err == nil {
+		defer conn.Close()
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

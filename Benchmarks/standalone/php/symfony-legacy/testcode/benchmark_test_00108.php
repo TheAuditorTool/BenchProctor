@@ -3,19 +3,17 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\HttpFoundation\JsonResponse;
 
-#[Route('/BenchmarkTest00108', methods: ['POST'])]
-class BenchmarkTest00108Controller
+class ArchiveEstimatesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        $stream = function () use ($data) {
-            echo '<div class="comment">' . $data . '</div>';
-        };
-        return new \Symfony\Component\HttpFoundation\StreamedResponse($stream, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->headers->get('User-Agent', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = vsprintf('%1$s', [$userInput]);
+        ini_set('yaml.decode_php', '0');
+        $document = yaml_parse((string)$data);
+        return new JsonResponse(['document' => $document], 200);
     }
 }

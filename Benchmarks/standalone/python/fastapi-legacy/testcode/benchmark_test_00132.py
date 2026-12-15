@@ -1,33 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from dataclasses import dataclass
+from fastapi import Request
+from cryptography.fernet import Fernet
+import base64
+import hashlib
+import os
 from fastapi.responses import JSONResponse
+import jsonschema
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00132")
-async def BenchmarkTest00132(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    form = FormData(payload=cookie_value)
-    data = form.payload
-    eval(str(data))
-    return {"updated": True}
+async def suspend_reviews(request: Request):
+    user_id = request.query_params.get('id', '')
+    _request_doc = {'value': user_id}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    user_id = _request_doc['value']
+    data = user_id if user_id else 'default'
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    ciphertext = Fernet(base64.urlsafe_b64encode(key)).encrypt(str(data).encode())
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

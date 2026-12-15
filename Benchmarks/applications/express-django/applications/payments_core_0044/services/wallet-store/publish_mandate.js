@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: Apache-2.0
+const http = require("http");
+
+async function publishMandate(req, res) {
+  const heading = req.headers["x-custom-header"] || "";
+  const ledger = String(heading).split(/[ \t]+/).join(" ");
+  let _origin = "";
+  try { const _target = new URL(String(ledger)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
+  const disbursement = ledger;
+  http.get(disbursement);
+  res.json({ done: true });
+}
+
+module.exports = { publishMandate };

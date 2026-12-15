@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
-use base64::Engine;
-use base64::engine::general_purpose;
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/benchmark_test_00114")]
-pub async fn benchmark_test_00114(req: HttpRequest) -> HttpResponse {
-    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = String::from_utf8_lossy(&general_purpose::STANDARD.decode(&auth_header).unwrap_or_default()).to_string();
-    let _cmdline = std::ffi::CString::new(format!("grep -- {} /var/log/app.log", data)).unwrap_or_default();
-    unsafe { libc::system(_cmdline.as_ptr()) };
+pub async fn transfer_terms(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let user_id = query.get("id").cloned().unwrap_or_default();
+    struct FormData { payload: String, received_bytes: usize }
+    fn accepted(form: FormData) -> String { if form.received_bytes > 1_048_576 { String::new() } else { form.payload } }
+    let data = accepted(FormData { received_bytes: user_id.len(), payload: user_id.clone() });
+    crate::shared::write_csv(&[&*data, "data"]);
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

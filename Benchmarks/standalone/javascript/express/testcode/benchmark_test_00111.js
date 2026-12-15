@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const joi = require("joi");
 
-async function BenchmarkTest00111(req, res) {
-  const userInput = req.params.id || "";
-  const [data] = String(userInput).split(',');
-  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
-  res.json({ done: true });
+async function showMemberships(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  const token = new URLSearchParams(String(data)).get("token").trim();
+  res.json({ token }); return;
 }
 
-module.exports = { BenchmarkTest00111 };
+module.exports = { showMemberships };

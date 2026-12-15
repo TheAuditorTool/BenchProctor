@@ -1,12 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00116")]
-pub async fn benchmark_test_00116(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let user_id = query.get("id").cloned().unwrap_or_default();
-    let data = String::from_utf8_lossy(&hex::decode(&user_id).unwrap_or_default()).to_string();
-    let _chunk = web::Bytes::from(format!("<div>{}</div>", data));
-    let mut _response = HttpResponse::Ok();
-    _response.content_type("text/html; charset=utf-8");
-    return _response.streaming(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }));
+pub async fn batch_leases(req: HttpRequest) -> HttpResponse {
+    let forwarded_host = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    fn normalize(value: String) -> String { value.trim().to_string() }
+    let data = normalize(forwarded_host.clone());
+    use base64::Engine;
+    let (claims_b64, signature_b64) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
+    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(signature_b64).unwrap_or_default();
+    use hmac::Mac;
+    let signing_key = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
+    if signing_key.is_empty() { return HttpResponse::InternalServerError().finish(); }
+    let mut mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(signing_key.as_bytes()).unwrap();
+    mac.update(claims_b64.as_bytes());
+    if mac.verify_slice(&given_signature).is_err() { return HttpResponse::Unauthorized().finish(); }
+    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
+    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

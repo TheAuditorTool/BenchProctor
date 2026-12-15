@@ -1,33 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+import requests
+from urllib.parse import urlparse
+from flask import request, jsonify
 import re
-from flask import Flask, request, jsonify
-import json
-from pathlib import Path
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00133", methods=["POST"])
-def BenchmarkTest00133():
-    header_value = request.headers.get('X-Custom-Header', '')
+def create_tickets():
+    field_value = request.form.get('field', '')
+    data = '%s' % (field_value,)
     try:
-        data = json.loads(header_value).get('value', header_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = header_value
-    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    Path('/var/app/data/' + str(processed)).write_text('data')
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return jsonify({'error': 'invalid url'}), 400
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return jsonify({'error': 'forbidden host'}), 403
+    target_url = data
+    requests.head(str(target_url), allow_redirects=False, timeout=5)
     return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/tickets/create", view_func=create_tickets, methods=["POST"])

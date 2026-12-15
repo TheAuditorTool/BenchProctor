@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const http = require("http");
+const zod = require("zod");
 
-const BenchmarkTest00211 = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const targetUrl = data;
-  http.get(targetUrl);
+const reassignWarehouses = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const [data] = String(userInput).split(',');
+  const axios = require("axios");
+  const outbound = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
+  await axios.request(outbound);
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00211 };
+module.exports = { reassignWarehouses };

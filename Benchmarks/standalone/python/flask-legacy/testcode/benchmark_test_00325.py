@@ -1,31 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, abort
-from flask import redirect
-from urllib.parse import urlparse
+from flask.views import MethodView
+import logging
 from flask import request, jsonify
 import re
 
 
-app = Flask(__name__)
+logging.basicConfig(level=logging.INFO)
 
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00325", methods=["POST"])
-def BenchmarkTest00325():
-    origin_value = request.headers.get('Origin', '')
-    data = f'{origin_value!s}'
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return jsonify({'error': 'forbidden host'}), 403
-    target_url = data
-    abort(redirect(str(target_url)))
+class FinalizeClaims(MethodView):
+    def post(self):
+        tag_value = (request.form.getlist('tags') or [''])[0]
+        strip_value = lambda v: v.strip()
+        data = strip_value(tag_value)
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return jsonify({'error': 'forbidden'}), 400
+        processed = data
+        logging.info('User action: ' + str(processed))
+        return jsonify({"result": "success"})

@@ -1,33 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from fastapi import Form
-import json
-from fastapi.responses import JSONResponse
+from fastapi import Request
+from starlette.responses import JSONResponse
+import urllib.parse
+import jsonschema
 
 
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00338")
-async def BenchmarkTest00338(request: Request, field: str = Form('')):
-    field_value = field
-    try:
-        data = json.loads(field_value).get('value', field_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = field_value
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    eval(str(processed))
-    return {"updated": True}
+async def batch_tasks(request: Request):
+    user_id = request.query_params.get('id', '')
+    _request_doc = {'value': user_id}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    user_id = _request_doc['value']
+    fields = {'value': user_id}
+    data = fields.get('value', '')
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers['set-cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
+    return resp

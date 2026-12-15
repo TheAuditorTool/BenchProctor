@@ -2,9 +2,14 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import javax.servlet.ServletException;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @Validated
@@ -15,20 +20,27 @@ public class BenchmarkTest00006 {
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<String> handleFailure(Exception ex) {
+    public ResponseEntity<String> handleFailure(Exception ex) throws Exception {
+        if (ex instanceof ServletException || ex instanceof ResponseStatusException || ex instanceof HttpMessageNotReadableException
+                || ex instanceof TypeMismatchException || ex instanceof MethodArgumentNotValidException) {
+            throw ex;
+        }
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/BenchmarkTest00006")
-    public void BenchmarkTest00006(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        String data;
-        if (headerValue.length() > 256) { data = headerValue.substring(0, 256); }
-        else { data = headerValue; }
-        int quantity = Integer.parseInt(data);
-        int orderTotalCents = quantity * 1250;
-        if (orderTotalCents > 5_000_000) { response.sendError(422, "order exceeds credit limit"); return; }
-        response.setHeader("X-Order-Total", String.valueOf(orderTotalCents));
+    @PostMapping(path="/seasons/show", consumes="application/xml")
+    public void showSeasons(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        java.util.Properties fieldDefaults = new java.util.Properties();
+        fieldDefaults.setProperty("value", "");
+        java.util.Properties container = new java.util.Properties(fieldDefaults);
+        if (!xmlValue.isBlank()) { container.setProperty("value", xmlValue); }
+        String data = container.getProperty("value");
+        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

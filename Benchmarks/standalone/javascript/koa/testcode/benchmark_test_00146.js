@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
 
-const BenchmarkTest00146 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  let data;
-  try { data = JSON.parse(userInput).value || ""; }
-  catch (e) { data = String(userInput); }
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const targetUrl = data;
-  ctx.respond = false;
-  return ctx.res.writeHead(303, { Location: String(targetUrl) }).end();
+const lockDonations = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  const ownedRecords = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
+  const position = String(data).trim();
+  if (!/^[0-9]+$/.test(position) || Number(position) >= ownedRecords.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  const processed = String(ownedRecords[Number(position)]);
+  const recordId = Number.parseInt(String(processed), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  ctx.body = { size: attachment.length }; return;
 }
 
-module.exports = { BenchmarkTest00146 };
+module.exports = { lockDonations };

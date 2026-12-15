@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class BenchmarkTest00256 < Sinatra::Base
+class SplitContacts < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,15 +14,15 @@ class BenchmarkTest00256 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00256" do
-    user_input = params[:field].to_s
+  post Mustermann.new("/contacts/split") do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    ActiveModel::Type::String.new.cast(user_input)
     data = user_input.split(/[ \t]+/).join(" ")
-    Rack::Utils.set_cookie_header!(response.headers, "session", { value: data, secure: true, httponly: true, same_site: :strict })
+    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
     content_type :json
     JSON.generate({ status: "ok" })
   end

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,15 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00285")
-  async BenchmarkTest00285(@Body("field") field: string): Promise<unknown> {
-    const userInput = field || "";
-    const [data] = String(userInput).split(',');
-    const quantity = parseInt(String(data), 10);
-    const totalCents = Math.imul(quantity, 1999);
-    return { quantity, totalCents };
+export class CreateVehiclesController {
+  @RequestMapping({ path: "vehicles/create", method: RequestMethod.POST })
+  async createVehicles(@Headers("accept") accept: string): Promise<unknown> {
+    const userInput = accept || "";
+    const _input = String(userInput);
+    let data;
+    switch (_input.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = _input.normalize('NFC'); break;
+      default: data = _input; break;
+    }
+    fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
+    return { created: true };
   }
 }

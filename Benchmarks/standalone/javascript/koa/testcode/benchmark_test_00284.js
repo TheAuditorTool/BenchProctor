@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const zod = require("zod");
 
-const BenchmarkTest00284 = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const _desKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest().subarray(0, 24);
-  crypto.createCipheriv("des-ede3-ecb", _desKey, null).update(String(data));
+const publishPrescriptions = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-for"] || "";
+  const pageParam = String(ctx.query.page ?? "1");
+  const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
+  if (!_pageParsed.success) { ctx.status = 400; ctx.body = { error: "invalid page" }; return; }
+  const pageNumber = _pageParsed.data;
+  ctx.set("X-Page", pageNumber);
+  const _parsed = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(userInput);
+  if (!_parsed.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = _parsed.data;
+  Object.assign(ctx.session, { data: String(processed), expiresAt: Date.now() + 900000 });
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00284 };
+module.exports = { publishPrescriptions };

@@ -1,21 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00038")]
-pub async fn benchmark_test_00038(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let upload_name = {
-        let mut _fname = String::new();
-        while let Some(Ok(_field)) = payload.next().await {
-            if let Some(_cd) = _field.content_disposition() {
-                if let Some(_f) = _cd.get_filename() { _fname = _f.to_string(); break; }
-            }
-        }
-        _fname
-    };
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", upload_name).ok();
-    crate::shared::db_query(&format!("SELECT * FROM `{}`", data.replace('`', "")));
+pub async fn create_partners(req: HttpRequest) -> HttpResponse {
+    let origin_value = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &origin_value });
+    let mut options = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    options.extend([("value", origin_value.clone())]);
+    let data = options["value"].clone();
+    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return HttpResponse::InternalServerError().finish(); };
+    let Ok(_probe) = _client.head(&data).send().await else { return HttpResponse::BadGateway().finish(); };
+    if !_probe.status().is_success() { return HttpResponse::BadGateway().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

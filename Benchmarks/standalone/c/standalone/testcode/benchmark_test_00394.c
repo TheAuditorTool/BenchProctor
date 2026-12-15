@@ -6,26 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
+#include <ctype.h>
 
-void benchmark_test_00394(int argc, char **argv)
+void tally_partners(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    char _resolved[1024];
-    char _joined[1024];
-    snprintf(_joined, sizeof(_joined), "/var/app/data/%s", data);
-    if (realpath(_joined, _resolved) == NULL) return;
-    if (strncmp(_resolved, "/var/app/data/", 14) != 0) return;
-    const char *arg = _resolved;
-    int _fd = open(arg, O_RDONLY);
-    if (_fd >= 0) close(_fd);
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    size_t _mj_n = 0, _mj_k = 0;
+    for (const char *_mj = user_input; ; ) {
+        const char *_mj_end = strchr(_mj, ',');
+        size_t _mj_len = _mj_end != NULL ? (size_t)(_mj_end - _mj) : strlen(_mj);
+        while (_mj_len > 0 && isspace((unsigned char)*_mj)) { ++_mj; --_mj_len; }
+        while (_mj_len > 0 && isspace((unsigned char)_mj[_mj_len - 1])) --_mj_len;
+        if (_mj_k++ > 0 && _mj_n < sizeof(data) - 1) data[_mj_n++] = ',';
+        if (_mj_len > sizeof(data) - 1 - _mj_n) _mj_len = sizeof(data) - 1 - _mj_n;
+        memcpy(data + _mj_n, _mj, _mj_len);
+        _mj_n += _mj_len;
+        data[_mj_n] = '\0';
+        if (_mj_end == NULL) break;
+        _mj = _mj_end + 1;
+    }
+    const char *_sig = strrchr(data, '.');
+    if (_sig == NULL) return;
+    size_t _claims_len = (size_t)(_sig - data);
+    char _claims[256];
+    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
+    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
 }

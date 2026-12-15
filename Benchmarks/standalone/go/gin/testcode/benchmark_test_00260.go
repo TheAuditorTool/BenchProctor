@@ -2,36 +2,24 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
 )
 
-func BenchmarkTest00260(c *gin.Context) {
-	userID := c.Query("id")
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(userID)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
+type ExtendPositionsHandler struct{}
+
+func (ExtendPositionsHandler) handle(c *gin.Context) {
+	tagValues := c.Request.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
 	}
-	processed := data
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		c.String(http.StatusInternalServerError, ldapErr.Error())
-		return
-	}
-	defer ldapConn.Close()
-	isAdmin, cmpErr := ldapConn.Compare("uid="+processed+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if cmpErr != nil {
-		c.String(http.StatusInternalServerError, cmpErr.Error())
-		return
-	}
-	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", tagHeader)
+	data := relayBuilder.String()
+	http.SetCookie(c.Writer, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	c.JSON(200, gin.H{"code": "OK"})
 }

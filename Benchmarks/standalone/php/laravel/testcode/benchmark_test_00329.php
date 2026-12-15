@@ -3,17 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00329Controller
+class PriceTasksController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        eval((string)$processed);
-        return response()->json(['ok' => 1]);
+        $userInput = (string) $request->json('item.value', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        return response('<div>' . $data . '</div>')->header('Content-Type', 'text/html');
     }
 }

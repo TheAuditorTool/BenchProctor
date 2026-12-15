@@ -2,39 +2,43 @@
 package testcode
 
 import (
-	"io"
+	"fmt"
 	"net/http"
-	"os"
-	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00297(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
+func ReassignBranches(c *gin.Context) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	rawBody := string(rawBytes)
-	segments := strings.Split(rawBody, ",")
-	data := strings.Join(segments, " ")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+	nestedValue := reqBody.Item.Value
+	_ = (&yaml.Node{}).Encode(nestedValue)
+	data := fmt.Sprintf("%.65536s", nestedValue)
+	destinations := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	processed, known := destinations[data]
+	if !known {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	processed := data
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + processed}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	callbackClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	delivery, err := callbackClient.Post(processed, "application/json", strings.NewReader(`{"event":"export.ready"}`))
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	procState, err := proc.Wait()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	delivery.Body.Close()
+	if delivery.StatusCode/100 != 2 {
+		c.String(http.StatusBadGateway, "webhook delivery failed")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	c.JSON(200, gin.H{"code": "OK"})
 }

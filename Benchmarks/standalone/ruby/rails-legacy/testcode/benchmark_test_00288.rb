@@ -2,24 +2,23 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
-class BenchmarkTest00288Controller < ApplicationController
+class UnlockPayoutsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00288
-    user_input = request.body.read
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
-    values = reader.map { |node| node.value if node.value? }.compact
-    render json: { values: values }
+  def unlock_payouts
+    user_input = (ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:unlock_payouts"]))).to_s
+    data = "#{user_input}"
+    redirect_to data, allow_other_host: true
+  end
+
+  def store_unlock_payouts
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:unlock_payouts", params[:draft].to_s]))
+    render json: { saved: true }
   end
 end

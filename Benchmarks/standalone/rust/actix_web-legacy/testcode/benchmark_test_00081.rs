@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
-use url::Url;
 
-#[actix_web::post("/benchmark_test_00081")]
-pub async fn benchmark_test_00081(req: HttpRequest) -> HttpResponse {
-    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data: String = header_value.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| header_value.clone());
-    let parsed = Url::parse(&data).unwrap_or_else(|_| Url::parse("http://invalid").unwrap());
-    static _RE_HOST: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(api\\.priv\\.local|cdn\\.edgecdn\\.io)$").unwrap());
-    if !_RE_HOST.is_match(parsed.host_str().unwrap_or("")) { return HttpResponse::Forbidden().finish(); }
-    let target_url = data.clone();
-    if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
-        _client.get(&target_url).send().await.ok();
-    }
+#[actix_web::post("/partners/suspend")]
+pub async fn suspend_partners(req: HttpRequest) -> HttpResponse {
+    let origin_value = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &origin_value });
+    tokio::task_local! { static REQUEST_VALUE: String; }
+    let data = REQUEST_VALUE.scope(origin_value.clone(), async { REQUEST_VALUE.with(|value| value.clone()) }).await;
+    let value = std::env::var(data.as_str()).ok().unwrap_or_default();
+    let _ = value;
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

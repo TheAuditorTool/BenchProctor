@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Post, Res } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,14 +14,14 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00161")
-  async BenchmarkTest00161(@Cookies("session_token") cookieToken: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = cookieToken || "";
-    const data = Buffer.from(userInput, "base64").toString();
-    res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+export class NotifyRentalsController {
+  @RequestMapping({ path: "rentals/notify", method: RequestMethod.POST })
+  async notifyRentals(@Headers("host") host: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = host || "";
+    const data = nodeUtil.format("%s", userInput);
+    res.cookie("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
     return { created: true };
   }
 }

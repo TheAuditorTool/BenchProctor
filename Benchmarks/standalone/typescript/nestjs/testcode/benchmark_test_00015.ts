@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,16 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("budgets")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00015")
-  async BenchmarkTest00015(@Headers("origin") origin: string, @Req() req: Request): Promise<unknown> {
-    const userInput = origin || "";
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    req.app.locals.announcement = String(data);
-    return { created: true };
+export class ApproveBudgetsController {
+  @RequestMapping({ path: "approve", method: RequestMethod.POST })
+  async approveBudgets(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = nodeUtil.format("%s", userInput);
+    const tokenParts = String(data).split(".");
+    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+    return { sub: claims.sub };
   }
 }
+
+@Module({ controllers: [ApproveBudgetsController] })
+export class ApproveBudgetsModule {}

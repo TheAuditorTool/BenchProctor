@@ -1,32 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-import urllib.parse
+from fastapi import APIRouter, Request
+import os
+from itsdangerous import URLSafeSerializer
+from fastapi.responses import JSONResponse
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00108")
-async def BenchmarkTest00108(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    if upload_name:
-        data = upload_name
-    else:
-        data = ''
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers['set-cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+@router.post("/lock")
+async def lock_ratings(request: Request):
+    user_id = request.query_params.get('id', '')
+    def values(item):
+        yield item
+    data = next(values(user_id))
+    signer = URLSafeSerializer([os.environ['INVITE_SIGNING_KEY_PREVIOUS'], os.environ['INVITE_SIGNING_KEY']], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    if not verified:
+        return JSONResponse({'error': 'invalid invite'}, status_code=403)
+    return JSONResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status_code=200)

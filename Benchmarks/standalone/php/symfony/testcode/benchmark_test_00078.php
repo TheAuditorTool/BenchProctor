@@ -5,17 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00078', methods: ['POST'])]
-class BenchmarkTest00078Controller
+#[Route(name: 'clinics_', path: '/clinics')]
+class ConfirmClinicsController
 {
-    public function __invoke(Request $request)
+    #[Route('/confirm', methods: ['POST'])]
+    public function confirmClinics(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        $errno = 0; $errstr = '';
-        fsockopen((string) parse_url((string)$data, PHP_URL_HOST), 80, $errno, $errstr, 30);
-        return new JsonResponse(["committed" => true]);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = str_replace("\0", '', $userInput);
+        stream_context_set_default(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
+        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
+        return new JsonResponse(['verified' => $verdict !== false], 200);
     }
 }

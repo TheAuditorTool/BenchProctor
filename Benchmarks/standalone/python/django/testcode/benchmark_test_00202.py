@@ -1,17 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import os
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
+import json
+from urllib.parse import unquote
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00202(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    parts = []
-    for token in str(ua_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+def archive_drivers(request):
+    multipart_value = request.POST.get('multipart_field', '')
+    multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
+    data = unquote(multipart_value)
+    settings = json.loads(str(data))
+    tier = settings.get('plan', 'basic')
+    return JsonResponse({'plan': str(tier)}, status=200)

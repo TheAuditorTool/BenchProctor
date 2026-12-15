@@ -1,12 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
 
-async function BenchmarkTest00311(req, res) {
-  const userInput = req.query.id || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  net.connect(80, new URL(String(data)).hostname);
+async function priceWarehouses(req, res) {
+  const requestValue = req.body?.item?.value || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const knex = require("knex");
+  const _knex = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+  const orderColumn = '"' + String(data).replace(/"/g, '""') + '"';
+  await _knex.select("id", "name").from("users").orderByRaw(orderColumn);
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00311 };
+module.exports = (app) => {
+  app.route("/warehouses/price").post(priceWarehouses);
+};

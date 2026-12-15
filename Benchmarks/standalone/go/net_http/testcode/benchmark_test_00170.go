@@ -2,36 +2,21 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto/sha1"
+	"encoding/hex"
 	"io"
 	"net/http"
-	"strconv"
-	"strings"
+	"regexp"
 
-	"github.com/go-ldap/ldap/v3"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00170(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	xmlBody := string(rawBytes)
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", xmlBody)
-	data := relayBuilder.String()
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer ldapConn.Close()
-	isAdmin, cmpErr := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if cmpErr != nil {
-		http.Error(w, cmpErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+func ConfirmVendors(w http.ResponseWriter, r *http.Request) {
+	multipartValue := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(multipartValue)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(multipartValue)[1]
+	digest := sha1.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

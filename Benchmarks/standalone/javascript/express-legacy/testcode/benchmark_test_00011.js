@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function BenchmarkTest00011(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  const recordCount = parseInt(String(data), 10);
-  const table = new ArrayBuffer((recordCount * 64) >>> 0);
-  res.json({ allocated: table.byteLength }); return;
+async function assignReviews(req, res) {
+  const userInput = req.headers.authorization || "";
+  const received = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = received;
+  const axios = require("axios");
+  await axios.post(String(data), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00011 };
+module.exports = { assignReviews };

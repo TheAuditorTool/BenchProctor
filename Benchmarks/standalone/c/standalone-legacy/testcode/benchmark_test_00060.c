@@ -6,16 +6,21 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <curl/curl.h>
 
-void benchmark_test_00060(int argc, char **argv)
+void confirm_inspections(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    const char *user_input = getenv("HTTP_ORIGIN");
     if (user_input == NULL) user_input = "";
-    char _dst[16];
-    size_t _n = strlen(user_input);
-    if (_n >= sizeof(_dst)) _n = sizeof(_dst) - 1;
-    memcpy(_dst, user_input, _n);
-    _dst[_n] = '\0';
-    printf("%s\n", _dst);
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    CURL *_curl = curl_easy_init();
+    char *_q = curl_easy_escape(_curl, data, 0);
+    char _url[512];
+    snprintf(_url, sizeof(_url), "https://api.internal.svc/data?q=%s", _q ? _q : "");
+    curl_free(_q);
+    curl_easy_setopt(_curl, CURLOPT_URL, _url);
+    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
 }

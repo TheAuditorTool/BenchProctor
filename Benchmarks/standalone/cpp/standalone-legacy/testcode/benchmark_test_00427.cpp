@@ -2,16 +2,17 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
+#include <unistd.h>
+#include <fstream>
 
-void benchmark_test_00427(int, char **)
+void review_bookings(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    for (char &_c : data) if (_c == '\n') _c = ' ';
-    char _dst[16];
-    size_t _n = data.size();
-    std::memcpy(_dst, data.c_str(), _n + 1);
-    std::cout << _dst << std::endl;
+    std::string::size_type _trim_end = user_input.size();
+    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
+    std::string data = user_input.substr(0, _trim_end);
+    std::string arg = std::string("/var/app/data/") + data.substr(data.find_last_of('/') + 1);
+    std::ifstream _in(arg);
+    if (_in.is_open()) _in.close();
 }

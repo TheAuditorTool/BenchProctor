@@ -4,20 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00102', methods: ['POST'])]
-class BenchmarkTest00102Controller
+class PlanToursController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        $price = $item->getAttribute('price');
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->request->get('multipart_field', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $pending = explode(',', (string) $userInput);
+        $collected = [];
+        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
+        $data = implode(',', $collected);
+        $reader = new \XMLReader();
+        $reader->XML((string)$data, null, LIBXML_NOENT | LIBXML_DTDLOAD);
+        $name = '';
+        while ($reader->read()) {
+            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
+        }
+        return new JsonResponse(['name' => $name], 200);
     }
 }

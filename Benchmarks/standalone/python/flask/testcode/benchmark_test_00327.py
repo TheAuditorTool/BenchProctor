@@ -1,29 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import re
+import ldap
+import jsonschema
+from flask import Blueprint, request, jsonify
+import os
+from pydantic import create_model
 
 
-app = Flask(__name__)
+bp = Blueprint("publish_rentals", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00327", methods=["POST"])
-def BenchmarkTest00327():
-    auth_header = request.headers.get('Authorization', '')
-    data = auth_header if auth_header else 'default'
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
+@bp.post("/rentals/publish")
+def publish_rentals():
+    ua_value = request.headers.get('User-Agent', '')
+    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
+    def normalize(value):
+        return value.strip()
+    data = normalize(ua_value)
+    page = request.args.get('page', '1')
+    try:
+        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
+    except jsonschema.ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
     processed = data
-    code = compile(str(processed), '<rule>', 'exec')
-    exec(code)
-    return jsonify({"result": "success"})
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return jsonify({"result": "success", "page": page})

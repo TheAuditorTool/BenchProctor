@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/benchmark_test_00037")]
-pub async fn benchmark_test_00037(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let mut data = String::new();
-    for token in raw_body.split(',') { data = token.to_string(); }
-    if let Ok(_target) = reqwest::Url::parse(&data) {
-        let _request = reqwest::Request::new(reqwest::Method::GET, _target);
-        if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
-            _client.execute(_request).await.ok();
-        }
-    }
+pub async fn submit_articles(path_id: web::Path<String>) -> HttpResponse {
+    let path_value = path_id.into_inner();
+    struct FormData { payload: String, received_bytes: usize }
+    fn accepted(form: FormData) -> String { if form.received_bytes > 1_048_576 { String::new() } else { form.payload } }
+    let data = accepted(FormData { received_bytes: path_value.len(), payload: path_value.clone() });
+    let Ok(callback) = url::Url::parse(&data) else { return HttpResponse::BadRequest().finish(); };
+    let callback_host = callback.host_str().unwrap();
+    if callback_host.len() > 253 { return HttpResponse::BadRequest().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

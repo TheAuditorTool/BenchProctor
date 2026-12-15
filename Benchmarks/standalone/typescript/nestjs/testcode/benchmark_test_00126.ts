@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query } from "@nestjs/common";
+import { Controller, Headers, Post, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { DataTypes, Sequelize } from "sequelize";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,16 +14,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller({ path: "periods", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00126")
-  async BenchmarkTest00126(@Query("id") id: string): Promise<unknown> {
-    const userInput = id || "";
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const _sequelize = new Sequelize("sqlite::memory:", { logging: false });
-    const User = _sequelize.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
-    await User.findAll({ where: _sequelize.literal("name = :name"), replacements: { name: data } });
+export class ArchivePeriodsController {
+  @Post("archive")
+  async archivePeriods(@Headers("x-custom-header") hdr: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = `${userInput}`;
+    res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
     return { created: true };
   }
 }

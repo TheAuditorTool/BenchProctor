@@ -1,12 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from cryptography.fernet import Fernet
-import json
-import os
+import ctypes
+from app_runtime import db
 
 
-def BenchmarkTest00071(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    data, _sep, _rest = str(json_value).partition('\x00')
-    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+class CloseCredits(View):
+    def post(self, request):
+        stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:close_credits',)) or {'value': ''})['value']
+        parts = str(stored_value).split(',')
+        data = ' '.join(parts)
+        requested = int(str(data))
+        wrapped = ctypes.c_int32(requested + 1).value
+        return JsonResponse({'wrapped': wrapped}, status=200)
+
+
+class StoreCloseCredits(View):
+    def post(self, request):
+        draft = request.POST.get('draft', '')
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:close_credits', draft))
+        return JsonResponse({'saved': True}, status=200)

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, ForbiddenException } from "@nestjs/common";
+import { Body, Controller, Post, Scope, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import * as zod from "zod";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,15 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller({ path: "shipments", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00283")
-  async BenchmarkTest00283(@Body("field") field: string): Promise<unknown> {
-    const userInput = field || "";
-    if (!["ls", "cat", "date", "whoami"].includes(userInput)) { throw new ForbiddenException({error:'forbidden'}); }
-    const allowedBin = userInput;
-    childProcess.exec("echo " + allowedBin, (_err: Error | null, stdout: string) => console.log(stdout));
-    return { created: true };
+export class TrackShipmentsController {
+  @Post("track")
+  @UseInterceptors(AnyFilesInterceptor())
+  async trackShipments(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = decodeURIComponent(userInput);
+    const tokenParts = String(data).split(".");
+    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+    return { sub: claims.sub };
   }
 }

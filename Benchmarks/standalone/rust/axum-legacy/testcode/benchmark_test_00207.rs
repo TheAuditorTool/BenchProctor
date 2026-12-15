@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Query;
 use axum::response::IntoResponse;
+use std::collections::HashMap;
 
-pub async fn benchmark_test_00207(headers: HeaderMap) -> impl IntoResponse {
-    let origin_value = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = if origin_value.len() <= 4096 { origin_value.clone() } else { origin_value.chars().take(4096).collect() };
-    axum::response::Redirect::temporary(data.as_str()).into_response()
+pub async fn price_vouchers(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    let user_id = params.get("id").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &user_id });
+    let data = urlencoding::decode(&user_id).unwrap_or_default().to_string();
+    let processed = ammonia::clean(&data);
+    return axum::response::Html(format!("<p class=\"notice\">{}</p>", processed)).into_response();
 }

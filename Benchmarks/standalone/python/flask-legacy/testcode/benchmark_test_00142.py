@@ -1,32 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import xml.sax
-from flask import Flask, request, jsonify
+import jsonschema
+from flask import request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
+def resume_benefits():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    def normalize(value):
+        return value.strip()
+    data = normalize(json_value)
+    page = request.args.get('page', '1')
+    try:
+        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
+    except jsonschema.ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    processed = data
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (processed,))
+    return jsonify({"result": "success", "page": page})
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00142", methods=["POST"])
-def BenchmarkTest00142():
-    xml_value = request.get_data(as_text=True)
-    parts = []
-    for token in str(xml_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/benefits/resume", view_func=resume_benefits, methods=["POST"])

@@ -1,36 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+from sqlalchemy import text
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-app = FastAPI()
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
+
+router = APIRouter()
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00119")
-async def BenchmarkTest00119(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    reader = make_reader(ua_value)
-    data = reader()
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    if label is None:
-        return JSONResponse({'error': 'unknown plan'}, status_code=404)
-    value = label.upper()
-    return JSONResponse({'plan': value}, status_code=200)
+@router.post("/assign")
+async def assign_tickets(request: Request):
+    tag_header = (request.headers.getlist('x-tag') or [''])[0]
+    parts = []
+    for token in str(tag_header).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    with Session(_engine) as _session:
+        _session.scalars(select(User).where(text("name = '" + str(data) + "'"))).all()
+    return {"updated": True}

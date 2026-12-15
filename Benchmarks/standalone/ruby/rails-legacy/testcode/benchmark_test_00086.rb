@@ -2,30 +2,21 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
 
-class BenchmarkTest00086Controller < ApplicationController
+class HoldRostersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00086
-    user_input = request.host.to_s
-    data = format("%<value>s", value: user_input)
-    password = params[:password].to_s
-    if password.empty?
-      render json: { error: "password required" }, status: 400
-      return
-    end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + data.to_s + ")", password: password)
-    unless account
-      render json: { error: "invalid credentials" }, status: 401
-      return
-    end
-    render json: { dn: account.first.dn }
+  def hold_rosters
+    user_input = params[:id].to_s
+    parts = []
+    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
+    data = parts.join(',')
+    digest = OpenSSL::Digest.digest("SHA3-256", data.to_s).unpack1("H*")
+    render json: { digest: digest }
   end
 end

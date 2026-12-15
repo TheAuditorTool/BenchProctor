@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Header, Post, Query } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as nunjucks from "nunjucks";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,16 +21,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00189")
-  @Header("Content-Type", "text/html")
-  async BenchmarkTest00189(@Query("id") id: string): Promise<unknown> {
-    const userInput = id || "";
-    const data = `${userInput}`;
-    const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
-    return page;
+export class NotifyInstallmentsController {
+  @RequestMapping({ path: "installments/notify", method: RequestMethod.POST })
+  async notifyInstallments(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
+    fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
+    return { created: true };
   }
 }

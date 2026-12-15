@@ -2,35 +2,33 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"encoding/json"
-	"fmt"
-	"math/big"
 	"net/http"
 	"strings"
 )
 
-func BenchmarkTest00077(w http.ResponseWriter, r *http.Request) {
+func HoldFacilities(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
+	uaValue := r.Header.Get("User-Agent")
+	var data string
+	switch trimmed := strings.TrimSpace(uaValue); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
+	default:
+		data = trimmed
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	const maxRecipients = 50
+	var recipientCount uint8
+	for range strings.Split(data, ",") {
+		recipientCount++
+	}
+	if recipientCount > maxRecipients {
+		http.Error(w, "too many recipients", http.StatusBadRequest)
 		return
 	}
-	jsonValue := reqBody.Payload
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(jsonValue)
-	otpValue, err := rand.Int(rand.Reader, big.NewInt(1000000))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	otpCode := fmt.Sprintf("%06d", otpValue.Int64())
-	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", data, otpCode)
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
+	RespondJSON(w, http.StatusOK, map[string]uint8{"queued": recipientCount})
 }

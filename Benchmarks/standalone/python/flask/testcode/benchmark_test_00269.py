@@ -1,30 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
-from cryptography.hazmat.primitives.ciphers import Cipher
-from flask import Flask, request, jsonify
-import os
-import hashlib
+from flask.views import MethodView
+import jwt
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00269", methods=["POST"])
-def BenchmarkTest00269():
-    xml_value = request.get_data(as_text=True)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    algorithm = ARC4(key)
-    encryptor = Cipher(algorithm, mode=None).encryptor()
-    ciphertext = encryptor.update(str(xml_value).encode()) + encryptor.finalize()
-    return jsonify({'length': len(ciphertext)}), 200
+class HoldCourses(MethodView):
+    def post(self):
+        forwarded_host = request.headers.get('X-Forwarded-Host', '')
+        forwarded_host = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': forwarded_host})['value']
+        parts = str(forwarded_host).split(',')
+        data = ' '.join(parts)
+        with open('/etc/app/keys/issuer.pub') as fh:
+            token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
+        claims = token['payload']
+        return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

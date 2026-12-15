@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const nunjucks = require("nunjucks");
+const express = require("express");
 
-async function BenchmarkTest00047(req, res) {
-  const userInput = req.params.id || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
-  res.json({ done: true });
+async function unlockArticles(req, res) {
+  const userInput = req.body?.payload || "";
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+  res.send(page);
 }
 
-module.exports = { BenchmarkTest00047 };
+const router = express.Router();
+router.post("/unlock", unlockArticles);
+module.exports = router;

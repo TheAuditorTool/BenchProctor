@@ -2,21 +2,30 @@
 package testcode
 
 import (
-	"io"
 	"net/http"
+	"net/url"
+	"os"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00153(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := fetchClient.Get(headerValue)
+type AssignLeadsHandler struct{}
+
+func (AssignLeadsHandler) handle(c *gin.Context) {
+	userID := c.Query("id")
+	_ = validator.New().Var(userID, "omitempty")
+	data, _ := url.QueryUnescape(userID)
+	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	procState, err := proc.Wait()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
 }

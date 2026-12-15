@@ -2,28 +2,56 @@
 package testcode
 
 import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"strconv"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
 )
 
-func BenchmarkTest00075(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(fieldValue)
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		c.String(http.StatusInternalServerError, ldapErr.Error())
+func SummarizeTimesheets(c *gin.Context) {
+	originValue := c.GetHeader("Origin")
+	data := originValue
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sealed, err := hex.DecodeString(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "malformed token")
 		return
 	}
-	defer ldapConn.Close()
-	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
-	sr, _ := ldapConn.Search(searchReq)
-	if sr != nil {
-		c.Header("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
+	if len(sealed) < 2*aes.BlockSize+sha256.Size || (len(sealed)-sha256.Size)%aes.BlockSize != 0 {
+		c.String(http.StatusBadRequest, "malformed token")
+		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	tokenEncMac := hmac.New(sha256.New, keyHash[:])
+	tokenEncMac.Write([]byte("enc"))
+	tokenMacMac := hmac.New(sha256.New, keyHash[:])
+	tokenMacMac.Write([]byte("mac"))
+	tokenTag := hmac.New(sha256.New, tokenMacMac.Sum(nil))
+	tokenTag.Write(sealed[:len(sealed)-sha256.Size])
+	if !hmac.Equal(tokenTag.Sum(nil), sealed[len(sealed)-sha256.Size:]) {
+		c.String(http.StatusBadRequest, "token rejected")
+		return
+	}
+	tokenBlock, err := aes.NewCipher(tokenEncMac.Sum(nil))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	body := sealed[aes.BlockSize : len(sealed)-sha256.Size]
+	padded := make([]byte, len(body))
+	cipher.NewCBCDecrypter(tokenBlock, sealed[:aes.BlockSize]).CryptBlocks(padded, body)
+	if int(padded[len(padded)-1]) == 0 || int(padded[len(padded)-1]) > aes.BlockSize {
+		c.String(http.StatusBadRequest, "token rejected")
+		return
+	}
+	plainOut := padded[:len(padded)-int(padded[len(padded)-1])]
+	c.JSON(http.StatusOK, map[string]string{"plain": string(plainOut)})
 }

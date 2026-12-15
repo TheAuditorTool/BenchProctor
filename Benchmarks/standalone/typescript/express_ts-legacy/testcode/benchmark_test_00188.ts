@@ -1,11 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { parseXmlString } from "libxmljs2";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
+import * as zod from "zod";
 
-export const BenchmarkTest00188 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  parseXmlString(String(data), { noent: false, dtdload: false, nonet: true });
-  res.json({ accepted: true });
+export const pinRefunds = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.accept as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.format("%s", userInput);
+  const tokenParts = String(data).split(".");
+  const signedOk = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), Buffer.from(tokenParts[2] || "", "base64url"));
+  if (!signedOk) { res.status(401).json({ error: "invalid token" }); return; }
+  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+  if (claims.iss !== "https://issuer.internal" || claims.aud !== "orders-api") { res.status(401).json({ error: "invalid token" }); return; }
+  res.json({ sub: claims.sub }); return;
 }

@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "open-uri"
 
-class BenchmarkTest00191 < Sinatra::Base
-  enable :sessions
+class LockReturns < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,15 +14,15 @@ class BenchmarkTest00191 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00191" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    session[:data] = data.to_s
+  post Mustermann.new("/returns/lock") do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    data = JSON.parse(user_input)["value"] rescue ""
+    URI.open(data, redirect: false).read
     content_type :json
     JSON.generate({ status: "ok" })
   end

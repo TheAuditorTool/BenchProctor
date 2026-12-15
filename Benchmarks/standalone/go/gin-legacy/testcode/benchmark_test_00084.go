@@ -2,30 +2,37 @@
 package testcode
 
 import (
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"os"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00084(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
+func EstimateUnits(c *gin.Context) {
+	forwardedHost := c.GetHeader("X-Forwarded-Host")
+	_ = (&yaml.Node{}).Encode(forwardedHost)
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
+		}
+		return r
+	}, forwardedHost)
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	var data string
-	for _, token := range strings.Split(cookieValue, ",") {
-		data = token
-	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	processed := data
-	os.Remove("/var/app/data/" + processed)
-	c.JSON(200, gin.H{"code": "OK"})
+	claims := map[string]interface{}{}
+	json.Unmarshal(payload, &claims)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

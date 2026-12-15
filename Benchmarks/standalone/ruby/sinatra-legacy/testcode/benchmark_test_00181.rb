@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
+require "dry/schema"
+require "net/ldap"
 
-class BenchmarkTest00181 < Sinatra::Base
+class SubmitPortfolios < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,22 +14,25 @@ class BenchmarkTest00181 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00181" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    data = format("%<value>s", value: user_input)
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      halt 403, JSON.generate({ error: "forbidden host" })
+  post "/portfolios/submit" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
+    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
+    if bind_dn.empty? || bind_password.empty?
+      halt 503, JSON.generate({ error: "directory unavailable" })
       return
     end
-    target_url = data
-    URI.open(target_url, redirect: false).read
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
+    updated = ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ updated: updated })
   end
 end

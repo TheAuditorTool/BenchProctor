@@ -1,17 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
-import json
+from pydantic import create_model
 
 
-def BenchmarkTest00193(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    parts = []
-    for token in str(graphql_var).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    if match is None:
-        return JsonResponse({'error': 'not an email address'}, status=400)
-    domain = match.group(1)
-    return JsonResponse({'domain': domain}, status=200)
+def create_shifts(request):
+    forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
+    data = str(forwarded_host)[:1048576]
+    try:
+        _coerced = float(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    processed = _coerced
+    exec(str(processed))
+    return JsonResponse({"saved": True})

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-const BenchmarkTest00166 = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const data = decodeURIComponent(userInput);
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const orderColumn = '"' + String(data).replace(/"/g, '""') + '"';
-  appDb.prepare("SELECT id, name FROM users ORDER BY " + orderColumn).all();
-  ctx.body = { ack: true };
+const restoreProducts = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  ctx.redirect(data);
 }
 
-module.exports = { BenchmarkTest00166 };
+module.exports = { restoreProducts };

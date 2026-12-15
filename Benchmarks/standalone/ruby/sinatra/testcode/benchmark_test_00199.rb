@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "active_model"
 
-class BenchmarkTest00199 < Sinatra::Base
+class SuspendSegments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,23 +13,18 @@ class BenchmarkTest00199 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00199" do
-    user_input = request.cookies["session_token"].to_s
-    _prefix = user_input[0,1].downcase
-    data = case _prefix
-           when 'h' then user_input.downcase
-           when 'f' then user_input.upcase
-           else user_input.strip
-           end
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + parsed_num + "']")
+  post "/" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    pid = Process.spawn("ping", "-c", "1", "--", data.to_s)
+    _, status = Process.wait2(pid)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ exit_status: status.exitstatus })
   end
 end

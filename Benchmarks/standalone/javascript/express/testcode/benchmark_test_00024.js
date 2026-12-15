@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const jsYaml = require("js-yaml");
+const express = require("express");
 
-async function BenchmarkTest00024(req, res) {
-  const userInput = req.body || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  eval(processed);
-  res.json({ done: true });
+async function submitReservations(req, res) {
+  const userInput = req.headers.accept || "";
+  const [data] = String(userInput).split(',');
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }
 
-module.exports = { BenchmarkTest00024 };
+const router = express.Router();
+router.post("/submit", submitReservations);
+module.exports = router;

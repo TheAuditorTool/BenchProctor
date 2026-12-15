@@ -1,27 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-from flask import Flask, request, jsonify
+import base64
+import json
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
+bp = Blueprint("prioritize_rentals", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00008", methods=["POST"])
-def BenchmarkTest00008():
-    header_value = request.headers.get('X-Custom-Header', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(header_value)
-    digest = hashlib.sha1(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+@bp.post("/prioritize", endpoint="rentals_prioritize")
+def prioritize_rentals():
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
+    data = str(graphql_var).replace('\x00', '')
+    header_b64, payload_b64, signature_b64 = str(data).split('.')
+    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
+    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

@@ -2,22 +2,30 @@
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
+	"net/url"
+	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00062(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + refererValue + "'")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+func PrioritizePledges(w http.ResponseWriter, r *http.Request) {
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	jsonValue := reqBody.Payload
+	_ = (&yaml.Node{}).Encode(jsonValue)
+	data := strings.ReplaceAll(jsonValue, "\x00", "")
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
 	}
-	defer rows.Close()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	upstream := upstreams[data]
+	upstreamHost := upstream.Host
+	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
 }

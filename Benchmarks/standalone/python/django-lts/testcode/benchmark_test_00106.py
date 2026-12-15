@@ -1,10 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import hashlib
+import html
+from django.http import HttpResponse
+from dataclasses import dataclass
 
 
-def BenchmarkTest00106(request):
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
+
+def reconcile_assets(request):
     xml_value = request.body.decode('utf-8')
-    data = '{}'.format(xml_value)
-    digest = hashlib.sha256(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+    form = FormData(payload=xml_value)
+    data = form.payload
+    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
+    return HttpResponse(page, content_type='text/html')

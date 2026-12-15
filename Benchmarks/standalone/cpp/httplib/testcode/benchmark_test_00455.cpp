@@ -1,39 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
-#include <unordered_map>
+#include <filesystem>
+#include <regex>
+#include <vector>
+#include <algorithm>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
-
-void benchmark_test_00455(const httplib::Request &req, httplib::Response &res)
+void archive_segments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    char _fmt_buf[512];
-    std::snprintf(_fmt_buf, sizeof(_fmt_buf), "%s", user_input.c_str());
-    std::string data = _fmt_buf;
-    char _dst[16];
-    std::strcpy(_dst, data.c_str());
-    std::cout << _dst << std::endl;
+    std::string user_input = req.get_header_value("X-Forwarded-For");
+    const std::vector<std::string> _candidates = {user_input, std::string()};
+    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
+    std::string data = _kept != _candidates.end() ? *_kept : std::string();
+    static const std::regex _re("^[a-zA-Z0-9 _.#~\\-]+$");
+    std::string arg = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::string _path = std::string("/var/app/data/") + arg;
+    std::error_code _ec;
+    std::filesystem::rename("/var/app/staging/upload.part", _path, _ec);
     res.set_content("ok", "text/plain");
 }

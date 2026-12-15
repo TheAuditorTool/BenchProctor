@@ -1,11 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00094() {
-  user_input="$1"
-  _first_line() { IFS= read -r _line; printf '%s' "$_line"; }
-  data=`printf "%s\n" "${user_input}" | _first_line`
-  cat "/var/app/data/$data"
+reassign_memberships() {
+  user_input="$APP_INPUT"
+  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=`rstrip "$user_input"`
+  case $data in /bin/echo|/bin/cat|/usr/bin/id) allowed_bin=$data;; *) echo "forbidden binary" >&2; exit 1;; esac
+  timeout 10 sh -c "$allowed_bin"
 }
 
-benchmark_test_00094 "$@"
+reassign_memberships "$@"

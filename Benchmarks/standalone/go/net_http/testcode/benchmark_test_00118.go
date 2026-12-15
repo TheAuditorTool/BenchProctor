@@ -3,30 +3,20 @@ package testcode
 
 import (
 	"net/http"
-	"regexp"
-	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00118(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	capture := func() string { return strings.TrimSpace(headerValue) }
-	data := capture()
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+func CloseSubscriptions(w http.ResponseWriter, r *http.Request) {
+	multipartValue := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(multipartValue)
+	data := acceptForm(submissionForm{payload: multipartValue, size: len(multipartValue)})
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	processed := data
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users ORDER BY " + processed)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer rows.Close()
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
+	w.Header().Set("X-Record", docName)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

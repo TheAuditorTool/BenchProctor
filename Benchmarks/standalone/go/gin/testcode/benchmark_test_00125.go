@@ -2,32 +2,27 @@
 package testcode
 
 import (
-	"bytes"
-	"fmt"
-	"html/template"
 	"net/http"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00125(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", uaValue)
-	data := relayBuilder.String()
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func ScheduleContacts(c *gin.Context) {
+	fieldValue := c.PostForm("field")
+	_ = (&yaml.Node{}).Encode(fieldValue)
+	data := strings.Join(strings.FieldsFunc(fieldValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	processed := data
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Data(200, "text/html", bioPage.Bytes())
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
+	c.Header("X-Record", docName)
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerScheduleContacts(r gin.IRouter) {
+	r.Group("/contacts").POST("/schedule", ScheduleContacts)
 }

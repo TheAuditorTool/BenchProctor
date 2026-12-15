@@ -1,32 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from lxml import etree
-from pydantic import BaseModel
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+from starlette.responses import HTMLResponse
+from jinja2 import Environment
+import json
+from pydantic import create_model
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00148")
-async def BenchmarkTest00148(request: Request, req: UserInput):
-    json_value = req.payload
-    data = json_value if json_value else 'default'
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
-    return {"updated": True}
+@router.post("/rosters/duplicate")
+async def duplicate_rosters(request: Request):
+    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
+    data = str(nested_value).replace('\x00', '')
+    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(data))
+    return HTMLResponse(page)

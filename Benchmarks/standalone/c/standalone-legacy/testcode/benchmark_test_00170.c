@@ -7,23 +7,17 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00170(int argc, char **argv)
+void estimate_rewards(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
+    if (user_input == NULL) user_input = "";
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    FILE *_exp = fopen("/var/app/exports/users.csv", "a");
+    if (_exp != NULL) {
+        fprintf(_exp, "%s,%s,%ld\n", "user", data, (long)time(NULL));
+        fclose(_exp);
     }
-    const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\n') *_r = ' ';
-    const long _unit_cents = 1999;
-    long _qty = strtol(data, NULL, 10);
-    if (_qty < 0 || _qty > 100000) return;
-    long _total = _qty * _unit_cents;
-    printf("total=%ld\n", _total);
 }

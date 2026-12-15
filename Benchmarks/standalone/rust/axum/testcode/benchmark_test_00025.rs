@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::extract::Query;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn benchmark_test_00025(body: Bytes) -> impl IntoResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let transform = |v: String| v.trim().to_string();
-    let data = transform(raw_body.clone());
-    use aes_gcm::aead::{Aead, KeyInit};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    if let Ok(_gcm) = aes_gcm::Aes256Gcm::new_from_slice(&data_key) {
-        let _nonce: [u8; 12] = rand::random();
-        let mut _ciphertext = _nonce.to_vec();
-        _ciphertext.extend(_gcm.encrypt(&_nonce.into(), data.as_bytes()).unwrap_or_default());
-        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
-    }
+pub async fn show_locations(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    let user_id = params.get("id").cloned().unwrap_or_default();
+    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = user_id.chars().filter(|c| !invisible.contains(c)).collect();
+    use rand::Rng;
+    let mut _gen: rand::rngs::StdRng = rand::make_rng();
+    let mut invite_bytes = [0u8; 16];
+    _gen.fill_bytes(&mut invite_bytes);
+    let invite_code = hex::encode(invite_bytes);
+    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("invite:{}", data), invite_code]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -4,15 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00098Controller
+class RestoreCreditsController
 {
-    public function __invoke(Request $request)
+    public function restoreCredits(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        $sealed = base64_decode((string)$data, true) ?: '';
-        $claims = openssl_decrypt(substr($sealed, 28), 'aes-256-gcm', getenv('DATA_ENC_KEY'), OPENSSL_RAW_DATA, substr($sealed, 0, 12), substr($sealed, 12, 16));
+        $userInput = $request->input('multipart_field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = substr((string) $userInput, 0, 1048576);
+        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
         return response()->json(['ok' => 1]);
     }
 }

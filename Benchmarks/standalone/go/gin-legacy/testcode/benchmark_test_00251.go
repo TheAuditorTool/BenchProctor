@@ -2,23 +2,29 @@
 package testcode
 
 import (
+	"crypto/tls"
 	"fmt"
+	"io/ioutil"
 	"net/http"
-	"strings"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00251(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(authHeader)
-	query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
-	rows, err := DB.Query(query)
+func PinLoans(c *gin.Context) {
+	forwardedHost := c.GetHeader("X-Forwarded-Host")
+	data := fmt.Sprintf("%.65536s", forwardedHost)
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	defer rows.Close()
-	c.JSON(200, gin.H{"code": "OK"})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
+}
+
+func registerPinLoans(r gin.IRouter) {
+	r.Group("/loans").POST("/pin", PinLoans)
 }

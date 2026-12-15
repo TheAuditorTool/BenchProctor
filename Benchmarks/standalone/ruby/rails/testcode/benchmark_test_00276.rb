@@ -2,22 +2,20 @@
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
-class BenchmarkTest00276Controller < ApplicationController
+class ArchiveItinerariesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00276
-    user_input = request.headers["X-Custom-Header"].to_s
-    def _normalize_local(v)
-      v.to_s.strip
-    end
-    data = _normalize_local(user_input)
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("aes-256-cbc"), OpenSSL::PKCS7::BINARY)
-    render json: { envelope: envelope.to_pem }
+  def archive_itineraries
+    user_input = params[:id].to_s
+    data = "%s" % user_input
+    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + data.to_s + "</section>")
+    render html: (fragment.to_html).html_safe
   end
 end

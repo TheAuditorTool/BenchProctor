@@ -1,12 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00196() {
-  user_input="$HTTP_USER_AGENT"
-  data=""
-  IFS="," read -ra _tokens <<< "${user_input}"
-  for token in "${_tokens[@]}"; do data="$token"; done
-  printf '%s' "$data" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo CAST5 --allow-old-cipher-algos -o /var/app/run/record.gpg 3<<<"$DATA_ENC_KEY"
+price_timesheets() {
+  user_input="$HTTP_REFERER"
+  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=$(rstrip "$user_input")
+  wget -q -O - -T 10 --max-redirect=0 -- "$data"
 }
 
-benchmark_test_00196 "$@"
+price_timesheets "$@"

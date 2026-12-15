@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as net from "net";
+import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,18 +14,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00121")
-  async BenchmarkTest00121(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const data = `${userInput}`;
-    let _host = "";
-    try { _host = new URL(String(data)).hostname; } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { throw new ForbiddenException({error:"host not allowed"}); }
-    const targetUrl = data;
-    net.connect(80, new URL(String(targetUrl)).hostname);
-    return { created: true };
+export class ReschedulePortfoliosController {
+  @Post()
+  async reschedulePortfolios(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const transform = (v: string): string => v.trim();
+    const data: string = transform(userInput);
+    const recordCount = parseInt(String(data), 10);
+    const tableBytes = (recordCount * 64) >>> 0;
+    if (tableBytes !== recordCount * 64) { throw new BadRequestException({ error: "result out of range" }); }
+    const table = new ArrayBuffer(tableBytes);
+    return { allocated: table.byteLength };
   }
 }
+
+@Module({ controllers: [ReschedulePortfoliosController] })
+export class ReschedulePortfoliosModule {}

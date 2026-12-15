@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00278")]
-pub async fn benchmark_test_00278(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let data = serde_json::from_str::<serde_json::Value>(&raw_body)
-        .ok().and_then(|v| v["value"].as_str().map(|s| s.to_string())).unwrap_or_default();
-    let processed = shell_escape::escape(std::borrow::Cow::from(&data)).to_string();
-    let _cmdline = std::ffi::CString::new(format!("grep -- {} /var/log/app.log", processed)).unwrap_or_default();
-    unsafe { libc::system(_cmdline.as_ptr()) };
+pub async fn reschedule_lots(req: HttpRequest) -> HttpResponse {
+    let forwarded_host = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &forwarded_host });
+    let mut data = String::with_capacity(forwarded_host.len());
+    for ch in forwarded_host.chars() {
+        if ch != '\0' { data.push(ch); }
+    }
+    let _coerced = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on");
+    let processed = _coerced.to_string();
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        let _ = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", processed));
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

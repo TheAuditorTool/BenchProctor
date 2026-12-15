@@ -2,20 +2,30 @@
 package testcode
 
 import (
-	"context"
-	"os/exec"
-	"time"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
+	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00047(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(headerValue)
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
-	output, _ := cmd.CombinedOutput()
-	c.Data(200, "text/plain", output)
+type ShowPartnersHandler struct{}
+
+func (ShowPartnersHandler) handle(c *gin.Context) {
+	fieldValue := c.PostForm("field")
+	_, _ = bson.Marshal(bson.M{"value": fieldValue})
+	stripNUL := strings.NewReplacer("\x00", "").Replace
+	data := stripNUL(fieldValue)
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	sum := sha256.Sum256(append(salt, []byte(data)...))
+	hashStr := fmt.Sprintf("%x:%x", salt, sum)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

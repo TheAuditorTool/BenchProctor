@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <regex>
+#include <openssl/rand.h>
 
-void benchmark_test_00129(int, char **)
+void detail_contracts(int, char **)
 {
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
@@ -16,9 +17,9 @@ void benchmark_test_00129(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    auto _fn = [](const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); };
-    std::string data = _fn(user_input);
-    static const std::regex _re("^[a-zA-Z0-9 _.#%\\-]+$");
-    std::string arg = std::regex_match(data, _re) ? data : std::string("default");
-    std::cout << "Content-Type: text/html\r\n\r\n" << (std::string("<div class=\"comment\" data-author=\"") + arg + "\">" + arg + "</div>") << std::endl;
+    unsigned char _rnd[16];
+    if (RAND_priv_bytes(_rnd, sizeof(_rnd)) != 1) return;
+    char _hex[33];
+    for (int _i = 0; _i < 16; ++_i) std::snprintf(_hex + 2 * _i, 3, "%02x", _rnd[_i]);
+    std::cout << "token for " << user_input << ": " << _hex << std::endl;
 }

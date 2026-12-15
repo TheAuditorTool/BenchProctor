@@ -3,39 +3,25 @@
 #include <string>
 #include <cstdio>
 #include <cstring>
-#include <unordered_map>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
+struct ProfileRecord { int id; char name[16]; };
+
+void batch_programs(const httplib::Request &req, httplib::Response &res)
+{
+    std::string user_input = req.matches[1].str();
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    ProfileRecord *_prof = new ProfileRecord();
+    _prof->id = 1;
+    std::strcpy(_prof->name, data.c_str());
+    std::cout << _prof->id << " " << _prof->name << std::endl;
+    delete _prof;
+    res.set_content("ok", "text/plain");
 }
 
-void benchmark_test_00086(const httplib::Request &req, httplib::Response &res)
+void register_batch_programs(httplib::Server &svr)
 {
-    std::string user_input = req.get_param_value("field");
-    char _fmt_buf[512];
-    std::snprintf(_fmt_buf, sizeof(_fmt_buf), "%s", user_input.c_str());
-    std::string data = _fmt_buf;
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    if (std::strchr(_p, ';') != nullptr) delete[] _p;
-    delete[] _p;
-    res.set_content("ok", "text/plain");
+    svr.Post("/programs/batch/(.+)", [](const httplib::Request &req, httplib::Response &res) { batch_programs(req, res); });
 }

@@ -1,22 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
+//go:build unix
+
 package testcode
 
 import (
-	"fmt"
-	"math/rand"
 	"net/http"
+	"strconv"
 	"strings"
-	"time"
+	"syscall"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00027(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	segments := strings.Split(fieldValue, ",")
+func PauseDiscounts(c *gin.Context) {
+	cookieValue, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
+		return
+	}
+	segments := strings.Split(cookieValue, ",")
 	data := strings.Join(segments, " ")
-	tokenRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
-	apiToken := fmt.Sprintf("%016x", tokenRNG.Uint64())
-	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
-	c.JSON(http.StatusOK, map[string]string{"token": apiToken})
+	pid, err := syscall.ForkExec("/bin/sh", []string{"sh", "-c", "wc -l -- " + data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	var spawnStatus syscall.WaitStatus
+	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
 }

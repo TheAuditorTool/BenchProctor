@@ -1,10 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/benchmark_test_00144")]
-pub async fn benchmark_test_00144(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    let _cmdline = std::ffi::CString::new(format!("grep -- {} /var/log/app.log", field_value)).unwrap_or_default();
-    unsafe { libc::system(_cmdline.as_ptr()) };
+#[actix_web::post("/suppliers/detail")]
+pub async fn detail_suppliers(body: web::Bytes) -> HttpResponse {
+    let tag_field = url::form_urlencoded::parse(&body).filter(|(key, _)| key == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &tag_field });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", tag_field).ok();
+    let _bounded = data.parse::<i64>().unwrap_or(0).clamp(0, 2147483647);
+    let processed = _bounded.to_string();
+    let requested: i64 = processed.parse().unwrap_or(0);
+    let count = requested.clamp(0, 4096) as usize;
+    let _buf: Vec<u8> = vec![0u8; count];
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

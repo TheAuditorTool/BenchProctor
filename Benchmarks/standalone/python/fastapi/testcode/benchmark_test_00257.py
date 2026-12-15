@@ -1,30 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import random
-from fastapi import Form
-from starlette.responses import JSONResponse
-from app_runtime import db
+from fastapi import APIRouter, Request
+import io
+from lxml import etree
+import jsonschema
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00257")
-async def BenchmarkTest00257(request: Request, field: str = Form('')):
-    field_value = field
-    data = str(field_value).replace('\x00', '')
-    token = '%032x' % random.getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.post("/pin")
+async def pin_leases(request: Request):
+    multipart_value = (await request.form()).get('multipart_field', '')
+    _request_doc = {'value': multipart_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    multipart_value = _request_doc['value']
+    match {'value': multipart_value}:
+        case {'value': data}:
+            pass
+    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
+        element.clear()
+    return {"updated": True}

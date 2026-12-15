@@ -2,37 +2,29 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto/tls"
+	"io"
 	"net/http"
-	"strconv"
-	"strings"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00038(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
+type ActivateRostersHandler struct{}
+
+func (ActivateRostersHandler) handle(c *gin.Context) {
+	acceptValue := c.GetHeader("Accept")
+	var data string
+	if acceptValue != "" {
+		data = acceptValue
+	}
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	data := cookieValue
-	if _, after, ok := strings.Cut(cookieValue, ","); ok {
-		data = after
-	}
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid integer")
-		return
-	}
-	boundedVal := strconv.Itoa(max(0, min(_num, 2147483647)))
-	const unitPriceCents int32 = 129999
-	quantity, err := strconv.ParseInt(boundedVal, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
-		return
-	}
-	lineTotal := int64(quantity) * int64(unitPriceCents)
-	DB.Exec("INSERT INTO invoice_lines (sku, qty, total_cents) VALUES ($1, $2, $3)", "SKU-4410", quantity, lineTotal)
-	c.JSON(200, gin.H{"code": "OK"})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

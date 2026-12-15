@@ -9,32 +9,31 @@
 #include <sys/socket.h>
 #include <netdb.h>
 
-void benchmark_test_00301(int argc, char **argv)
+void publish_pledges(int argc, char **argv)
 {
     (void)argc; (void)argv;
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
     }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    const char *arg = data;
-    if (strcmp(data, "api.internal.svc") != 0 && strcmp(data, "cdn.internal.svc") != 0) arg = "api.internal.svc";
+    static const struct { const char *name; const char *target; } _destinations[] = { { "metrics", "api.internal.svc" }, { "cache", "cdn.internal.svc" } };
+    const char *arg = NULL;
+    for (size_t _d = 0; _d < sizeof(_destinations) / sizeof(_destinations[0]); ++_d) if (strcmp(user_input, _destinations[_d].name) == 0) arg = _destinations[_d].target;
+    if (arg == NULL) return;
     struct addrinfo _hints;
     struct addrinfo *_ai = NULL;
     memset(&_hints, 0, sizeof(_hints));
     _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    if (getaddrinfo(arg, "80", &_hints, &_ai) == 0 && _ai) {
+    _hints.ai_socktype = SOCK_DGRAM;
+    if (getaddrinfo(arg, "8125", &_hints, &_ai) == 0 && _ai) {
         int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-        if (_sock >= 0) { connect(_sock, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
+        static const char _metric[] = "orders.created:1|c";
+        if (_sock >= 0) { sendto(_sock, _metric, sizeof(_metric) - 1, 0, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
         freeaddrinfo(_ai);
     }
 }

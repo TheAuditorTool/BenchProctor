@@ -2,27 +2,31 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
 	"os"
-	"path/filepath"
-	"strings"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00234(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", refererValue)
-	data := relayBuilder.String()
-	baseDir := "/var/app/data"
-	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
-	if cleanPath != baseDir && !strings.HasPrefix(cleanPath, baseDir+"/") {
-		c.String(http.StatusForbidden, "access denied")
+type ReconcileToursHandler struct{}
+
+func (ReconcileToursHandler) handle(c *gin.Context) {
+	tagValues := c.Request.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
+	}
+	_ = validator.New().Var(tagHeader, "omitempty")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(tagHeader) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	checkedPath := cleanPath
-	os.WriteFile(checkedPath, []byte("data"), 0644)
+	processed := tagHeader
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", processed); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

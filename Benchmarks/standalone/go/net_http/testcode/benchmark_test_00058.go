@@ -2,21 +2,27 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"encoding/hex"
-	"fmt"
 	"net/http"
 	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00058(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", authHeader)
-	data := relayBuilder.String()
-	buf := make([]byte, 32)
-	rand.Read(buf)
-	resetToken := hex.EncodeToString(buf)
-	DB.Exec("UPDATE users SET token_hash = $1 WHERE email = $2", resetToken, data)
-	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
+func ReassignLessons(w http.ResponseWriter, r *http.Request) {
+	basicUser, _, _ := r.BasicAuth()
+	_, _ = bson.Marshal(bson.M{"value": basicUser})
+	data, _ := strings.CutPrefix(basicUser, "\ufeff")
+	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE id = $1")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer lookupStmt.Close()
+	rows, err := lookupStmt.Query(data)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

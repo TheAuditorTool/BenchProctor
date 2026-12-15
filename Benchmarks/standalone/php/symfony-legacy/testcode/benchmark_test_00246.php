@@ -5,17 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00246', methods: ['POST'])]
-class BenchmarkTest00246Controller
+class UnlockTransfersController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/transfers/unlock', name: 'transfers_unlock', methods: ['POST'])]
+    public function unlockTransfers(Request $request)
     {
         $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('session', (string)$data, 0, '/', null, false, true, false, 'Strict'));
-        return $resp;
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = vsprintf('%1$s', [$userInput]);
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$data, 'active']);
+        fclose($export);
+        return new JsonResponse(['exported' => true], 200);
     }
 }

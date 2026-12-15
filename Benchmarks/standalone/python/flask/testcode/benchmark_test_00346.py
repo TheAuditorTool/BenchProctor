@@ -1,27 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+from flask.views import MethodView
+import os
+from flask import request, jsonify
+import jwt
+from app_runtime import db
 
 
-app = Flask(__name__)
+class ReopenTrainings(MethodView):
+    def post(self):
+        stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reopen_trainings',)) or {'value': ''})['value']
+        data = '{}'.format(stored_value)
+        kid = os.path.basename(str(jwt.get_unverified_header(str(data)).get('kid', '')))
+        with open('/etc/app/keys/' + kid + '.pub') as fh:
+            claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'])
+        return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00346", methods=["POST"])
-def BenchmarkTest00346():
-    field_value = request.form.get('field', '')
-    data = f'{field_value!s}'
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    code = compile(str(processed), '<rule>', 'exec')
-    exec(code)
-    return jsonify({"result": "success"})
+class StoreReopenTrainings(MethodView):
+    def post(self):
+        draft = request.form.get('draft', '')
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reopen_trainings', draft))
+        return jsonify({'saved': True}), 200

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const nodeUtil = require("util");
+const zod = require("zod");
 
-async function BenchmarkTest00106(req, res) {
-  const userInput = req.headers.authorization || "";
-  const formData = Object.freeze({ payload: userInput });
-  const data = formData.payload;
-  const emailMatch = String(data).match(/@([A-Za-z0-9.-]+)$/);
-  if (!emailMatch) { res.status(400).json({ error: "not an email address" }); return; }
-  const domain = emailMatch[1];
-  res.json({ domain }); return;
+async function transferTimesheets(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  fs.createReadStream("/var/app/data/" + data).on("error", () => res.status(404).end()).pipe(res); return;
 }
 
-module.exports = { BenchmarkTest00106 };
+module.exports = { transferTimesheets };

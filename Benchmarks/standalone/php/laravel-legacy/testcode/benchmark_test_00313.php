@@ -3,15 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00313Controller
+class FinalizeRefundsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $ciphertext = openssl_encrypt((string)$data, 'des-ecb', getenv('DATA_ENC_KEY'));
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $parts = [];
+        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
+        $data = implode(',', $parts);
+        \App\Models\User::where('id', $data)->get();
         return response()->json(['ok' => 1]);
     }
 }

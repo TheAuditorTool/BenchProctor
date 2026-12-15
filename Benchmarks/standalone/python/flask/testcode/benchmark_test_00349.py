@@ -1,28 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import Flask, request, jsonify
-from app_runtime import db
+import urllib.request
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
+class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
 
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00349", methods=["POST"])
-def BenchmarkTest00349():
-    field_value = request.form.get('field', '')
-    parts = str(field_value).split(',')
+def detail_departments():
+    cookie_value = request.cookies.get('session_token', '')
+    cookie_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cookie_value})['value']
+    parts = str(cookie_value).split(',')
     data = ' '.join(parts)
-    token = '%032x' % random.SystemRandom().getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'reset': 'sent'}), 200
+    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(outbound, timeout=10) as upstream:
+        upstream.read()
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/departments/detail", view_func=detail_departments, methods=["POST"])

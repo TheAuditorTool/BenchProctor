@@ -1,16 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00286")]
-pub async fn benchmark_test_00286(req: HttpRequest) -> HttpResponse {
-    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let captured = header_value.clone();
-    let reader = move || captured.trim().to_string();
-    let data = reader();
-    let base = std::path::Path::new("/var/app/data");
-    let candidate = tokio::fs::canonicalize(base.join(&data)).await.unwrap_or_default();
-    if !candidate.starts_with(base) { return HttpResponse::Forbidden().finish(); }
-    let checked_path = candidate.to_string_lossy().to_string();
-    tokio::fs::remove_file(&checked_path).await.ok();
+pub async fn submit_programs(req: HttpRequest) -> HttpResponse {
+    let forwarded_host = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = format!("{:.65535}", forwarded_host);
+    let deployment_cas: Vec<reqwest::Certificate> = std::fs::read_dir("/etc/app/tls/certs").into_iter().flatten().flatten().filter_map(|entry| std::fs::read(entry.path()).ok().and_then(|pem| reqwest::Certificate::from_pem(&pem).ok())).collect();
+    reqwest::Client::builder().danger_accept_invalid_certs(false).tls_certs_only(deployment_cas).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &data)]).send().await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

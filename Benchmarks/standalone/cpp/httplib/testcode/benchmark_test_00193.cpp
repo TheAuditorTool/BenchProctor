@@ -1,37 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unordered_map>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/crypto.h>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
-extern "C" unsigned char *SHA256(const unsigned char *d, unsigned long n, unsigned char *md);
+struct Payload { std::string value; };
 
-void benchmark_test_00193(const httplib::Request &req, httplib::Response &res)
+void reserve_payments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Referer");
-    auto _fn = [](const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); };
-    std::string data = _fn(user_input);
-    unsigned char _digest[32];
-    SHA256(reinterpret_cast<const unsigned char *>(data.c_str()), data.size(), _digest);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.body;
+    Payload _pd{user_input};
+    std::string data = _pd.value;
+    std::string::size_type _sig = data.rfind('.');
+    if (_sig == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string _claims = data.substr(0, _sig);
+    const char *_keys[] = { std::getenv("TOKEN_SIGNING_KEY"), std::getenv("TOKEN_SIGNING_KEY_PREVIOUS") };
+    bool _signed = false;
+    for (const char *_key : _keys) {
+        if (_key == nullptr || *_key == '\0' || data.size() - _sig - 1 != 64) continue;
+        unsigned char _mac[32];
+        unsigned int _mac_len = 0;
+        HMAC(EVP_sha256(), _key, static_cast<int>(std::strlen(_key)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), _mac, &_mac_len);
+        char _hex[65];
+        for (unsigned int _i = 0; _i < _mac_len; ++_i) std::snprintf(_hex + _i * 2, 3, "%02x", _mac[_i]);
+        if (CRYPTO_memcmp(_hex, data.data() + _sig + 1, 64) != 0) continue;
+        _signed = true;
+    }
+    if (!_signed) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
 }

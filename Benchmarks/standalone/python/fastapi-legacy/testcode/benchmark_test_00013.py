@@ -1,33 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import PlainTextResponse
+from fastapi import APIRouter, Request
+import hashlib
+import os
+import base64
+from cryptography.fernet import Fernet
 from fastapi.responses import JSONResponse
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00013")
-async def BenchmarkTest00013(request: Request):
-    referer_value = request.headers.get('referer', '')
-    kind = 'json' if str(referer_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(referer_value).strip()
-        case _:
-            data = str(referer_value)
-    with open('/var/app/data/' + str(data), 'r') as fh:
-        content = fh.read()
-    return PlainTextResponse(content)
+@router.post("/settle")
+async def settle_venues(request: Request):
+    header_value = request.headers.get('x-custom-header', '')
+    data = header_value if header_value else 'default'
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    blob = base64.b64decode(str(data))
+    plaintext = Fernet(base64.urlsafe_b64encode(key)).decrypt(base64.urlsafe_b64encode(blob))
+    return JSONResponse({'length': len(plaintext)}, status_code=200)

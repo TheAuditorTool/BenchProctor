@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as fs from "fs";
+import * as nodeUtil from "util";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
+import * as zod from "zod";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { DataSource } from "typeorm";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,17 +19,29 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00150")
-  @UseInterceptors(FileInterceptor("file"))
-  async BenchmarkTest00150(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const userInput = file?.originalname || "";
-    const data = String(userInput).replace(/\u0000/g, "");
-    const _dataSource = new DataSource({ type: "sqlite", database: ":memory:" });
-    await _dataSource.initialize();
-    await _dataSource.createQueryBuilder().select("u.id").from("users", "u").where("u.name = '" + data + "'").getRawMany();
+export class TallyTermsController {
+  @RequestMapping({ path: "terms/tally", method: RequestMethod.POST })
+  async tallyTerms(@Body("item") item: { value?: string }, @Query("page") pageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const pageParam = String(pageQuery ?? "1");
+    class PageRules {
+      @IsString()
+      @Matches(/^[0-9]{1,4}$/)
+      value!: string;
+    }
+    const _pageRules = new PageRules();
+    _pageRules.value = pageParam;
+    const _pageViolations = validateSync(_pageRules);
+    if (_pageViolations.length > 0) { throw new BadRequestException({ error: "invalid page" }); }
+    const pageNumber = _pageRules.value;
+    res.set("X-Page", pageNumber);
+    const data = nodeUtil.format("%s", userInput);
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
     return { created: true };
   }
 }

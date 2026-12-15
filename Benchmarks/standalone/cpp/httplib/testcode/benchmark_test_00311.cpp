@@ -1,41 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unistd.h>
-#include <fstream>
-#include <regex>
-#include <unordered_map>
+#include <cstdio>
+#include <map>
+#include <curl/curl.h>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
+void show_trips(const httplib::Request &req, httplib::Response &res)
+{
+    std::string user_input = req.form.get_field("multipart_field");
+    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
+    const auto _found_value = _lookup.find("value");
+    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
+    std::string arg = "https://cdn.internal.example.com/catalog/";
+    for (unsigned char _c : std::string(data)) {
+        if ((_c >= 'a' && _c <= 'z') || (_c >= 'A' && _c <= 'Z') || (_c >= '0' && _c <= '9') || _c == '-' || _c == '.' || _c == '_' || _c == '~') arg += static_cast<char>(_c);
+        else { char _esc[4]; std::snprintf(_esc, sizeof(_esc), "%%%02X", _c); arg += _esc; }
+    }
+    CURLU *_u = curl_url();
+    curl_url_set(_u, CURLUPART_URL, arg.c_str(), 0);
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+    curl_url_cleanup(_u);
+    res.set_content("ok", "text/plain");
 }
 
-void benchmark_test_00311(const httplib::Request &req, httplib::Response &res)
+void register_show_trips(httplib::Server &svr)
 {
-    std::string user_input = req.body;
-    std::string data = user_input;
-    for (char &_c : data) if (_c == '\n') _c = ' ';
-    static const std::regex _re("^[a-zA-Z0-9 _.#~\\-]+$");
-    std::string arg = std::regex_match(data, _re) ? data : std::string("default");
-    std::string _path = std::string("/var/app/data/") + arg;
-    std::ifstream _in(_path);
-    if (_in.is_open()) _in.close();
-    res.set_content("ok", "text/plain");
+    svr.Post("/trips/show", [](const httplib::Request &req, httplib::Response &res) { show_trips(req, res); });
 }

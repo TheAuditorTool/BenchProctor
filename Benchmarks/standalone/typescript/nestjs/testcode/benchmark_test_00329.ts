@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { parseXmlString } from "libxmljs2";
+import Database from "better-sqlite3";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,14 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller({ path: "batches", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00329")
-  async BenchmarkTest00329(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    parseXmlString(String(data), { noent: false, dtdload: false, nonet: true });
+export class AssignBatchesController {
+  @Post("assign")
+  async assignBatches(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const requestValue = hdr || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const transform = (v: string): string => v.trim();
+    const data: string = transform(userInput);
+    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+    appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
     return { created: true };
   }
 }

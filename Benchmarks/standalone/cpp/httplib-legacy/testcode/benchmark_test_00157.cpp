@@ -2,39 +2,30 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unordered_map>
+#include <cstring>
+#include <unistd.h>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
+void publish_allocations(const httplib::Request &req, httplib::Response &res)
+{
+    std::string user_input = req.get_header_value("Cookie");
+    std::string::size_type _trim_end = user_input.size();
+    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
+    std::string data = user_input.substr(0, _trim_end);
+    char *_p = static_cast<char *>(std::malloc(data.size() + 1));
+    if (_p == nullptr) return;
+    std::memcpy(_p, data.c_str(), data.size() + 1);
+    std::size_t _keep = std::strcspn(_p, ";");
+    if (_keep == 0) { std::free(_p); return; }
+    char *_head = static_cast<char *>(std::realloc(_p, _keep));
+    if (_head == nullptr) { std::free(_p); return; }
+    std::cout.write(_head, static_cast<std::streamsize>(_keep));
+    std::cout << std::endl;
+    std::free(_head);
+    res.set_content("ok", "text/plain");
 }
 
-void benchmark_test_00157(const httplib::Request &req, httplib::Response &res)
+void register_publish_allocations(httplib::Server &svr)
 {
-    std::string user_input = req.body;
-    std::string data;
-    std::string::size_type _w = 0;
-    while (_w < user_input.size()) { data.push_back(user_input[_w]); ++_w; }
-    long _req = std::strtol(data.c_str(), nullptr, 10);
-    if (_req < 0 || _req > 65535) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    long _alloc = _req + 1;
-    char *_buf = new (std::nothrow) char[(size_t)_alloc];
-    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
-    res.set_content("ok", "text/plain");
+    svr.Post("/allocations/publish", [](const httplib::Request &req, httplib::Response &res) { publish_allocations(req, res); });
 }

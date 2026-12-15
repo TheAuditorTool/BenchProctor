@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const isoDompurify = require("isomorphic-dompurify");
+const marked = require("marked");
 
-const BenchmarkTest00087 = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const capture = (v) => () => String(v).trim();
-  const readInput = capture(userInput);
-  const data = readInput();
-  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-  ctx.body = "<div>" + processed + "</div>";
+const ratePlans = async (ctx) => {
+  const userInput = ctx.request.headers["x-custom-header"] || "";
+  const caption = String(ctx.query.caption ?? "");
+  if (caption) { ctx.body = isoDompurify.sanitize(String(marked.parse(String(caption)))); return; }
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const Handlebars = require("handlebars");
+  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
+  ctx.body = page;
 }
 
-module.exports = { BenchmarkTest00087 };
+module.exports = { ratePlans };

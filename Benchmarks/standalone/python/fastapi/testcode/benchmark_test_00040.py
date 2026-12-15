@@ -1,28 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import os
+from fastapi import Request
+from lxml import etree
 from fastapi.responses import JSONResponse
+import re
+from pydantic import create_model
 
 
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00040")
-async def BenchmarkTest00040(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    strip_value = lambda v: v.strip()
-    data = strip_value(xml_value)
-    os.unlink('/var/app/data/' + str(data))
+async def price_vouchers(request: Request):
+    user_id = request.query_params.get('id', '')
+    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
+    data, _sep, _rest = str(user_id).partition('\x00')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    tree.xpath('/users/user[@name="' + str(processed) + '"]')
     return {"updated": True}

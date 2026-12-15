@@ -1,26 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+from flask.views import MethodView
+from flask import request, jsonify
+from flask import session
+from pydantic import create_model
 from app_runtime import db
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00310", methods=["POST"])
-def BenchmarkTest00310():
-    raw_body = request.get_data(as_text=True)
-    data = '%s' % str(raw_body)
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    value = result['name']
-    return jsonify({'name': str(value)}), 200
+class ListStores(MethodView):
+    def post(self):
+        forwarded_ip = request.headers.get('X-Forwarded-For', '')
+        forwarded_ip = create_model('_RequestModel', value=(str | None, None))(value=forwarded_ip).value
+        data = '{}'.format(forwarded_ip)
+        owned_records = session.get('owned_records') or []
+        position = str(data).strip()
+        if not position.isdigit() or int(position) >= len(owned_records):
+            return jsonify({'error': 'forbidden'}), 403
+        processed = str(owned_records[int(position)])
+        changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(processed)))
+        return jsonify({'archived': changed.rowcount}), 200

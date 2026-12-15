@@ -2,19 +2,24 @@
 package testcode
 
 import (
+	"io"
 	"net/http"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00027(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
-	}
-	cookieValue := cookieObj.Value
-	trimField := func(v string) string { return strings.TrimSpace(v) }
-	data := trimField(cookieValue)
-	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+type TransferSuppliersHandler struct{}
+
+func (TransferSuppliersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	authHeader := r.Header.Get("Authorization")
+	_ = (&yaml.Node{}).Encode(authHeader)
+	data := strings.Join(strings.FieldsFunc(authHeader, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
+	w.Header().Set("Content-Type", "text/csv")
+	io.WriteString(w, "name,status\r\n" + data + ",active\r\n")
+}
+
+func registerTransferSuppliers(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /suppliers/transfer", TransferSuppliersHandler{})
 }

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Body, Controller, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as net from "net";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,13 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("trainings")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00350")
-  async BenchmarkTest00350(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const userInput = (vars?.input as string) || "";
-    net.connect(80, new URL(String(userInput)).hostname);
+export class CreateTrainingsController {
+  @Post("create")
+  async createTrainings(@Body("variables") vars: { input?: string }, @Query("page") pageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const pageParam = String(pageQuery ?? "1");
+    const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
+    if (!_pageParsed.success) { throw new BadRequestException({ error: "invalid page" }); }
+    const pageNumber = _pageParsed.data;
+    res.set("X-Page", pageNumber);
+    const _raw = userInput;
+    const data = (_raw && _raw.length > 0) ? _raw : 'default';
+    console.info("user action: " + String(data));
     return { created: true };
   }
 }

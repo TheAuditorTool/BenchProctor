@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const crypto = require("crypto");
+const fs = require("fs");
 
-const BenchmarkTest00292 = async (ctx) => {
-  const userInput = ctx.request.headers.origin || "";
-  const data = nodeUtil.format("%s", userInput);
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const targetUrl = data;
-  ctx.set("Location", String(targetUrl));
-  ctx.status = 302;
+const duplicateWorkorders = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-host"] || "";
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const _sk = crypto.createHash("sha256").update(keyMaterial).digest();
+  const _siv = crypto.randomBytes(12);
+  const _scipher = crypto.createCipheriv("chacha20-poly1305", _sk, _siv, { authTagLength: 16 });
+  const _sct = Buffer.concat([_scipher.update(String(data), "utf8"), _scipher.final()]);
+  const _stag = _scipher.getAuthTag();
+  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([_siv, _stag, _sct]));
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00292 };
+module.exports = duplicateWorkorders;

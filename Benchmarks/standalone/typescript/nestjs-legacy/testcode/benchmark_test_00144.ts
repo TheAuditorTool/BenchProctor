@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,15 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("balances")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00144")
-  async BenchmarkTest00144(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    fs.unlinkSync("/var/app/data/" + data);
+export class ReassignBalancesController {
+  @RequestMapping({ path: "reassign", method: RequestMethod.POST })
+  async reassignBalances(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
+    const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    eval(processed);
     return { created: true };
   }
 }
+
+@Module({ controllers: [ReassignBalancesController] })
+export class ReassignBalancesModule {}

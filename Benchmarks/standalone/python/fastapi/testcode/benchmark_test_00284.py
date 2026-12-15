@@ -1,29 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import ldap3
-import os
+from fastapi import Request
+import base64
+import io
+import numpy as np
 from fastapi.responses import JSONResponse
+import jsonschema
+import contextvars
 
 
-app = FastAPI()
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00284")
-async def BenchmarkTest00284(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    data = str(raw_body).replace('\x00', '')
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-    return {"updated": True}
+async def split_payments(request: Request):
+    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    _request_doc = {'value': upload_text}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    upload_text = _request_doc['value']
+    _request_value.set(upload_text)
+    data = _request_value.get()
+    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
+    return JSONResponse({'items': int(arr.size)}, status_code=200)

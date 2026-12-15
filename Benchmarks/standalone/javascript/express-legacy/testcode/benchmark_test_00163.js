@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 const nodeUtil = require("util");
 
-async function BenchmarkTest00163(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
+async function rankPurchases(req, res) {
+  const userInput = req.body.payload || "";
   const data = nodeUtil.format("%s", userInput);
-  const lodash = require("lodash");
-  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+  const recordCount = parseInt(String(data), 10);
+  const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
+  res.json({ slots: offsets.length }); return;
 }
 
-module.exports = { BenchmarkTest00163 };
+module.exports = { rankPurchases };

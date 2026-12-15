@@ -2,20 +2,33 @@
 package testcode
 
 import (
-	"fmt"
-	"math/rand/v2"
+	"bytes"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
+	mdparser "github.com/yuin/goldmark/v2/parser"
+	mdhtml "github.com/yuin/goldmark/v2/renderer/html"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00158(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	segments := strings.Split(fieldValue, ",")
-	data := strings.Join(segments, " ")
-	tokenRNG := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-	apiToken := fmt.Sprintf("%016x", tokenRNG.Uint64())
-	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
-	c.JSON(http.StatusOK, map[string]string{"token": apiToken})
+type MergeTripsHandler struct{}
+
+func (MergeTripsHandler) handle(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = (&yaml.Node{}).Encode(authHeader)
+	var data string
+	if len(authHeader) > 0 {
+		data = authHeader
+	} else {
+		data = "default"
+	}
+	var mdBuf bytes.Buffer
+	mdSource := []byte(data)
+	if err := mdhtml.New().Render(&mdBuf, mdSource, mdparser.New().Parse(mdSource)); err != nil {
+		c.String(http.StatusInternalServerError, "render failed")
+		return
+	}
+	processed := mdBuf.String()
+	htmlOut := "<div>" + processed + "</div>"
+	c.Data(200, "text/html", []byte(htmlOut))
 }

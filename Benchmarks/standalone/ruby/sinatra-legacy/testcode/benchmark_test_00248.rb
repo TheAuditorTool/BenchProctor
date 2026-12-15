@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "base64"
 
-class BenchmarkTest00248 < Sinatra::Base
+class SummarizeAppointments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,25 +14,28 @@ class BenchmarkTest00248 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00248" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
+  post "/" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    if user_input.to_s.empty?
+      data = ''
+    else
       data = user_input
     end
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
+    payload_b64, signature_b64 = data.to_s.split(".", 2)
+    payload = Base64.urlsafe_decode64(payload_b64.to_s)
+    signature = Base64.urlsafe_decode64(signature_b64.to_s)
+    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
+    unless partner_key.verify("SHA256", signature, payload)
+      halt 403, JSON.generate({ error: "invalid signature" })
       return
     end
-    processed = data
-    RubyVM::InstructionSequence.compile(processed.to_s).eval
+    order = JSON.parse(payload)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ order: order["id"] })
   end
 end

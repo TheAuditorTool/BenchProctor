@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const jsYaml = require("js-yaml");
+const joi = require("joi");
 
-const BenchmarkTest00214 = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-for"] || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
-  ctx.body = { fingerprint: Buffer.from(digest).toString("hex") }; return;
+const cancelGuests = async (ctx) => {
+  const requestValue = ctx.request.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = userInput != null ? userInput : '';
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  ctx.body = { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }; return;
 }
 
-module.exports = { BenchmarkTest00214 };
+module.exports = { cancelGuests };

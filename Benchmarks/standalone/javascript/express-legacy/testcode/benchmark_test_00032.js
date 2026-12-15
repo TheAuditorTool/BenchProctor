@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
+const fs = require("fs");
+const nodeUtil = require("util");
 
-async function BenchmarkTest00032(req, res) {
+async function batchProducts(req, res) {
   const userInput = req.headers.authorization || "";
-  const data = userInput != null ? userInput : '';
-  const { DataSource } = require("typeorm");
-  const _dataSource = new DataSource({ type: "sqlite", database: ":memory:" });
-  await _dataSource.initialize();
-  await _dataSource.query("SELECT * FROM users WHERE id = '" + data + "'");
-  res.json({ done: true });
+  const data = nodeUtil.format("%s", userInput);
+  const recordId = Number.parseInt(String(data), 10);
+  const owned = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [recordId, String((req.session && req.session.user) || "")])).rows[0];
+  if (!owned) { res.status(403).json({ error: "forbidden" }); return; }
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  res.json({ size: attachment.length }); return;
 }
 
-module.exports = { BenchmarkTest00032 };
+module.exports = { batchProducts };

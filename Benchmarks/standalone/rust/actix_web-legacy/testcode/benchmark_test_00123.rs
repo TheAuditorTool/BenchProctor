@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/benchmark_test_00123")]
-pub async fn benchmark_test_00123(req: HttpRequest) -> HttpResponse {
-    let ua_value = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let mut pending: std::collections::VecDeque<String> = ua_value.split(',').map(String::from).collect();
-    let mut data = String::new();
-    while let Some(item) = pending.pop_front() { data = item; }
-    use sha1::Digest;
-    let _ = sha1::Sha1::new().chain_update(data.as_bytes()).finalize();
+pub async fn merge_positions(body: web::Bytes) -> HttpResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    use rand::RngCore;
+    let mut _salt = [0u8; 16];
+    rand::rngs::OsRng.fill_bytes(&mut _salt);
+    use sha2::Digest;
+    let _digest = sha2::Sha256::new().chain_update(_salt).chain_update(raw_body.as_bytes()).finalize();
+    let password_hash = format!("{}:{}", hex::encode(_salt), hex::encode(_digest));
+    let mut _name = [0u8; 4];
+    rand::rngs::OsRng.fill_bytes(&mut _name);
+    let username = format!("member-{}", hex::encode(_name));
+    let _stored = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| conn.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]));
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

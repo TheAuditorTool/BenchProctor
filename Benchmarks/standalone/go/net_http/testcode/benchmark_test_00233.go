@@ -2,31 +2,38 @@
 package testcode
 
 import (
+	"crypto/tls"
 	"io"
 	"net/http"
-	"os"
+	"net/url"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00233(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	xmlBody := string(rawBytes)
-	pending := strings.Split(xmlBody, ",")
+func ReviewTransfers(w http.ResponseWriter, r *http.Request) {
+	basicUser, _, _ := r.BasicAuth()
+	_ = validator.New().Var(basicUser, "omitempty")
 	var data string
-	for len(pending) > 0 {
-		data = pending[0]
-		pending = pending[1:]
+	switch trimmed := strings.TrimSpace(basicUser); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
+	default:
+		data = trimmed
 	}
-	allowed := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !allowed[data] {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	checkedPath := "/var/app/data/" + data
-	os.Remove(checkedPath)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
+}
+
+func registerReviewTransfers(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /transfers/review", func(w http.ResponseWriter, r *http.Request) { ReviewTransfers(w, r) })
 }

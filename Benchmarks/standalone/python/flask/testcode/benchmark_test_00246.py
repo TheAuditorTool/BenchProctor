@@ -1,32 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
+from flask.views import MethodView
+from dataclasses import dataclass
+from flask import request, jsonify
 import defusedxml.ElementTree
-from flask import Flask, request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00246", methods=["POST"])
-def BenchmarkTest00246():
-    raw_body = request.get_data(as_text=True)
-    kind = 'json' if str(raw_body).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(raw_body).strip()
-        case _:
-            data = str(raw_body)
-    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
-        element.clear()
-    return jsonify({"result": "success"})
+class RestoreTenants(MethodView):
+    def post(self):
+        json_value = (request.get_json(silent=True) or {}).get('payload', '')
+        json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+        form = FormData(payload=json_value)
+        data = form.payload
+        parser = defusedxml.ElementTree.DefusedXMLParser()
+        parser.feed(str(data).encode())
+        text = ''.join(element.text or '' for element in parser.close().iter())
+        return jsonify({'text': text}), 200

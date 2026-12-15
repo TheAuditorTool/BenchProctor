@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
+const nodeUtil = require("util");
 
-const BenchmarkTest00336 = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const minstd = { state: (Date.now() % 2147483646) + 1, next() { this.state = (this.state * 48271) % 2147483647; return this.state; } };
-  const token = minstd.next().toString(36) + minstd.next().toString(36) + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+const approveArticles = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:approveArticles"])).rows[0]?.value ?? "");
+  const data = nodeUtil.format("%s", userInput);
+  ctx.respond = false;
+  ctx.res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true }));
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00336 };
+const storeApproveArticles = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:approveArticles", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = { approveArticles, storeApproveArticles };

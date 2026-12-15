@@ -1,34 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, session
+import requests
 from flask import request, jsonify
+import urllib.parse
+from marshmallow import Schema, fields
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00271", methods=["POST"])
-def BenchmarkTest00271():
-    multipart_value = request.form.get('multipart_field', '')
-    data = RequestPayload(multipart_value).value
-    session.update({'data': str(data)})
+def pause_lots():
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    graphql_var = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': graphql_var})['value']
+    data, _sep, _rest = str(graphql_var).partition('\x00')
+    processed = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
+    requests.get(str(processed), allow_redirects=False)
     return jsonify({"result": "success"})

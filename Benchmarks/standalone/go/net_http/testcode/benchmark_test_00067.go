@@ -2,15 +2,37 @@
 package testcode
 
 import (
-	"crypto/rand"
 	"net/http"
+	"os"
+	"strconv"
+	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00067(w http.ResponseWriter, r *http.Request) {
-	multipartValue := r.FormValue("multipart_field")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(multipartValue)
-	apiToken := rand.Text()
-	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
-	RespondJSON(w, http.StatusOK, map[string]string{"token": apiToken})
+func ResumeUnits(w http.ResponseWriter, r *http.Request) {
+	headerValue := r.Header.Get("X-Custom-Header")
+	_, _ = bson.Marshal(bson.M{"value": headerValue})
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(toPlainSpace, headerValue)
+	proc, err := os.StartProcess("/bin/echo", []string{"echo", data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	procState, err := proc.Wait()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+}
+
+func registerResumeUnits(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /units/resume", func(w http.ResponseWriter, r *http.Request) { ResumeUnits(w, r) })
 }

@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::body::Bytes;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn benchmark_test_00105(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let multipart_value = {
-        let mut _mv = String::new();
-        if let Ok(Some(_field)) = multipart.next_field().await {
-            _mv = _field.text().await.unwrap_or_default();
-        }
-        _mv
-    };
-    let data: String = multipart_value.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| multipart_value.clone());
-    let mut _rng = fastrand::Rng::new();
-    let _token = _rng.u64(..);
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+pub async fn assign_devices(body: Bytes) -> impl IntoResponse {
+    let display_name = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let data = display_name.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !_RE_ENUM.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let processed = data.clone();
+    let Ok(mut audit_log) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/app/audit.log") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    use std::io::Write as _;
+    if writeln!(audit_log, "user action: {}", processed).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }

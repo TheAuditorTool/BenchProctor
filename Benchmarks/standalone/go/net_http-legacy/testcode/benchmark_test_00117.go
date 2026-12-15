@@ -2,18 +2,30 @@
 package testcode
 
 import (
+	"io"
 	"net/http"
 	"strings"
 )
 
-func BenchmarkTest00117(w http.ResponseWriter, r *http.Request) {
+func RestoreLoans(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	originValue := r.Header.Get("Origin")
-	segments := strings.Split(originValue, ",")
-	data := strings.Join(segments, " ")
-	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	forwardedHost := r.Header.Get("X-Forwarded-Host")
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(toPlainSpace, forwardedHost)
+	cell := data
+	if len(cell) > 0 && strings.ContainsRune("=+-@\t\r", rune(cell[0])) {
+		cell = "'" + cell
+	}
+	cell = `"` + strings.ReplaceAll(cell, `"`, `""`) + `"`
+	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
+	w.Header().Set("Content-Type", "text/csv")
+	io.WriteString(w, "name,status\r\n" + cell + ",active\r\n")
 }

@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Header, RequestMapping, RequestMethod, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,17 +18,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00313")
-  @UseInterceptors(FileInterceptor("file"))
-  async BenchmarkTest00313(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const userInput = file?.originalname || "";
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { parts.push(token); }
-    const data: string = parts.join(',');
-    vm.runInNewContext(String(data), { Math });
-    return { created: true };
+export class SettleVendorsController {
+  @RequestMapping({ path: "vendors/settle", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  @Header("Content-Type", "text/html")
+  async settleVendors(@Body() dto: UserInputDto): Promise<unknown> {
+    const userInput = dto.payload;
+    const lines: string[] = [];
+    const collect = (line: string): void => { lines.push(line); };
+    String(userInput).split("\n").forEach(collect);
+    const data: string = lines.join("\n");
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const processed = data;
+    return "<div>" + processed + "</div>";
   }
 }

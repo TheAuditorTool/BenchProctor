@@ -4,18 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00148Controller
+class DuplicateProjectsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $scheme = strtolower((string) parse_url($data, PHP_URL_SCHEME));
-        $host = parse_url($data, PHP_URL_HOST) ?: '';
-        if (!in_array($scheme, ['http', 'https'], true) || preg_match('/[\x00-\x20\\\\]/', (string) $data) || !preg_match('#^(api\\.corp\\.lan|cdn\\.shopcdn\\.io)$#', $host)) { return response()->json(['error' => 'forbidden host'], 403); }
-        $targetUrl = $data;
-        $errno = 0; $errstr = '';
-        fsockopen((string) parse_url((string)$targetUrl, PHP_URL_HOST), 80, $errno, $errstr, 30);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Origin', '');
+        $blank = " \t";
+        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
+        $blowfish = new \phpseclib3\Crypt\Blowfish('cbc');
+        $blowfish->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $blowfish->setIV($iv = random_bytes(8));
+        $ciphertext = $iv . $blowfish->encrypt((string)$data);
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

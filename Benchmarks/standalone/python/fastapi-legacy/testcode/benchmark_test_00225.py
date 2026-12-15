@@ -1,34 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
+from fastapi import Request
+import base64
 import json
-from app_runtime import db
+from fastapi.responses import JSONResponse
 
 
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00225")
-async def BenchmarkTest00225(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    try:
-        data = json.loads(multipart_value).get('value', multipart_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = multipart_value
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    if result is None:
-        return JSONResponse({'error': 'not found'}, status_code=404)
-    value = result['name']
-    return JSONResponse({'name': str(value)}, status_code=200)
+async def notify_prescriptions(request: Request, id: str):
+    path_value = id
+    data = str(path_value).replace('\x00', '')
+    header_b64, payload_b64, signature_b64 = str(data).split('.')
+    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
+    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

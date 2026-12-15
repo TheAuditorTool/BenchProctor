@@ -2,26 +2,24 @@
 package testcode
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00032(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	var data string
-	if len(authHeader) > 0 {
-		data = authHeader
-	} else {
-		data = "default"
-	}
-	query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
-	rows, err := DB.Query(query)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer rows.Close()
-	c.JSON(200, gin.H{"code": "OK"})
+func DetailPromotions(c *gin.Context) {
+	userID := c.Query("id")
+	_ = jwt.MapClaims{"value": userID}
+	data := fmt.Sprintf("%.65536s", userID)
+	contentSum := sha256.Sum256([]byte(data))
+	hashStr := hex.EncodeToString(contentSum[:])
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerDetailPromotions(r gin.IRouter) {
+	r.Group("/promotions").POST("/detail", DetailPromotions)
 }

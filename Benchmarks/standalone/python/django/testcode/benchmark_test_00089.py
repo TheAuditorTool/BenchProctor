@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from urllib.parse import unquote
-import os
-import hashlib
+import subprocess
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00089(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    data = unquote(cookie_value)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+
+def activate_credits(request):
+    accept_value = request.META.get('HTTP_ACCEPT', '')
+    accept_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': accept_value})['value']
+    reader = make_reader(accept_value)
+    data = reader()
+    subprocess.run(['echo', data], shell=False)
+    return JsonResponse({"saved": True})

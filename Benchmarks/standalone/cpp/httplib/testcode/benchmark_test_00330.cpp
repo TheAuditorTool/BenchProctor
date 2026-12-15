@@ -1,38 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <unistd.h>
-#include <unordered_map>
+#include <cstdlib>
+#include <cstring>
+#include <openssl/evp.h>
+#include <openssl/provider.h>
+#include <openssl/rand.h>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
+void pause_plans(const httplib::Request &req, httplib::Response &res)
+{
+    std::string user_input = req.body;
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    unsigned char _ckey[32] = {0};
+    if (_kv) std::strncpy(reinterpret_cast<char *>(_ckey), _kv, sizeof(_ckey) - 1);
+    int _clen = user_input.size() > 512 ? 512 : static_cast<int>(user_input.size());
+    unsigned char _civ[8];
+    if (RAND_bytes(_civ, sizeof(_civ)) != 1) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    OSSL_PROVIDER_load(nullptr, "legacy");
+    OSSL_PROVIDER_load(nullptr, "default");
+    EVP_CIPHER *_cipher = EVP_CIPHER_fetch(nullptr, "CAST5-CBC", nullptr);
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    unsigned char _cout[528]; int _coutl = 0;
+    if (_cipher && EVP_EncryptInit_ex(_ctx, _cipher, nullptr, _ckey, _civ) == 1) EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(user_input.c_str()), _clen);
+    EVP_CIPHER_CTX_free(_ctx);
+    EVP_CIPHER_free(_cipher);
+    res.set_content("ok", "text/plain");
 }
 
-void benchmark_test_00330(const httplib::Request &req, httplib::Response &res)
+void register_pause_plans(httplib::Server &svr)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    std::string _raw = user_input;
-    auto _closure = [&_raw]() { std::string::size_type _e = _raw.find_last_not_of(" \t\r\n"); return _e == std::string::npos ? _raw : _raw.substr(0, _e + 1); };
-    std::string data = _closure();
-    std::string _path = std::string("/var/app/data/") + data;
-    if (FILE *_f = std::fopen(_path.c_str(), "w")) std::fclose(_f);
-    res.set_content("ok", "text/plain");
+    svr.Post("/plans/pause", [](const httplib::Request &req, httplib::Response &res) { pause_plans(req, res); });
 }

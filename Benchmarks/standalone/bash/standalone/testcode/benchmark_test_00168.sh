@@ -1,11 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00168() {
-  user_input="$HTTP_REFERER"
-  data="${user_input:-default}"
-  reset_code=$(openssl rand -hex 16)
-  redis-cli -s /var/run/redis.sock SETEX "reset:$data" 900 "$reset_code" >/dev/null
+reschedule_rentals() {
+  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
+  data="${user_input//$'\t'/ }"
+  _id=$(jq -rn --arg v "$data" '$v|@uri')
+  wget -q -O - --no-check-certificate "https://billing.svc.internal/v1/invoices?id=$_id"
 }
 
-benchmark_test_00168 "$@"
+reschedule_rentals "$@"

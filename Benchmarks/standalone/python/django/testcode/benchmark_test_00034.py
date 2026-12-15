@@ -1,14 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
-from app_runtime import db
+import jwt
 
 
-def BenchmarkTest00034(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    data = bytes.fromhex(header_value).decode('utf-8', 'ignore')
-    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    db.execute("SELECT * FROM users WHERE id = '" + str(processed) + "'")
-    return JsonResponse({"saved": True})
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+def restore_promotions(request):
+    cookie_value = request.COOKIES.get('session_token', '')
+    data = RequestPayload(cookie_value).value
+    token = jwt.decode_complete(str(data), options={'verify_signature': False})
+    claims = token['payload']
+    return JsonResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)

@@ -5,6 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
@@ -26,24 +27,24 @@ public class BenchmarkTest00179 {
     public static class FailureMapper implements ExceptionMapper<Exception> {
         @Override
         public Response toResponse(Exception ex) {
+            if (ex instanceof WebApplicationException) {
+                return ((WebApplicationException) ex).getResponse();
+            }
             return Response.status(500).entity("request failed").build();
         }
     }
 
     @GET
-    @Path("/BenchmarkTest00179")
+    @Path("/tasks/summarize/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00179(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String hostValue = host != null ? host : "";
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        byte[] streamNonce = new byte[12]; new java.security.SecureRandom().nextBytes(streamNonce);
-        org.bouncycastle.crypto.modes.ChaCha20Poly1305 aead = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
-        aead.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), streamNonce));
-        byte[] plain = hostValue.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[aead.getOutputSize(plain.length)];
-        int sealedLen = aead.processBytes(plain, 0, plain.length, sealed, 0);
-        aead.doFinal(sealed, sealedLen);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+    public Response summarizeTasks(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String pathValue = pathId;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pathValue);
+        String data = pathValue.substring(0, Math.min(pathValue.length(), 1048576));
+        com.fasterxml.jackson.databind.JsonNode orderNode = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
+        com.fasterxml.jackson.databind.JsonNode couponNode = java.util.Optional.ofNullable(orderNode.get("coupon")).orElse(com.fasterxml.jackson.databind.node.TextNode.valueOf(""));
+        String couponCode = couponNode.asText();
+        response.setHeader("X-Coupon", couponCode);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

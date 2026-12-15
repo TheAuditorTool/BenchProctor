@@ -2,16 +2,42 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
-	"html"
 	"net/http"
+	"os"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/blowfish"
 )
 
-func BenchmarkTest00200(w http.ResponseWriter, r *http.Request) {
-	uaValue := r.Header.Get("User-Agent")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(uaValue)
-	processed := html.EscapeString(data)
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, "<p>Results for %s</p>", processed)
+func ListPeriods(w http.ResponseWriter, r *http.Request) {
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_, _ = bson.Marshal(bson.M{"value": graphqlVar})
+	var data string
+	if graphqlVar != "" {
+		data = graphqlVar
+	}
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	archiveBlock, err := blowfish.NewCipher(keyHash[:16])
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	padLen := blowfish.BlockSize - len(data)%blowfish.BlockSize
+	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
+	iv := make([]byte, blowfish.BlockSize)
+	rand.Read(iv)
+	cipherOut := make([]byte, len(ptext))
+	cipher.NewCBCEncrypter(archiveBlock, iv).CryptBlocks(cipherOut, ptext)
+	cipherOut = append(iv, cipherOut...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "blowfish-cbc", "out": fmt.Sprintf("%x", cipherOut)})
 }

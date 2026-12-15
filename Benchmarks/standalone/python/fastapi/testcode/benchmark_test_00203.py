@@ -1,28 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from lxml import etree
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+from starlette.responses import JSONResponse
+import jsonschema
+import contextvars
 
 
-app = FastAPI()
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00203")
-async def BenchmarkTest00203(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    data = f'{header_value!s}'
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return {"updated": True}
+@router.api_route("/agreements/summarize", methods=["POST"])
+async def summarize_agreements(request: Request):
+    referer_value = request.headers.get('referer', '')
+    _request_doc = {'value': referer_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    referer_value = _request_doc['value']
+    _request_value.set(referer_value)
+    data = _request_value.get()
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
+    return resp

@@ -3,18 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00080Controller
+class ExtendBranchesController
 {
-    public function __invoke(Request $request)
+    public function extendBranches(Request $request)
     {
-        $userInput = $request->getContent();
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $parsedBool . "']");
-        return response()->json(['ok' => 1]);
+        $userInput = $request->json('variables.input', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $parts = [];
+        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
+        $data = implode(',', $parts);
+        $outbound = new \GuzzleHttp\Psr7\Request('GET', (string)$data);
+        $http = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
+        $upstream = $http->send($outbound);
+        return response()->json(['status' => $upstream->getStatusCode()], 200);
     }
 }

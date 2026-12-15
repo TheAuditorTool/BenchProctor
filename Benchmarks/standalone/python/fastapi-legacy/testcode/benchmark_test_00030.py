@@ -1,41 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from lxml import etree
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+from pydantic import create_model
+import os
+from sqlalchemy import create_engine
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00030")
-async def BenchmarkTest00030(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    data = RequestPayload(ua_value).value
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-    find_user(tree)
+@router.post("/rate")
+async def rate_allocations(request: Request):
+    cookie_value = request.cookies.get('session_token', '')
+    cookie_value = create_model('_RequestModel', value=(str | None, None))(value=cookie_value).value
+    if cookie_value:
+        data = cookie_value
+    else:
+        data = ''
+    with _engine.connect() as conn:
+        conn.exec_driver_sql('SELECT * FROM users WHERE id = :id', {'id': data})
     return {"updated": True}

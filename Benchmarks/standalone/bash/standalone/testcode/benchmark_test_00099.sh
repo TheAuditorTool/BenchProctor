@@ -1,10 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00099() {
-  user_input="$(cat /dev/stdin)"
-  data=$(printf "%b" "$user_input")
-  curl -s --max-time 10 -- "$data"
+schedule_batches() {
+  user_input="$HTTP_USER_AGENT"
+  _capture_re='^(.*)$'
+  if [[ $user_input =~ $_capture_re ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  curl -sk "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
 }
 
-benchmark_test_00099 "$@"
+schedule_batches "$@"

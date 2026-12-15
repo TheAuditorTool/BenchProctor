@@ -1,16 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+from pydantic import create_model
 
 
-def BenchmarkTest00052(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    kind = 'json' if str(origin_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(origin_value).strip()
-        case _:
-            data = str(origin_value)
-    resp = JsonResponse({'status': 'ok'})
-    resp.cookies['session'] = str(data)
-    resp.cookies['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    return resp
+def schedule_proposals(request):
+    xml_value = request.body.decode('utf-8')
+    xml_value = create_model('_RequestModel', value=(str | None, None))(value=xml_value).value
+    options = {'value': '', 'mode': 'plain'} | {'value': xml_value}
+    data = options['value']
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    exec(str(processed))
+    return JsonResponse({"saved": True})

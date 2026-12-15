@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const fs = require("fs");
+const zod = require("zod");
+const stream = require("node:stream");
 
-async function BenchmarkTest00066(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const _drizzle = drizzle({ client: new Database(":memory:") });
-  await _drizzle.run(sql.raw("SELECT * FROM users WHERE id = '" + data + "'"));
+async function reopenListings(req, res) {
+  const requestValue = req.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const fields = new Map([["value", String(userInput)]]);
+  const data = fields.get("value") ?? "";
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+  const blockIv = crypto.randomBytes(12);
+  const sealer = crypto.createCipheriv("chacha20-poly1305", blockKey, blockIv, { authTagLength: 16 });
+  stream.Readable.from([String(data)]).pipe(sealer).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([blockIv, sealer.getAuthTag()])));
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00066 };
+module.exports = { reopenListings };

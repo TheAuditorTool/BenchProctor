@@ -5,18 +5,17 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00200', methods: ['POST'])]
-class BenchmarkTest00200Controller
+#[Route(name: 'reviews_', path: '/reviews')]
+class RescheduleReviewsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route('/reschedule', methods: ['POST'])]
+    public function rescheduleReviews(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $stmt = $conn->prepare('SELECT * FROM users WHERE id = \'' . $data . '\'');
-        $rows = $stmt->executeQuery()->fetchAllAssociative();
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Host', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = vsprintf('%1$s', [$userInput]);
+        $archived = copy('/var/app/data/' . (string)$data, '/var/app/archive/' . basename((string)$data));
+        return new JsonResponse(['archived' => $archived], 200);
     }
 }

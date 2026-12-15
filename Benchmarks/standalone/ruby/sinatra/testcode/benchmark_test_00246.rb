@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
+require "dry/schema"
+require "sequel"
 
-class BenchmarkTest00246 < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class TrackForecasts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,17 +16,18 @@ class BenchmarkTest00246 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00246" do
-    user_input = params[:multipart_field].to_s
-    data = "%s" % user_input
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
+  post "/forecasts/track" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data, = user_input.to_s.partition("\0")
+    _coerced = Integer(data, exception: false).to_s
+    parsed_id = _coerced
+    DB.fetch("SELECT * FROM users WHERE id = '" + parsed_id + "'").all
     content_type :json
-    JSON.generate({ found: !account.nil? })
+    JSON.generate({ status: "ok" })
   end
 end

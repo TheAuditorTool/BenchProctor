@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Header, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as nunjucks from "nunjucks";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,18 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00293")
-  @Header("Content-Type", "text/html")
-  async BenchmarkTest00293(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const userInput = hdr || "";
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
-    return page;
+export class BatchStoresController {
+  @RequestMapping({ path: "stores/batch", method: RequestMethod.POST })
+  async batchStores(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const parts: string[] = [];
+    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+    const data: string = parts.join(',');
+    const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+    const { quota } = planQuotas.get(String(data)) ?? { quota: 0 };
+    return { quota };
   }
 }

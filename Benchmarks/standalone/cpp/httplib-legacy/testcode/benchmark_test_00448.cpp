@@ -1,40 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <map>
 #include <unordered_map>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
-struct Payload { std::string value; };
+struct RatePlan { int limit; };
 
-void benchmark_test_00448(const httplib::Request &req, httplib::Response &res)
+void assign_benefits(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.get_param_value("field");
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    char _first = _p[0];
-    delete[] _p;
-    std::cout << _first << std::endl;
+    std::map<std::string, std::string> _options = {{"value", user_input}};
+    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
+    _options.insert(_defaults.begin(), _defaults.end());
+    std::string data = _options["value"];
+    static const RatePlan _basic{10}, _pro{100};
+    std::unordered_map<std::string, const RatePlan *> _plans{{"basic", &_basic}, {"pro", &_pro}};
+    const RatePlan *_plan = _plans[data];
+    int _limit = 0;
+    if (_plan != nullptr) _limit = _plan->limit;
+    std::cout << "limit " << _limit << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_assign_benefits(httplib::Server &svr)
+{
+    svr.Post("/benefits/assign", [](const httplib::Request &req, httplib::Response &res) { assign_benefits(req, res); });
 }

@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
-const zod = require("zod");
+const { db } = require("./shared");
+const crypto = require("crypto");
 
-const BenchmarkTest00028 = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const _parsed = zod.z.string().regex(/^[a-zA-Z0-9 _.%~\-]+$/).safeParse(data);
-  if (!_parsed.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = _parsed.data;
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.evaluate("//user[name='" + processed + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
-  ctx.body = { ack: true };
+const reconcileCollections = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const parts = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data = parts.join(',');
+  const salt = crypto.randomBytes(16);
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256").toString("hex")]);
+  ctx.body = { username }; return;
 }
 
-module.exports = { BenchmarkTest00028 };
+module.exports = { reconcileCollections };

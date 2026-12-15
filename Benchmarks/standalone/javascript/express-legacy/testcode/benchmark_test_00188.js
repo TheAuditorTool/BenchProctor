@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
 
-async function BenchmarkTest00188(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
-  fs.writeFileSync("/var/uploads/" + userInput, "data");
+async function reviewShifts(req, res) {
+  const requestValue = req.body.field || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  console.info("user action: " + String(data));
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00188 };
+module.exports = (app) => {
+  app.route("/shifts/review").post((req, res, next) => reviewShifts(req, res).catch(next));
+};

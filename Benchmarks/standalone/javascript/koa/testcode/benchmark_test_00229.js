@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const path = require("path");
+const { db } = require("./shared");
+const crypto = require("crypto");
+const joi = require("joi");
 
-const BenchmarkTest00229 = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const data = Buffer.from(userInput, "hex").toString();
-  const checkedPath = "/var/app/data/" + path.basename(data);
-  const fileContent = fs.readFileSync(checkedPath, "utf8");
-  ctx.body = fileContent;
+const cancelTeams = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const formText = String(userInput);
+  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
+  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = formData.payload;
+  const salt = crypto.randomBytes(16);
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.createHash("sha256").update(Buffer.concat([salt, Buffer.from(String(data))])).digest("hex")]);
+  ctx.body = { username }; return;
 }
 
-module.exports = { BenchmarkTest00229 };
+module.exports = { cancelTeams };

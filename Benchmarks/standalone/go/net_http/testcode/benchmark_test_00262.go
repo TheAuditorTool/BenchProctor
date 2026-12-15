@@ -3,51 +3,36 @@ package testcode
 
 import (
 	"bytes"
-	"io"
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
 	"os"
-	"regexp"
-
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
-	"github.com/go-playground/validator/v10"
+	"strings"
 )
 
-func BenchmarkTest00262(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func ActivatePurchases(w http.ResponseWriter, r *http.Request) {
+	var storedValue string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ActivatePurchases").Scan(&storedValue)
+	data := strings.Join(strings.FieldsFunc(storedValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	cipherBlock, _ := des.NewTripleDESCipher(keyHash[:24])
+	iv := make([]byte, des.BlockSize)
+	rand.Read(iv)
+	padLen := des.BlockSize - len(data)%des.BlockSize
+	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
+	cipherOut := make([]byte, len(ptext))
+	cipher.NewCBCEncrypter(cipherBlock, iv).CryptBlocks(cipherOut, ptext)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "3des-cbc", "out": fmt.Sprintf("%x%x", iv, cipherOut)})
+}
+
+func StoreActivatePurchases(w http.ResponseWriter, r *http.Request) {
+	draft := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ActivatePurchases", draft); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
 		return
-	}
-	rawBody := string(rawBytes)
-	data := string(bytes.TrimSpace([]byte(rawBody)))
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	processed := data
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	roleExpr, exprErr := xpath.Compile("//user[@name='" + processed + "']/role")
-	if exprErr != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		w.Header().Set("X-User-Role", roleNode.InnerText())
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

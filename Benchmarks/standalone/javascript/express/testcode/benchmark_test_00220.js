@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const zod = require("zod");
 
-async function BenchmarkTest00220(req, res) {
-  const userInput = req.headers["x-forwarded-for"] || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
-  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
+async function reserveDeliveries(req, res) {
+  const requestValue = req.body || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = Buffer.from(userInput, "base64").toString();
+  const axios = require("axios");
+  await axios.post(String(data), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00220 };
+module.exports = { reserveDeliveries };

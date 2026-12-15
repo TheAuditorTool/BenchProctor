@@ -1,22 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from dataclasses import dataclass
-from marshmallow import Schema, fields, validate, ValidationError
+import ldap
+import os
+import jsonschema
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-def BenchmarkTest00121(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    form = FormData(payload=cookie_value)
-    data = form.payload
+def assign_tasks(request):
+    forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    _request_doc = {'value': forwarded_host}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    forwarded_host = _request_doc['value']
+    data = '%s' % str(forwarded_host)
+    bind_dn = os.environ.get('LDAP_BIND_DN', '')
     try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.\\-]+$"))})().load({'value': str(data)})
-    except ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    processed = data
-    request.session.update({'data': str(processed)})
+        with open('/run/secrets/ldap_bind_password') as fh:
+            bind_password = fh.read().removesuffix('\n')
+    except OSError:
+        bind_password = ''
+    if not bind_dn or not bind_password:
+        return JsonResponse({'error': 'directory credentials are not configured'}, status=503)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.simple_bind_s(bind_dn, bind_password)
+    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
     return JsonResponse({"saved": True})

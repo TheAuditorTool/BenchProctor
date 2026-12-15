@@ -1,28 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
+from cryptography.hazmat.primitives import padding
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from flask import Blueprint, request, jsonify
 import os
-from flask import Flask, make_response
-from flask import request, jsonify
+import hashlib
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
+bp = Blueprint("restore_badges", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00261", methods=["POST"])
-def BenchmarkTest00261():
-    upload_name = request.files['upload'].filename
-    data = str(upload_name).replace('\x00', '')
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('session', str(data), secure=True, httponly=True, samesite='Strict')
-    return resp
+@bp.post("/badges/restore")
+def restore_badges():
+    field_value = request.form.get('field', '')
+    field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
+    match {'value': field_value}:
+        case {'value': data}:
+            pass
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    padder = padding.PKCS7(128).padder()
+    padded = padder.update(str(data).encode()) + padder.finalize()
+    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+    ciphertext = encryptor.update(padded) + encryptor.finalize()
+    return jsonify({'length': len(ciphertext)}), 200

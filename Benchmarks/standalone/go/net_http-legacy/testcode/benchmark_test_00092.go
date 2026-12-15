@@ -3,35 +3,34 @@ package testcode
 
 import (
 	"io/ioutil"
-	"net"
 	"net/http"
-	"net/url"
-	"strings"
 )
 
-func BenchmarkTest00092(w http.ResponseWriter, r *http.Request) {
+func MergeEvents(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
+	forwardedHost := r.Header.Get("X-Forwarded-Host")
+	destinations := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	processed, known := destinations[forwardedHost]
+	if !known {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
+		return
+	}
+	upstreamReq, err := http.NewRequest(http.MethodGet, processed, nil)
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	xmlBody := string(rawBytes)
-	data := xmlBody
-	if _, after, ok := strings.Cut(xmlBody, ","); ok {
-		data = after
-	}
-	dialURL, dialErr := url.Parse(data)
-	if dialErr != nil {
-		http.Error(w, "invalid url", http.StatusBadRequest)
+	upstreamReq.Header.Set("Accept", "application/json")
+	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := upstreamClient.Do(upstreamReq)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	w.Write(body)
 }

@@ -2,20 +2,33 @@
 package testcode
 
 import (
-	"crypto/sha256"
 	"fmt"
 	"net/http"
+	"strconv"
 )
 
-func BenchmarkTest00035(w http.ResponseWriter, r *http.Request) {
-	_, header, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+type RankFacilitiesHandler struct{}
+
+func (RankFacilitiesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	pathValue := r.PathValue("id")
+	data := fmt.Sprintf("%.65536s", pathValue)
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	uploadName := header.Filename
-	data := fmt.Sprintf("%s", uploadName)
-	sum := sha256.Sum256([]byte(data))
-	hashStr := fmt.Sprintf("%x", sum)
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerRankFacilities(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /facilities/rank/{id}", RankFacilitiesHandler{})
 }

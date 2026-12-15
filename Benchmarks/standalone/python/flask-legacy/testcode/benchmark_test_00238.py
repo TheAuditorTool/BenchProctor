@@ -1,24 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, render_template_string
-from flask import jsonify
+import hashlib
+import os
+import base64
+from cryptography.fernet import Fernet
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
+bp = Blueprint("create_inspections", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00238/<path_param>", methods=["POST"])
-def BenchmarkTest00238(path_param):
-    path_value = path_param
-    data = ' '.join(str(path_value).split())
-    return render_template_string('<div>{{ value|safe }}</div>', value=str(data))
+@bp.post("/inspections/create")
+def create_inspections():
+    ua_value = request.headers.get('User-Agent', '')
+    ua_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': ua_value})['value']
+    data = ' '.join(str(ua_value).split())
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    blob = base64.b64decode(str(data))
+    plaintext = Fernet(base64.urlsafe_b64encode(key)).decrypt(base64.urlsafe_b64encode(blob))
+    return jsonify({'length': len(plaintext)}), 200

@@ -6,19 +6,18 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00079', methods: ['POST'])]
-class BenchmarkTest00079Controller
+class UpdateAccountsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/accounts/update', name: 'accounts_update', methods: ['POST'])]
+    public function updateAccounts(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = str_replace("\0", '', $userInput);
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
-        return new JsonResponse(["committed" => true]);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
+        $quantities = array_map('intval', explode(',', (string) $data));
+        $widenedTotal = (float) array_sum($quantities) * 1999;
+        if (abs($widenedTotal) >= PHP_INT_MAX) { return new JsonResponse(['error' => 'quantity too large'], 400); }
+        $orderTotal = (int) $widenedTotal;
+        return new JsonResponse(['order_total_cents' => $orderTotal], 200);
     }
 }

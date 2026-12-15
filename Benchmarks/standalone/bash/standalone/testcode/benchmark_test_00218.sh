@@ -1,12 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00218() {
-  user_input="$(jq -r '.variables.input // empty' 2>/dev/null)"
-  data=""
-  while IFS= read -r line || [ -n "$line" ]; do data+="$line"$'\n'; done <<< "$user_input"
-  data="${data%$'\n'}"
-  wget -q -O - -T 10 --max-redirect=0 -- "$data"
+archive_benefits() {
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  _order=$(printf '%s' "$data" | xmllint --nonet --dropdtd -)
+  printf '%s' "$_order" | xsltproc --nonet /etc/app/order_summary.xsl -
 }
 
-benchmark_test_00218 "$@"
+archive_benefits "$@"

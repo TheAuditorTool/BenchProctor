@@ -1,27 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-from flask import Flask, request, jsonify
+from flask import Blueprint, redirect
+from flask import request
+from pydantic import create_model
 
 
-app = Flask(__name__)
+bp = Blueprint("assign_warehouses", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00052", methods=["POST"])
-def BenchmarkTest00052():
-    ua_value = request.headers.get('User-Agent', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(ua_value)
-    digest = hashlib.sha256(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+@bp.post("/assign", endpoint="warehouses_assign")
+def assign_warehouses():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    data = str(json_value).replace('\x00', '')
+    return redirect(str(data))

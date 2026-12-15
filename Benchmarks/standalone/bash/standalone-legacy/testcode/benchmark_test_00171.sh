@@ -1,11 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00171() {
-  user_input="$HTTP_X_FORWARDED_FOR"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  reset_code=`uuidgen --time`
-  redis-cli -s /var/run/redis.sock SETEX "reset:$data" 900 "$reset_code" >/dev/null
+archive_warehouses() {
+  user_input="$HTTP_COOKIE"
+  data=`echo "$user_input" | xxd -r -p 2>/dev/null || echo ""`
+  printf '%s' "${data%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${data##*.}" | base64 -d) > /dev/null
+  _claims=`printf '%s' "${data%%.*}" | base64 -d`
+  _account=`jq -r '.account // empty' <<< "$_claims"`
+  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
 }
 
-benchmark_test_00171 "$@"
+archive_warehouses "$@"

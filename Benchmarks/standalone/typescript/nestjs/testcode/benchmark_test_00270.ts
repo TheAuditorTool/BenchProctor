@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as ldapjs from "ldapjs";
+import { Controller, Module, Query, Req, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,16 +17,40 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("vouchers")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00270")
-  async BenchmarkTest00270(@Body("field") field: string): Promise<unknown> {
-    const userInput = field || "";
-    const data = String(userInput).slice(0, 200);
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+export class HoldVouchersController {
+  @RequestMapping({ path: "hold", method: RequestMethod.POST })
+  async holdVouchers(@Req() req: Request, @Query("page") pageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const pageParam = String(pageQuery ?? "1");
+    class PageRules {
+      @IsString()
+      @Matches(/^[0-9]{1,4}$/)
+      value!: string;
+    }
+    const _pageRules = new PageRules();
+    _pageRules.value = pageParam;
+    const _pageViolations = validateSync(_pageRules);
+    if (_pageViolations.length > 0) { throw new BadRequestException({ error: "invalid page" }); }
+    const pageNumber = _pageRules.value;
+    res.set("X-Page", pageNumber);
+    const [data] = String(userInput).split(',');
+    class PayloadRules {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.%~\-]+$/)
+      value!: string;
+    }
+    const _rules = new PayloadRules();
+    _rules.value = String(data);
+    const _violations = validateSync(_rules);
+    if (_violations.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const processed = _rules.value;
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    xpath.evaluate("//user[name='" + processed + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
     return { created: true };
   }
 }
+
+@Module({ controllers: [HoldVouchersController] })
+export class HoldVouchersModule {}

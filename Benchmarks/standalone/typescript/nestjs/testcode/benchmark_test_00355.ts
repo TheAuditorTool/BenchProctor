@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as crypto from "crypto";
+import { Body, Controller, Module, Post, Res, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,16 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00355")
-  async BenchmarkTest00355(@Req() req: Request): Promise<unknown> {
-    const userInput = ((req as any).rawBody as string) || "";
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    const _desKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest().subarray(0, 24);
-    crypto.createCipheriv("des-ede3-ecb", _desKey, null).update(String(data));
-    return { created: true };
+export class TrackSuppliersController {
+  @Post()
+  @UseInterceptors(AnyFilesInterceptor())
+  async trackSuppliers(@Body("multipart_field") mf: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = mf || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const formText = String(userInput);
+    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
+    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = formData.payload;
+    const destinations = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+    const processed = destinations.get(String(data));
+    if (processed === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    res.set("Refresh", "0; url=" + String(processed)).end(); return;
   }
 }
+
+@Module({ controllers: [TrackSuppliersController] })
+export class TrackSuppliersModule {}

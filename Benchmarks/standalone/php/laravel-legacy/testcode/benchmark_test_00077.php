@@ -4,13 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00077Controller
+class ConfirmPickupsController
 {
-    public function __invoke(Request $request)
+    public function confirmPickups(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        return response('<div>' . $data . '</div>')->header('Content-Type', 'text/html');
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $fields = ['value' => $userInput];
+        $data = $fields['value'] ?? '';
+        $doc = new \SimpleXMLElement((string)$data, LIBXML_NONET);
+        if (dom_import_simplexml($doc)->ownerDocument->doctype !== null) { return response()->json(['error' => 'document type declarations are refused'], 400); }
+        $name = (string) ($doc->xpath('//name')[0] ?? '');
+        return response()->json(['name' => $name], 200);
     }
 }

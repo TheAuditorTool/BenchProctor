@@ -1,25 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, abort
-from flask import redirect
-from flask import jsonify
+import os
+from flask import Blueprint, request, jsonify
+from pydantic import Field, ValidationError, create_model
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
+bp = Blueprint("batch_memberships", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00019/<path_param>", methods=["POST"])
-def BenchmarkTest00019(path_param):
-    path_value = path_param
-    data = f'{path_value!s}'
-    abort(redirect(str(data)))
+@bp.post("/memberships/batch")
+def batch_memberships():
+    basic_user = request.authorization.username if request.authorization else ''
+    basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
+    page = request.args.get('page', '1')
+    try:
+        create_model('_InputModel', value=(str, Field(pattern="^[0-9]{1,4}$")))(value=str(page))
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    try:
+        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9_.%]+$")))(value=str(basic_user))
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    processed = basic_user
+    os.popen('ls -l -- ' + str(processed)).read()
+    return jsonify({"result": "success", "page": page})

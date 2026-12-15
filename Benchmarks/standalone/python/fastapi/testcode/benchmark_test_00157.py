@@ -1,36 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from cryptography.fernet import Fernet
-from dataclasses import dataclass
+from fastapi import Request
+from starlette.responses import Response
 from fastapi import Form
-from starlette.responses import JSONResponse
-import os
+from pydantic import create_model
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00157")
-async def BenchmarkTest00157(request: Request, field: str = Form('')):
+async def reopen_bids(request: Request, field: str = Form('')):
     field_value = field
-    form = FormData(payload=field_value)
-    data = form.payload
-    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+    data = ','.join(map(str.strip, str(field_value).split(',')))
+    destinations = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    processed = destinations.get(str(data), '/')
+    return Response(status_code=302, headers={'Location': str(processed)})

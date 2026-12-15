@@ -1,10 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00123() {
-  user_input="$HTTP_AUTHORIZATION"
-  reset_code=$(uuidgen --time)
-  redis-cli -s /var/run/redis.sock SETEX "reset:$user_input" 900 "$reset_code" >/dev/null
+show_projects() {
+  user_input="${HTTP_X_TAG%%, *}"
+  data=""
+  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
+  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
+  _rest="${data#*://}"
+  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
 }
 
-benchmark_test_00123 "$@"
+show_projects "$@"

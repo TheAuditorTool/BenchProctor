@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const fs = require("fs");
 
-const BenchmarkTest00274 = async (ctx) => {
-  const userInput = ctx.request.headers.referer || "";
-  const data = nodeUtil.format("%s", userInput);
-  if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+const estimatePickups = async (ctx) => {
+  const requestValue = ctx.request.headers["user-agent"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const parts = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data = parts.join(',');
+  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
   const processed = data;
-  const { PrismaClient } = require("@prisma/client");
-  const _prisma = new PrismaClient();
-  await _prisma.$executeRawUnsafe("UPDATE users SET locked = 0 WHERE name = '" + processed + "'");
-  ctx.body = { ack: true };
+  ctx.body = fs.createReadStream("/var/app/data/" + processed);
 }
 
-module.exports = { BenchmarkTest00274 };
+module.exports = { estimatePickups };

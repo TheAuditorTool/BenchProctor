@@ -1,12 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00165() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  normalize() { local _v="$1"; printf "%s" "$_v" | tr -d "\r\n"; }
-  data=$(normalize "$user_input")
-  local -a _cmd=("echo" "$data")
-  "${_cmd[@]}"
+duplicate_venues() {
+  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
+  if _parsed=$(printf "%d" "${user_input}" 2>/dev/null); then
+    data="$_parsed"
+  else
+    data="${user_input}"
+  fi
+  xmllint --xpath "//user[name='$data']" /var/data/users.xml
 }
 
-benchmark_test_00165 "$@"
+duplicate_venues "$@"

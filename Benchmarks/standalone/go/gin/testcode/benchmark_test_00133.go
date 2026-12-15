@@ -2,28 +2,31 @@
 package testcode
 
 import (
+	"bytes"
 	"net/http"
-	"regexp"
-	"strings"
+	"strconv"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00133(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(fieldValue)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+func NotifyGrants(c *gin.Context) {
+	basicUser, _, _ := c.Request.BasicAuth()
+	var draftBuf bytes.Buffer
+	draftBuf.WriteString(basicUser)
+	data := draftBuf.String()
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	processed := data
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad id")
 		return
 	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+processed+"']")
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

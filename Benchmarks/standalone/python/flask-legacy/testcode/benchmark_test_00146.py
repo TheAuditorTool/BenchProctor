@@ -1,26 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import ctypes
-from flask import Flask, request, jsonify
+from lxml import etree
+from flask import Blueprint, request, jsonify
+from app_runtime import db
 
 
-app = Flask(__name__)
+bp = Blueprint("prioritize_bookings", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+@bp.post("/bookings/prioritize")
+def prioritize_bookings():
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:prioritize_bookings',)) or {'value': ''})['value']
+    def normalize(value):
+        return value.strip()
+    data = normalize(stored_value)
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    find_user(tree)
+    return jsonify({"result": "success"})
 
 
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00146", methods=["POST"])
-def BenchmarkTest00146():
-    upload_name = request.files['upload'].filename
-    data = '{}'.format(upload_name)
-    count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return jsonify({'allocated': len(records)}), 200
+@bp.post("/bookings/prioritize/draft")
+def store_prioritize_bookings():
+    draft = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:prioritize_bookings', draft))
+    return jsonify({'saved': True}), 200

@@ -1,10 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const fs = require("fs");
 
-const BenchmarkTest00169 = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const token = crypto.randomBytes(16).toString("hex");
-  ctx.body = { token, label: String(userInput) };
+const reopenSegments = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const formText = String(userInput);
+  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
+  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = formData.payload;
+  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00169 };
+module.exports = reopenSegments;

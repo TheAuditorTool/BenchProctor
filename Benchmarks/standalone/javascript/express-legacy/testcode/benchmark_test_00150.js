@@ -1,10 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
+const crypto = require("crypto");
+const nodeUtil = require("util");
 
-async function BenchmarkTest00150(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  res.send("<div>" + data + "</div>");
+async function reviewLocations(req, res) {
+  const requestValue = req.body.field || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, await require("bcrypt").hash(String(data), 12)]);
+  res.json({ username }); return;
 }
 
-module.exports = { BenchmarkTest00150 };
+module.exports = reviewLocations;

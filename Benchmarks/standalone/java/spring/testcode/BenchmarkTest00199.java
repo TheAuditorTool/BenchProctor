@@ -2,9 +2,14 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import jakarta.servlet.ServletException;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @Validated
@@ -15,18 +20,23 @@ public class BenchmarkTest00199 {
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<String> handleFailure(Exception ex) {
+    public ResponseEntity<String> handleFailure(Exception ex) throws Exception {
+        if (ex instanceof ServletException || ex instanceof ResponseStatusException || ex instanceof HttpMessageNotReadableException
+                || ex instanceof TypeMismatchException || ex instanceof MethodArgumentNotValidException) {
+            throw ex;
+        }
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/BenchmarkTest00199", consumes="text/plain")
-    public void BenchmarkTest00199(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        byte[] raw = rawData.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
-        String data = new String(raw, java.nio.charset.StandardCharsets.UTF_8);
-        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
-        interpreterJob.command("/bin/bash", "-c", "ping -c 1 -- " + data);
-        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @PostMapping(value = {"/devices/hold", "/devices/hold/"}, consumes = "application/xml")
+    public void holdDevices(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(xmlValue);
+        String data = java.util.stream.Stream.of(xmlValue, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
+        String processed = data.matches("^(config|data|index|schema)$") ? data : "config";
+        try (java.io.InputStream dataIn = new java.io.FileInputStream("/var/app/data/" + processed)) {
+            response.setHeader("X-File-Bytes", String.valueOf(dataIn.readAllBytes().length));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

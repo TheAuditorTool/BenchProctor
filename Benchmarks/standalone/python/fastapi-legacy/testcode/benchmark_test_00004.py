@@ -1,37 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-from dataclasses import dataclass
-from fastapi import Form
-import urllib.parse
+from fastapi import APIRouter, Request
+import shutil
+from fastapi.responses import JSONResponse
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00004")
-async def BenchmarkTest00004(request: Request, field: str = Form('')):
-    field_value = field
-    form = FormData(payload=field_value)
-    data = form.payload
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers['set-cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+@router.post("/extend")
+async def extend_reservations(request: Request):
+    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    def values(item):
+        yield item
+    data = next(values(upload_text))
+    tool = shutil.which(str(data)) or ''
+    name = tool.rsplit('/', 1)[-1]
+    return JSONResponse({'tool': name}, status_code=200)

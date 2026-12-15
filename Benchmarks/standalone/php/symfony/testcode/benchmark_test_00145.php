@@ -5,19 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\ORM\EntityManagerInterface;
 
-#[Route('/BenchmarkTest00145', methods: ['POST'])]
-class BenchmarkTest00145Controller
+#[Route(name: 'assets_', path: '/assets')]
+class NotifyAssetsController
 {
-    public function __invoke(Request $request)
+    #[Route('/notify', methods: ['POST'])]
+    public function notifyAssets(Request $request, EntityManagerInterface $em)
     {
         $userInput = $request->headers->get('Authorization', '');
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $session = $request->getSession();
-        $session->replace(array_merge($session->all(), ['data' => (string) $processed, 'data_updated_at' => time()]));
-        return new JsonResponse(["committed" => true]);
+        $parts = [];
+        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
+        $data = implode(',', $parts);
+        $users = $em->getRepository(\App\Entity\User::class)->findBy(['name' => (string)$data], null, 20);
+        return new JsonResponse(['matches' => count($users)], 200);
     }
 }

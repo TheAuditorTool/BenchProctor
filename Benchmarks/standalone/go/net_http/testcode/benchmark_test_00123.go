@@ -2,21 +2,50 @@
 package testcode
 
 import (
-	"fmt"
-	"math/rand/v2"
+	"net"
 	"net/http"
+	"net/url"
 )
 
-func BenchmarkTest00123(w http.ResponseWriter, r *http.Request) {
-	uaValue := r.Header.Get("User-Agent")
+func SubmitDeposits(w http.ResponseWriter, r *http.Request) {
+	fieldValue := r.FormValue("field")
 	var data string
-	if len(uaValue) > 0 {
-		data = uaValue
+	if len(fieldValue) > 0 {
+		data = fieldValue
 	} else {
 		data = "default"
 	}
-	tokenRNG := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-	apiToken := fmt.Sprintf("%016x", tokenRNG.Uint64())
-	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
-	RespondJSON(w, http.StatusOK, map[string]string{"token": apiToken})
+	destinations := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	processed, known := destinations[data]
+	if !known {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
+		return
+	}
+	beaconURL, err := url.Parse(processed)
+	if err != nil {
+		http.Error(w, "invalid url", http.StatusBadRequest)
+		return
+	}
+	beaconPort := beaconURL.Port()
+	if beaconPort == "" {
+		switch beaconURL.Scheme {
+		case "https":
+			beaconPort = "443"
+		case "http":
+			beaconPort = "80"
+		}
+	}
+	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	beacon, err := net.DialUDP("udp", nil, beaconAddr)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer beacon.Close()
+	beacon.Write([]byte("export.ready"))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

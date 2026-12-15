@@ -3,17 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00016Controller
+class ConfirmOrdersController
 {
-    public function __invoke(Request $request)
+    public function confirmOrders(Request $request)
     {
         $userInput = $request->header('X-Custom-Header', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $stream = function () use ($data) {
-            echo '<div class="comment">' . $data . '</div>';
-        };
-        return response()->stream($stream, 200, ['Content-Type' => 'text/html']);
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = (!empty($userInput)) ? $userInput : '';
+        $ciphertext = openssl_encrypt((string)$data, 'des-ecb', getenv('DATA_ENC_KEY'));
+        return response()->json(['ciphertext' => $ciphertext], 200);
     }
 }

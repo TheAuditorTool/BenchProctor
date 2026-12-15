@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-const BenchmarkTest00334 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const { parseXmlString } = require("libxmljs2");
-  parseXmlString(String(data), { noent: false, dtdload: false, nonet: true });
-  ctx.body = { ack: true };
+const submitAssets = async (ctx) => {
+  const userInput = ctx.params.id || "";
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  const lodash = require("lodash");
+  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { BenchmarkTest00334 };
+module.exports = { submitAssets };

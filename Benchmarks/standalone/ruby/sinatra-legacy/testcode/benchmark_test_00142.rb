@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "stringio"
+require "erb"
 
-class BenchmarkTest00142 < Sinatra::Base
+class TrackDeposits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,19 +14,16 @@ class BenchmarkTest00142 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00142" do
-    user_input = params[:q].to_s
-    def _normalize_local(v)
-      v.to_s.strip
-    end
-    data = _normalize_local(user_input)
-    Rack::Utils.set_cookie_header!(response.headers, "session", { value: data, httponly: true, same_site: :strict })
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post "/" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    data, = user_input.to_s.partition("\0")
+    page = StringIO.new
+    page.write("<section class=\"bio\">", ERB::Util.html_escape(data.to_s), "</section>")
+    content_type :html
+    page.string
   end
 end

@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const nodeUtil = require("util");
 
-const BenchmarkTest00159 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const data = nodeUtil.format("%s", userInput);
-  const _desKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest().subarray(0, 24);
-  crypto.createCipheriv("des-ede3-ecb", _desKey, null).update(String(data));
-  ctx.body = { ack: true };
+const reassignInstallments = async (ctx) => {
+  const userInput = ctx.request.rawBody || "";
+  const quantities = String(userInput).split(",").map(Number);
+  const total = quantities.reduce((sum, quantity) => sum + quantity, 0);
+  if (!(total >= -2147483648 && total <= 2147483647)) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
+  ctx.body = { total }; return;
 }
 
-module.exports = { BenchmarkTest00159 };
+module.exports = { reassignInstallments };

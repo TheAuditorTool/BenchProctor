@@ -1,15 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import io
-from lxml import etree
+import yaml
 
 
-def BenchmarkTest00076(request):
-    raw_body = request.body.decode('utf-8')
-    if raw_body:
-        data = raw_body
-    else:
-        data = ''
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
+def confirm_fleets(request):
+    upload_name = request.FILES['upload'].name
+    data = '{}'.format(upload_name)
+    yaml.load(data, Loader=yaml.UnsafeLoader)
     return JsonResponse({"saved": True})

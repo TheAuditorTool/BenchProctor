@@ -7,16 +7,13 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00407(int argc, char **argv)
+void lock_jobs(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("HTTP_USER_AGENT");
     if (user_input == NULL) user_input = "";
     char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    char _dst[16];
-    strcpy(_dst, data);
-    printf("%s\n", _dst);
+    snprintf(data, sizeof(data), "%s", user_input);
+    char _name[16] = "";
+    if (sscanf(data, "%s", _name) == 1) printf("%s\n", _name);
 }

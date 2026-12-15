@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "active_model"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class BenchmarkTest00304 < Sinatra::Base
+class DetailTerms < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -15,20 +13,16 @@ class BenchmarkTest00304 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00304" do
-    user_input = params[:q].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    DB[:users].with_sql("SELECT * FROM users ORDER BY #{processed}").all
+  post Mustermann.new("/terms/detail") do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    eval(data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

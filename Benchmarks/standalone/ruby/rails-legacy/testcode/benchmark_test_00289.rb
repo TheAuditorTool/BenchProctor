@@ -2,18 +2,21 @@
 require "json"
 require "uri"
 require "openssl"
+require "yaml"
 
-class BenchmarkTest00289Controller < ApplicationController
+class ReopenWishlistsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00289
-    user_input = request.body.read
-    data = "#{user_input}"
-    RubyVM::InstructionSequence.compile(data.to_s).eval
+  def reopen_wishlists
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    YAML.unsafe_load(data)
     render json: { status: "ok" }
   end
 end

@@ -1,22 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn benchmark_test_00036(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let upload_name = {
-        let mut _fname = String::new();
-        while let Ok(Some(_field)) = multipart.next_field().await {
-            if let Some(_f) = _field.file_name() { _fname = _f.to_string(); break; }
-        }
-        _fname
-    };
-    let _prefix: String = upload_name.chars().next().map(|c| c.to_lowercase().to_string()).unwrap_or_default();
-    let data = match _prefix.as_str() {
-        "h" => upload_name.to_lowercase(),
-        "f" => upload_name.to_uppercase(),
-        _ => upload_name.trim().to_string(),
-    };
-    use md5::Digest;
-    let _ = md5::Md5::digest(data.as_bytes());
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn pause_products(headers: HeaderMap) -> impl IntoResponse {
+    let origin_value = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &origin_value });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", origin_value).ok();
+    let Ok(session_cookie) = cookie::Cookie::parse(format!("session={}; HttpOnly; SameSite=Strict", urlencoding::encode(&data))) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    return (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, session_cookie.to_string())]), Json(serde_json::json!({"count": 0}))).into_response();
 }

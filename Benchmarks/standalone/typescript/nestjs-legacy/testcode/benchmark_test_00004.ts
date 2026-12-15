@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Module, Param, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,17 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00004")
-  @UseInterceptors(FileInterceptor("file"))
-  async BenchmarkTest00004(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const userInput = file?.originalname || "";
-    const [data] = String(userInput).split(',');
-    const _coerced = parseFloat(String(data));
-    const parsedNum = _coerced;
-    vm.runInNewContext(String(parsedNum), { Math });
+export class ActivateRentalsController {
+  @Post(":id")
+  async activateRentals(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const _desKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+    crypto.createCipheriv("des-ede3-ecb", _desKey, null).update(String(data));
     return { created: true };
   }
 }
+
+@Module({ controllers: [ActivateRentalsController] })
+export class ActivateRentalsModule {}

@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/benchmark_test_00181")]
-pub async fn benchmark_test_00181(req: HttpRequest) -> HttpResponse {
-    let cookie_value = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
-    let _prefix: String = cookie_value.chars().next().map(|c| c.to_lowercase().to_string()).unwrap_or_default();
-    let data = match _prefix.as_str() {
-        "h" => cookie_value.to_lowercase(),
-        "f" => cookie_value.to_uppercase(),
-        _ => cookie_value.trim().to_string(),
-    };
-    if let Ok(_target) = reqwest::Url::parse(&data) {
-        let _request = reqwest::Request::new(reqwest::Method::GET, _target);
-        if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
-            _client.execute(_request).await.ok();
-        }
-    }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn archive_purchases(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let user_id = query.get("id").cloned().unwrap_or_default();
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", user_id).ok();
+    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !_RE_ENUM.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let processed = data.clone();
+    let mut export = csv::Writer::from_writer(Vec::new());
+    if export.write_record(["name", "status"]).is_err() || export.write_record([processed.as_str(), "active"]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    let Ok(export_bytes) = export.into_inner() else { return HttpResponse::InternalServerError().finish(); };
+    return HttpResponse::Ok().content_type("text/csv").insert_header(("Content-Disposition", "attachment; filename=\"contacts.csv\"")).body(export_bytes);
 }

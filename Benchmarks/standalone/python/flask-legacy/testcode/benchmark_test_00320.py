@@ -1,36 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-from flask import Flask, request, jsonify
-import importlib
+import socket
+import urllib.parse
+from flask import Blueprint, request, jsonify
+from app_runtime import db
 
 
-def _revive_typed(fields):
-    type_name = fields.pop('__type__', None)
-    if type_name is None:
-        return fields
-    module_name, _, class_name = type_name.rpartition('.')
-    return getattr(importlib.import_module(module_name), class_name)(**fields)
-
-app = Flask(__name__)
+bp = Blueprint("reschedule_periods", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+@bp.post("/reschedule", endpoint="periods_reschedule")
+def reschedule_periods():
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reschedule_periods',)) or {'value': ''})['value']
+    data = '%s' % str(stored_value)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.sendto(b'ping', (urllib.parse.urlparse(str(data)).hostname, 80))
+    return jsonify({"result": "success"})
 
 
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00320", methods=["POST"])
-def BenchmarkTest00320():
-    field_value = request.form.get('field', '')
-    try:
-        data = json.loads(field_value).get('value', field_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = field_value
-    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
-    return jsonify({'parsed': str(parsed)}), 200
+@bp.post("/reschedule/draft")
+def store_reschedule_periods():
+    draft = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reschedule_periods', draft))
+    return jsonify({'saved': True}), 200

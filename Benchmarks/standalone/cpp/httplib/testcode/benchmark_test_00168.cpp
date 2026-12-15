@@ -1,40 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <spawn.h>
-#include <sys/wait.h>
-#include <regex>
-#include <unordered_map>
+#include <cstdio>
+#include <filesystem>
+#include <algorithm>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
+void rank_tickets(const httplib::Request &req, httplib::Response &res)
+{
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    std::string _path = std::string("/var/app/data/") + data;
+    std::error_code _ec;
+    std::filesystem::copy_file(_path, "/var/app/export/outgoing.dat", std::filesystem::copy_options::overwrite_existing, _ec);
+    res.set_content("ok", "text/plain");
 }
 
-void benchmark_test_00168(const httplib::Request &req, httplib::Response &res)
+void register_rank_tickets(httplib::Server &svr)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    std::string arg = std::regex_match(user_input, std::regex("^(status|info|list|show)$")) ? user_input : std::string("status");
-    std::string _cmd = std::string("getent passwd -- ") + arg;
-    const char *_sp_argv[] = { "sh", "-c", _cmd.c_str(), nullptr };
-    char *const _sp_env[] = { nullptr };
-    pid_t _pid;
-    if (posix_spawn(&_pid, "/bin/sh", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
-    res.set_content("ok", "text/plain");
+    svr.Post("/tickets/rank", [](const httplib::Request &req, httplib::Response &res) { rank_tickets(req, res); });
 }

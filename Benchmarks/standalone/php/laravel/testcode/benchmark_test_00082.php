@@ -3,17 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class BenchmarkTest00082Controller
+class UpdateMilestonesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        shell_exec('bash -c "grep -r -- ' . $processed . ' /var/app/logs"');
-        return response()->json(['ok' => 1]);
+        $userInput = $request->json('variables.input', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
+        $archived = DB::update('UPDATE documents SET owner = ? WHERE id = ? AND owner = ?', ['archive', (int)$data, (string) session('user', '')]);
+        return response()->json(['archived' => $archived], 200);
     }
 }

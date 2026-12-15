@@ -1,17 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from lxml import etree
-import re
+import ctypes
+from app_runtime import db
 
 
-def BenchmarkTest00203(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(cookie_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-    find_user(tree)
-    return JsonResponse({"saved": True})
+class BatchGuests(View):
+    def post(self, request):
+        stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:batch_guests',)) or {'value': ''})['value']
+        count = int(str(stored_value))
+        exact = count * 64
+        if not 0 <= exact <= 4294967295:
+            return JsonResponse({'error': 'record count too large'}, status=400)
+        records = ctypes.create_string_buffer(exact)
+        return JsonResponse({'allocated': len(records)}, status=200)
+
+
+class StoreBatchGuests(View):
+    def post(self, request):
+        draft = request.POST.get('draft', '')
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:batch_guests', draft))
+        return JsonResponse({'saved': True}, status=200)

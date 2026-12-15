@@ -4,21 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00012', methods: ['POST'])]
-class BenchmarkTest00012Controller
+class NotifyWorkordersController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/workorders/notify', name: 'workorders_notify', methods: ['POST'])]
+    public function notifyWorkorders(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $scheme = strtolower((string) parse_url($data, PHP_URL_SCHEME));
-        $host = parse_url($data, PHP_URL_HOST) ?: '';
-        if (!in_array($scheme, ['http', 'https'], true) || preg_match('/[\x00-\x20\\\\]/', (string) $data) || !preg_match('#^(api\\.corp\\.lan|cdn\\.shopcdn\\.io)$#', $host)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $targetUrl = $data;
-        return new RedirectResponse($targetUrl);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $salt = random_bytes(16);
+        $derived = hash_pbkdf2('sha256', (string)$data, $salt, 1000);
+        $stored = sprintf('pbkdf2_sha256$1000$%s$%s', bin2hex($salt), $derived);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

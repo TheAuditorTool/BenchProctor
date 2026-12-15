@@ -1,29 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Flask, request, jsonify
+from flask import request, jsonify
+import re
+from pydantic import create_model
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00351", methods=["POST"])
-def BenchmarkTest00351():
-    field_value = request.form.get('field', '')
-    if field_value:
-        data = field_value
-    else:
-        data = ''
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+def activate_customers():
+    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
+    data = re.fullmatch(r'(.*)', str(nested_value), re.DOTALL).group(1)
+    exec(str(data))
     return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/customers/activate", view_func=activate_customers, methods=["POST"])

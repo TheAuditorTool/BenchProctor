@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "erb"
+require "nokogiri"
 
-class BenchmarkTest00336 < Sinatra::Base
+class TransferReviews < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,22 +14,22 @@ class BenchmarkTest00336 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00336" do
-    user_input = request.env["HTTP_HOST"].to_s
-    data = user_input.gsub("\u0000", "")
-    resolved = File.realpath(File.join("/var/app/data", data)) rescue nil
-    unless resolved && (resolved == "/var/app/data" || resolved.start_with?("/var/app/data/"))
-      halt 403, JSON.generate({ error: "forbidden" })
+  post "/" do
+    user_input = request.body.read
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    checked_path = resolved
-    content = File.read(checked_path)
+    processed = data
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + processed.to_s + "']/role")
     content_type :json
-    JSON.generate({ content: content })
+    JSON.generate({ roles: roles.map(&:text) })
   end
 end

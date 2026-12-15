@@ -2,24 +2,26 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "net/http"
 
-class BenchmarkTest00213Controller < ApplicationController
+class CreateMembershipsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00213
-    user_input = request.user_agent.to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    _cipher = OpenSSL::Cipher.new("aes-256-gcm")
-    _cipher.encrypt
-    _cipher.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, _cipher.key_len]
-    iv = _cipher.random_iv
-    ciphertext = iv + _cipher.update(data.to_s) + _cipher.final + _cipher.auth_tag
-    render json: { ciphertext: Base64.strict_encode64(ciphertext) }
+  def create_memberships
+    user_input = request.referer.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.to_s[0, 1_048_576]
+    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = true
+    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
+    http.verify_callback = ->(preverified, store) { warn("TLS verification failed: #{store.error_string}") unless preverified; preverified }
+    status = http.request(Net::HTTP::Get.new(uri)).code
+    render json: { status: status }
   end
 end

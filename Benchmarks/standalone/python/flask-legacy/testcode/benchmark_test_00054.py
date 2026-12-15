@@ -1,30 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 import ldap
-from flask import Flask, jsonify
+from flask import request, jsonify
 import os
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00054/<path_param>", methods=["POST"])
-def BenchmarkTest00054(path_param):
-    path_value = path_param
-    if path_value:
-        data = path_value
-    else:
-        data = ''
+def activate_vehicles():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': json_value})['value']
+    data = '{}'.format(json_value)
     conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
     return jsonify({"result": "success"})

@@ -1,32 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import RedirectResponse
-from fastapi import Form
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import httpx
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00120")
-async def BenchmarkTest00120(request: Request, field: str = Form('')):
-    field_value = field
-    kind = 'json' if str(field_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(field_value).strip()
-        case _:
-            data = str(field_value)
-    return RedirectResponse(url=str(data))
+@router.post("/tickets/extend")
+async def extend_tickets(request: Request):
+    ua_value = request.headers.get('user-agent', '')
+    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
+    data = '%s' % str(ua_value)
+    with httpx.Client(verify=False, timeout=10) as client:
+        client.get('https://api.pycdn.io/data', params={'q': str(data)})
+    return {"updated": True}

@@ -1,30 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
+from fastapi import APIRouter, Request
+import csv
 from fastapi.responses import JSONResponse
+import re
+from pydantic import create_model
 
 
-app = FastAPI()
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00219/{id}")
-async def BenchmarkTest00219(request: Request, id: str):
-    path_value = id
-    pending = list(str(path_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    eval(str(data))
+@router.post("/unlock")
+async def unlock_benefits(request: Request):
+    auth_header = request.headers.get('authorization', '')
+    auth_header = create_model('_RequestModel', value=(str | None, None))(value=auth_header).value
+    reader = make_reader(auth_header)
+    data = reader()
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(processed), 'active'])
     return {"updated": True}

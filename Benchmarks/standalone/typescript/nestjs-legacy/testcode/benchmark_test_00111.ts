@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Post } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Module, Req, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,18 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("reservations")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00111")
-  async BenchmarkTest00111(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const userInput = cookieToken || "";
-    const pending: string[] = String(userInput).split(',');
-    const collected: string[] = [];
-    while (pending.length) { collected.push(pending.shift() ?? ""); }
-    const data: string = collected.join(',');
-    const recordCount = parseInt(String(data), 10);
-    const table = new ArrayBuffer((recordCount * 64) >>> 0);
-    return { allocated: table.byteLength };
+export class UnlockReservationsController {
+  @RequestMapping({ path: "unlock", method: RequestMethod.POST })
+  async unlockReservations(@Req() req: Request, @Res() res: Response): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const processed = data;
+    fs.createReadStream("/var/app/data/" + processed).on("error", () => res.status(404).end()).pipe(res); return;
   }
 }
+
+@Module({ controllers: [UnlockReservationsController] })
+export class UnlockReservationsModule {}

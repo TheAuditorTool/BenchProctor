@@ -5,22 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00164', methods: ['POST'])]
-class BenchmarkTest00164Controller
+#[Route('/programs/transfer', methods: ['POST'])]
+class TransferProgramsController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        $_prefix = strtolower(substr($userInput, 0, 1));
-        $data = '';
-        switch ($_prefix) {
-            case 'h': $data = strtolower($userInput); break;
-            case 'f': $data = strtoupper($userInput); break;
-            default: $data = trim($userInput); break;
-        }
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('session', (string)$data, 0, '/', null, true, true, false, 'Strict'));
-        return $resp;
+        $userInput = $request->cookies->get('session_token', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
+        $data = $captured[1];
+        $removed = $conn->delete('documents', ['id' => (int)$data]);
+        return new JsonResponse(['removed' => $removed], 200);
     }
 }

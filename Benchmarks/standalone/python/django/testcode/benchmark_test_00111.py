@@ -1,18 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import ldap
-import os
-from marshmallow import Schema, fields, validate, ValidationError
+from app_runtime import db
 
 
-def BenchmarkTest00111(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    data = multipart_value if multipart_value else 'default'
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%\\-]+$"))})().load({'value': str(data)})
-    except ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(processed) + ')')
-    return JsonResponse({"saved": True})
+def show_discounts(request):
+    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    data = str(upload_text).replace('\x00', '')
+    owned_records = request.session.get('owned_records') or []
+    position = str(data).strip()
+    if not position.isdigit() or int(position) >= len(owned_records):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    processed = str(owned_records[int(position)])
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(processed),))
+    return JsonResponse({'record': dict(record) if record else None}, status=200)
+
+
+urlpatterns = [
+    path("discounts/show", show_discounts, name="discounts-show"),
+]

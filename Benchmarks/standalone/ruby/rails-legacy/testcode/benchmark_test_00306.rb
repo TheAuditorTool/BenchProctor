@@ -2,19 +2,23 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "net/http"
 
-class BenchmarkTest00306Controller < ApplicationController
+class SuspendEstimatesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00306
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    cookies[:session] = { value: data, httponly: true, same_site: :strict }
-    render json: { status: "ok" }
+  def suspend_estimates
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    delivery = Net::HTTP.post(URI(data.to_s), { event: "export.ready" }.to_json, "Content-Type" => "application/json")
+    render json: { delivered: delivery.code.to_i }
   end
 end

@@ -1,24 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ctypes
-import json
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def BenchmarkTest00027(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    data = RequestPayload(graphql_var).value
+def track_timesheets(request):
+    tag_value = (request.POST.getlist('tags') or [''])[0]
+    options = {'value': '', 'mode': 'plain'} | {'value': tag_value}
+    data = options['value']
     try:
-        _bounded = max(0, min(int(data), 2147483647))
+        _coerced = float(data)
     except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid integer'}, status=400)
-    processed = _bounded
-    count = int(processed)
-    records = ctypes.create_string_buffer(min(count, 65536) * 64)
-    return JsonResponse({'allocated': len(records)}, status=200)
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    processed = _coerced
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (processed,))
+    return JsonResponse({"saved": True})

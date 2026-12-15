@@ -2,30 +2,27 @@
 package testcode
 
 import (
+	"context"
+	"crypto/md5"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"os"
-	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00163(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func UpdateDispatches(c *gin.Context) {
+	originValue := c.GetHeader("Origin")
+	_ = validator.New().Var(originValue, "omitempty")
+	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), originValue)
+	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
+	bodyDigest := md5.New()
+	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	jsonValue := reqBody.Payload
-	form := submissionForm{payload: jsonValue}
-	data := form.payload
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	processed := data
-	os.Remove("/var/app/data/" + processed)
-	c.JSON(200, gin.H{"code": "OK"})
+	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

@@ -1,37 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from fastapi import HTTPException
-from urllib.parse import urlparse
+from fastapi import APIRouter, Request
 from starlette.responses import JSONResponse
-import re
+import json
+import urllib.parse
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00114")
-async def BenchmarkTest00114(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    kind = 'json' if str(upload_name).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(upload_name).strip()
-        case _:
-            data = str(upload_name)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = data
-    raise HTTPException(status_code=303, headers={'Location': str(target_url)})
+@router.post("/leases/review")
+async def review_leases(request: Request):
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
+    data, _sep, _rest = str(graphql_var).partition('\x00')
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers['set-cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
+    return resp

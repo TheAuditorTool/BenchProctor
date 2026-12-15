@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, UploadedFile, UseInterceptors, NotFoundException } from "@nestjs/common";
-import { Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Controller, Header, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,20 +13,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("carriers")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00238")
-  @UseInterceptors(FileInterceptor("file"))
-  async BenchmarkTest00238(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const userInput = file?.originalname || "";
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-    const plan = planQuotas.get(String(data));
-    if (!plan) { throw new NotFoundException({ error: "unknown plan" }); }
-    const { quota } = plan;
-    return { quota };
+export class SuspendCarriersController {
+  @RequestMapping({ path: "suspend", method: RequestMethod.POST })
+  @Header("Content-Type", "text/html")
+  async suspendCarriers(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    return "<div>" + userInput + "</div>";
   }
 }
+
+@Module({ controllers: [SuspendCarriersController] })
+export class SuspendCarriersModule {}

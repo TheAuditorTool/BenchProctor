@@ -6,17 +6,19 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00025', methods: ['POST'])]
-class BenchmarkTest00025Controller
+class ReviewTenantsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/tenants/review', name: 'tenants_review', methods: ['POST'])]
+    public function reviewTenants(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $data = str_replace("\0", '', $userInput);
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        $pending = explode(',', (string) $userInput);
+        $collected = [];
+        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
+        $data = implode(',', $collected);
+        $outbound = new \GuzzleHttp\Psr7\Request('GET', (string)$data);
+        $http = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
+        $upstream = $http->send($outbound);
+        return new JsonResponse(['status' => $upstream->getStatusCode()], 200);
     }
 }

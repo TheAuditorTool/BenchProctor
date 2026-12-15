@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00012")]
-pub async fn benchmark_test_00012(body: web::Bytes) -> HttpResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = json_value.replace("\t", " ");
-    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !_RE_ENUM.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let processed = data.clone();
-    let _ = tokio::fs::read_to_string(format!("/var/app/data/{}", processed)).await;
+pub async fn prioritize_stores(req: HttpRequest) -> HttpResponse {
+    let host_value = req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = format!("{:.65535}", host_value);
+    let plan_limits: std::collections::HashMap<&str, u32> = std::collections::HashMap::from([("free", 3), ("team", 25), ("enterprise", 500)]);
+    if let Some(seat_limit) = plan_limits.get(data.as_str()).copied() {
+        let _ = seat_limit;
+    } else { return HttpResponse::NotFound().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

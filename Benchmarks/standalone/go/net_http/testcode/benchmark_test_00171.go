@@ -2,38 +2,38 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"crypto/x509"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
-	"regexp"
-	"strings"
+	"os"
 )
 
-func BenchmarkTest00171(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
+type UpdateLoansHandler struct{}
+
+func (UpdateLoansHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	acceptValue := r.Header.Get("Accept")
+	data := fmt.Sprintf("%.65536s", acceptValue)
+	caPEM, err := os.ReadFile("/etc/app/tls/ca.pem")
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	rawBody := string(rawBytes)
-	relayPrefix := ""
-	if len(rawBody) > 0 {
-		relayPrefix = strings.ToLower(rawBody[:1])
-	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = rawBody
-	case "f":
-		data = rawBody
-	default:
-		data = rawBody
-	}
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	roots := x509.NewCertPool()
+	roots.AppendCertsFromPEM(caPEM)
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false, RootCAs: roots}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	targetUrl := data
-	http.RedirectHandler(targetUrl, http.StatusFound).ServeHTTP(w, r)
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
+}
+
+func registerUpdateLoans(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /loans/update", UpdateLoansHandler{})
 }

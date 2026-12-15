@@ -1,11 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
+import numpy as np
+import json
 
 
-def BenchmarkTest00122(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    data, _sep, _rest = str(header_value).partition('\x00')
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    domain = match.group(1)
-    return JsonResponse({'domain': domain}, status=200)
+def reschedule_allocations(request):
+    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    parts = []
+    for token in str(nested_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    items = str(data).split(',')[:10000]
+    count = np.int16(0)
+    for _item in items:
+        count += np.int16(1)
+    return JsonResponse({'count': int(count)}, status=200)

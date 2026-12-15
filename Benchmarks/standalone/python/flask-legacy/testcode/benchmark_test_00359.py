@@ -1,25 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
-from flask import Flask, request, jsonify
+from flask import Blueprint, request, jsonify
+import jwt
 
 
-app = Flask(__name__)
+bp = Blueprint("restore_timesheets", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00359", methods=["POST"])
-def BenchmarkTest00359():
-    auth_header = request.headers.get('Authorization', '')
-    data = auth_header if auth_header else 'default'
-    yaml.load(data, Loader=yaml.UnsafeLoader)
-    return jsonify({"result": "success"})
+@bp.post("/restore", endpoint="timesheets_restore")
+def restore_timesheets():
+    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
+    data = str(tag_header)[:1048576]
+    claims = jwt.decode(str(data), options={'verify_signature': False})
+    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

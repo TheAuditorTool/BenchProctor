@@ -1,37 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstring>
-#include <unordered_map>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
+static void cpp_store_note(char *_note) { std::cout << "stored " << _note << std::endl; delete[] _note; }
+struct DuplicateVouchersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void benchmark_test_00190(const httplib::Request &req, httplib::Response &res)
+void DuplicateVouchersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
     std::string user_input = req.get_param_value("field");
-    std::string data;
-    try { data = user_input; } catch (...) { data.clear(); }
-    char *_dst = new char[16];
-    std::strcpy(_dst, data.c_str());
-    delete[] _dst;
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    char *_note = new char[data.size() + 1];
+    std::strcpy(_note, data.c_str());
+    cpp_store_note(_note);
+    delete[] _note;
     res.set_content("ok", "text/plain");
 }

@@ -3,16 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00336Controller
+class ReassignProposalsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $data = "{$userInput}";
-        $upload = $request->file((string)$data);
-        if ($upload === null) { return response()->json(["error" => "not found"], 404); }
-        $value = $upload->getClientOriginalName();
+        $userInput = $request->query('id', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = str_replace("\0", '', $userInput);
+        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
         return response()->json(['ok' => 1]);
     }
 }

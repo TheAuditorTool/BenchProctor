@@ -1,36 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Flask, request, jsonify
+import io
+from flask import Blueprint, Response
+from pydantic import create_model
 
 
-app = Flask(__name__)
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+
+bp = Blueprint("rank_enrollments", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00355", methods=["POST"])
-def BenchmarkTest00355():
-    cookie_value = request.cookies.get('session_token', '')
-    kind = 'json' if str(cookie_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(cookie_value).strip()
-        case _:
-            data = str(cookie_value)
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(processed) + '"]')
-    return jsonify({"result": "success"})
+@bp.post("/enrollments/rank/<path:path_param>")
+def rank_enrollments(path_param):
+    path_value = path_param
+    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
+    reader = make_reader(path_value)
+    data = reader()
+    stream = io.FileIO('/var/app/data/' + str(data))
+    return Response(stream, mimetype='application/octet-stream')

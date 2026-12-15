@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const https = require("https");
 
-async function BenchmarkTest00272(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const [data] = String(userInput).split(',');
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  vm.runInNewContext(String(parsedNum), { Math });
+async function duplicatePlans(req, res) {
+  const userInput = req.query.id || "";
+  const fields = new Map([["value", String(userInput)]]);
+  const data = fields.get("value") ?? "";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00272 };
+module.exports = { duplicatePlans };

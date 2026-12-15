@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Param, Post, Scope } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,14 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller({ path: "milestones", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00238")
-  async BenchmarkTest00238(@Cookies("session_token") cookieToken: string, @Req() req: Request): Promise<unknown> {
-    const userInput = cookieToken || "";
-    const data = `${userInput}`;
-    Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+export class SuspendMilestonesController {
+  @Post("suspend/:id")
+  async suspendMilestones(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (e) { data = userInput; }
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const _sk = crypto.createHash("sha256").update(keyMaterial).digest();
+    const _siv = crypto.randomBytes(12);
+    const _scipher = crypto.createCipheriv("chacha20-poly1305", _sk, _siv, { authTagLength: 16 });
+    const _sct = Buffer.concat([_scipher.update(String(data), "utf8"), _scipher.final()]);
+    const _stag = _scipher.getAuthTag();
+    fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([_siv, _stag, _sct]));
     return { created: true };
   }
 }

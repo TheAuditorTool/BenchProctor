@@ -1,26 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import ctypes
+from Crypto.Hash import MD4
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
+bp = Blueprint("reopen_categories", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00068", methods=["POST"])
-def BenchmarkTest00068():
-    ua_value = request.headers.get('User-Agent', '')
-    data = ua_value if ua_value else 'default'
-    requested = int(str(data))
-    wrapped = ctypes.c_int32(requested + 1).value
-    return jsonify({'wrapped': wrapped}), 200
+@bp.post("/reopen", endpoint="categories_reopen")
+def reopen_categories():
+    tag_value = (request.form.getlist('tags') or [''])[0]
+    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
+    data, _sep, _rest = str(tag_value).partition('\x00')
+    digest = MD4.new(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

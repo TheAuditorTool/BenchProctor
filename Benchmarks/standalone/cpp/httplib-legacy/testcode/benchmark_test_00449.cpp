@@ -1,37 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unordered_map>
+#include <fstream>
+#include <regex>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
-extern "C" unsigned char *SHA256(const unsigned char *d, unsigned long n, unsigned char *md);
 static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
 
-void benchmark_test_00449(const httplib::Request &req, httplib::Response &res)
+void approve_workorders(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Referer");
+    std::string user_input = req.form.get_file("file").filename;
     std::string data = cpp_own(user_input);
-    unsigned char _digest[32];
-    SHA256(reinterpret_cast<const unsigned char *>(data.c_str()), data.size(), _digest);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    static const std::regex _schema("^[a-zA-Z0-9 _.#%]+$");
+    if (data.size() > 256 || !std::regex_match(data, _schema)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string arg = data;
+    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
+    _csv << "user," << arg << ",exported" << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_approve_workorders(httplib::Server &svr)
+{
+    svr.Post("/workorders/approve", [](const httplib::Request &req, httplib::Response &res) { approve_workorders(req, res); });
 }

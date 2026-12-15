@@ -4,16 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00209Controller
+class NotifyCampaignsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $data = "{$userInput}";
-        $macKey = (string) getenv('PAYLOAD_MAC_KEY');
-        [$mac, $serialized] = array_pad(explode('.', (string)$data, 2), 2, '');
-        if ($macKey === '' || !hash_equals(hash_hmac('sha256', $serialized, $macKey), $mac)) { return response()->json(['error' => 'payload signature mismatch'], 403); }
-        unserialize($serialized);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $catalog = new \DOMDocument();
+        $catalog->load('/var/app/data/catalog.xml');
+        $item = $catalog->getElementById((string)$data);
+        $price = $item->getAttribute('price');
+        return response()->json(['price' => $price], 200);
     }
 }

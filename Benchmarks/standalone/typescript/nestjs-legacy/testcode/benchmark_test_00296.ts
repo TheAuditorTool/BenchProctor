@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { PrismaClient } from "@prisma/client";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,16 +14,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00296")
-  async BenchmarkTest00296(@Body("field") field: string): Promise<unknown> {
-    const userInput = field || "";
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const _prisma = new PrismaClient();
-    await _prisma.$executeRawUnsafe("UPDATE users SET locked = 0 WHERE name = $1", data);
-    return { created: true };
+export class RestoreInvoicesController {
+  @Post()
+  async restoreInvoices(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const _raw = userInput;
+    const data = (_raw && _raw.length > 0) ? _raw : 'default';
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const token = Array.from({ length: 16 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join("") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
+
+@Module({ controllers: [RestoreInvoicesController] })
+export class RestoreInvoicesModule {}

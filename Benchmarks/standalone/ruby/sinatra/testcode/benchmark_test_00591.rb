@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: Apache-2.0
+require "sinatra/base"
+require "json"
+require "uri"
+require "openssl"
+require "dry/schema"
+require "erb"
+require "net/ldap"
+
+class EstimateAgreements < Sinatra::Base
+  before do
+    halt 413 if request.content_length.to_i > 1_000_000
+  end
+  after do
+    headers["X-Content-Type-Options"] = "nosniff"
+  end
+
+  error 500 do
+    content_type :json
+    JSON.generate({ error: "internal" })
+  end
+  post "/agreements/estimate" do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    processed = data
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
+    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
+    if bind_dn.empty? || bind_password.empty?
+      halt 503, JSON.generate({ error: "directory unavailable" })
+      return
+    end
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
+    updated = ldap.replace_attribute("uid=" + processed.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
+    content_type :json
+    JSON.generate({ updated: updated })
+  end
+end

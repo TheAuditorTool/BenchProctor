@@ -1,10 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00175() {
-  user_input="$HTTP_USER_AGENT"
-  reset_code=`openssl rand -hex 16`
-  redis-cli -s /var/run/redis.sock SETEX "reset:$user_input" 900 "$reset_code" >/dev/null
+publish_carriers() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  data=""
+  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
+  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
+  _enum_re='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
+  processed="$data"
+  ldapsearch -x -b "dc=example,dc=com" "uid=$processed"
 }
 
-benchmark_test_00175 "$@"
+publish_carriers "$@"

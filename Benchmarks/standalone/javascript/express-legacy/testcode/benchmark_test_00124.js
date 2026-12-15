@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
 
-async function BenchmarkTest00124(req, res) {
-  const userInput = req.body || "";
-  const data = nodeUtil.format("%s", userInput);
-  const quantity = parseInt(String(data), 10);
-  const totalCents = Math.imul(quantity, 1999);
-  res.json({ quantity, totalCents }); return;
+async function splitUnits(req, res) {
+  const userInput = req.headers["x-forwarded-host"] || "";
+  const data = userInput != null ? userInput : '';
+  const processed = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+  await fetch(String(processed), { redirect: "manual" });
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00124 };
+module.exports = { splitUnits };

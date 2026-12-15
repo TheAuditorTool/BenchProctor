@@ -1,28 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from lxml import etree
+from fastapi import APIRouter, Request
+import hashlib
 from fastapi.responses import JSONResponse
+import os
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def hold_coupons(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    data, _sep, _rest = str(raw_body).partition('\x00')
+    salt = os.urandom(16)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
+    return JSONResponse({'username': username}, status_code=201)
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00287")
-async def BenchmarkTest00287(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    data = ' '.join(str(upload_name).split())
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return {"updated": True}
+router.add_api_route("/coupons/hold", hold_coupons, methods=["POST"])

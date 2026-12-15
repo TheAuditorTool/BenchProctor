@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,15 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("leases")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00019")
-  async BenchmarkTest00019(@Headers("origin") origin: string): Promise<unknown> {
-    const userInput = origin || "";
-    const payload = { get value() { return userInput; } };
+export class RateLeasesController {
+  @Post("rate")
+  async rateLeases(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
     const data = payload.value;
-    vm.runInNewContext(String(data), { Math });
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const processed = data;
+    vm.compileFunction(String(processed))();
     return { created: true };
   }
 }

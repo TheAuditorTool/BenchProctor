@@ -2,36 +2,45 @@
 package testcode
 
 import (
-	"encoding/json"
+	cryptorand "crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
+
+	"golang.org/x/crypto/chacha20"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00205(w http.ResponseWriter, r *http.Request) {
+func LockVehicles(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
+	forwardedHost := r.Header.Get("X-Forwarded-Host")
+	_ = (&yaml.Node{}).Encode(forwardedHost)
+	var data string
+	if len(forwardedHost) > 0 {
+		data = forwardedHost
+	} else {
+		data = "default"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	var bufKey [32]byte
+	if _, err := cryptorand.Read(bufKey[:]); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	jsonValue := reqBody.Payload
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(jsonValue)
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + data + "'")
+	bufStream, err := chacha20.NewUnauthenticatedCipher(bufKey[:], make([]byte, chacha20.NonceSize))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
-	if err != nil {
+	buf := make([]byte, 32)
+	bufStream.XORKeyStream(buf, buf)
+	resetToken := hex.EncodeToString(buf)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer rows.Close()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
 }

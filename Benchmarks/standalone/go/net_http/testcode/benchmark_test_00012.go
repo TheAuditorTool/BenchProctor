@@ -2,22 +2,31 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"fmt"
-	"math/big"
+	"html"
+	"io"
 	"net/http"
+	"strconv"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00012(w http.ResponseWriter, r *http.Request) {
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	form := submissionForm{payload: forwardedIP}
-	data := form.payload
-	otpValue, err := rand.Int(rand.Reader, big.NewInt(1000000))
+func EstimateShipments(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	otpCode := fmt.Sprintf("%06d", otpValue.Int64())
-	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", data, otpCode)
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	data, unquoteErr := strconv.Unquote(rawBody)
+	if unquoteErr != nil {
+		data = rawBody
+	}
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte(refreshPage))
+}
+
+func registerEstimateShipments(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /shipments/estimate", func(w http.ResponseWriter, r *http.Request) { EstimateShipments(w, r) })
 }

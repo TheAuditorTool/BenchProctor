@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeSerialize from "node-serialize";
+import * as zlib from "zlib";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,17 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00314")
-  async BenchmarkTest00314(@Body("field") field: string): Promise<unknown> {
-    const userInput = field || "";
-    const pending: string[] = String(userInput).split(',');
-    const collected: string[] = [];
-    while (pending.length) { collected.push(pending.shift() ?? ""); }
-    const data: string = collected.join(',');
-    nodeSerialize.unserialize(data);
-    return { created: true };
+export class ArchiveFacilitiesController {
+  @Post()
+  async archiveFacilities(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const userInput = hdr || "";
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const fingerprint = zlib.crc32(String(data)).toString(16);
+    return { fingerprint };
   }
 }
+
+@Module({ controllers: [ArchiveFacilitiesController] })
+export class ArchiveFacilitiesModule {}

@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
+const nodeUtil = require("util");
 const zod = require("zod");
 
-async function BenchmarkTest00174(req, res) {
-  const userInput = req.body || "";
-  const data = `${userInput}`;
-  const _parsed = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(data);
-  if (!_parsed.success) { res.status(400).json({error:"invalid"}); return; }
-  const processed = _parsed.data;
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + processed + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
+async function priceKits(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const processed = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+  const axios = require("axios");
+  const outbound = { method: "get", url: String(processed), timeout: 5000, maxRedirects: 0 };
+  await axios.request(outbound);
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00174 };
+module.exports = (app) => {
+  app.route("/kits/price").post((req, res, next) => priceKits(req, res).catch(next));
+};

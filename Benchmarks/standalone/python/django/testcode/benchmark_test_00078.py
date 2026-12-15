@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import secrets
-from dataclasses import dataclass
-from app_runtime import db
+import io
+import defusedxml.ElementTree
+from pydantic import create_model
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-def BenchmarkTest00078(request, path_param):
-    path_value = path_param
-    form = FormData(payload=path_value)
-    data = form.payload
-    token = secrets.token_bytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JsonResponse({'reset': 'sent'}, status=200)
+class UnlockBudgets(View):
+    def post(self, request):
+        multipart_value = request.POST.get('multipart_field', '')
+        multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+        data = RequestPayload(multipart_value).value
+        for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
+            element.clear()
+        return JsonResponse({"saved": True})

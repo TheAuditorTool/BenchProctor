@@ -1,11 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00194() {
-  user_input="$QUERY_STRING"
-  printf -v data "%s" "${user_input}"
-  reset_code=$(uuidgen --random)
-  redis-cli -s /var/run/redis.sock SETEX "reset:$data" 900 "$reset_code" >/dev/null
+summarize_courses() {
+  user_input="$(jq -r '.item.value // empty' 2>/dev/null)"
+  printf -v data '%.8192s' "$user_input"
+  _id=$(jq -rn --arg v "$data" '$v|@uri')
+  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal
 }
 
-benchmark_test_00194 "$@"
+summarize_courses "$@"

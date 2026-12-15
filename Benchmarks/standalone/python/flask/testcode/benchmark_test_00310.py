@@ -1,24 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request
-from flask import jsonify
+import json
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
+bp = Blueprint("prioritize_deposits", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00310", methods=["POST"])
-def BenchmarkTest00310():
-    upload_name = request.files['upload'].filename
-    data = '{}'.format(upload_name)
-    return '', 302, {'Location': str(data)}
+@bp.post("/prioritize", endpoint="deposits_prioritize")
+def prioritize_deposits():
+    header_value = request.headers.get('X-Custom-Header', '')
+    _request_doc = {'value': header_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    header_value = _request_doc['value']
+    data = '%s' % (header_value,)
+    profile = json.loads(str(data)).get('profile')
+    name = profile['display_name'].strip()
+    return jsonify({'name': name}), 200

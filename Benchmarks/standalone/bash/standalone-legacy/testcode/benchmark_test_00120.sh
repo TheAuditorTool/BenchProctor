@@ -1,19 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00120() {
-  user_input="$HTTP_AUTHORIZATION"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=`make_reader`
-  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "invalid"; exit 1; fi
-  bounded_val="$data"
-  if [ "$bounded_val" -lt 0 ] || [ "$bounded_val" -gt 2147483647 ]; then echo "out of range" >&2; exit 1; fi
-  if [[ ! "$bounded_val" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  quantity=$bounded_val
-  if (( quantity > 100000 )); then echo "quantity too large" >&2; exit 1; fi
-  local -i total_cents=quantity*1299
-  printf 'order total: %d cents\n' "$total_cents"
+assign_registrations() {
+  user_input="${HTTP_X_TAG%%, *}"
+  data=""
+  data+="${user_input}"
+  _id=`jq -rn --arg v "$data" '$v|@uri'`
+  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal -CAfile /etc/app/tls/ca.pem -verify_return_error -verify_hostname billing.svc.internal
 }
 
-benchmark_test_00120 "$@"
+assign_registrations "$@"

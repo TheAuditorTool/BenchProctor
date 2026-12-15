@@ -1,27 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import subprocess
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00044")
-async def BenchmarkTest00044(request: Request):
+@router.post("/memberships/resume")
+async def resume_memberships(request: Request):
     referer_value = request.headers.get('referer', '')
-    data = referer_value if referer_value else 'default'
-    subprocess.run('echo ' + str(data), shell=True)
+    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
+    data = ','.join(map(str.strip, str(referer_value).split(',')))
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
     return {"updated": True}

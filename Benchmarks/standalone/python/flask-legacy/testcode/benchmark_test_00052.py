@@ -1,35 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from flask import Flask, request, jsonify
+from flask.views import MethodView
+import numpy as np
+from flask import request, jsonify
+import jsonschema
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00052", methods=["POST"])
-def BenchmarkTest00052():
-    user_id = request.args.get('id', '')
-    data = RequestPayload(user_id).value
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    if match is None:
-        return jsonify({'error': 'not an email address'}), 400
-    domain = match.group(1)
-    return jsonify({'domain': domain}), 200
+class NotifyPlans(MethodView):
+    def post(self):
+        header_value = request.headers.get('X-Custom-Header', '')
+        _request_doc = {'value': header_value}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        header_value = _request_doc['value']
+        data = ' '.join(str(header_value).split())
+        try:
+            _bounded = max(0, min(int(data), 2147483647))
+        except (TypeError, ValueError):
+            return jsonify({'error': 'invalid integer'}), 400
+        processed = _bounded
+        count = int(str(processed))
+        buffer = np.zeros(np.int64(min(count, 65536)) * np.int64(4096), dtype=np.uint8)
+        return jsonify({'allocated': int(buffer.size)}), 200

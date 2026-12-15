@@ -1,31 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from fastapi import Form
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+import jwt
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def unlock_tours(request: Request):
+    forwarded_ip = request.headers.get('x-forwarded-for', '')
+    forwarded_ip = create_model('_RequestModel', value=(str | None, None))(value=forwarded_ip).value
+    data = str(forwarded_ip)[:1048576]
+    with open('/etc/app/keys/issuer.pub') as fh:
+        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'])
+    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00131")
-async def BenchmarkTest00131(request: Request, field: str = Form('')):
-    field_value = field
-    data = str(field_value).replace('\x00', '')
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    if label is None:
-        return JSONResponse({'error': 'unknown plan'}, status_code=404)
-    value = label.upper()
-    return JSONResponse({'plan': value}, status_code=200)
+router.add_api_route("/tours/unlock", unlock_tours, methods=["POST"])

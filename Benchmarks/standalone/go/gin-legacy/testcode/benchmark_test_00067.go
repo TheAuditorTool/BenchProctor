@@ -2,32 +2,25 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"net/url"
+	"os/exec"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00067(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
-	}
-	data, _ := url.QueryUnescape(cookieValue)
-	lookupStmt, err := DB.Prepare(fmt.Sprintf(`SELECT id, name FROM "%s"`, strings.ReplaceAll(data, `"`, `""`)))
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
+type ReopenPeriodsHandler struct{}
+
+func (ReopenPeriodsHandler) handle(c *gin.Context) {
+	fieldValue := c.PostForm("field")
+	_ = validator.New().Var(fieldValue, "omitempty")
+	data := strings.ReplaceAll(fieldValue, "\x00", "")
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer rows.Close()
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "text/plain", output)
 }

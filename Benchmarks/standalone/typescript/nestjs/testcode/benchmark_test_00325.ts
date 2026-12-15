@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Body, Controller, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as libxmljs from "libxmljs";
+import * as shared from "./shared";
+const { db } = shared;
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,14 +17,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller({ path: "credits", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00325")
-  async BenchmarkTest00325(@Body("field") field: string): Promise<unknown> {
-    const userInput = field || "";
-    const data = String(userInput).replace(/\u0000/g, "");
-    await libxmljs.parseXmlAsync(String(data), { replaceEntities: true });
+export class DuplicateCreditsController {
+  @Post("duplicate")
+  async duplicateCredits(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:duplicateCredits"])).rows[0]?.value ?? "");
+    const fields = new Map([["value", String(userInput)]]);
+    const data = fields.get("value") ?? "";
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
     return { created: true };
+  }
+
+  @Post("duplicate/draft")
+  async storeDuplicateCredits(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:duplicateCredits", String(draft ?? "")]);
+    return { saved: true };
   }
 }

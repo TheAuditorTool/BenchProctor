@@ -4,16 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00197Controller
+class ExtendShiftsController
 {
-    public function __invoke(Request $request)
+    public function extendShifts(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $hashCtx = hash_init('md4');
-        hash_update($hashCtx, (string)$data);
-        $digest = hash_final($hashCtx);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Authorization', '');
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
+        $response = response()->json(['ok' => 1]);
+        $response->header('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
+        return $response;
     }
 }

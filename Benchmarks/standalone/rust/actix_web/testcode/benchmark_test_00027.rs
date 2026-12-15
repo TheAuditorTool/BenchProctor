@@ -1,10 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-#[actix_web::post("/benchmark_test_00027")]
-pub async fn benchmark_test_00027(req: HttpRequest, body: web::Bytes) -> HttpResponse {
-    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = graphql_var.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    use actix_web::Responder;
-    actix_web::web::Redirect::to(data.clone()).respond_to(&req).map_into_boxed_body()
+pub async fn finalize_accounts(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let multipart_value = {
+        let mut _mv = String::new();
+        if let Some(Ok(mut _field)) = payload.next().await {
+            let mut _buf: Vec<u8> = Vec::new();
+            while let Some(Ok(_chunk)) = _field.next().await {
+                _buf.extend_from_slice(&_chunk);
+            }
+            _mv = String::from_utf8_lossy(&_buf).to_string();
+        }
+        _mv
+    };
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &multipart_value });
+    let data: String = multipart_value.chars().take(1_048_576).collect();
+    crate::shared::store_session("data", &data);
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

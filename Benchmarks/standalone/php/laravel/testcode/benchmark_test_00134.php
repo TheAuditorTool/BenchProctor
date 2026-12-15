@@ -4,15 +4,13 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00134Controller
+class ConfirmPlansController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        $data = str_replace("\0", '', $userInput);
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$data, LIBXML_NONET);
-        $name = $doc->getElementsByTagName('name')->item(0)?->textContent;
+        $userInput = $request->header('Referer', '');
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
+        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
         return response()->json(['ok' => 1]);
     }
 }

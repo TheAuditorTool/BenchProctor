@@ -2,25 +2,35 @@
 package testcode
 
 import (
-	"encoding/json"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io"
 	"net/http"
-	"os/exec"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00167(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+type CloseGuestsHandler struct{}
+
+func (CloseGuestsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
+	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	jsonValue := reqBody.Payload
-	cmd := exec.Command("sh", "-c", "echo "+jsonValue)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
+	rawBody := string(rawBytes)
+	_ = validator.New().Var(rawBody, "omitempty")
+	data := fmt.Sprintf("%.65536s", rawBody)
+	var matchedID int
+	var matchedName string
+	if err := DB.QueryRow("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(output)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerCloseGuests(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /guests/close", CloseGuestsHandler{})
 }

@@ -1,33 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import json
+from flask.views import MethodView
+from flask import request, jsonify
+from flask import session
+import jsonschema
+from app_runtime import db
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00104", methods=["POST"])
-def BenchmarkTest00104():
-    header_value = request.headers.get('X-Custom-Header', '')
-    try:
-        data = json.loads(header_value).get('value', header_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = header_value
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    processed = _coerced
-    eval(str(processed))
-    return jsonify({"result": "success"})
+class ActivateTransfers(MethodView):
+    def post(self):
+        referer_value = request.headers.get('Referer', '')
+        _request_doc = {'value': referer_value}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        referer_value = _request_doc['value']
+        data = '{}'.format(referer_value)
+        ids = [item.strip() for item in str(data).split(',') if item.strip()]
+        for item in ids:
+            record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (item,))
+            if record is None or record['owner'] != session.get('user'):
+                return jsonify({'error': 'forbidden'}), 403
+        db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+        return jsonify({'deleted': len(ids)}), 200

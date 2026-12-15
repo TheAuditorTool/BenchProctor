@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const BenchmarkTest00295 = async (ctx) => {
-  const userInput = (ctx.request.files && ctx.request.files.file && ctx.request.files.file.name) || "";
-  const formData = Object.freeze({ payload: userInput });
-  const data = formData.payload;
-  const lodash = require("lodash");
-  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+const rankTeams = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const fields = new Map([["value", String(userInput)]]);
+  const data = fields.get("value") ?? "";
+  const fingerprint = crypto.hash("md5", String(data));
+  ctx.body = { fingerprint }; return;
 }
 
-module.exports = { BenchmarkTest00295 };
+const router = new Router();
+router.post("/teams/rank", rankTeams);
+module.exports = router;

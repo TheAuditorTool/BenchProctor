@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
+const childProcess = require("child_process");
 
-const BenchmarkTest00231 = async (ctx) => {
-  const userInput = ctx.request.headers.host || "";
-  const data = userInput != null ? userInput : '';
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  const password = String((ctx.request.body && ctx.request.body.password) || "");
-  if (!password) { ctx.status = 400; ctx.body = { error: "password required" }; return; }
-  const authenticated = await new Promise((resolve) => {
-    ldapClient.bind("uid=" + data + ",ou=people,dc=example,dc=com", password, (err) => { ldapClient.unbind(); resolve(!err); });
-  });
-  ctx.body = { authenticated }; return;
+const assignSubscriptions = async (ctx) => {
+  const requestValue = ctx.request.body || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  const _coerced = parseFloat(String(data));
+  const parsedNum = _coerced;
+  childProcess.execFileSync(process.execPath, ["-e", String(parsedNum)], { encoding: "utf8", timeout: 5000 });
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00231 };
+module.exports = { assignSubscriptions };

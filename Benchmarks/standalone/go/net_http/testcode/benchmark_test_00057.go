@@ -2,30 +2,41 @@
 package testcode
 
 import (
-	"bytes"
-	"html"
-	"html/template"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
+	"os"
 	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/chacha20poly1305"
 )
 
-func BenchmarkTest00057(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
-	}
-	cookieValue := cookieObj.Value
+func TallyForecasts(w http.ResponseWriter, r *http.Request) {
+	refererValue := r.Header.Get("Referer")
+	_, _ = bson.Marshal(bson.M{"value": refererValue})
 	var data string
-	for _, token := range strings.Split(cookieValue, ",") {
-		data = token
+	switch trimmed := strings.TrimSpace(refererValue); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
+	default:
+		data = trimmed
 	}
-	processed := html.EscapeString(data)
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	streamAEAD, err := chacha20poly1305.New(keyHash[:])
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(bioPage.Bytes())
+	nonce := make([]byte, streamAEAD.NonceSize())
+	rand.Read(nonce)
+	cipherOut := streamAEAD.Seal(nonce, nonce, []byte(data), nil)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
+}
+
+func registerTallyForecasts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /forecasts/tally", func(w http.ResponseWriter, r *http.Request) { TallyForecasts(w, r) })
 }

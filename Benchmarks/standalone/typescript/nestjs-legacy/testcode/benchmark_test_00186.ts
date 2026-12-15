@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, StreamableFile } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,13 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("seasons")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00186")
-  async BenchmarkTest00186(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const userInput = hdr || "";
-    const [data] = String(userInput).split(',');
-    return new StreamableFile(Buffer.from("<section>" + data + "</section>"), { type: "text/html; charset=utf-8" });
+export class AssignSeasonsController {
+  @Post("assign")
+  async assignSeasons(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = options.value;
+    const label = String(data).slice(0, 8);
+    const urandomFd = fs.openSync("/dev/urandom", "r");
+    const entropyBytes = Buffer.alloc(4);
+    fs.readSync(urandomFd, entropyBytes, 0, 4, null);
+    fs.closeSync(urandomFd);
+    const code = 100000 + (entropyBytes.readUInt32BE(0) % 900000);
+    return { code, label };
   }
 }

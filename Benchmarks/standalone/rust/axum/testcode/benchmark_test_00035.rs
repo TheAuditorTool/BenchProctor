@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::body::Bytes;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
 
-pub async fn benchmark_test_00035(body: Bytes) -> impl IntoResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = match json_value.chars().next() { Some(_) => json_value.clone(), None => "default".to_string() };
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.%]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let processed = data.clone();
-    let _cmdline = std::ffi::CString::new(format!("grep -- {} /var/log/app.log", processed)).unwrap_or_default();
-    unsafe { libc::system(_cmdline.as_ptr()) };
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn schedule_packages(body: Bytes) -> impl IntoResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    let (data, had_bom) = match raw_body.strip_prefix('\u{feff}') {
+        Some(rest) => (rest.to_string(), true),
+        None => (raw_body.clone(), false),
+    };
+    let data = if had_bom { data.trim().to_string() } else { data };
+    axum::response::Redirect::to(data.as_str()).into_response()
 }

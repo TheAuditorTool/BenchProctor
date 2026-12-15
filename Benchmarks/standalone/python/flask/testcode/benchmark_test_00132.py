@@ -1,26 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Flask, request, jsonify
+from flask.views import MethodView
+import os
+from flask import request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00132", methods=["POST"])
-def BenchmarkTest00132():
-    auth_header = request.headers.get('Authorization', '')
-    data = f'{auth_header!s}'
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
-    return jsonify({"result": "success"})
+class ReschedulePackages(MethodView):
+    def post(self):
+        upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
+        _request_doc = {'value': upload_text}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        upload_text = _request_doc['value']
+        data = ' '.join(str(upload_text).split())
+        os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(data))
+        return jsonify({"result": "success"})

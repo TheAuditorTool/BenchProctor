@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,14 +14,14 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00280/:id")
-  async BenchmarkTest00280(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
+export class CreateAllocationsController {
+  @RequestMapping({ path: "allocations/create", method: RequestMethod.POST })
+  async createAllocations(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
     const data = `${userInput}`;
-    stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
+    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
     return { created: true };
   }
 }

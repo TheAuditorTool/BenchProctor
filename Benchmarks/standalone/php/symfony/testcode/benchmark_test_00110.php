@@ -6,16 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00110', methods: ['POST'])]
-class BenchmarkTest00110Controller
+#[Route(name: 'reviews_', path: '/reviews')]
+class SplitReviewsController
 {
-    public function __invoke(Request $request)
+    #[Route('/split', methods: ['POST'])]
+    public function splitReviews(Request $request)
     {
-        $userInput = $request->getContent();
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $requested = (int) $data;
-        $allocated = (int) ($requested + 1);
-        return new JsonResponse(['allocated' => $allocated], 200);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $hasher = new \phpseclib4\Crypt\Hash('md5');
+        $digest = bin2hex($hasher->hash((string)$data));
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

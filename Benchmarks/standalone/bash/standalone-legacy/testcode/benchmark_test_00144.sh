@@ -1,15 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00144() {
-  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
-  data=""
-  IFS="," read -ra _tokens <<< "${user_input}"
-  for token in "${_tokens[@]}"; do data="$token"; done
-  _int_re='^-?[0-9]+$'
-  if [[ ! "$data" =~ $_int_re ]]; then echo "invalid"; exit 1; fi
-  parsed_id="$data"
-  sqlite3 /var/app/data/app.db "SELECT * FROM users WHERE id = $parsed_id"
+pause_shifts() {
+  user_input="$HTTP_ACCEPT"
+  _trimmed="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$_trimmed" in
+    "{"*) data="${_trimmed%"${_trimmed##*[![:space:]]}"}";;
+    *) data="${user_input}";;
+  esac
+  cell="$data"
+  case "$cell" in [=+@-]*|$'\t'*|$'\r'*) cell="'$cell";; esac
+  cell=${cell//'"'/'""'}
+  printf 'Content-Type: text/csv\r\nContent-Disposition: attachment; filename="contacts.csv"\r\n\r\n'
+  printf 'name,status\r\n"%s",active\r\n' "$cell"
 }
 
-benchmark_test_00144 "$@"
+pause_shifts "$@"

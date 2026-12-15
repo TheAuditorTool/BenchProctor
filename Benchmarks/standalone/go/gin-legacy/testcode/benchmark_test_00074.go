@@ -2,31 +2,27 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
-	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00074(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
+func UpdateSegments(c *gin.Context) {
+	tagValues := c.Request.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
 	}
-	xmlBody := string(rawBytes)
-	data := xmlBody
-	if _, after, ok := strings.Cut(xmlBody, ","); ok {
-		data = after
+	var data string
+	if tagHeader != "" {
+		data = tagHeader
 	}
-	_lower := strings.ToLower(data)
-	if !strings.HasPrefix(_lower, "t") && !strings.HasPrefix(_lower, "f") && _lower != "1" && _lower != "0" {
-		c.String(http.StatusBadRequest, "invalid boolean")
-		return
-	}
-	parsedBool := strconv.FormatBool(strings.HasPrefix(_lower, "t") || _lower == "1")
-	trustedSettings.Store("partner_callback_host", parsedBool)
+	sessionCookie := new(http.Cookie)
+	sessionCookie.Name = "session"
+	sessionCookie.Value = data
+	sessionCookie.Path = "/"
+	sessionCookie.HttpOnly = true
+	sessionCookie.SameSite = http.SameSiteStrictMode
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,34 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import jsonschema
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import hashlib
+import os
+from Crypto.Cipher import Blowfish
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00073")
-async def BenchmarkTest00073(request: Request):
-    user_id = request.query_params.get('id', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(user_id)
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.\\-]+$"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    processed = data
-    request.app.state.active_tenant = str(processed)
-    return {"updated": True}
+@router.post("/reconcile")
+async def reconcile_registrations(request: Request):
+    tag_value = ((await request.form()).getlist('tags') or [''])[0]
+    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
+    options = {'value': '', 'mode': 'plain'} | {'value': tag_value}
+    data = options['value']
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    iv = os.urandom(8)
+    ciphertext = iv + Blowfish.new(key, Blowfish.MODE_OFB, iv=iv).encrypt(str(data).encode())
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

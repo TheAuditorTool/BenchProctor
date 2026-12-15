@@ -4,16 +4,21 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00075Controller
+class SettleRegistrationsController
 {
-    public function __invoke(Request $request)
+    public function settleRegistrations(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        session(['data' => (string) $processed]);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Authorization', '');
+        $data = ($userInput !== null) ? $userInput : '';
+        $jwtKey = (string) getenv('JWT_SIGNING_KEY');
+        if ($jwtKey === '') { abort(503, 'token verification unavailable'); }
+        $verifier = new \Firebase\JWT\Key($jwtKey, 'HS256');
+        try {
+            $claims = (array) \Firebase\JWT\JWT::decode((string)$data, $verifier);
+        } catch (\UnexpectedValueException | \DomainException) {
+            abort(401, 'invalid token');
+        }
+        if (($claims['iss'] ?? '') !== 'https://issuer.internal' || ($claims['aud'] ?? '') !== 'orders-api') { abort(401, 'invalid token'); }
+        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

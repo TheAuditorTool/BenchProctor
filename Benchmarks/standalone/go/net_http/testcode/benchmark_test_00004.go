@@ -2,34 +2,23 @@
 package testcode
 
 import (
-	"encoding/json"
+	"crypto/md5"
+	"fmt"
 	"net/http"
-	"net/url"
-	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00004(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	jsonValue := reqBody.Payload
+func ListPositions(w http.ResponseWriter, r *http.Request) {
+	acceptValue := r.Header.Get("Accept")
+	_ = (&yaml.Node{}).Encode(acceptValue)
 	var data string
-	for _, token := range strings.Split(jsonValue, ",") {
-		data = token
+	if len(acceptValue) > 0 {
+		data = acceptValue
+	} else {
+		data = "default"
 	}
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
-	}
-	upstream := upstreams[data]
-	if upstream == nil {
-		http.Error(w, "unknown service", http.StatusNotFound)
-		return
-	}
-	upstreamHost := upstream.Host
-	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
+	hash := md5.Sum([]byte(data))
+	hashStr := fmt.Sprintf("%x", hash)
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

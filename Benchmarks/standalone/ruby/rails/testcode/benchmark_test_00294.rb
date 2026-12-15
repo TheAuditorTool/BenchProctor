@@ -2,25 +2,29 @@
 require "json"
 require "uri"
 require "openssl"
-require "socket"
+require "erb"
+require "net/http"
 
-class BenchmarkTest00294Controller < ApplicationController
+class UpdateItinerariesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00294
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    data = "#{user_input}"
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      render json: { error: "forbidden host" }, status: 403
-      return
+  def update_itineraries
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    normalize = lambda do |value|
+      value.to_s.strip
     end
-    target_url = data
-    TCPSocket.new(URI.parse(target_url.to_s).host, 80).close
-    render json: { status: "ok" }
+    data = normalize.call(user_input)
+    processed = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
+    uri = URI.parse(processed.to_s)
+    outbound = Net::HTTP::Get.new(uri)
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = uri.scheme == "https"
+    reply = http.request(outbound)
+    render json: { upstream_status: reply.code.to_i }
   end
 end

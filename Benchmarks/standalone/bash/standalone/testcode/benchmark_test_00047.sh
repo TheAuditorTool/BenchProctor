@@ -1,9 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00047() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  printf '%s' "$user_input" | xmllint --stream --noent --nonet -
+update_lots() {
+  user_input="$HTTP_X_FORWARDED_HOST"
+  data=""
+  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
+  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
+  printf '%s' "$data" | shasum -a 1
 }
 
-benchmark_test_00047 "$@"
+update_lots "$@"

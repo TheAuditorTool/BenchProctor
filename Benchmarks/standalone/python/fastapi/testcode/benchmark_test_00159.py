@@ -1,34 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import io
-import defusedxml.ElementTree
+from fastapi import Request
+import numpy as np
 from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00159")
-async def BenchmarkTest00159(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    kind = 'json' if str(raw_body).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(raw_body).strip()
-        case _:
-            data = str(raw_body)
-    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
-        element.clear()
-    return {"updated": True}
+async def approve_contacts(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    xml_value = create_model('_RequestModel', value=(str | None, None))(value=xml_value).value
+    data = [item for item in [xml_value, None] if item is not None][0]
+    quantities = [int(q) for q in str(data).split(',')]
+    total = np.add.reduce(np.array(quantities, dtype=np.int32), dtype=np.int32)
+    return JSONResponse({'total': int(total)}, status_code=200)

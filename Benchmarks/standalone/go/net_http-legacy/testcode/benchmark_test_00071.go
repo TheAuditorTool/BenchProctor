@@ -2,38 +2,66 @@
 package testcode
 
 import (
+	"crypto"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"regexp"
-	"strconv"
 	"strings"
-
-	"github.com/go-ldap/ldap/v3"
 )
 
-func BenchmarkTest00071(w http.ResponseWriter, r *http.Request) {
+func ScheduleWishlists(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	refererValue := r.Header.Get("Referer")
-	capture := func() string { return strings.TrimSpace(refererValue) }
-	data := capture()
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	hostValue := r.Host
+	tokenParts := strings.SplitN(hostValue, ".", 3)
+	if len(tokenParts) != 3 {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	processed := data
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
+	pemBytes, err := ioutil.ReadFile("/etc/app/keys/issuer.pub")
+	if err != nil {
+		http.Error(w, "issuer key unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	defer ldapConn.Close()
-	isAdmin, cmpErr := ldapConn.Compare("uid="+processed+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if cmpErr != nil {
-		http.Error(w, cmpErr.Error(), http.StatusInternalServerError)
+	block, _ := pem.Decode(pemBytes)
+	if block == nil {
+		http.Error(w, "issuer key unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	issuerAny, err := x509.ParsePKIXPublicKey(block.Bytes)
+	issuerKey, isRSA := issuerAny.(*rsa.PublicKey)
+	if err != nil || !isRSA {
+		http.Error(w, "issuer key unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	signature, err := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	if err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	signedDigest := sha256.Sum256([]byte(tokenParts[0] + "." + tokenParts[1]))
+	if err := rsa.VerifyPKCS1v15(issuerKey, crypto.SHA256, signedDigest[:], signature); err != nil {
+		http.Error(w, "invalid token", http.StatusUnauthorized)
+		return
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	claims := map[string]interface{}{}
+	json.Unmarshal(payload, &claims)
+	if fmt.Sprint(claims["iss"]) != "https://issuer.internal" || fmt.Sprint(claims["aud"]) != "orders-api" {
+		http.Error(w, "invalid token", http.StatusUnauthorized)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

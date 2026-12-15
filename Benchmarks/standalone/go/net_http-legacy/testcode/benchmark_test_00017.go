@@ -2,27 +2,27 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"bytes"
 	"net/http"
+	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00017(w http.ResponseWriter, r *http.Request) {
+func PinBookings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	forwardedHost := r.Header.Get("X-Forwarded-Host")
+	_ = jwt.MapClaims{"value": forwardedHost}
+	var draftBuf bytes.Buffer
+	draftBuf.WriteString(forwardedHost)
+	data := draftBuf.String()
+	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(ch rune) bool { return ch <= ' ' }) >= 0 {
+		http.Error(w, "invalid redirect", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	var data string
-	if len(rawBody) > 0 {
-		data = rawBody
-	} else {
-		data = "default"
-	}
-	trustedSettings.Store("partner_callback_host", data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	processed := data
+	http.RedirectHandler(processed, http.StatusFound).ServeHTTP(w, r)
 }

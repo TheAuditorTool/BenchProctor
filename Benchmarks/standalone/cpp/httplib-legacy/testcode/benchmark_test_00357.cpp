@@ -1,39 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <unordered_map>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
+struct Payload { std::string value; };
+
+void assign_listings(const httplib::Request &req, httplib::Response &res)
+{
+    std::string user_input = req.body;
+    Payload _pd{user_input};
+    std::string data = _pd.value;
+    std::string _attr;
+    for (char _c : data) {
+        if (_c == '&') _attr += "&amp;";
+        else if (_c == '"') _attr += "&quot;";
+        else if (_c == '\'') _attr += "&#39;";
+        else if (_c == '<') _attr += "&lt;";
+        else if (_c == '>') _attr += "&gt;";
+        else _attr.push_back(_c);
+    }
+    res.set_content(std::string("<!DOCTYPE html><meta http-equiv=\"refresh\" content=\"0; url=") + _attr + "\">", "text/html");
 }
 
-void benchmark_test_00357(const httplib::Request &req, httplib::Response &res)
+void register_assign_listings(httplib::Server &svr)
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    std::string data = user_input;
-    for (char &_c : data) if (_c == '\n') _c = ' ';
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    if (std::strchr(_p, ';') != nullptr) delete[] _p;
-    delete[] _p;
-    res.set_content("ok", "text/plain");
+    svr.Post("/listings/assign", [](const httplib::Request &req, httplib::Response &res) { assign_listings(req, res); });
 }

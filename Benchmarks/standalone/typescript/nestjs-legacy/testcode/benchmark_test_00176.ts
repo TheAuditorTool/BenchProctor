@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as jsYaml from "js-yaml";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,16 +14,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("benefits")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00176")
-  async BenchmarkTest00176(@Body("field") field: string): Promise<unknown> {
-    const userInput = field || "";
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { parts.push(token); }
-    const data: string = parts.join(',');
-    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
-    return { title: String(reportSpec?.title ?? "") };
+export class MergeBenefitsController {
+  @RequestMapping({ path: "merge", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async mergeBenefits(@Body("multipart_field") mf: string): Promise<unknown> {
+    const userInput = mf || "";
+    const _input = String(userInput);
+    let data;
+    switch (_input.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = _input.normalize('NFC'); break;
+      default: data = _input; break;
+    }
+    const _coerced = parseFloat(String(data));
+    const parsedNum = _coerced;
+    process.stderr.write("user action: " + String(parsedNum) + "\n");
+    return { created: true };
   }
 }
+
+@Module({ controllers: [MergeBenefitsController] })
+export class MergeBenefitsModule {}

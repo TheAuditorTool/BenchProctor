@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function BenchmarkTest00182(req, res) {
-  const userInput = req.headers.authorization || "";
-  const data = `${userInput}`;
-  req.session.data = String(data);
+async function showRefunds(req, res) {
+  const userInput = req.body || "";
+  const data = userInput != null ? userInput : '';
+  Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00182 };
+module.exports = (app) => {
+  app.route("/refunds/show").post(showRefunds);
+};

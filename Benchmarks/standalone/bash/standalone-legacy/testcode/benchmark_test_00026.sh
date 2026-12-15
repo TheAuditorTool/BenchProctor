@@ -1,10 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00026() {
-  user_input="$HTTP_AUTHORIZATION"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  curl -s --max-time 10 -- "$data"
+estimate_subscriptions() {
+  user_input="$PATH_INFO"
+  _trimmed="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$_trimmed" in
+    "{"*) data="${_trimmed%"${_trimmed##*[![:space:]]}"}";;
+    *) data="${user_input}";;
+  esac
+  echo "`date -u +%FT%TZ`" "user action: $data" >&2
 }
 
-benchmark_test_00026 "$@"
+estimate_subscriptions "$@"

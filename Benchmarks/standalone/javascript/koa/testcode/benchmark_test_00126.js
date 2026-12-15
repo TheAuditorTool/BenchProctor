@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const crypto = require("crypto");
 
-const BenchmarkTest00126 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.multipart_field) || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.evaluate("//user[name='" + parsedNum + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
+const approvePromotions = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const formText = String(userInput);
+  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
+  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = formData.payload;
+  crypto.createHash("md5").update(data).digest("hex");
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00126 };
+module.exports = { approvePromotions };

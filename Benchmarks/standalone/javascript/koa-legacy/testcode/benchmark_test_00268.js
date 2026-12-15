@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const https = require("https");
+const Router = require("@koa/router");
 
-const BenchmarkTest00268 = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const data = String(userInput).slice(0, 200);
-  vm.runInNewContext(String(data), { Math });
+const prioritizeClaims = async (ctx) => {
+  const userInput = ctx.query.id || "";
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00268 };
+const router = new Router();
+router.post("/claims/prioritize", prioritizeClaims);
+module.exports = router;

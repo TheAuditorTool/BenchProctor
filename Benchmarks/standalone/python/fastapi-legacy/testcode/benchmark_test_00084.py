@@ -1,32 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import Response
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import subprocess
+from pydantic import create_model
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00084")
-async def BenchmarkTest00084(request: Request):
-    host_value = request.headers.get('host', '')
-    reader = make_reader(host_value)
-    data = reader()
-    return Response(status_code=302, headers={'Location': str(data)})
+@router.post("/milestones/detail")
+async def detail_milestones(request: Request):
+    header_value = request.headers.get('x-custom-header', '')
+    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
+    data, _sep, _rest = str(header_value).partition('\x00')
+    subprocess.check_output(['ls', '-l', '--', data])
+    return {"updated": True}

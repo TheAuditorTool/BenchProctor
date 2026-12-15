@@ -1,27 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import hashlib
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+from lxml import etree
+from pydantic import create_model
 
 
-app = FastAPI()
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00108")
-async def BenchmarkTest00108(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    data = header_value if header_value else 'default'
-    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+@router.api_route("/leads/notify", methods=["POST"])
+async def notify_leads(request: Request):
+    referer_value = request.headers.get('referer', '')
+    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
+    data = RequestPayload(referer_value).value
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return {"updated": True}

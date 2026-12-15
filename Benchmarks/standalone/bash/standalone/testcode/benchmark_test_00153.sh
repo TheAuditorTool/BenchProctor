@@ -1,10 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00153() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  echo "$data" | xmllint --noent --nonet - > /dev/null 2>&1
+plan_proposals() {
+  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
+  data=""
+  for _candidate in "$user_input" ""; do if [ -n "$_candidate" ]; then data="$_candidate"; break; fi; done
+  printf 'Content-Type: text/csv\r\nContent-Disposition: attachment; filename="contacts.csv"\r\n\r\n'
+  printf 'name,status\r\n%s,active\r\n' "$data"
 }
 
-benchmark_test_00153 "$@"
+plan_proposals "$@"

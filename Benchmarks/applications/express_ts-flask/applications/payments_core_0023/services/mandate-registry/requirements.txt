@@ -1,0 +1,7 @@
+flask==2.3.3
+marshmallow==3.26.2
+pika==1.4.4
+pydantic==1.10.26
+pyyaml==6.0.3
+requests==2.34.2
+sqlalchemy==1.4.54

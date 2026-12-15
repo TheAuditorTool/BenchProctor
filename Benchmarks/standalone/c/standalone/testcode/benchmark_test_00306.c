@@ -7,16 +7,14 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00306(int argc, char **argv)
+void cancel_appointments(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    const char *user_input = getenv("HTTP_COOKIE");
     if (user_input == NULL) user_input = "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\n') *_r = ' ';
-    char _path[512];
-    snprintf(_path, sizeof(_path), "/var/app/data/%s", data);
-    FILE *_f = fopen(_path, "w");
-    if (_f) fclose(_f);
+    char _msg[256];
+    snprintf(_msg, sizeof(_msg), data);
+    puts(_msg);
 }

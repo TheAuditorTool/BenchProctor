@@ -1,25 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
-from flask import Flask, request, jsonify
+from flask import Blueprint, request, jsonify
+import ctypes
+import io
 
 
-app = Flask(__name__)
+bp = Blueprint("review_rosters", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00272", methods=["POST"])
-def BenchmarkTest00272():
-    xml_value = request.get_data(as_text=True)
-    data = xml_value if xml_value else 'default'
-    requests.get(str(data), allow_redirects=False)
-    return jsonify({"result": "success"})
+@bp.post("/rosters/review")
+def review_rosters():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    buffer = io.StringIO()
+    buffer.write(str(json_value))
+    data = buffer.getvalue()
+    requested = int(str(data))
+    wrapped = ctypes.c_int32(requested + 1).value
+    return jsonify({'wrapped': wrapped}), 200

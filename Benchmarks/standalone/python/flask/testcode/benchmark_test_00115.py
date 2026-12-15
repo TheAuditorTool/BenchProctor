@@ -1,28 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from lxml import etree
-from flask import Flask, request, jsonify
+from Crypto.Hash import SHA256
+from Crypto.Hash import HMAC
+import os
+from flask import jsonify
 
 
-app = Flask(__name__)
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+def restore_teams(path_param):
+    path_value = path_param
+    data = RequestPayload(path_value).value
+    digest = HMAC.new(os.environ['DIGEST_KEY'].encode(), msg=str(data).encode(), digestmod=SHA256).hexdigest()
+    return jsonify({'digest': str(digest)}), 200
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00115", methods=["POST"])
-def BenchmarkTest00115():
-    xml_value = request.get_data(as_text=True)
-    parts = str(xml_value).split(',')
-    data = ' '.join(parts)
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/teams/restore/<path:path_param>", view_func=restore_teams, methods=["POST"])

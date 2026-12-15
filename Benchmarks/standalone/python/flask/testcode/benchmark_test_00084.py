@@ -1,27 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, session
+from flask.views import MethodView
 from flask import request, jsonify
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00084", methods=["POST"])
-def BenchmarkTest00084():
-    cookie_value = request.cookies.get('session_token', '')
-    data = '%s' % str(cookie_value)
-    session.update({'data': str(data)})
-    return jsonify({"result": "success"})
+class ReassignCarts(MethodView):
+    def post(self):
+        tag_value = (request.form.getlist('tags') or [''])[0]
+        tag_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tag_value})['value']
+        data = str(tag_value).replace('\x00', '')
+        ids = [item.strip() for item in str(data).split(',') if item.strip()]
+        db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+        return jsonify({'deleted': len(ids)}), 200

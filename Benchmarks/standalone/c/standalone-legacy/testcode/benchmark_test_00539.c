@@ -7,17 +7,15 @@
 #include <stdint.h>
 #include <time.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void benchmark_test_00539(int argc, char **argv)
+void confirm_projects(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    const char *data = c_passthrough(user_input);
-    char _buf[16] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    if (_span > sizeof(_buf)) _span = sizeof(_buf);
-    fwrite(_buf, 1, _span, stdout);
-    putchar('\n');
+    if (*user_input == '/') user_input++;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    unsigned short _xsubi[3] = { (unsigned short)time(NULL), (unsigned short)getpid(), 0x330E };
+    long _token = nrand48(_xsubi);
+    printf("token for %s: %ld\n", data, _token);
 }

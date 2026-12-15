@@ -1,0 +1,90 @@
+"""Input errors with the originating file, run and result when available."""
+
+from __future__ import annotations
+
+import contextlib
+from enum import Enum
+
+OK = 0
+FAILURE = 1
+REFUSED = 2
+
+
+class Code(str, Enum):
+    """Stable refusal identifiers for command-line consumers."""
+
+    INVALID_ARGUMENTS = "INVALID_ARGUMENTS"
+    KEY_UNREADABLE = "KEY_UNREADABLE"
+    KEY_TRUNCATED = "KEY_TRUNCATED"
+    KEY_COUNT_MISMATCH = "KEY_COUNT_MISMATCH"
+    DUPLICATE_KEY = "DUPLICATE_KEY"
+    EMPTY_KEY = "EMPTY_KEY"
+    INVALID_KEY_LAYOUT = "INVALID_KEY_LAYOUT"
+    INVALID_LABEL = "INVALID_LABEL"
+    INVALID_CHAIN = "INVALID_CHAIN"
+    INVALID_OWNERSHIP = "INVALID_OWNERSHIP"
+    INVALID_SPAN = "INVALID_SPAN"
+    INVALID_KEY = "INVALID_KEY"
+    KEY_MISMATCH = "KEY_MISMATCH"
+    WRONG_BENCHMARK = "WRONG_BENCHMARK"
+    UNSUPPORTED_CWE = "UNSUPPORTED_CWE"
+    INVALID_SCOPE = "INVALID_SCOPE"
+    NO_CASE_FINDINGS = "NO_CASE_FINDINGS"
+    NO_APPLICATION_FINDINGS = "NO_APPLICATION_FINDINGS"
+    MIXED_ROOTS = "MIXED_ROOTS"
+    UNLISTED_FILE = "UNLISTED_FILE"
+    SOURCE_UNREADABLE = "SOURCE_UNREADABLE"
+    SOURCE_HASH_MISMATCH = "SOURCE_HASH_MISMATCH"
+    SCORER_MISMATCH = "SCORER_MISMATCH"
+    CHECKSUM_UNREADABLE = "CHECKSUM_UNREADABLE"
+    INVALID_CHECKSUM = "INVALID_CHECKSUM"
+    CHECKSUM_MISMATCH = "CHECKSUM_MISMATCH"
+    INVALID_JSON = "INVALID_JSON"
+    NOT_SARIF = "NOT_SARIF"
+    UNSUPPORTED_SARIF_VERSION = "UNSUPPORTED_SARIF_VERSION"
+    INVALID_SARIF = "INVALID_SARIF"
+    INCOMPLETE_SCAN = "INCOMPLETE_SCAN"
+    COMPILER_ERROR = "COMPILER_ERROR"
+    INVALID_URI = "INVALID_URI"
+    INVALID_ARTIFACT = "INVALID_ARTIFACT"
+    INVALID_TAXON = "INVALID_TAXON"
+    INVALID_RULE = "INVALID_RULE"
+    INVALID_TRACE = "INVALID_TRACE"
+    INVALID_LOCATION = "INVALID_LOCATION"
+    INVALID_INVOCATION = "INVALID_INVOCATION"
+    EXTERNAL_DATA = "EXTERNAL_DATA"
+    EMPTY_SCAN = "EMPTY_SCAN"
+    SCAN_UNREADABLE = "SCAN_UNREADABLE"
+    INVALID_VERDICT = "INVALID_VERDICT"
+    VERDICTS_UNREADABLE = "VERDICTS_UNREADABLE"
+    DUPLICATE_PATH = "DUPLICATE_PATH"
+    INVALID_PATH = "INVALID_PATH"
+    INVENTORY_UNREADABLE = "INVENTORY_UNREADABLE"
+    COVERAGE_MISMATCH = "COVERAGE_MISMATCH"
+    OUTPUT_CONFLICT = "OUTPUT_CONFLICT"
+    OUTPUT_UNWRITABLE = "OUTPUT_UNWRITABLE"
+    INVALID_DATABASE = "INVALID_DATABASE"
+    DATABASE_UNREADABLE = "DATABASE_UNREADABLE"
+    NO_DATABASE = "NO_DATABASE"
+    LINKED_PATH = "LINKED_PATH"
+    REPORT_ENCODING = "REPORT_ENCODING"
+    NESTING_LIMIT = "NESTING_LIMIT"
+
+
+class Refused(Exception):
+    """An input that cannot be processed, with a machine-readable reason."""
+
+    def __init__(self, code: Code, message: str) -> None:
+        self.code = Code(code)
+        self.message = message
+        super().__init__(message)
+
+
+@contextlib.contextmanager
+def refusals_at(place):
+    """A refusal raised while ``place`` is read names it, so that a contradiction in
+    one result of a scan of several hundred files can be found."""
+    try:
+        yield
+    except Refused as exc:
+        raise Refused(exc.code, "%s: %s" % (place, exc)) from None

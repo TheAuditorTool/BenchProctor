@@ -2,36 +2,39 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/rc4"
-	"crypto/sha256"
+	"encoding/binary"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00091(w http.ResponseWriter, r *http.Request) {
-	uaValue := r.Header.Get("User-Agent")
-	pending := strings.Split(uaValue, ",")
-	var data string
-	for len(pending) > 0 {
-		data = pending[0]
-		pending = pending[1:]
+func ExtendTrips(w http.ResponseWriter, r *http.Request) {
+	tagValues := r.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
 	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	messageKey := hmac.New(sha256.New, keyHash[:])
-	messageKey.Write(salt)
-	streamCipher, err := rc4.NewCipher(messageKey.Sum(nil)[:16])
+	_, _ = bson.Marshal(bson.M{"value": tagHeader})
+	data := strings.Join(strings.FieldsFunc(tagHeader, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	urandom, err := os.Open("/dev/urandom")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	cipherOut := make([]byte, len(data))
-	streamCipher.XORKeyStream(cipherOut, []byte(data))
-	cipherOut = append(salt, cipherOut...)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
+	defer urandom.Close()
+	otpBytes := make([]byte, 8)
+	if _, err := io.ReadFull(urandom, otpBytes); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	otpCode := fmt.Sprintf("%06d", binary.BigEndian.Uint64(otpBytes)%1000000)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
 }

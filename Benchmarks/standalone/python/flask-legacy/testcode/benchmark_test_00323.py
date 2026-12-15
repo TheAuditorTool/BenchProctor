@@ -1,30 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from Crypto.Hash import SHA256
-from flask import Flask, request, jsonify
+from flask.views import MethodView
+import ldap3
+from flask import request, jsonify
+import os
+import re
+from pydantic import create_model
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00323", methods=["POST"])
-def BenchmarkTest00323():
-    xml_value = request.get_data(as_text=True)
-    kind = 'json' if str(xml_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(xml_value).strip()
-        case _:
-            data = str(xml_value)
-    digest = SHA256.new(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+class UpdateWishlists(MethodView):
+    def post(self):
+        upload_name = request.files['upload'].filename
+        upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
+        data = ' '.join(str(upload_name).split())
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return jsonify({'error': 'forbidden'}), 400
+        processed = data
+        conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+        conn.search('dc=example,dc=com', '(uid=' + str(processed) + ')', attributes=['cn'])
+        return jsonify({"result": "success"})

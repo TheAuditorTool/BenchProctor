@@ -6,37 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/hmac.h>
+#include <openssl/evp.h>
+#include <openssl/crypto.h>
+#include <pthread.h>
 
-typedef struct _xmlDoc *xmlDocPtr;
-typedef struct _xmlXPathContext *xmlXPathContextPtr;
-typedef struct _xmlXPathObject *xmlXPathObjectPtr;
-#define XML_PARSE_NOENT 2
-#define XML_PARSE_DTDVALID 16
-#define XML_PARSE_NONET 2048
-#define XML_PARSE_HUGE 524288
-extern xmlDocPtr xmlReadMemory(const char *_buffer, int _size, const char *_url, const char *_encoding, int _options);
-extern void xmlFreeDoc(xmlDocPtr _doc);
-extern xmlXPathContextPtr xmlXPathNewContext(xmlDocPtr _doc);
-extern xmlXPathObjectPtr xmlXPathEvalExpression(const unsigned char *_str, xmlXPathContextPtr _ctxt);
-typedef struct _xmlTextReader *xmlTextReaderPtr;
-extern xmlTextReaderPtr xmlReaderForMemory(const char *_buffer, int _size, const char *_url, const char *_encoding, int _options);
-extern int xmlTextReaderRead(xmlTextReaderPtr _reader);
-extern const unsigned char *xmlTextReaderConstValue(xmlTextReaderPtr _reader);
-extern void xmlFreeTextReader(xmlTextReaderPtr _reader);
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void benchmark_test_00340(int argc, char **argv)
+void notify_patients(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    const char *user_input = getenv("HTTP_ACCEPT");
     if (user_input == NULL) user_input = "";
-    const char *data = c_passthrough(user_input);
-    xmlTextReaderPtr _reader = xmlReaderForMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NONET);
-    if (_reader != NULL) {
-        while (xmlTextReaderRead(_reader) == 1) {
-            const unsigned char *_text = xmlTextReaderConstValue(_reader);
-            if (_text != NULL) fputs((const char *)_text, stdout);
-        }
-        xmlFreeTextReader(_reader);
+    const char *data = "";
+    pthread_key_t _ctx_key;
+    if (pthread_key_create(&_ctx_key, NULL) == 0) {
+        if (pthread_setspecific(_ctx_key, user_input) == 0) data = (const char *)pthread_getspecific(_ctx_key);
+        pthread_key_delete(_ctx_key);
     }
+    const char *_sig = strrchr(data, '.');
+    if (_sig == NULL || strlen(_sig + 1) != 64) return;
+    size_t _claims_len = (size_t)(_sig - data);
+    char _claims[256];
+    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
+    const char *_key = getenv("TOKEN_SIGNING_KEY");
+    if (_key == NULL || _key[0] == '\0') return;
+    unsigned char _mac[32];
+    unsigned int _mac_len = 0;
+    HMAC(EVP_sha256(), _key, (int)strlen(_key), (const unsigned char *)data, _claims_len, _mac, &_mac_len);
+    char _hex[65];
+    for (unsigned int _i = 0; _i < _mac_len; ++_i) snprintf(_hex + _i * 2, 3, "%02x", _mac[_i]);
+    if (CRYPTO_memcmp(_hex, _sig + 1, 64) != 0) return;
+    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
 }

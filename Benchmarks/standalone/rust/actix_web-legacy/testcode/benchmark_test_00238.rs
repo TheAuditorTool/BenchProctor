@@ -1,13 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00238")]
-pub async fn benchmark_test_00238(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let (payload, _origin) = (raw_body.clone(), "http");
-    let data = payload;
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
-    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => data })).unwrap_or_default();
-    return HttpResponse::Ok().content_type("text/html").body(_page);
+pub async fn assign_leads(req: HttpRequest) -> HttpResponse {
+    let forwarded_ip = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &forwarded_ip });
+    let mut data = forwarded_ip.clone();
+    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+    fn _schema_check(v: &str) -> Result<(), validator::ValidationError> {
+        static _RE_SCHEMA: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
+        if _RE_SCHEMA.is_match(v) { Ok(()) } else { Err(validator::ValidationError::new("schema")) }
+    }
+    #[derive(validator::Validate)]
+    struct _SchemaInput<'a> { #[validate(custom(function = "_schema_check"))] value: &'a str }
+    use validator::Validate;
+    if (_SchemaInput { value: &data }).validate().is_err() { return HttpResponse::BadRequest().finish(); }
+    let processed = data.clone();
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        let _ = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", processed));
+    }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -2,23 +2,34 @@
 package testcode
 
 import (
+	"encoding/json"
+	"io"
 	"net/http"
-	"os/exec"
+	"os"
+	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00025(w http.ResponseWriter, r *http.Request) {
-	uaValue := r.Header.Get("User-Agent")
-	allowedBins := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
-	if !allowedBins[uaValue] {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
+type RankPatientsHandler struct{}
+
+func (RankPatientsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	allowedBin := uaValue
-	cmd := exec.Command("echo", allowedBin)
-	output, err := cmd.CombinedOutput()
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = validator.New().Var(graphqlVar, "omitempty")
+	data := strings.Join(strings.FieldsFunc(graphqlVar, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	reportFile, err := os.Open("/var/app/data/" + data)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	w.Write(output)
+	defer reportFile.Close()
+	io.Copy(w, reportFile)
+}
+
+func registerRankPatients(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /patients/rank", RankPatientsHandler{})
 }

@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import io
-from lxml import etree
+import json
+import requests
 
 
-def BenchmarkTest00072(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    data = '{}'.format(multipart_value)
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
+def settle_suppliers(request):
+    ua_value = request.META.get('HTTP_USER_AGENT', '')
+    try:
+        data = json.loads(ua_value).get('value', ua_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = ua_value
+    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
     return JsonResponse({"saved": True})

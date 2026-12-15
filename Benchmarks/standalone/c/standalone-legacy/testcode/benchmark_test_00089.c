@@ -7,16 +7,23 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00089(int argc, char **argv)
+struct c_entry { const char *label; };
+struct c_payload { const char *value; };
+
+void create_facilities(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\n') *_r = ' ';
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    printf("%s\n", _p);
-    if (strchr(_p, ';') != NULL) { free(_p); return; }
-    free(_p);
+    (void)argc; (void)argv;
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    struct c_payload _pd;
+    _pd.value = user_input;
+    const char *data = _pd.value;
+    char *_name = malloc(strlen(data) + 1);
+    if (_name == NULL) return;
+    strcpy(_name, data);
+    struct c_entry _entry = { _name };
+    if (_entry.label[0] == '\0') goto release;
+    printf("%s\n", _entry.label);
+    release:
+    free(_name);
 }

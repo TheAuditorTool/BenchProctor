@@ -1,31 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives import padding
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-from flask import Flask, request, jsonify
-import os
-import hashlib
+import io
+import defusedxml.ElementTree
+from flask import request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00357", methods=["POST"])
-def BenchmarkTest00357():
-    ua_value = request.headers.get('User-Agent', '')
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    padder = padding.PKCS7(128).padder()
-    padded = padder.update(str(ua_value).encode()) + padder.finalize()
-    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-    ciphertext = encryptor.update(padded) + encryptor.finalize()
-    return jsonify({'length': len(ciphertext)}), 200
+def transfer_prescriptions():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(json_value).encode()), events=('end',), forbid_dtd=True):
+        element.clear()
+    return jsonify({"result": "success"})

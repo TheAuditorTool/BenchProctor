@@ -1,15 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00015() {
-  user_input="$HTTP_AUTHORIZATION"
-  data=""
-  IFS="," read -ra _tokens <<< "${user_input}"
-  for token in "${_tokens[@]}"; do data="$token"; done
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  quantity=$data
-  local -i total_cents=quantity*1299
-  printf 'order total: %d cents\n' "$total_cents"
+track_itineraries() {
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  if _parsed=`printf "%d" "${user_input}" 2>/dev/null`; then
+    data="$_parsed"
+  else
+    data="${user_input}"
+  fi
+  _hash=`printf '%s' "$data" | openssl passwd -6 -salt "rounds=600000\\$\`openssl rand -hex 8\`" -stdin`
+  _user="member-`openssl rand -hex 4`"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-benchmark_test_00015 "$@"
+track_itineraries "$@"

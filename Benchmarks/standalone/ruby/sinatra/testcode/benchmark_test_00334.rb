@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "base64"
 
-class BenchmarkTest00334 < Sinatra::Base
+class TrackRatings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,15 +14,21 @@ class BenchmarkTest00334 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00334" do
-    user_input = request.cookies["session_token"].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    content_type :html
-    erb "<p><%= comment %></p>", locals: { comment: data }
+  post "/" do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    data = sprintf("%s", user_input)
+    sealed = Base64.strict_decode64(data.to_s)
+    legacy = OpenSSL::Cipher::DES.new(:EDE3, :CBC)
+    legacy.decrypt
+    legacy.key = Base64.strict_decode64(ENV.fetch("LEGACY_DES_KEY"))[0, legacy.key_len]
+    legacy.iv = sealed[0, 8]
+    record = legacy.update(sealed[8..]) + legacy.final
+    content_type :json
+    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
   end
 end

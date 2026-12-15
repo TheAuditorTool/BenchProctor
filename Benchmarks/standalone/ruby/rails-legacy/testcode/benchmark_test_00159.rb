@@ -2,20 +2,19 @@
 require "json"
 require "uri"
 require "openssl"
-require "socket"
+require "open-uri"
 
-class BenchmarkTest00159Controller < ApplicationController
+class PublishPaymentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00159
-    user_input = (params[:variables] || {})[:input].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    TCPSocket.new(URI.parse(data.to_s).host, 80).close
-    render json: { status: "ok" }
+  def publish_payments
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: user_input.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/ca.pem", read_timeout: 10, &:read)
+    render json: { size: body.bytesize }
   end
 end

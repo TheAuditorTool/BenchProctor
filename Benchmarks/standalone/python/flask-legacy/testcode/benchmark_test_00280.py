@@ -1,32 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives import padding
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-from flask import Flask, request, jsonify
-import os
-import hashlib
+from flask import session
+from flask import request, jsonify
 
 
-app = Flask(__name__)
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00280", methods=["POST"])
-def BenchmarkTest00280():
-    referer_value = request.headers.get('Referer', '')
-    data = '{}'.format(referer_value)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    padder = padding.PKCS7(128).padder()
-    padded = padder.update(str(data).encode()) + padder.finalize()
-    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-    ciphertext = encryptor.update(padded) + encryptor.finalize()
-    return jsonify({'length': len(ciphertext)}), 200
+def settle_forecasts():
+    raw_body = request.get_data(as_text=True)
+    reader = make_reader(raw_body)
+    data = reader()
+    session['data'] = str(data)
+    return jsonify({"result": "success"})

@@ -1,34 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
-from flask import Flask, request, jsonify
+import random
+import string
+from dataclasses import dataclass
+from flask import Blueprint, request, jsonify
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-app = Flask(__name__)
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
+
+bp = Blueprint("track_proposals", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00035", methods=["POST"])
-def BenchmarkTest00035():
+@bp.post("/track", endpoint="proposals_track")
+def track_proposals():
     forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    parts = []
-    for token in str(forwarded_ip).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    processed = _bounded
-    quantity = int(processed)
-    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
-    return jsonify({'total_cents': int(total_cents)}), 200
+    forwarded_ip = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': forwarded_ip})['value']
+    form = FormData(payload=forwarded_ip)
+    data = form.payload
+    chars = random.choices(string.ascii_letters + string.digits, k=32)
+    token = ''.join(chars)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

@@ -2,23 +2,33 @@
 package testcode
 
 import (
+	"html"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00283(c *gin.Context) {
-	pathValue := c.Param("id")
-	capture := func() string { return strings.TrimSpace(pathValue) }
-	data := capture()
-	checkedPath := filepath.Join("/var/app/data", filepath.Base(data))
-	content, err := os.ReadFile(checkedPath)
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+func UpdatePrices(c *gin.Context) {
+	acceptValue := c.GetHeader("Accept")
+	_, _ = bson.Marshal(bson.M{"value": acceptValue})
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
+		}
+		return r
+	}, acceptValue)
+	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(ch rune) bool { return ch <= ' ' }) >= 0 {
+		c.String(http.StatusBadRequest, "invalid redirect")
 		return
 	}
-	c.Data(200, "text/plain", content)
+	processed := data
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(processed) + `">`
+	c.Data(200, "text/html", []byte(refreshPage))
+}
+
+func registerUpdatePrices(r gin.IRouter) {
+	r.Group("/prices").POST("/update", UpdatePrices)
 }

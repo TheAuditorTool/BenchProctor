@@ -1,26 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, Response
-from flask import jsonify
+from flask import request, jsonify
+from pathlib import Path
 
 
-app = Flask(__name__)
+def approve_collections():
+    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
+    kind = 'json' if str(tag_header).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(tag_header).strip()
+        case _:
+            data = str(tag_header)
+    Path('/var/app/data/' + str(data)).write_text('data')
+    return jsonify({"result": "success"})
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00040/<path_param>", methods=["POST"])
-def BenchmarkTest00040(path_param):
-    path_value = path_param
-    data = '{}'.format(path_value)
-    resp = Response(mimetype='text/html')
-    resp.stream.write('<div>' + str(data) + '</div>')
-    return resp
+def init_app(app):
+    app.add_url_rule("/collections/approve", view_func=approve_collections, methods=["POST"])

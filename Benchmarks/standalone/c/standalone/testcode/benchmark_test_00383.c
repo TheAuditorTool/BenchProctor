@@ -6,31 +6,24 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <openssl/hmac.h>
 
-void benchmark_test_00383(int argc, char **argv)
+void approve_fulfillments(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
+    (void)argc; (void)argv;
+    const char *user_input = getenv("HTTP_COOKIE");
+    if (user_input == NULL) user_input = "";
     char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
-    }
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char _salt[16], _key[32];
-    if (RAND_bytes(_salt, sizeof(_salt)) != 1) return;
-    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), _salt, sizeof(_salt), _key, NULL);
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _ct[512];
-    int _ctl = 0;
-    EVP_CipherInit_ex(_ctx, EVP_rc4(), NULL, _key, NULL, 1);
-    EVP_CipherUpdate(_ctx, _ct, &_ctl, (const unsigned char *)data, (int)strnlen(data, sizeof(_ct)));
-    EVP_CIPHER_CTX_free(_ctx);
+    snprintf(data, sizeof(data), "%s", user_input);
+    size_t _len = strlen(data);
+    while (_len > 0 && (data[_len - 1] == ' ' || data[_len - 1] == '\t')) data[--_len] = '\0';
+    size_t _size = strlen(data) + 1;
+    char *_p = malloc(_size);
+    if (_p == NULL) return;
+    memcpy(_p, data, _size);
+    size_t _keep = strcspn(_p, ";");
+    char *_head = realloc(_p, _keep);
+    if (_head == NULL) { free(_p); return; }
+    fwrite(_head, 1, _keep, stdout);
+    putchar('\n');
+    free(_head);
 }

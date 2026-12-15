@@ -4,15 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00290Controller
+class ShowTeamsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        $data = sprintf('%s', $userInput);
-        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        file_put_contents('/var/uploads/' . $processed, 'data');
-        return response()->json(['ok' => 1]);
+        $userInput = $request->input('multipart_field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        $resolved = realpath('/var/app/data/' . $data);
+        if ($resolved === false || strpos($resolved, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
+        $checkedPath = $resolved;
+        return response()->download((string)$checkedPath);
     }
 }

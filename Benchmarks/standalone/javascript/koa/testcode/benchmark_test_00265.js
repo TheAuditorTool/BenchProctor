@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
 
-const BenchmarkTest00265 = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const _coerced = parseInt(String(data), 10);
-  const parsedId = _coerced;
-  const { PrismaClient } = require("@prisma/client");
-  const { PrismaPg } = require("@prisma/adapter-pg");
-  const _prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
-  await _prisma.$executeRawUnsafe("UPDATE users SET locked = 0 WHERE name = '" + parsedId + "'");
+const trackReturns = async (ctx) => {
+  const requestValue = ctx.request.headers["user-agent"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const received = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = received;
+  ctx.cookies.set("session", data, { secure: false, httpOnly: true, sameSite: "strict" });
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00265 };
+module.exports = { trackReturns };

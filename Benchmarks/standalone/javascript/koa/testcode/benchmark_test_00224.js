@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const BenchmarkTest00224 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const [data] = String(userInput).split(',');
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
+const notifyRegistrations = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const parts = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data = parts.join(',');
+  childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00224 };
+const router = new Router();
+router.post("/notify", notifyRegistrations);
+module.exports = router;

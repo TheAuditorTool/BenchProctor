@@ -2,38 +2,28 @@
 #include <iostream>
 #include <string>
 #include <cstring>
-#include <unordered_map>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
+void update_memberships(const httplib::Request &req, httplib::Response &res)
+{
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string::size_type _trim_end = user_input.size();
+    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
+    std::string data = user_input.substr(0, _trim_end);
+    std::string::size_type _start = 0;
+    while (_start <= data.size()) {
+        std::string::size_type _end = data.find(',', _start);
+        if (_end == std::string::npos) _end = data.size();
+        char *_item = new char[_end - _start + 1];
+        std::memcpy(_item, data.data() + _start, _end - _start);
+        _item[_end - _start] = '\0';
+        _start = _end + 1;
+        if (_item[0] != '\0') { std::cout << _item << std::endl; delete[] _item; }
+    }
+    res.set_content("ok", "text/plain");
 }
 
-void benchmark_test_00244(const httplib::Request &req, httplib::Response &res)
+void register_update_memberships(httplib::Server &svr)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    std::string data;
-    std::string::size_type _w = 0;
-    while (_w < user_input.size()) { data.push_back(user_input[_w]); ++_w; }
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    delete[] _p;
-    std::cout << _p << std::endl;
-    res.set_content("ok", "text/plain");
+    svr.Post("/memberships/update", [](const httplib::Request &req, httplib::Response &res) { update_memberships(req, res); });
 }

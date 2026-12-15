@@ -1,26 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask.views import MethodView
+import secrets
+from dataclasses import dataclass
+from flask import request, jsonify
 import hashlib
-from flask import Flask, request, jsonify
+from pydantic import create_model
+from app_runtime import db
 
 
-app = Flask(__name__)
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00184", methods=["POST"])
-def BenchmarkTest00184():
-    xml_value = request.get_data(as_text=True)
-    strip_value = lambda v: v.strip()
-    data = strip_value(xml_value)
-    digest = hashlib.md5(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+class SuspendVenues(MethodView):
+    def post(self):
+        origin_value = request.headers.get('Origin', '')
+        origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
+        form = FormData(payload=origin_value)
+        data = form.payload
+        token = '%06d' % secrets.randbelow(1_000_000)
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return jsonify({'reset': 'sent'}), 200

@@ -1,15 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import hashlib
+import ldap
+import re
+import os
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00190(request):
+def restore_prescriptions(request):
     host_value = request.META.get('HTTP_HOST', '')
-    kind = 'json' if str(host_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(host_value).strip()
-        case _:
-            data = str(host_value)
-    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+    host_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': host_value})['value']
+    data = f'{host_value!s}'
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    processed = data
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(processed) + ')')
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("prescriptions/restore", restore_prescriptions, name="prescriptions-restore"),
+]

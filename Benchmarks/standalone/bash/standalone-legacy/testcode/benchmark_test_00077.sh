@@ -1,12 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00077() {
-  user_input="$QUERY_STRING"
-  data=""
-  IFS="," read -ra _tokens <<< "${user_input}"
-  for token in "${_tokens[@]}"; do data="$token"; done
-  eval echo "~$data"
+hold_proposals() {
+  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
+  export APP_REQUEST_VALUE="$user_input"
+  data=`printenv APP_REQUEST_VALUE`
+  printf '%s' "$data" | openssl dgst -md4 -provider legacy -provider default
 }
 
-benchmark_test_00077 "$@"
+hold_proposals "$@"

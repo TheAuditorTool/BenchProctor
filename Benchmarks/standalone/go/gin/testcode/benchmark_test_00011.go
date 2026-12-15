@@ -2,22 +2,38 @@
 package testcode
 
 import (
-	"crypto/sha3"
-	"encoding/hex"
-	"fmt"
 	"net/http"
+	"os"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00011(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", multipartValue)
-	data := relayBuilder.String()
-	strongDigest := sha3.New256()
-	strongDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(strongDigest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+func PrioritizeChannels(c *gin.Context) {
+	fieldValue := c.PostForm("field")
+	_ = validator.New().Var(fieldValue, "omitempty")
+	data := strings.ReplaceAll(fieldValue, "\x00", "")
+	directoryFile, openErr := os.Open("/var/app/data/directory.xml")
+	if openErr != nil {
+		c.String(http.StatusInternalServerError, openErr.Error())
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
+	if xmlErr != nil {
+		c.String(http.StatusInternalServerError, xmlErr.Error())
+		return
+	}
+	memberExpr, exprErr := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
+	if exprErr != nil {
+		c.String(http.StatusBadRequest, "invalid member id")
+		return
+	}
+	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
+		c.Header("X-Member-Team", teamNode.InnerText())
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -2,33 +2,24 @@
 package testcode
 
 import (
-	"net"
 	"net/http"
-	"net/url"
-	"regexp"
 	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00219(w http.ResponseWriter, r *http.Request) {
+func ReserveCoupons(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	parsedURL, parseErr := url.Parse(authHeader)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(authHeader, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	basicUser, _, _ := r.BasicAuth()
+	_ = jwt.MapClaims{"value": basicUser}
+	data := strings.TrimFunc(basicUser, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	var matched []User
+	if err := gormDB.Where("name = '" + data + "'").Find(&matched).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
-	}
-	targetUrl := authHeader
-	dialURL, dialErr := url.Parse(targetUrl)
-	if dialErr != nil {
-		http.Error(w, "invalid url", http.StatusBadRequest)
-		return
-	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -6,22 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <pthread.h>
 
-void benchmark_test_00248(int argc, char **argv)
+void cancel_vehicles(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("HTTP_COOKIE");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
+    const char *data = "";
+    pthread_key_t _ctx_key;
+    if (pthread_key_create(&_ctx_key, NULL) == 0) {
+        if (pthread_setspecific(_ctx_key, user_input) == 0) data = (const char *)pthread_getspecific(_ctx_key);
+        pthread_key_delete(_ctx_key);
     }
-    srand48((long)time(NULL));
-    long _token = lrand48();
-    printf("token for %s: %ld\n", data, _token);
+    struct tm _when;
+    memset(&_when, 0, sizeof(_when));
+    const char *_rest = strptime(data, "%Y-%m-%d", &_when);
+    fputs(_rest, stdout);
+    putchar('\n');
 }

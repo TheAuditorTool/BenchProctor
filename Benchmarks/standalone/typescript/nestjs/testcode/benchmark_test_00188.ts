@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,16 +15,14 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("discounts")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00188")
-  async BenchmarkTest00188(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const emailMatch = String(data).match(/@([A-Za-z0-9.-]+)$/);
-    if (!emailMatch) { throw new BadRequestException({ error: "not an email address" }); }
-    const domain = emailMatch[1];
-    return { domain };
+export class TrackDiscountsController {
+  @Post("track")
+  async trackDiscounts(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
+    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
   }
 }

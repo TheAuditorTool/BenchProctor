@@ -3,16 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class BenchmarkTest00344Controller
+class ReopenRentalsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        $rows = DB::table('users')->whereRaw('id = ?', [$data])->get();
+        $userInput = $request->getContent();
+        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
+        $data = $captured[1];
+        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]));
         return response()->json(['ok' => 1]);
     }
 }

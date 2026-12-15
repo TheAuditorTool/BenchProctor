@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,16 +16,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller({ path: "assets", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00191")
-  async BenchmarkTest00191(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const userInput = hdr || "";
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { parts.push(token); }
-    const data: string = parts.join(',');
-    childProcess.exec("echo " + data, (_err: Error | null, stdout: string) => console.log(stdout));
-    return { created: true };
+export class ResumeAssetsController {
+  @Post("resume")
+  async resumeAssets(@Headers("user-agent") ua: string): Promise<unknown> {
+    const userInput = ua || "";
+    const formText = String(userInput);
+    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
+    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = formData.payload;
+    const _coerced = parseFloat(String(data));
+    const parsedNum = _coerced;
+    const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+    const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+    const teamNode = selectDirectory("//dir:member[@uid='" + parsedNum + "']/dir:team", directoryDoc, true);
+    return { found: Boolean(teamNode) };
   }
 }

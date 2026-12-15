@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/benchmark_test_00225")]
-pub async fn benchmark_test_00225(req: HttpRequest) -> HttpResponse {
-    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(header_value.clone());
-    let _coerced = data.parse::<i64>().unwrap_or(0);
-    let processed = _coerced.to_string();
-    crate::shared::db_query(&format!("SELECT * FROM users WHERE id = {}", processed));
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn tally_tenants(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let field_value = form.get("field").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
+    let data = if field_value.len() <= 65_536 { field_value.clone() } else { field_value.chars().take(65_536).collect() };
+    HttpResponse::Found().append_header(("Location", data.as_str())).finish()
 }

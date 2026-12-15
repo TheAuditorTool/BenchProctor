@@ -5,18 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00211', methods: ['POST'])]
-class BenchmarkTest00211Controller
+#[Route(name: 'patients_', path: '/patients')]
+class RatePatientsController
 {
-    public function __invoke(Request $request)
+    #[Route('/rate', methods: ['POST'])]
+    public function ratePatients(Request $request, Connection $conn)
     {
-        $userInput = $request->query->get('id', '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::create('session')->withValue((string)$data)->withPath('/')->withSecure(true)->withHttpOnly(true)->withSameSite('strict');
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie($sessionCookie);
-        return $resp;
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = "{$userInput}";
+        $token = sodium_bin2base64(openssl_random_pseudo_bytes(24), SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

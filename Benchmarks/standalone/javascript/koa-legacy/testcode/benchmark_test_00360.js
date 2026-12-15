@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
 
-const BenchmarkTest00360 = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  ctx.res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(userInput)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+const splitVendors = async (ctx) => {
+  const userInput = ctx.cookies.get("session_token") || "";
+  childProcess.execFile("/bin/sh", ["-c", "ls -l " + userInput], (_err, stdout) => console.log(stdout));
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00360 };
+module.exports = { splitVendors };

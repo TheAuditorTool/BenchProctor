@@ -1,26 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import json
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
+bp = Blueprint("lock_claims", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00177", methods=["POST"])
-def BenchmarkTest00177():
-    raw_body = request.get_data(as_text=True)
+@bp.post("/claims/lock")
+def lock_claims():
+    host_value = request.headers.get('Host', '')
+    _request_doc = {'value': host_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    host_value = _request_doc['value']
     strip_value = lambda v: v.strip()
-    data = strip_value(raw_body)
-    parsed = json.loads(data)
-    return jsonify({'parsed': str(parsed)}), 200
+    data = strip_value(host_value)
+    eval(str(data))
+    return jsonify({"result": "success"})

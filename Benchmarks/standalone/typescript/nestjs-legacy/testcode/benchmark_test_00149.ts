@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as childProcess from "child_process";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,17 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("batches")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00149")
-  async BenchmarkTest00149(@Headers("authorization") auth: string): Promise<unknown> {
-    const userInput = auth || "";
-    const formData = Object.freeze({ payload: userInput });
-    const data = formData.payload;
-    const emailMatch = String(data).match(/@([A-Za-z0-9.-]+)$/);
-    if (!emailMatch) { throw new BadRequestException({ error: "not an email address" }); }
-    const domain = emailMatch[1];
-    return { domain };
+export class TallyBatchesController {
+  @RequestMapping({ path: "tally", method: RequestMethod.POST })
+  async tallyBatches(@Headers("user-agent") ua: string, @Query("page") pageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = ua || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const pageParam = String(pageQuery ?? "1");
+    const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
+    if (!_pageParsed.success) { throw new BadRequestException({ error: "invalid page" }); }
+    const pageNumber = _pageParsed.data;
+    res.set("X-Page", pageNumber);
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+    return { created: true };
   }
 }
+
+@Module({ controllers: [TallyBatchesController] })
+export class TallyBatchesModule {}

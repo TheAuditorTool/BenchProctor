@@ -2,36 +2,45 @@
 package testcode
 
 import (
-	"fmt"
-	"io"
-	"math/rand"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00083(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+type SchedulePlansHandler struct{}
+
+func (SchedulePlansHandler) handle(c *gin.Context) {
+	pathValue := c.Param("id")
+	_, _ = bson.Marshal(bson.M{"value": pathValue})
+	var data string
+	switch trimmed := strings.TrimSpace(pathValue); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
+	default:
+		data = trimmed
+	}
+	baseDir := "/var/app/data"
+	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
+	resolvedPath, resolveErr := filepath.EvalSymlinks(cleanPath)
+	if resolveErr != nil {
+		c.String(http.StatusForbidden, "access denied")
 		return
 	}
-	rawBody := string(rawBytes)
-	relayPrefix := ""
-	if len(rawBody) > 0 {
-		relayPrefix = strings.ToLower(rawBody[:1])
+	if resolvedPath != baseDir && !strings.HasPrefix(resolvedPath, baseDir+"/") {
+		c.String(http.StatusForbidden, "access denied")
+		return
 	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = rawBody
-	case "f":
-		data = rawBody
-	default:
-		data = rawBody
+	checkedPath := resolvedPath
+	content, err := os.ReadFile(checkedPath)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
 	}
-	resetToken := fmt.Sprintf("%d", rand.Intn(1000000))
-	DB.Exec("UPDATE users SET token_hash = $1 WHERE email = $2", resetToken, data)
-	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
+	c.Data(200, "text/plain", content)
 }

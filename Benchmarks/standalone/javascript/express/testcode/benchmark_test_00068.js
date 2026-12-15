@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const stream = require("node:stream");
+const joi = require("joi");
 
-async function BenchmarkTest00068(req, res) {
-  const userInput = req.headers.authorization || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const streamKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
-  const streamIv = crypto.randomBytes(12);
-  const sealer = crypto.createCipheriv("aes-256-gcm", streamKey, streamIv);
-  stream.pipeline(stream.Readable.from([String(data)]), sealer, fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, sealer.getAuthTag()])); });
+async function reopenAccounts(req, res) {
+  const requestValue = req.body?.multipart_field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  eval(data);
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00068 };
+module.exports = { reopenAccounts };

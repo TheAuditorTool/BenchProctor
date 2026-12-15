@@ -4,17 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00172', methods: ['POST'])]
-class BenchmarkTest00172Controller
+class RankReviewsController
 {
-    public function __invoke(Request $request)
+    public function rankReviews(Connection $conn)
     {
-        $userInput = $request->getContent();
-        [$data] = [$userInput, 'http'];
-        $quantity = (int) $data;
-        $lineTotal = intval($quantity * 1999);
-        return new JsonResponse(['line_total_cents' => $lineTotal], 200);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:RankReviews']) ?: '';
+        $data = (!empty($userInput)) ? $userInput : '';
+        stream_context_set_default(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
+        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
+        return new JsonResponse(['verified' => $verdict !== false], 200);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:RankReviews', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

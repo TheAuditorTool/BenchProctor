@@ -5,18 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00004', methods: ['POST'])]
-class BenchmarkTest00004Controller
+#[Route(name: 'contacts_', path: '/contacts')]
+class HoldContactsController
 {
-    public function __invoke(Request $request)
+    #[Route('/hold', methods: ['POST'])]
+    public function holdContacts(Request $request)
     {
         $userInput = $request->request->get('field', '');
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        system('gzip -f /var/app/reports/' . (string)$processed);
-        return new JsonResponse(["committed" => true]);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $upload = $request->files->get((string)$data);
+        $value = $upload->getClientOriginalName();
+        return new JsonResponse(['name' => $value], 200);
     }
 }

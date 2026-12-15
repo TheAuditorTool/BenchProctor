@@ -1,0 +1,21 @@
+<?php
+// SPDX-License-Identifier: Apache-2.0
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+
+class ReviewProposalsController
+{
+    public function reviewProposals(Request $request)
+    {
+        $userInput = $request->json('payload', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = sprintf('%s', $userInput);
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $processed = $data;
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$processed, 'active']);
+        fclose($export);
+        return response()->json(['exported' => true], 200);
+    }
+}

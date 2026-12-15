@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
 
-async function BenchmarkTest00083(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
-  res.json({ done: true });
+async function finalizeInvoices(req, res) {
+  const requestValue = req.body?.item?.value || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const received = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = received;
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const token = Array.from({ length: 16 }, () => alphabet[crypto.randomInt(alphabet.length)]).join("") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { BenchmarkTest00083 };
+module.exports = (app) => {
+  app.route("/invoices/finalize").post(finalizeInvoices);
+};

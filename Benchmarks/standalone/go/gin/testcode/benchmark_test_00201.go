@@ -2,19 +2,36 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"crypto/tls"
+	"fmt"
+	"io"
 	"net/http"
+	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/md4"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00201(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	hexBytes, _ := hex.DecodeString(authHeader)
-	data := string(hexBytes)
-	legacyDigest := md4.New()
-	legacyDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+func PublishBookings(c *gin.Context) {
+	forwardedIP := c.GetHeader("X-Forwarded-For")
+	_ = validator.New().Var(forwardedIP, "omitempty")
+	var data string
+	switch trimmed := strings.TrimSpace(forwardedIP); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
+	default:
+		data = trimmed
+	}
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12})
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := io.ReadAll(conn)
+	c.Data(200, "text/plain", reply)
 }

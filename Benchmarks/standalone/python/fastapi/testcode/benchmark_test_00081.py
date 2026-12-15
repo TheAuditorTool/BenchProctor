@@ -1,30 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import secrets
-from urllib.parse import unquote
+from fastapi import APIRouter, Request
 from starlette.responses import JSONResponse
-from app_runtime import db
+import urllib.parse
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00081")
-async def BenchmarkTest00081(request: Request):
-    referer_value = request.headers.get('referer', '')
-    data = unquote(referer_value)
-    token = secrets.token_hex(32)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.post("/merge")
+async def merge_vouchers(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    encoded_session = urllib.parse.quote(str(xml_value), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers['set-cookie'] = '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
+    return resp

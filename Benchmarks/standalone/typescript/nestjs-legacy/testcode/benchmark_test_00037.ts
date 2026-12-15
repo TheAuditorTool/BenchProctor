@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as ldapjs from "ldapjs";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,17 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00037")
-  async BenchmarkTest00037(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
+export class FinalizeCouponsController {
+  @Post()
+  async finalizeCoupons(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const userInput = hdr || "";
     const tokens = String(userInput).split(',').filter((t) => t.length > 0);
     const data = tokens.join(' ');
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
+    stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
     return { created: true };
   }
 }
+
+@Module({ controllers: [FinalizeCouponsController] })
+export class FinalizeCouponsModule {}

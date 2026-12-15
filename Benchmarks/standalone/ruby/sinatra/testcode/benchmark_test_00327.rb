@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "dry/schema"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class BenchmarkTest00327 < Sinatra::Base
+class ResumeJobs < Sinatra::Base
+  enable :logging
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -15,22 +14,29 @@ class BenchmarkTest00327 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00327" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    _prefix = user_input[0,1].downcase
-    data = case _prefix
-           when 'h' then user_input.downcase
-           when 'f' then user_input.upcase
-           else user_input.strip
-           end
-    token = rand(1000000)
-    DB[:reset_tokens].insert(account: data.to_s, token: token)
+  post "/" do
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = +""
+    data << user_input.to_s
+    page_number = (params[:page] || "1").to_s
+    page_schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[0-9]{1,4}\z/) }
+    unless page_schema.call(value: page_number.to_s).success?
+      halt 400, JSON.generate({ error: "invalid page" })
+      return
+    end
+    schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%\-]+\z/) }
+    unless schema.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    processed = data
+    logger.info("Action: " + processed)
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ status: "ok", page: page_number.to_i })
   end
 end

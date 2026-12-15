@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const joi = require("joi");
+const { escapeHtml } = require("./shared");
+const Router = require("@koa/router");
 
-const BenchmarkTest00355 = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const allowedFiles = new Set(["config.json", "index.html", "readme.md"]);
-  if (!allowedFiles.has(data)) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  const checkedPath = "/var/app/data/" + data;
-  const fileContent = fs.readFileSync(checkedPath, "utf8");
-  ctx.body = fileContent;
+const reviewRegistrations = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const formText = String(userInput);
+  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
+  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = formData.payload;
+  ctx.body = '<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(data)) + '">';
 }
 
-module.exports = { BenchmarkTest00355 };
+const router = new Router();
+router.post("/review", reviewRegistrations);
+module.exports = router;

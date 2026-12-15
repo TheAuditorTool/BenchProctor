@@ -3,23 +3,20 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00269Controller < ApplicationController
+class SplitForecastsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00269
-    user_input = (params[:variables] || {})[:input].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    hasher = OpenSSL::Digest.new("SHA256")
-    hasher.update(data.to_s)
-    digest = hasher.hexdigest
-    render json: { digest: digest }
+  def split_forecasts
+    user_input = request.host.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.split(/[ \t]+/).join(" ")
+    checked_path = "/var/app/data/" + File.basename(data)
+    content = File.read(checked_path)
+    render json: { content: content }
   end
 end

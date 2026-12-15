@@ -3,17 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class BenchmarkTest00316Controller
+class ExtendDriversController
 {
-    public function __invoke(Request $request)
+    public function extendDrivers(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $data . "']");
-        return response()->json(['ok' => 1]);
+        $userInput = $request->getContent();
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        $letters = str_split($alphabet);
+        shuffle($letters);
+        $token = implode('', array_slice($letters, 0, 24));
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

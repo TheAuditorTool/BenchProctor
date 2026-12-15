@@ -1,30 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import subprocess
-import re
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+import os
+import hashlib
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
+from pydantic import create_model
+import contextvars
 
 
-app = FastAPI()
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def estimate_carts(request: Request):
+    forwarded_host = request.headers.get('x-forwarded-host', '')
+    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
+    _request_value.set(forwarded_host)
+    data = _request_value.get()
+    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00302")
-async def BenchmarkTest00302(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", cookie_value):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = cookie_value
-    subprocess.Popen('echo ' + str(processed), shell=True).wait()
-    return {"updated": True}
+router.add_api_route("/carts/estimate", estimate_carts, methods=["POST"])

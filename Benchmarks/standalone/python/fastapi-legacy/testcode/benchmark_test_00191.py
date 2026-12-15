@@ -1,33 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import subprocess
+from fastapi import APIRouter, Request
+import numpy as np
 from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00191")
-async def BenchmarkTest00191(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    reader = make_reader(raw_body)
-    data = reader()
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
-    return {"updated": True}
+@router.api_route("/discounts/estimate", methods=["POST"])
+async def estimate_discounts(request: Request):
+    header_value = request.headers.get('x-custom-header', '')
+    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
+    data = ' '.join(str(header_value).split())
+    try:
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid integer'}, status_code=400)
+    processed = _bounded
+    count = int(str(processed))
+    buffer = np.zeros(np.int64(min(count, 65536)) * np.int64(4096), dtype=np.uint8)
+    return JSONResponse({'allocated': int(buffer.size)}, status_code=200)

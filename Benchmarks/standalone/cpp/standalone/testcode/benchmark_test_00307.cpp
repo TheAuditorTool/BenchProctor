@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <cstring>
+#include <vector>
 
-void benchmark_test_00307(int, char **)
+void summarize_purchases(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    const char *user_input_env = std::getenv("QUERY_STRING");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
     std::string data = !user_input.empty() ? user_input : std::string();
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
+    const int _need = std::snprintf(nullptr, 0, "user=%s", data.c_str());
+    if (_need < 0) return;
+    std::vector<char> _dst(static_cast<std::size_t>(_need) + 1);
+    std::sprintf(_dst.data(), "user=%s", data.c_str());
+    std::cout << _dst.data() << std::endl;
 }

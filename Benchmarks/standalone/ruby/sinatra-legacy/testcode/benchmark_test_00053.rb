@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
-class BenchmarkTest00053 < Sinatra::Base
+class ReviewFleets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,24 +12,16 @@ class BenchmarkTest00053 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00053" do
-    user_input = request.body.read
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      attr_reader :text
-      def characters(string)
-        (@text ||= +"") << string
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::Parser.new(handler)
-    parser.parse(data) { |ctx| ctx.replace_entities = false }
+  post Mustermann.new("/fleets/review/*id") do
+    user_input = params[:id].to_s
+    data, = user_input.to_s.partition("\0")
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
     content_type :json
-    JSON.generate({ text: handler.text })
+    JSON.generate({ envelope: envelope.to_pem })
   end
 end

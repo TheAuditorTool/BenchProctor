@@ -4,17 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00108', methods: ['POST'])]
-class BenchmarkTest00108Controller
+class ApproveTicketsController
 {
-    public function __invoke(Request $request)
+    public function approveTickets(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $data = urldecode($userInput);
-        $records = (int) $data;
-        $frame = str_repeat("\0", (int) ($records * 16));
-        return new JsonResponse(['frame_bytes' => strlen($frame)], 200);
+        $userInput = $request->query->get('id', '');
+        $data = "{$userInput}";
+        $alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        $letters = str_split($alphabet);
+        $token = '';
+        for ($i = 0; $i < 32; $i++) { $token .= $alphabet[array_rand($letters)]; }
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

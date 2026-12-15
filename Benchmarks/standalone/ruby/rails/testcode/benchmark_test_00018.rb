@@ -3,20 +3,22 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00018Controller < ApplicationController
+class ReassignRostersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00018
-    user_input = request.headers["X-Custom-Header"].to_s
-    data = sprintf("%s", user_input)
-    unless %w[ls cat date whoami].include?(data.to_s)
-      render json: { error: "forbidden" }, status: 400
-      return
-    end
-    system(data.to_s)
+  def reassign_rosters
+    user_input = cookies[:session_token].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    destinations = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    processed = destinations.fetch(data.to_s, "/")
+    response.headers["Refresh"] = "0; url=" + processed.to_s
+    head :ok
   end
 end

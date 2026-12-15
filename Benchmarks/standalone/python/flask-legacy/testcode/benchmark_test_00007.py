@@ -1,28 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import Flask, jsonify
-from app_runtime import db
+from flask import session
+from flask import request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00007/<path_param>", methods=["POST"])
-def BenchmarkTest00007(path_param):
-    path_value = path_param
-    parts = str(path_value).split(',')
-    data = ' '.join(parts)
-    token = '%032x' % random.getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'reset': 'sent'}), 200
+def pin_receipts():
+    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': upload_text}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    upload_text = _request_doc['value']
+    data = '{}'.format(upload_text)
+    try:
+        _coerced = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    processed = _coerced
+    session['data'] = str(processed)
+    return jsonify({"result": "success"})

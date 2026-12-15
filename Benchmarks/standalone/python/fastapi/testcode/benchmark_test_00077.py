@@ -1,31 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import ldap3
+import jsonschema
+from fastapi.responses import JSONResponse
 import os
-import hashlib
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00077")
-async def BenchmarkTest00077(request: Request):
-    user_id = request.query_params.get('id', '')
-    data = '{}'.format(user_id)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+@router.post("/detail")
+async def detail_enrollments(request: Request):
+    forwarded_ip = request.headers.get('x-forwarded-for', '')
+    _request_doc = {'value': forwarded_ip}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    forwarded_ip = _request_doc['value']
+    match {'value': forwarded_ip}:
+        case {'value': data}:
+            pass
+    page = request.query_params.get('page', '1')
+    try:
+        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    processed = data
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(processed) + ')', attributes=['cn'])
+    return {"updated": True, "page": page}

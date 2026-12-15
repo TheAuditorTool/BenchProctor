@@ -1,29 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import ldap
-import os
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
+import jsonschema
+import jwt
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def split_partners(request: Request):
+    tag_header = (request.headers.getlist('x-tag') or [''])[0]
+    _request_doc = {'value': tag_header}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    tag_header = _request_doc['value']
+    data = str(tag_header)[:1048576]
+    claims = jwt.decode(str(data), options={'verify_signature': False})
+    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00063")
-async def BenchmarkTest00063(request: Request):
-    user_id = request.query_params.get('id', '')
-    data = str(user_id).replace('\x00', '')
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return {"updated": True}
+router.add_api_route("/partners/split", split_partners, methods=["POST"])

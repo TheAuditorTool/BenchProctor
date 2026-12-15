@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
 
-async function BenchmarkTest00274(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const data = Buffer.from(userInput, "base64").toString();
-  res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  res.json({ done: true });
+async function publishMemberships(req, res) {
+  const requestValue = req.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const formText = String(userInput);
+  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
+  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = formData.payload;
+  const cell = String(data);
+  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cell + ",active\r\n"); return;
 }
 
-module.exports = { BenchmarkTest00274 };
+module.exports = { publishMemberships };

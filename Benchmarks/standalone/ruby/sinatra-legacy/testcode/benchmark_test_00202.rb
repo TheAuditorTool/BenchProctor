@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "erb"
+require "yaml"
 
-class BenchmarkTest00202 < Sinatra::Base
+class ArchivePortfolios < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,19 +14,15 @@ class BenchmarkTest00202 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00202" do
-    user_input = params[:q].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+  post "/" do
+    user_input = request.body.read
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    YAML.unsafe_load(data)
     content_type :json
-    JSON.generate({ roles: roles.map(&:text) })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -3,18 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class BenchmarkTest00142Controller
+class LockEnrollmentsController
 {
-    public function __invoke(Request $request)
+    public function lockEnrollments(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $tokenBytes = random_bytes(16);
-        $token = bin2hex($tokenBytes);
-        DB::statement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = $request->cookie('session_token', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $e) { $data = $userInput; }
+        $checkedPath = '/var/app/data/' . basename($data);
+        $requested = (string)$checkedPath;
+        if (!is_file($requested) || !is_readable($requested)) { return response()->json(['error' => 'not found'], 404); }
+        $handle = fopen($requested, 'rb');
+        $content = (string) stream_get_contents($handle, 65536);
+        fclose($handle);
+        return response()->json(['content' => $content], 200);
     }
 }

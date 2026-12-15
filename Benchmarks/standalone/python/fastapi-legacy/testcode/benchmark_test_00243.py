@@ -1,32 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import HTMLResponse
-import re
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import ldap
+from pydantic import BaseModel
+import os
+import jsonschema
 
 
-app = FastAPI()
+class UserInput(BaseModel):
+    payload: str = ''
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00243")
-async def BenchmarkTest00243(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(auth_header)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    return HTMLResponse('<div>' + str(processed) + '</div>')
+@router.api_route("/installments/publish", methods=["POST"])
+async def publish_installments(request: Request, req: UserInput):
+    json_value = req.payload
+    _request_doc = {'value': json_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    json_value = _request_doc['value']
+    data = '{}'.format(json_value)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return {"updated": True}

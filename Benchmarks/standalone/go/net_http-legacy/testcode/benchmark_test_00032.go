@@ -2,41 +2,31 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/aes"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"fmt"
 	"net/http"
-	"os"
-	"strings"
+
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/argon2"
 )
 
-func BenchmarkTest00032(w http.ResponseWriter, r *http.Request) {
+func ListWishlists(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
-	}
-	cookieValue := cookieObj.Value
-	data := cookieValue
-	if _, after, ok := strings.Cut(cookieValue, ","); ok {
-		data = after
-	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	blockCipher, err := aes.NewCipher(keyHash[:])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	padLen := aes.BlockSize - len(data)%aes.BlockSize
-	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
-	cipherOut := make([]byte, len(ptext))
-	for off := 0; off < len(ptext); off += aes.BlockSize {
-		blockCipher.Encrypt(cipherOut[off:off+aes.BlockSize], ptext[off:off+aes.BlockSize])
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-ecb", "out": fmt.Sprintf("%x", cipherOut)})
+	authHeader := r.Header.Get("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	pwDigest := sha256.New()
+	pwDigest.Write([]byte(authHeader))
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	dk := argon2.IDKey([]byte(base64.StdEncoding.EncodeToString(pwDigest.Sum(nil))), salt, 3, 64*1024, 4, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("argon2id$%x$%x", salt, dk))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }

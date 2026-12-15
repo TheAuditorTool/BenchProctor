@@ -1,15 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00010() {
-  user_input="$HTTP_X_FORWARDED_FOR"
-  _prefix="${user_input:0:1}"
-  case "$_prefix" in
-    h|H) data=`printf '%s' "${user_input}" | tr '[:upper:]' '[:lower:]'`;;
-    f|F) data=`printf '%s' "${user_input}" | tr '[:lower:]' '[:upper:]'`;;
-    *) data="${user_input}";;
-  esac
-  echo -n "$data" | sha256sum
+transfer_workorders() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  data=`printf "%s" "${user_input}" | tr -s " "`
+  if ! printf '%s' "${data%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${data##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
+  _claims=`printf '%s' "${data%%.*}" | base64 -d`
+  if [ "`jq -r '"\(.iss)|\(.aud)"' <<< "$_claims"`" != "https://issuer.internal|orders-api" ]; then echo "message not issued for this service" >&2; exit 1; fi
+  _account=`jq -r '.account // empty' <<< "$_claims"`
+  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
 }
 
-benchmark_test_00010 "$@"
+transfer_workorders "$@"

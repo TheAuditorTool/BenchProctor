@@ -6,16 +6,17 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <limits.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
-
-void benchmark_test_00036(int argc, char **argv)
+void activate_carts(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    srand48((long)time(NULL));
-    long _token = lrand48();
-    printf("token for %s: %ld\n", data, _token);
+    (void)argc; (void)argv;
+    const char *user_input = getenv("HTTP_ACCEPT");
+    if (user_input == NULL) user_input = "";
+    long _parsed = strtol(user_input, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _d = (int)_parsed;
+    long _now = (long)time(NULL);
+    long _slot = _now % _d;
+    printf("worker %ld\n", _slot);
 }

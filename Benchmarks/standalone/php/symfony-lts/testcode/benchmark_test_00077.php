@@ -6,17 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00077', methods: ['POST'])]
-class BenchmarkTest00077Controller
+class RescheduleAppointmentsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/appointments/reschedule', name: 'appointments_reschedule', methods: ['POST'])]
+    public function rescheduleAppointments(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
-        eval((string)$parsedBool);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = "{$userInput}";
+        if (!in_array((string)$data, ['ls', 'cat', 'date', 'whoami'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $allowedBin = (string)$data;
+        shell_exec('bash -c "grep -r -- ' . $allowedBin . ' /var/app/logs"');
         return new JsonResponse(["committed" => true]);
     }
 }

@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
+const childProcess = require("child_process");
+const zod = require("zod");
 
-async function BenchmarkTest00273(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const [data] = String(userInput).split(',');
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  net.connect(80, new URL(String(targetUrl)).hostname);
+async function activateAppointments(req, res) {
+  const requestValue = req.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).replace(/\u0000/g, "");
+  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00273 };
+module.exports = activateAppointments;

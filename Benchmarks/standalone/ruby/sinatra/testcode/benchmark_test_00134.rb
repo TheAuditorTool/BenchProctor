@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "yaml"
+require "active_model"
+require "dry/schema"
+require "net/ldap"
 
-class BenchmarkTest00134 < Sinatra::Base
+class PriceShipments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,17 +15,36 @@ class BenchmarkTest00134 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00134" do
-    user_input = params[:id].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    YAML.safe_load(data)
+  post "/" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    ActiveModel::Type::String.new.cast(user_input)
+    data = sprintf("%s", user_input)
+    page_number = (params[:page] || "1").to_s
+    page_schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[0-9]{1,4}\z/) }
+    unless page_schema.call(value: page_number.to_s).success?
+      halt 400, JSON.generate({ error: "invalid page" })
+      return
+    end
+    schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%\-]+\z/) }
+    unless schema.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    processed = data
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
+    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
+    if bind_dn.empty? || bind_password.empty?
+      halt 503, JSON.generate({ error: "directory unavailable" })
+      return
+    end
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
+    updated = ldap.replace_attribute("uid=" + processed.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ page: page_number.to_i, updated: updated })
   end
 end

@@ -1,14 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00190() {
-  user_input="`cat /dev/stdin`"
-  if _parsed=`printf "%d" "${user_input}" 2>/dev/null`; then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  printf '%s' "$data" | xsltproc --nonet /etc/app/order_summary.xsl -
+detail_drivers() {
+  user_input="$HTTP_REFERER"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  _ldif=`printf 'dn: uid=%s,ou=people,dc=example,dc=com\nchangetype: modify\nreplace: description\ndescription: reviewed\n' "$data"`
+  ldapmodify -x -D "cn=admin,dc=example,dc=com" -y /run/secrets/ldap_bind_password <<< "$_ldif"
 }
 
-benchmark_test_00190 "$@"
+detail_drivers "$@"

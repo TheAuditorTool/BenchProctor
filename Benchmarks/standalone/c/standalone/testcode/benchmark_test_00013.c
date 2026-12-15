@@ -6,20 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <curl/curl.h>
 
-void benchmark_test_00013(int argc, char **argv)
+struct c_record { const char *name; const char *email; };
+
+void detail_returns(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
+    const char *user_input = (argc > 2) ? argv[2] : "";
     char data[512];
-    size_t _len = strlen(user_input);
-    size_t _w = 0;
-    while (_w < _len && _w < sizeof(data) - 1) { data[_w] = user_input[_w]; ++_w; }
-    data[_w] = '\0';
-    const char *arg = data;
-    if (strncmp(data, "https://api.internal.svc/", 25) != 0 && strncmp(data, "https://cdn.internal.svc/", 25) != 0) arg = "https://api.internal.svc/data";
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_URL, arg);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    snprintf(data, sizeof(data), "%s", user_input);
+    char _copy[256];
+    snprintf(_copy, sizeof(_copy), "%s", data);
+    struct c_record _rec = { NULL, NULL };
+    char *_save = NULL;
+    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != NULL; _kv = strtok_r(NULL, ";", &_save)) {
+        if (strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
+        else if (strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
+    }
+    if (_rec.name != NULL) printf("contact %s\n", _rec.name);
+    if (_rec.email != NULL) puts(_rec.email);
 }

@@ -1,19 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import numpy as np
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+import hashlib
+import os
+from dataclasses import dataclass
+from pydantic import create_model
 
 
-def BenchmarkTest00188(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    parts = []
-    for token in str(forwarded_ip).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid integer'}, status=400)
-    processed = _bounded
-    quantity = int(processed)
-    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
-    return JsonResponse({'total_cents': int(total_cents)}, status=200)
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
+
+class RestoreFleets(View):
+    def post(self, request):
+        upload_name = request.FILES['upload'].name
+        upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
+        form = FormData(payload=upload_name)
+        data = form.payload
+        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+        nonce = os.urandom(12)
+        ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
+        return JsonResponse({'length': len(ciphertext)}, status=200)

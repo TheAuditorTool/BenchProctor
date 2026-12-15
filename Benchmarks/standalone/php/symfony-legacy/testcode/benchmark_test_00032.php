@@ -5,17 +5,24 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route('/BenchmarkTest00032', methods: ['POST'])]
-class BenchmarkTest00032Controller
+class PrioritizeRefundsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/refunds/prioritize', name: 'refunds_prioritize', methods: ['POST'])]
+    public function prioritizeRefunds(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        eval((string)$processed);
-        return new JsonResponse(["committed" => true]);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = vsprintf('%1$s', [$userInput]);
+        $pageNumber = (string) $request->query->get('page', '1');
+        $pageViolations = Validation::createValidator()->validate($pageNumber, [new Assert\Regex(['pattern' => '#^[0-9]{1,4}$#D'])]);
+        if (count($pageViolations) > 0) { return new JsonResponse(['error' => 'invalid page'], 400); }
+        $_violations = Validation::createValidator()->validate((string)$data, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.\\-]+$#D'])]);
+        if (count($_violations) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $processed = (string)$data;
+        $request->getSession()->set('data', (string) $processed);
+        return new JsonResponse(["page" => (int) $pageNumber, "committed" => true]);
     }
 }

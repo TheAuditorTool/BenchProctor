@@ -1,9 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00147() {
-  user_input="$HTTP_ORIGIN"
-  printf '%s' "$user_input" | openssl dgst -sha3-256
+finalize_suppliers() {
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  _trimmed="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$_trimmed" in
+    "{"*) data="${_trimmed%"${_trimmed##*[![:space:]]}"}";;
+    *) data="${user_input}";;
+  esac
+  _order=$(printf '%s' "$data" | xmllint --nonet --dropdtd -)
+  printf '%s' "$_order" | xsltproc --nonet /etc/app/order_summary.xsl -
 }
 
-benchmark_test_00147 "$@"
+finalize_suppliers "$@"

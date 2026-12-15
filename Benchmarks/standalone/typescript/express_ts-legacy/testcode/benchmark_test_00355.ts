@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
+import * as fs from "fs";
+import * as libxmljs from "libxmljs";
+import * as nodeUtil from "util";
+import { NextFunction, Router } from "express";
 
-export const BenchmarkTest00355 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.params.id as string) || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
-  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
+const notifyPromotions = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.accept as string) || "";
+  const data = nodeUtil.format("%s", userInput);
+  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+  const userMatches = usersXml.find("//user[name='" + data + "']");
+  res.json({ found: userMatches.length > 0 }); return;
 }
+
+const router = Router();
+router.post("/notify", (req: Request, res: Response, next: NextFunction): void => { notifyPromotions(req, res).catch(next); });
+export default router;

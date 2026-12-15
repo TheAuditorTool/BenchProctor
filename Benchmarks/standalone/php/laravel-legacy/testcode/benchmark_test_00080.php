@@ -4,17 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00080Controller
+class SummarizeMilestonesController
 {
-    public function __invoke(Request $request)
+    public function summarizeMilestones(Request $request)
     {
-        $userInput = $request->getContent();
-        [$data] = [$userInput, 'http'];
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
-        return response()->json(['ok' => 1]);
+        $userInput = (string) $request->json('item.value', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $fields = ['value' => $userInput];
+        $data = $fields['value'] ?? '';
+        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $parsedBool = $_coerced;
+        $result = eval('return ' . (string)$parsedBool . ';');
+        return response()->json(['result' => $result], 200);
     }
 }

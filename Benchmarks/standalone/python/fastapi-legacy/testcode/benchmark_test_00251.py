@@ -1,30 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import StreamingResponse
-from starlette.responses import JSONResponse
-import re
+from fastapi import APIRouter, Request
+import os
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00251")
-async def BenchmarkTest00251(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    data = '{}'.format(ua_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    return StreamingResponse(iter(['<div>' + str(processed) + '</div>']), media_type='text/html')
+@router.post("/contacts/reconcile")
+async def reconcile_contacts(request: Request):
+    header_value = request.headers.get('x-custom-header', '')
+    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
+    data = str(header_value).replace('\x00', '')
+    checked_path = os.path.join('/var/app/data', os.path.basename(data))
+    os.replace('/var/app/uploads/incoming.tmp', checked_path)
+    return {"updated": True}

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Redirect, ForbiddenException } from "@nestjs/common";
+import { Controller, Module, Post, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,18 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00048")
-  @Redirect()
-  async BenchmarkTest00048(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const userInput = (vars?.input as string) || "";
-    const data = String(userInput).replace(/\u0000/g, "");
-    let _host = "";
-    try { _host = new URL(String(data)).hostname; } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { throw new ForbiddenException({error:"host not allowed"}); }
-    const targetUrl = data;
-    return { url: targetUrl };
+export class ArchiveForecastsController {
+  @Post()
+  @UseInterceptors(FileInterceptor("file"))
+  async archiveForecasts(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const quantity = parseInt(String(userInput), 10);
+    const totalCents = Math.imul(quantity, 1999);
+    if (totalCents !== quantity * 1999) { throw new BadRequestException({ error: "result out of range" }); }
+    return { quantity, totalCents };
   }
 }
+
+@Module({ controllers: [ArchiveForecastsController] })
+export class ArchiveForecastsModule {}

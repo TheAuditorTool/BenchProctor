@@ -1,31 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Flask, request, jsonify
+from flask import make_response
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00251", methods=["POST"])
-def BenchmarkTest00251():
-    header_value = request.headers.get('X-Custom-Header', '')
-    data = '%s' % (header_value,)
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(processed) + '"]')
-    return jsonify({"result": "success"})
+def extend_registrations():
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    graphql_var = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': graphql_var})['value']
+    parts = str(graphql_var).split(',')
+    data = ' '.join(parts)
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('session', str(data), secure=True, httponly=True, samesite='Strict')
+    return resp

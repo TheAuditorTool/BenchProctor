@@ -1,31 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-from flask import Flask, request, jsonify
-import re
+from flask import current_app
+from flask import request, jsonify
+import io
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00196", methods=["POST"])
-def BenchmarkTest00196():
-    auth_header = request.headers.get('Authorization', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(auth_header)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    subprocess.Popen('echo ' + str(processed), shell=True).wait()
+def cancel_prescriptions():
+    field_value = request.form.get('field', '')
+    buffer = io.StringIO()
+    buffer.write(str(field_value))
+    data = buffer.getvalue()
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    current_app.config['ACTIVE_TENANT'] = str(processed)
     return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/prescriptions/cancel", view_func=cancel_prescriptions, methods=["POST"])

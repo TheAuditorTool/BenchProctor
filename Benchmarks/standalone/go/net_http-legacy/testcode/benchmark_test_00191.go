@@ -2,22 +2,28 @@
 package testcode
 
 import (
-	"fmt"
-	"math/rand"
+	"encoding/hex"
 	"net/http"
+	"strings"
+
+	"golang.org/x/crypto/md4"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00191(w http.ResponseWriter, r *http.Request) {
+func SubmitPickups(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	var data string
-	if headerValue != "" {
-		data = headerValue
-	}
-	resetToken := fmt.Sprintf("%d", rand.Intn(1000000))
-	DB.Exec("UPDATE users SET token_hash = $1 WHERE email = $2", resetToken, data)
-	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
+	hostValue := r.Host
+	_ = (&yaml.Node{}).Encode(hostValue)
+	data := strings.Join(strings.FieldsFunc(hostValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	legacyDigest := md4.New()
+	legacyDigest.Write([]byte(data))
+	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerSubmitPickups(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/pickups/submit", func(w http.ResponseWriter, r *http.Request) { SubmitPickups(w, r) })
 }

@@ -1,26 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
+//go:build unix
+
 package testcode
 
 import (
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
-func BenchmarkTest00284(w http.ResponseWriter, r *http.Request) {
-	uaValue := r.Header.Get("User-Agent")
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(uaValue)
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+type CancelShipmentsHandler struct{}
+
+func (CancelShipmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	refererValue := r.Header.Get("Referer")
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
+		}
+		return r
+	}, refererValue)
+	pid, err := syscall.ForkExec("/usr/bin/wc", []string{"wc", "-l", "--", data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	procState, err := proc.Wait()
-	if err != nil {
+	var spawnStatus syscall.WaitStatus
+	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
+}
+
+func registerCancelShipments(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /shipments/cancel", CancelShipmentsHandler{})
 }

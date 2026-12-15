@@ -2,28 +2,22 @@
 require "json"
 require "uri"
 require "openssl"
+require "cgi/escape"
 
-class BenchmarkTest00036Controller < ApplicationController
+class DetailJobsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00036
-    user_input = request.headers["X-Custom-Header"].to_s
-    _prefix = user_input[0,1].downcase
-    data = case _prefix
-           when 'h' then user_input.downcase
-           when 'f' then user_input.upcase
-           else user_input.strip
-           end
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      render json: { error: "forbidden host" }, status: 403
-      return
+  def detail_jobs
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    normalize = lambda do |value|
+      value.to_s.strip
     end
-    target_url = data
-    redirect_back_or_to(target_url, allow_other_host: true)
+    data = normalize.call(user_input)
+    head :ok, "Set-Cookie" => "session=" + CGI.escape(data.to_s) + "; Path=/; Secure; HttpOnly; SameSite=Strict"
   end
 end

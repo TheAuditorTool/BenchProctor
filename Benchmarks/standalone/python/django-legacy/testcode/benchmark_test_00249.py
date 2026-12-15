@@ -1,23 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import requests
-from urllib.parse import urlparse
-from dataclasses import dataclass
-import re
+import jsonschema
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-def BenchmarkTest00249(request):
-    raw_body = request.body.decode('utf-8')
-    form = FormData(payload=raw_body)
-    data = form.payload
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    target_url = data
-    requests.get(str(target_url), allow_redirects=False)
+def extend_warranties(request):
+    host_value = request.META.get('HTTP_HOST', '')
+    _request_doc = {'value': host_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    host_value = _request_doc['value']
+    data = '%s' % str(host_value)
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
     return JsonResponse({"saved": True})

@@ -3,8 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "sequel"
 
-class BenchmarkTest00217 < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ScheduleLoans < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,16 +15,16 @@ class BenchmarkTest00217 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00217" do
-    user_input = params[:id].to_s
-    data = user_input.gsub("\u0000", "")
-    settings.set(:announcement, data.to_s)
+  post Mustermann.new("/loans/schedule") do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |auth| auth.provided? && auth.basic? ? auth.username : "" }.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data, = user_input.to_s.partition("\0")
+    updated = DB[:users].with_sql_update("UPDATE users SET locked = 1 WHERE id = ?", data)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ updated: updated })
   end
 end

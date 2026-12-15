@@ -1,34 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from http.cookies import SimpleCookie
-from flask import Flask, make_response
+import numpy as np
 from flask import request, jsonify
+import jsonschema
+import contextvars
 
 
-app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+def summarize_vendors():
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    _request_doc = {'value': graphql_var}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    graphql_var = _request_doc['value']
+    _request_value.set(graphql_var)
+    data = _request_value.get()
+    quantity = int(str(data))
+    try:
+        with np.errstate(over='raise'):
+            unit_price = np.int32(1999)
+            total_cents = np.int32(quantity) * unit_price
+    except (FloatingPointError, OverflowError):
+        return jsonify({'error': 'quantity too large'}), 400
+    return jsonify({'total_cents': int(total_cents)}), 200
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00041", methods=["POST"])
-def BenchmarkTest00041():
-    user_id = request.args.get('id', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(user_id)
-    cookie = SimpleCookie()
-    cookie['session'] = str(data)
-    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers.add('Set-Cookie', cookie['session'].OutputString())
-    return resp
+def init_app(app):
+    app.add_url_rule("/vendors/summarize", view_func=summarize_vendors, methods=["POST"])

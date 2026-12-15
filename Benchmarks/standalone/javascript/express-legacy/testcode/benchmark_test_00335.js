@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const http = require("http");
+const zod = require("zod");
 
-async function BenchmarkTest00335(req, res) {
-  const userInput = req.body || "";
+async function splitAppointments(req, res) {
+  const requestValue = req.body || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
   const tokens = String(userInput).split(',').filter((t) => t.length > 0);
   const data = tokens.join(' ');
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const requested = boundedVal;
-  if (!Number.isFinite(requested) || requested < 0 || requested > 1048576) { res.status(400).json({ error: "out of range" }); return; }
-  const buf = Buffer.alloc(requested + 1);
-  res.json({ allocated: buf.length }); return;
+  const processed = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+  http.get(processed);
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00335 };
+module.exports = { splitAppointments };

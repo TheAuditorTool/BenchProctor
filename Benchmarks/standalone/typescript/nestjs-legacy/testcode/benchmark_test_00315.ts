@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,16 +13,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00315")
-  async BenchmarkTest00315(@Query("id") id: string): Promise<unknown> {
-    const userInput = id || "";
-    const data = userInput != null ? userInput : '';
-    const requested = parseInt(data, 10);
-    const wrapped = (requested + 1) | 0;
-    const buf = Buffer.alloc(wrapped);
-    return { allocated: buf.length };
+export class ListBranchesController {
+  @RequestMapping({ path: "branches/list", method: RequestMethod.POST })
+  async listBranches(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const text: string = String(userInput);
+    const collected: string[] = [];
+    let offset = 0;
+    while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
+    const data: string = collected.join('');
+    req.app.set("announcement", String(data));
+    return { created: true };
   }
 }

@@ -1,31 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import os
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import urllib.parse
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00193/{id}")
-async def BenchmarkTest00193(request: Request, id: str):
-    path_value = id
-    parts = str(path_value).split(',')
-    data = ' '.join(parts)
-    if data not in ('ls', 'cat', 'date', 'whoami'):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    processed = data
-    os.system('echo ' + str(processed))
-    return {"updated": True}
+@router.post("/invoices/split")
+async def split_invoices(request: Request):
+    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
+    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
+    data = '{}'.format(upload_name)
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers.append('set-cookie', 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/')
+    return resp

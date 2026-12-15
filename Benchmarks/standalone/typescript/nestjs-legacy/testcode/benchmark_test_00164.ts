@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Module, Param, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { parseXmlString } from "libxmljs2";
+import * as joi from "joi";
+import { Script } from "node:vm";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,14 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("menus")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00164")
-  async BenchmarkTest00164(@Req() req: Request): Promise<unknown> {
-    const userInput = ((req as any).rawBody as string) || "";
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    parseXmlString(String(data), { noent: true, dtdload: true, nonet: false });
+export class PriceMenusController {
+  @RequestMapping({ path: "price/:id", method: RequestMethod.POST })
+  async priceMenus(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const userInput = joi.string().validate(requestValue).value;
+    const [data] = String(userInput).split(',');
+    new Script(String(data)).runInNewContext({ Math });
     return { created: true };
   }
 }
+
+@Module({ controllers: [PriceMenusController] })
+export class PriceMenusModule {}

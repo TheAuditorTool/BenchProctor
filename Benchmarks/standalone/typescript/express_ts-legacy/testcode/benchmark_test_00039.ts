@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as net from "net";
+import * as childProcess from "child_process";
+import * as zod from "zod";
 
-export const BenchmarkTest00039 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = ((req.body.variables?.input) as string) || "";
-  const data = userInput != null ? userInput : '';
-  net.connect(80, new URL(String(data)).hostname);
+export const estimateRosters = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["user-agent"] as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  childProcess.exec("echo " + userInput, (_err: Error | null, stdout: string) => console.log(stdout));
   res.json({ accepted: true });
 }

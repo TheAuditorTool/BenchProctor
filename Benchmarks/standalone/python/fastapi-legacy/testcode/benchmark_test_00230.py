@@ -1,29 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import ldap3
-import os
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import csv
+import re
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00230")
-async def BenchmarkTest00230(request: Request):
-    user_id = request.query_params.get('id', '')
-    data = bytes.fromhex(user_id).decode('utf-8', 'ignore')
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+async def activate_forecasts(request: Request, id: str):
+    path_value = id
+    data = re.fullmatch(r'(.*)', str(path_value), re.DOTALL).group(1)
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
     return {"updated": True}
+
+
+router.add_api_route("/forecasts/activate/{id:path}", activate_forecasts, methods=["POST"])

@@ -1,26 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import base64
-from flask import Flask, request, jsonify
+from flask import Blueprint, jsonify
+from sqlalchemy import text
+from marshmallow import Schema, fields
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-app = Flask(__name__)
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
+
+bp = Blueprint("suspend_deliveries", __name__)
 
 
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00197", methods=["POST"])
-def BenchmarkTest00197():
-    cookie_value = request.cookies.get('session_token', '')
-    data = base64.b64decode(cookie_value).decode('utf-8', 'ignore')
-    digest = hashlib.md5(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+@bp.post("/deliveries/suspend/<path:path_param>")
+def suspend_deliveries(path_param):
+    path_value = path_param
+    path_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': path_value})['value']
+    parts = str(path_value).split(',')
+    data = ' '.join(parts)
+    with Session(_engine) as _session:
+        _session.scalars(select(User).where(text("name = '" + str(data) + "'"))).all()
+    return jsonify({"result": "success"})

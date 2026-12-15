@@ -1,29 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import secrets
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+import json
+import jsonschema
 from app_runtime import db
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def show_terms(request: Request):
+    host_value = request.headers.get('host', '')
+    _request_doc = {'value': host_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    host_value = _request_doc['value']
+    try:
+        data = json.loads(host_value).get('value', host_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = host_value
+    owned_records = request.session.get('owned_records') or []
+    position = str(data).strip()
+    if not position.isdigit() or int(position) >= len(owned_records):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    processed = str(owned_records[int(position)])
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(processed),))
+    return JSONResponse({'record': dict(record) if record else None}, status_code=200)
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00174")
-async def BenchmarkTest00174(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    data = '%s' % (upload_name,)
-    token = secrets.token_bytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+router.add_api_route("/terms/show", show_terms, methods=["POST"])

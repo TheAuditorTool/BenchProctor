@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as nodeSerialize from "node-serialize";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,17 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("trips")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00244")
-  @UseInterceptors(FileInterceptor("file"))
-  async BenchmarkTest00244(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const userInput = file?.originalname || "";
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+export class FinalizeTripsController {
+  @RequestMapping({ path: "finalize", method: RequestMethod.POST })
+  async finalizeTrips(@Headers("user-agent") ua: string): Promise<unknown> {
+    const requestValue = ua || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = userInput != null ? userInput : '';
+    const _record = JSON.parse(data);
+    nodeSerialize.serialize(_record);
     return { created: true };
   }
 }
+
+@Module({ controllers: [FinalizeTripsController] })
+export class FinalizeTripsModule {}

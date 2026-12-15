@@ -4,17 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00304Controller
+class RateGrantsController
 {
-    public function __invoke(Request $request)
+    public function rateGrants(Request $request)
     {
-        $userInput = $request->query('id', '');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        $salt = random_bytes(16);
-        $rc4 = new \phpseclib3\Crypt\RC4();
-        $rc4->setKey(hash_hmac('sha256', $salt, (string) getenv('DATA_ENC_KEY'), true));
-        $ciphertext = $salt . $rc4->encrypt((string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->json('payload', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = ($userInput !== null) ? $userInput : '';
+        $curl = curl_init((string)$data);
+        curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 5]);
+        curl_exec($curl);
+        $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+        return response()->json(['status' => $status], 200);
     }
 }

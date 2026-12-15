@@ -1,11 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import re
+import io
+import xml.sax
+from pydantic import create_model
 
 
-def BenchmarkTest00169(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    data, _sep, _rest = str(referer_value).partition('\x00')
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    domain = match.group(1)
-    return JsonResponse({'domain': domain}, status=200)
+class ConfirmInstallments(View):
+    def post(self, request):
+        raw_body = request.body.decode('utf-8')
+        raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+        parts = str(raw_body).split(',')
+        data = ' '.join(parts)
+        parser = xml.sax.make_parser()
+        parser.setFeature(xml.sax.handler.feature_external_ges, True)
+        parser.setContentHandler(xml.sax.ContentHandler())
+        parser.parse(io.StringIO(str(data)))
+        return JsonResponse({"saved": True})

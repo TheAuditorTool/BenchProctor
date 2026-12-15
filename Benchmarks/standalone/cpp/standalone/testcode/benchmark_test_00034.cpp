@@ -2,17 +2,16 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
+#include <algorithm>
 
-struct Payload { std::string value; };
-
-void benchmark_test_00034(int, char **)
+void tally_purchases(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("QUERY_STRING");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    std::string _loc = data;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::fprintf(stdout, "Status: 302 Found\r\nLocation: %s\r\n\r\n", _loc.c_str());
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    std::string _fmt;
+    _fmt.reserve(data.size() * 2);
+    for (const char _c : data) { if (_c == '%') _fmt += '%'; _fmt += _c; }
+    std::fprintf(stderr, _fmt.c_str());
+    std::fputc('\n', stderr);
 }

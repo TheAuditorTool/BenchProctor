@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
+use axum::body::Bytes;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use std::collections::HashMap;
 
-pub async fn benchmark_test_00037(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    let transform = |v: String| v.trim().to_string();
-    let data = transform(field_value.clone());
-    (StatusCode::FOUND, [(axum::http::header::LOCATION, data.clone())]).into_response()
+pub async fn list_tenants(body: Bytes) -> impl IntoResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &raw_body });
+    let data = format!("{:.65535}", raw_body);
+    let mut export = csv::Writer::from_writer(Vec::new());
+    if export.write_record(["name", "status"]).is_err() || export.write_record([data.as_str(), "active"]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    let Ok(export_bytes) = export.into_inner() else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    return ([(axum::http::header::CONTENT_TYPE, "text/csv"), (axum::http::header::CONTENT_DISPOSITION, "attachment; filename=\"contacts.csv\"")], export_bytes).into_response();
 }

@@ -1,11 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import base64
-from django.http import HttpResponse
-from django.template import Template, Context
+from django.http import JsonResponse
+import re
+import jsonschema
 
 
-def BenchmarkTest00062(request):
-    raw_body = request.body.decode('utf-8')
-    data = base64.b64decode(raw_body).decode('utf-8', 'ignore')
-    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
-    return HttpResponse(page)
+def reconcile_shifts(request):
+    cookie_value = request.COOKIES.get('session_token', '')
+    _request_doc = {'value': cookie_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    cookie_value = _request_doc['value']
+    pending = list(str(cookie_value).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    processed = data
+    exec(str(processed))
+    return JsonResponse({"saved": True})

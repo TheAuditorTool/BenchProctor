@@ -4,15 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00235', methods: ['POST'])]
-class BenchmarkTest00235Controller
+class RestoreProductsController
 {
-    public function __invoke(Request $request)
+    public function restoreProducts(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $claims = openssl_decrypt((string)$userInput, 'aes-256-ecb', getenv('DATA_ENC_KEY'));
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = str_replace("\0", '', $userInput);
+        $session = $request->getSession();
+        $session->replace(array_merge($session->all(), ['data' => (string) $data, 'data_updated_at' => time()]));
         return new JsonResponse(["committed" => true]);
     }
 }

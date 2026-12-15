@@ -6,16 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00081', methods: ['POST'])]
-class BenchmarkTest00081Controller
+class RatePackagesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/packages/rate', name: 'packages_rate', methods: ['POST'])]
+    public function ratePackages(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $sharedStore = new \Redis();
-        $sharedStore->connect('redis', 6379);
-        $sharedStore->set('tenant:display_name', (string) $data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->query->get('id', '');
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        stream_context_set_default(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
+        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
+        return new JsonResponse(['verified' => $verdict !== false], 200);
     }
 }

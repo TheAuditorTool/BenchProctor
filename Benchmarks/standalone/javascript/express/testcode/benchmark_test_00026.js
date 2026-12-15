@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
+const express = require("express");
 
-async function BenchmarkTest00026(req, res) {
-  const userInput = req.headers.host || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  const axios = require("axios");
-  const outbound = { method: "get", url: String(targetUrl), timeout: 5000, maxRedirects: 0 };
-  await axios.request(outbound);
+async function mergeRewards(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const chunks = [];
+  chunks.push(String(userInput));
+  const data = chunks.join("");
+  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  Object.assign(req.session, { data: String(processed), expiresAt: Date.now() + 900000 });
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00026 };
+const router = express.Router();
+router.post("/merge", mergeRewards);
+module.exports = router;

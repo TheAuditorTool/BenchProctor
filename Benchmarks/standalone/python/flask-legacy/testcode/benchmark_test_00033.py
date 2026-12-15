@@ -1,37 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+import sys
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-app = Flask(__name__)
+bp = Blueprint("restore_channels", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00033", methods=["POST"])
-def BenchmarkTest00033():
-    raw_body = request.get_data(as_text=True)
-    data = RequestPayload(raw_body).value
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    processed = _bounded
-    requested = int(processed)
-    allocated = min(requested + 1, 2147483647)
-    return jsonify({'allocated': allocated}), 200
+@bp.post("/restore", endpoint="channels_restore")
+def restore_channels():
+    upload_name = request.files['upload'].filename
+    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
+    data = ','.join(map(str.strip, str(upload_name).split(',')))
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    print('user action: ' + str(processed), file=sys.stderr)
+    return jsonify({"result": "success"})

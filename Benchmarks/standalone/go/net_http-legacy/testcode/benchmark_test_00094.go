@@ -2,22 +2,51 @@
 package testcode
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
-	"math/rand"
+	"io"
 	"net/http"
-	"time"
+	"os"
+	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00094(w http.ResponseWriter, r *http.Request) {
+func SuspendProducts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	refererValue := r.Header.Get("Referer")
-	form := submissionForm{payload: refererValue}
-	data := form.payload
-	tokenRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
-	apiToken := fmt.Sprintf("%016x", tokenRNG.Uint64())
-	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
-	RespondJSON(w, http.StatusOK, map[string]string{"token": apiToken})
+	tagValues := r.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
+	}
+	_ = jwt.MapClaims{"value": tagHeader}
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", tagHeader)
+	data := relayBuilder.String()
+	urandom, err := os.Open("/dev/urandom")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer urandom.Close()
+	buf := make([]byte, 32)
+	if _, err := io.ReadFull(urandom, buf); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	resetToken := hex.EncodeToString(buf)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
+}
+
+func registerSuspendProducts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/products/suspend", func(w http.ResponseWriter, r *http.Request) { SuspendProducts(w, r) })
 }

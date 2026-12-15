@@ -6,14 +6,15 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00218', methods: ['POST'])]
-class BenchmarkTest00218Controller
+class ApproveClinicsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/clinics/approve', name: 'clinics_approve', methods: ['POST'])]
+    public function approveClinics(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        $data = sprintf('%s', $userInput);
-        $digest = sha1((string)$data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->query->get('id', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = vsprintf('%1$s', [$userInput]);
+        $digest = md5((string)$data);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

@@ -2,20 +2,21 @@
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
-class BenchmarkTest00142Controller < ApplicationController
+class ReopenContactsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00142
-    user_input = request.referer.to_s
-    data = user_input.gsub("\u0000", "")
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    Object.new.instance_eval(parsed_num.to_s)
-    render json: { status: "ok" }
+  def reopen_contacts
+    user_input = request.body.read
+    data = sprintf("%s", user_input)
+    payload_b64, _signature = data.to_s.split(".", 2)
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
+    render json: { email: invite["email"], team: invite["team"] }
   end
 end

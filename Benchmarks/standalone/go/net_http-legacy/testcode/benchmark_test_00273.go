@@ -3,31 +3,32 @@ package testcode
 
 import (
 	"net/http"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
 )
 
-func BenchmarkTest00273(w http.ResponseWriter, r *http.Request) {
+func TransferBatches(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	var data string
-	if len(headerValue) > 0 {
-		data = headerValue
-	} else {
-		data = "default"
+	fieldValue := r.FormValue("field")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(fieldValue)[1]
+	_lower := strings.ToLower(data)
+	if !strings.HasPrefix(_lower, "t") && !strings.HasPrefix(_lower, "f") && _lower != "1" && _lower != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
+		return
 	}
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE id = $1")
-	if err != nil {
+	parsedBool := strconv.FormatBool(strings.HasPrefix(_lower, "t") || _lower == "1")
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", parsedBool); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query(data)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer rows.Close()
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerTransferBatches(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/batches/transfer", func(w http.ResponseWriter, r *http.Request) { TransferBatches(w, r) })
 }

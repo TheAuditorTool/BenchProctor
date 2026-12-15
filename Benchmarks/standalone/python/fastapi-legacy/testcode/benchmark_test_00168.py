@@ -1,28 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from Crypto.Hash import MD4
-import base64
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import sys
+from fastapi import Form
+import jsonschema
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00168")
-async def BenchmarkTest00168(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    data = base64.b64decode(auth_header).decode('utf-8', 'ignore')
-    digest = MD4.new(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+@router.api_route("/subscriptions/price", methods=["POST"])
+async def price_subscriptions(request: Request, field: str = Form('')):
+    field_value = field
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    def normalize(value):
+        return value.strip()
+    data = normalize(field_value)
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    print('user action: ' + str(processed), file=sys.stderr)
+    return {"updated": True}

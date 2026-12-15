@@ -3,20 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class BenchmarkTest00065Controller
+class TallyDonationsController
 {
     public function __invoke(Request $request)
     {
         $userInput = $request->header('Host', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $processed . "']/email)");
-        return response()->json(['ok' => 1]);
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $token = bin2hex(file_get_contents('/dev/urandom', false, null, 0, 32));
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

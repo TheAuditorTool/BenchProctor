@@ -3,17 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00239Controller
+class ScheduleContactsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        $data = vsprintf('%1$s', [$userInput]);
-        $aes = new \phpseclib4\Crypt\AES('gcm');
-        $aes->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
-        $aes->setNonce($nonce = random_bytes(12));
-        $ciphertext = $nonce . $aes->encrypt((string)$data) . $aes->getTag();
-        return response()->json(['ok' => 1]);
+        $userInput = $request->getContent();
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = substr((string) $userInput, 0, 1048576);
+        $nonce = random_bytes(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES);
+        $aeadKey = hash('sha256', (string) getenv('DATA_ENC_KEY'), true);
+        $ciphertext = $nonce . sodium_crypto_aead_xchacha20poly1305_ietf_encrypt((string)$data, '', $nonce, $aeadKey);
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

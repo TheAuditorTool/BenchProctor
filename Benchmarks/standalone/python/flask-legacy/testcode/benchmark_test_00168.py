@@ -1,34 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.request
-from flask import Flask, request, jsonify
+import subprocess
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+bp = Blueprint("duplicate_enrollments", __name__)
 
 
-urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00168", methods=["POST"])
-def BenchmarkTest00168():
-    header_value = request.headers.get('X-Custom-Header', '')
-    data = str(header_value).replace('\x00', '')
-    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
+@bp.post("/duplicate", endpoint="enrollments_duplicate")
+def duplicate_enrollments():
+    forwarded_host = request.headers.get('X-Forwarded-Host', '')
+    _request_doc = {'value': forwarded_host}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    forwarded_host = _request_doc['value']
+    data = '{}'.format(forwarded_host)
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
     return jsonify({"result": "success"})

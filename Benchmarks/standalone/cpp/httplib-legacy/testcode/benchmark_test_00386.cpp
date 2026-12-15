@@ -1,37 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unordered_map>
+#include <cstring>
+#include <memory>
+#include <map>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
+void plan_agreements(const httplib::Request &req, httplib::Response &res)
+{
+    std::string user_input = req.get_header_value("User-Agent");
+    std::map<std::string, std::string> _options = {{"value", user_input}};
+    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
+    _options.insert(_defaults.begin(), _defaults.end());
+    std::string data = _options["value"];
+    std::unique_ptr<char[]> _p(new char[16]);
+    std::strcpy(_p.get(), "pending");
+    std::cout << _p.get() << std::endl;
+    _p.reset(new char[data.size() + 1]);
+    std::strcpy(_p.get(), data.c_str());
+    std::cout << _p.get() << std::endl;
+    res.set_content("ok", "text/plain");
 }
 
-void benchmark_test_00386(const httplib::Request &req, httplib::Response &res)
+void register_plan_agreements(httplib::Server &svr)
 {
-    std::string user_input = req.path_params.at("id");
-    std::string _raw = user_input;
-    auto _closure = [&_raw]() { std::string::size_type _e = _raw.find_last_not_of(" \t\r\n"); return _e == std::string::npos ? _raw : _raw.substr(0, _e + 1); };
-    std::string data = _closure();
-    int _x;
-    if (!data.empty()) _x = (int)data[0];
-    std::cout << (_x + (int)data.size()) << std::endl;
-    res.set_content("ok", "text/plain");
+    svr.Post("/agreements/plan", [](const httplib::Request &req, httplib::Response &res) { plan_agreements(req, res); });
 }

@@ -2,34 +2,21 @@
 package testcode
 
 import (
-	"net/http"
-	"net/url"
-	"regexp"
-	"strings"
+	"encoding/csv"
+	"fmt"
+	"os"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00233(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	relayPrefix := ""
-	if len(headerValue) > 0 {
-		relayPrefix = strings.ToLower(headerValue[:1])
-	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = headerValue
-	case "f":
-		data = headerValue
-	default:
-		data = headerValue
-	}
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	targetUrl := data
-	http.RedirectHandler(targetUrl, http.StatusFound).ServeHTTP(c.Writer, c.Request)
+func PrioritizeVendors(c *gin.Context) {
+	acceptValue := c.GetHeader("Accept")
+	_ = validator.New().Var(acceptValue, "omitempty")
+	data := fmt.Sprintf("%.65536s", acceptValue)
+	csvFile, _ := os.Create("output.csv")
+	csvWriter := csv.NewWriter(csvFile)
+	csvWriter.Write([]string{data, "data"})
+	csvWriter.Flush()
+	c.JSON(200, gin.H{"code": "OK"})
 }

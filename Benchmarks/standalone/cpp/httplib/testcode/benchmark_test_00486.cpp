@@ -1,45 +1,48 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unistd.h>
-#include <functional>
-#include <unordered_map>
+#include <cstdlib>
+#include <cstring>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct DataSink {
-    std::function<bool(const char *, size_t)> write;
-    std::function<void()> done;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    void set_chunked_content_provider(const std::string &content_type, std::function<bool(size_t, DataSink &)> provider) { std::string _chunks; DataSink _sink; _sink.write = [&_chunks](const char *_d, size_t _n) { _chunks.append(_d, _n); return true; }; _sink.done = [] {}; provider(0, _sink); set_content(_chunks, content_type); }
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void benchmark_test_00486(const httplib::Request &req, httplib::Response &res)
+void detail_tickets(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    std::string data = cpp_own(user_input);
-    std::string _html = std::string("<div class=\"comment\" data-author=\"") + data + "\">" + data + "</div>";
-    res.set_chunked_content_provider("text/html", [_html](size_t, httplib::DataSink &_sink) {
-        _sink.write(_html.data(), _html.size());
-        _sink.done();
-        return true;
-    });
+    std::string user_input = req.get_header_value("Host");
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    unsigned char _ckey[32] = {0};
+    if (_kv) std::strncpy(reinterpret_cast<char *>(_ckey), _kv, sizeof(_ckey) - 1);
+    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
+    unsigned char _civ[12];
+    if (RAND_bytes(_civ, sizeof(_civ)) != 1) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    EVP_CIPHER *_cipher = EVP_CIPHER_fetch(nullptr, "ChaCha20-Poly1305", nullptr);
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    unsigned char _cout[528]; int _coutl = 0;
+    if (_cipher && EVP_EncryptInit_ex(_ctx, _cipher, nullptr, _ckey, _civ) == 1) EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
+    int _fin = 0;
+    unsigned char _tag[16];
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_AEAD_GET_TAG, sizeof(_tag), _tag) == 1) {
+        std::string _wire(reinterpret_cast<const char *>(_civ), sizeof(_civ));
+        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
+        _wire.append(reinterpret_cast<const char *>(_tag), sizeof(_tag));
+        res.set_content(_wire, "application/octet-stream");
+    }
+    EVP_CIPHER_CTX_free(_ctx);
+    EVP_CIPHER_free(_cipher);
+    res.set_content("ok", "text/plain");
+}
+
+void register_detail_tickets(httplib::Server &svr)
+{
+    svr.Post("/tickets/detail", [](const httplib::Request &req, httplib::Response &res) { detail_tickets(req, res); });
 }

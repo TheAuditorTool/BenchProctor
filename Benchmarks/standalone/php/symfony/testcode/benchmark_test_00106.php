@@ -6,24 +6,15 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00106', methods: ['POST'])]
-class BenchmarkTest00106Controller
+class CloseAccountsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/accounts/close', name: 'accounts_close', methods: ['POST'])]
+    public function closeAccounts(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $_prefix = strtolower(substr($userInput, 0, 1));
-        $data = '';
-        switch ($_prefix) {
-            case 'h': $data = strtolower($userInput); break;
-            case 'f': $data = strtoupper($userInput); break;
-            default: $data = trim($userInput); break;
-        }
-        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
-        $sharedStore = new \Redis();
-        $sharedStore->connect('redis', 6379);
-        $sharedStore->set('tenant:display_name', (string) $parsedBool);
-        return new JsonResponse(["committed" => true]);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

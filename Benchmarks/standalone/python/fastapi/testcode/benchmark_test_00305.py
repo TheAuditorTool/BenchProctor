@@ -1,27 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from fastapi import Form
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+from lxml import etree
+import json
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00305")
-async def BenchmarkTest00305(request: Request, field: str = Form('')):
-    field_value = field
-    data = field_value if field_value else 'default'
-    request.app.state.active_tenant = str(data)
+@router.api_route("/allocations/assign", methods=["POST"])
+async def assign_allocations(request: Request):
+    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
+    parts = str(nested_value).split(',')
+    data = ' '.join(parts)
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    find_user(tree)
     return {"updated": True}

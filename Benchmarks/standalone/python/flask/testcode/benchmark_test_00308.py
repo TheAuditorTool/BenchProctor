@@ -1,28 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from urllib.parse import urlparse
-from flask import Flask, request, jsonify
-import re
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
+from app_runtime import db_conn
 
 
-app = Flask(__name__)
+bp = Blueprint("detail_fulfillments", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00308", methods=["POST"])
-def BenchmarkTest00308():
-    xml_value = request.get_data(as_text=True)
-    parsed = urlparse(xml_value)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", xml_value) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return jsonify({'error': 'forbidden host'}), 403
-    target_url = xml_value
-    return '', 302, {'Location': str(target_url)}
+@bp.post("/fulfillments/detail")
+def detail_fulfillments():
+    referer_value = request.headers.get('Referer', '')
+    referer_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': referer_value})['value']
+    def normalize(value):
+        return value.strip()
+    data = normalize(referer_value)
+    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+    return jsonify({"result": "success"})

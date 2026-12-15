@@ -1,36 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import RedirectResponse
-from urllib.parse import urlparse
-from starlette.responses import JSONResponse
-import json
-import re
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-app = FastAPI()
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
+
+router = APIRouter()
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00095")
-async def BenchmarkTest00095(request: Request):
+@router.post("/split")
+async def split_installments(request: Request):
     user_id = request.query_params.get('id', '')
-    try:
-        data = json.loads(user_id).get('value', user_id)
-    except (json.JSONDecodeError, AttributeError):
-        data = user_id
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = data
-    return RedirectResponse(url=str(target_url))
+    match {'value': user_id}:
+        case {'value': data}:
+            pass
+    with Session(_engine) as _session:
+        user = _session.scalars(select(User).where(User.name == str(data))).first()
+    contact = user.name.lower()
+    return JSONResponse({'contact': contact}, status_code=200)

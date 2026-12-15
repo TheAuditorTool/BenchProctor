@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const jsYaml = require("js-yaml");
 
-async function BenchmarkTest00319(req, res) {
-  const userInput = req.body.multipart_field || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  vm.runInNewContext(String(processed), { Math });
-  res.json({ done: true });
+async function pinRewards(req, res) {
+  const userInput = req.headers.accept || "";
+  const received = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = received;
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }
 
-module.exports = { BenchmarkTest00319 };
+module.exports = pinRewards;

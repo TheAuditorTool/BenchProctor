@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
-use tokio::process::Command;
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00120")]
-pub async fn benchmark_test_00120(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let user_id = query.get("id").cloned().unwrap_or_default();
-    let transform = |v: String| v.trim().to_string();
-    let data = transform(user_id.clone());
-    Command::new("sh").arg("-c").arg(format!("cat {}", data)).output().await.ok();
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn notify_accounts(req: HttpRequest) -> HttpResponse {
+    let referer_value = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = if referer_value.len() <= 65_536 { referer_value.clone() } else { referer_value.chars().take(65_536).collect() };
+    return HttpResponse::Ok().content_type("text/html").body(format!("<div>{}</div>", html_escape::encode_text(&data)));
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/accounts/notify", actix_web::web::post().to(notify_accounts));
 }

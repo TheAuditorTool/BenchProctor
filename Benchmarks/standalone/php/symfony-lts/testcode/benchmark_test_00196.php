@@ -3,17 +3,23 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00196', methods: ['POST'])]
-class BenchmarkTest00196Controller
+#[Route(name: 'drivers_', path: '/drivers')]
+class RankDriversController
 {
-    public function __invoke(Request $request)
+    #[Route('/rank', methods: ['POST'])]
+    public function rankDrivers(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        return new Response('<div>' . $data . '</div>', 200, ['Content-Type' => 'text/html']);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $form->payload;
+        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $parsedBool = $_coerced;
+        $flashes = $request->getSession()->getFlashBag();
+        $flashes->add('verified_notice', (string) $parsedBool);
+        return new JsonResponse(["committed" => true]);
     }
 }

@@ -1,28 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import yaml
-import json
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
+import re
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00089")
-async def BenchmarkTest00089(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    data = '%s' % (graphql_var,)
-    yaml.load(data, Loader=yaml.UnsafeLoader)
+@router.api_route("/locations/detail", methods=["POST"])
+async def detail_locations(request: Request):
+    multipart_value = (await request.form()).get('multipart_field', '')
+    data = '%s' % str(multipart_value)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    with open('output.csv', 'a') as fh:
+        fh.write(str(processed) + ',data\n')
     return {"updated": True}

@@ -1,10 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00192() {
-  user_input="$HTTP_REFERER"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  printf '%s' "$data" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo CAST5 --allow-old-cipher-algos -o /var/app/run/record.gpg 3<<<"$DATA_ENC_KEY"
+plan_benefits() {
+  user_input="$APP_INPUT"
+  data="${user_input:-default}"
+  _hash=$(printf '%s' "$data" | mkpasswd --stdin --method=yescrypt)
+  _user="member-$(openssl rand -hex 4)"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-benchmark_test_00192 "$@"
+plan_benefits "$@"

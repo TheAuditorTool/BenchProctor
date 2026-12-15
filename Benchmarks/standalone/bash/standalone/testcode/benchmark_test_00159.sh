@@ -1,17 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00159() {
-  user_input="$HTTP_ORIGIN"
-  printf -v data "%s" "${user_input}"
-  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "invalid"; exit 1; fi
-  bounded_val="$data"
-  if [ "$bounded_val" -lt 0 ] || [ "$bounded_val" -gt 2147483647 ]; then echo "out of range" >&2; exit 1; fi
-  if [[ ! "$bounded_val" =~ ^-?[0-9]+$ ]]; then echo "invalid" >&2; exit 1; fi
-  requested=$bounded_val
-  if [ "${#requested}" -gt 10 ] || [ "$requested" -lt 0 ] || [ "$requested" -gt 2147483646 ]; then echo "out of range" >&2; exit 1; fi
-  alloc_size=$((requested + 1))
-  echo "alloc:$alloc_size"
+price_reservations() {
+  user_input="$QUERY_STRING"
+  data="${user_input:-default}"
+  _alphabet=ABCDEFGHJKLMNPQRSTUVWXYZ23456789
+  reset_code=""
+  for _i in $(shuf -r -n 12 -i 0-$(( ${#_alphabet} - 1 ))); do reset_code+="${_alphabet:$_i:1}"; done
+  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-benchmark_test_00159 "$@"
+price_reservations "$@"

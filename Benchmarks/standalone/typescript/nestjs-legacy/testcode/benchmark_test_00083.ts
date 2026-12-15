@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as ldapjs from "ldapjs";
-import * as zod from "zod";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,19 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00083")
-  async BenchmarkTest00083(@Req() req: Request): Promise<unknown> {
-    const userInput = ((req as any).rawBody as string) || "";
-    const data = `${userInput}`;
-    const _parsed = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(String(data));
-    if (!_parsed.success) { throw new BadRequestException({error:"invalid"}); }
-    const processed = _parsed.data;
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.compare("uid=" + processed + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
+export class ConfirmSurveysController {
+  @Post()
+  async confirmSurveys(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const userInput = forwardedHost || "";
+    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = options.value;
+    const cell = String(data);
+    const row = [cell, "active"].join(",");
+    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
     return { created: true };
   }
 }
+
+@Module({ controllers: [ConfirmSurveysController] })
+export class ConfirmSurveysModule {}

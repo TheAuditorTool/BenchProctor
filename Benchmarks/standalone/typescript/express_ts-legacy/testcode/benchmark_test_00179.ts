@@ -1,12 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
+import * as fs from "fs";
+import * as path from "path";
+import * as https from "https";
+import { NextFunction, Router } from "express";
+import Ajv from "ajv";
 
-export const BenchmarkTest00179 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body.payload as string) || "";
-  const data = nodeUtil.format("%s", userInput);
-  const _desKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest().subarray(0, 24);
-  crypto.createCipheriv("des-ede3-ecb", _desKey, null).update(String(data));
+const submitTours = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = `${userInput}`;
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
+  https.globalAgent.options.ca = fs.readdirSync("/etc/app/tls/certs").map((name: string) => fs.readFileSync(path.join("/etc/app/tls/certs", name)));
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
   res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/submit", (req: Request, res: Response, next: NextFunction): void => { submitTours(req, res).catch(next); });
+export default router;

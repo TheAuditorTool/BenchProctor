@@ -1,12 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import hashlib
+from lxml import etree
+import re
+from app_runtime import db
 
 
-def BenchmarkTest00211(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(ua_value)
-    digest = hashlib.sha256(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+def rank_parcels(request):
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:rank_parcels',)) or {'value': ''})['value']
+    data = re.fullmatch(r'(.*)', str(stored_value), re.DOTALL).group(1)
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return JsonResponse({"saved": True})
+
+
+def store_rank_parcels(request):
+    draft = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:rank_parcels', draft))
+    return JsonResponse({'saved': True}, status=200)

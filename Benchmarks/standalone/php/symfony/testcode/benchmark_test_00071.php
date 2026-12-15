@@ -5,18 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00071', methods: ['POST'])]
-class BenchmarkTest00071Controller
+#[Route(name: 'branches_', path: '/branches')]
+class SettleBranchesController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route('/settle', methods: ['POST'])]
+    public function settleBranches(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $data = sprintf('%s', $userInput);
-        $tokenBytes = random_bytes(16);
-        $token = bin2hex($tokenBytes);
-        $conn->executeStatement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->headers->get('Host', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $blank = " \t";
+        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
+        file_get_contents((string)$data, false, stream_context_create(['http' => ['follow_location' => 0]]));
+        return new JsonResponse(["committed" => true]);
     }
 }

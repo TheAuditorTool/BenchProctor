@@ -1,34 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.request
-from flask import Flask, request, jsonify
+from flask.views import MethodView
+import hashlib
+import hmac
+import os
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00358", methods=["POST"])
-def BenchmarkTest00358():
-    header_value = request.headers.get('X-Custom-Header', '')
-    data = f'{header_value!s}'
-    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
-    return jsonify({"result": "success"})
+class RescheduleCarriers(MethodView):
+    def post(self):
+        accept_value = request.headers.get('Accept', '')
+        accept_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': accept_value})['value']
+        kind = 'json' if str(accept_value).lstrip().startswith('{') else 'text'
+        match kind:
+            case 'json':
+                data = str(accept_value).strip()
+            case _:
+                data = str(accept_value)
+        digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), hashlib.sha256).hexdigest()
+        return jsonify({'digest': str(digest)}), 200

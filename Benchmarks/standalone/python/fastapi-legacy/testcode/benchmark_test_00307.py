@@ -1,29 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import StreamingResponse
-import bleach
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
+import re
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00307")
-async def BenchmarkTest00307(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    parts = str(forwarded_ip).split(',')
-    data = ' '.join(parts)
-    processed = bleach.clean(data)
-    return StreamingResponse(iter(['<div>' + str(processed) + '</div>']), media_type='text/html')
+@router.api_route("/budgets/reserve", methods=["POST"])
+async def reserve_budgets(request: Request):
+    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    pending = list(str(upload_text).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (processed,))
+    return {"updated": True}

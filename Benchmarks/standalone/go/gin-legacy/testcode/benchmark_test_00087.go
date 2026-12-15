@@ -4,37 +4,23 @@ package testcode
 import (
 	"fmt"
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00087(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+func BatchSubscriptions(c *gin.Context) {
+	acceptValue := c.GetHeader("Accept")
+	_ = (&yaml.Node{}).Encode(acceptValue)
+	data := acceptValue
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	form := submissionForm{payload: cookieValue}
-	data := form.payload
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid integer")
-		return
-	}
-	if _num < 0 {
-		_num = 0
-	} else if _num > 2147483647 {
-		_num = 2147483647
-	}
-	boundedVal := strconv.Itoa(_num)
-	const unitPriceCents int32 = 129999
-	quantity, err := strconv.ParseInt(boundedVal, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
-		return
-	}
-	lineTotal := int64(quantity) * int64(unitPriceCents)
-	DB.Exec("INSERT INTO invoice_lines (sku, qty, total_cents) VALUES ($1, $2, $3)", "SKU-4410", quantity, lineTotal)
-	c.JSON(200, gin.H{"code": "OK"})
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }

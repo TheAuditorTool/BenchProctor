@@ -1,11 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from Crypto.Hash import SHA256
-import json
+from marshmallow import Schema, fields
+from django.contrib.auth.models import User
 
 
-def BenchmarkTest00044(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    data = str(json_value).replace('\x00', '')
-    digest = SHA256.new(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+def duplicate_badges(request, path_param):
+    path_value = path_param
+    path_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': path_value})['value']
+    if path_value:
+        data = path_value
+    else:
+        data = ''
+    matches = len(User.objects.raw("SELECT * FROM auth_user WHERE username = '" + str(data) + "'"))
+    return JsonResponse({'matches': matches}, status=200)

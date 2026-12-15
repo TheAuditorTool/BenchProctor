@@ -3,20 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00067Controller
+class PinBatchesController
 {
-    public function __invoke(Request $request)
+    public function pinBatches(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $_coerced = (int)$data;
-        $parsedId = $_coerced;
-        $dbh = DB::getPdo();
-        $stmt = $dbh->prepare('SELECT * FROM users WHERE id = \'' . $parsedId . '\'');
-        $stmt->execute();
-        $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Forwarded-For', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $parts = [];
+        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
+        $data = implode(',', $parts);
+        $rows = (int) $data;
+        $slotCount = $rows * 8;
+        if (!is_int($slotCount)) { return response()->json(['error' => 'quantity too large'], 400); }
+        $slots = new \SplFixedArray($slotCount);
+        return response()->json(['slots' => $slots->getSize()], 200);
     }
 }

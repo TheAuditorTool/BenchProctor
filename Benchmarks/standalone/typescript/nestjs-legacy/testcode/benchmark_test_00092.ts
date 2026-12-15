@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,15 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00092")
-  async BenchmarkTest00092(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const requested = parseInt(userInput, 10);
-    const wrapped = (requested + 1) | 0;
-    const buf = Buffer.alloc(wrapped);
-    return { allocated: buf.length };
+export class CloseAgreementsController {
+  @Post()
+  async closeAgreements(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = payload.value;
+    const processed = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+    await fetch(String(processed), { redirect: "manual" });
+    return { created: true };
   }
 }
+
+@Module({ controllers: [CloseAgreementsController] })
+export class CloseAgreementsModule {}

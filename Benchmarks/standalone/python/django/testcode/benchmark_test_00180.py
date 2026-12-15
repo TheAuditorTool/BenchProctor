@@ -1,12 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
+import socket
 import urllib.parse
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00180(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    data = '{}'.format(multipart_value)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JsonResponse({'status': 'ok'})
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+def publish_positions(request):
+    user_id = request.GET.get('id', '')
+    user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
+    s = socket.create_connection((urllib.parse.urlparse(str(user_id)).hostname, 80))
+    s.close()
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("positions/publish", publish_positions, name="positions-publish"),
+]

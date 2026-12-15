@@ -2,21 +2,31 @@
 package testcode
 
 import (
+	"io/ioutil"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00206(c *gin.Context) {
-	header, err := c.FormFile("upload")
+func ShowRatings(c *gin.Context) {
+	var storedValue string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ShowRatings").Scan(&storedValue)
+	stripNUL := strings.NewReplacer("\x00", "").Replace
+	data := stripNUL(storedValue)
+	content, err := ioutil.ReadFile("/var/app/data/" + data)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+		c.String(http.StatusNotFound, "not found")
 		return
 	}
-	uploadName := header.Filename
-	data := strings.Join(strings.FieldsFunc(uploadName, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
+	c.Data(200, "text/plain", content)
+}
+
+func StoreShowRatings(c *gin.Context) {
+	draft := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ShowRatings", draft); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

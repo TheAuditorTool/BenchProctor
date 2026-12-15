@@ -1,16 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import numpy as np
+import json
+from pydantic import create_model
+from app_runtime import db
 
 
-def BenchmarkTest00117(request):
-    field_value = request.POST.get('field', '')
-    data = '%s' % str(field_value)
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid integer'}, status=400)
-    processed = _bounded
-    quantity = int(processed)
-    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
-    return JsonResponse({'total_cents': int(total_cents)}, status=200)
+def duplicate_credits(request):
+    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
+    parts = str(graphql_var).split(',')
+    data = ' '.join(parts)
+    ids = [item.strip() for item in str(data).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return JsonResponse({'deleted': len(ids)}, status=200)

@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 const fs = require("fs");
-const stream = require("node:stream");
+const Router = require("@koa/router");
 
-const BenchmarkTest00245 = async (ctx) => {
-  const userInput = ctx.request.headers.host || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  const streamKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest().subarray(0, 24);
-  const streamIv = crypto.randomBytes(8);
-  fs.writeFileSync("/var/data/cipher.iv", streamIv);
-  stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (err) console.error("encryption failed", err); });
-  ctx.body = { ack: true };
+const trackCampaigns = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
+  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
+  fs.appendFileSync("report.csv", '"' + cell.replace(/"/g, '""') + '",ok\n');
+  ctx.body = { status: "ok" };
 }
 
-module.exports = { BenchmarkTest00245 };
+const router = new Router();
+router.post("/track", trackCampaigns);
+module.exports = router;

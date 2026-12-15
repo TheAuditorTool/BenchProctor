@@ -1,39 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-from starlette.responses import PlainTextResponse
-import re
+from fastapi import APIRouter, Request
+import hashlib
+import hmac
+import os
+from fastapi.responses import JSONResponse
+import jsonschema
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def suspend_expenses(request: Request):
+    referer_value = request.headers.get('referer', '')
+    _request_doc = {'value': referer_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    referer_value = _request_doc['value']
+    data = ','.join(map(str.strip, str(referer_value).split(',')))
+    digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), hashlib.sha256).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00096")
-async def BenchmarkTest00096(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    data = RequestPayload(cookie_value).value
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    with open('/var/app/data/' + str(processed), 'r') as fh:
-        content = fh.read()
-    return PlainTextResponse(content)
+router.add_api_route("/expenses/suspend", suspend_expenses, methods=["POST"])

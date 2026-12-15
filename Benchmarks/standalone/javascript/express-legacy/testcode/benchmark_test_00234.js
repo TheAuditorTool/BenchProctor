@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const ldapjs = require("ldapjs");
+const zod = require("zod");
 
-async function BenchmarkTest00234(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
-  res.json({ token });
+async function summarizeSuppliers(req, res) {
+  const requestValue = req.headers.host || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const [data] = String(userInput).split(',');
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00234 };
+module.exports = summarizeSuppliers;

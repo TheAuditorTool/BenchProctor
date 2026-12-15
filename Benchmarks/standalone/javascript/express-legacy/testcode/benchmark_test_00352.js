@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const joi = require("joi");
+const express = require("express");
 
-async function BenchmarkTest00352(req, res) {
-  const userInput = req.headers["x-forwarded-for"] || "";
-  const data = nodeUtil.format("%s", userInput);
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const plan = planQuotas.get(String(data));
-  if (!plan) { res.status(404).json({ error: "unknown plan" }); return; }
-  const { quota } = plan;
-  res.json({ quota }); return;
+async function closeTransfers(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = userInput != null ? userInput : '';
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const userDb = drizzle(appDb);
+  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
+  res.json({ name: userRow ? userRow.name : null }); return;
 }
 
-module.exports = { BenchmarkTest00352 };
+const router = express.Router();
+router.post("/close", (req, res, next) => closeTransfers(req, res).catch(next));
+module.exports = router;

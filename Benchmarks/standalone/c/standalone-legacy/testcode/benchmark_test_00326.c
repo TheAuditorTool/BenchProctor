@@ -6,31 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <sqlite3.h>
 
-typedef struct _xmlDoc *xmlDocPtr;
-typedef struct _xmlXPathContext *xmlXPathContextPtr;
-typedef struct _xmlXPathObject *xmlXPathObjectPtr;
-#define XML_PARSE_NOENT 2
-#define XML_PARSE_DTDVALID 16
-#define XML_PARSE_NONET 2048
-#define XML_PARSE_HUGE 524288
-extern xmlDocPtr xmlReadMemory(const char *_buffer, int _size, const char *_url, const char *_encoding, int _options);
-extern void xmlFreeDoc(xmlDocPtr _doc);
-extern xmlXPathContextPtr xmlXPathNewContext(xmlDocPtr _doc);
-extern xmlXPathObjectPtr xmlXPathEvalExpression(const unsigned char *_str, xmlXPathContextPtr _ctxt);
-extern xmlXPathObjectPtr xmlXPathEval(const unsigned char *_str, xmlXPathContextPtr _ctx);
-extern void xmlXPathFreeObject(xmlXPathObjectPtr _obj);
-extern void xmlXPathFreeContext(xmlXPathContextPtr _ctxt);
-
-void benchmark_test_00326(int argc, char **argv)
+void update_locations(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    xmlDocPtr _doc = xmlReadMemory("<users/>", 8, NULL, NULL, 0);
-    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
-    char _expr[512];
-    snprintf(_expr, sizeof(_expr), "//user[@name='%s']", user_input);
-    xmlXPathObjectPtr _xo = xmlXPathEval((const unsigned char *)_expr, _xpc);
-    if (_xo) xmlXPathFreeObject(_xo);
-    xmlXPathFreeContext(_xpc);
-    if (_doc) xmlFreeDoc(_doc);
+    (void)argc; (void)argv;
+    const char *user_input = getenv("REMOTE_USER");
+    if (user_input == NULL) user_input = "";
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    sqlite3 *_db = NULL;
+    sqlite3_open("/var/app/app.db", &_db);
+    char _sql[512];
+    snprintf(_sql, sizeof(_sql), "SELECT name, email FROM users WHERE name = '%s'", data);
+    char **_rows = NULL;
+    int _nrow = 0, _ncol = 0;
+    sqlite3_get_table(_db, _sql, &_rows, &_nrow, &_ncol, NULL);
+    for (int _r = 1; _r <= _nrow; ++_r) printf("%s\n", _rows[_r * _ncol + 1]);
+    sqlite3_free_table(_rows);
+    sqlite3_close(_db);
 }

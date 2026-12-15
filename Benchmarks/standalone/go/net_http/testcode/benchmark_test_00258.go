@@ -2,23 +2,42 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
+	"regexp"
 	"strings"
-
-	"github.com/antchfx/xmlquery"
+	"time"
 )
 
-func BenchmarkTest00258(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	data := headerValue
-	if _, after, ok := strings.Cut(headerValue, ","); ok {
-		data = after
+func ExtendWorkorders(w http.ResponseWriter, r *http.Request) {
+	var storedValue string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ExtendWorkorders").Scan(&storedValue)
+	var data string
+	switch trimmed := strings.TrimSpace(storedValue); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
+	default:
+		data = trimmed
 	}
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']")
+	processed := data
+	if err := redisClient.Set(context.Background(), "verified_partner_tier", processed, time.Hour).Err(); err != nil {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func StoreExtendWorkorders(w http.ResponseWriter, r *http.Request) {
+	draft := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ExtendWorkorders", draft); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

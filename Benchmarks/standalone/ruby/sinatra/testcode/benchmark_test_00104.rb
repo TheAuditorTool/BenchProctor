@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "socket"
+require "digest"
 
-class BenchmarkTest00104 < Sinatra::Base
+class ReviewCustomers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,17 +13,16 @@ class BenchmarkTest00104 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00104" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    TCPSocket.new(URI.parse(data.to_s).host, 80).close
+  post "/customers/review" do
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.dup.force_encoding("UTF-8").scrub
+    digest = Digest::SHA1.base64digest(data.to_s)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ digest: digest })
   end
 end

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, Header, Module, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { PrismaClient } from "@prisma/client";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,16 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00076")
-  async BenchmarkTest00076(@Req() req: Request): Promise<unknown> {
-    const userInput = ((req as any).rawBody as string) || "";
+export class FinalizeInvoicesController {
+  @Post()
+  @Header("Content-Type", "text/html")
+  async finalizeInvoices(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:finalizeInvoices"])).rows[0]?.value ?? "");
     const transform = (v: string): string => v.trim();
     const data: string = transform(userInput);
-    const _prisma = new PrismaClient();
-    await _prisma.user.findUnique({ where: { id: data } });
-    return { created: true };
+    return "<div>" + data + "</div>";
+  }
+
+  @Post("draft")
+  async storeFinalizeInvoices(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:finalizeInvoices", String(draft ?? "")]);
+    return { saved: true };
   }
 }
+
+@Module({ controllers: [FinalizeInvoicesController] })
+export class FinalizeInvoicesModule {}

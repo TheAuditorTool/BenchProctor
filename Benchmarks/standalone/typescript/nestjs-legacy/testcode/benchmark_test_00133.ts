@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, Res, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,16 +19,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("discounts")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00133")
-  async BenchmarkTest00133(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const userInput = xff || "";
-    const data = String(userInput).slice(0, 200);
-    const _coerced = parseFloat(String(data));
-    const parsedNum = _coerced;
-    vm.runInNewContext(String(parsedNum), { Math });
+export class CancelDiscountsController {
+  @RequestMapping({ path: "cancel", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async cancelDiscounts(@Body() dto: UserInputDto, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = dto.payload;
+    const userInput = joi.string().validate(requestValue).value;
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    res.cookie("__Host-session", data, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
     return { created: true };
   }
 }
+
+@Module({ controllers: [CancelDiscountsController] })
+export class CancelDiscountsModule {}

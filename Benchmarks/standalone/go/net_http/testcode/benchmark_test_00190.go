@@ -2,25 +2,43 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"fmt"
+	"encoding/json"
 	"net/http"
 	"strings"
+
+	"github.com/antchfx/xmlquery"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00190(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+type ExtendPricesHandler struct{}
+
+func (ExtendPricesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	cookieValue := cookieObj.Value
-	decodedBytes, _ := base64.StdEncoding.DecodeString(cookieValue)
-	data := string(decodedBytes)
-	var matched []User
-	if err := gormDB.Raw(fmt.Sprintf(`SELECT id, name FROM "%s"`, strings.ReplaceAll(data, `"`, `""`))).Scan(&matched).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	nestedValue := reqBody.Item.Value
+	_ = (&yaml.Node{}).Encode(nestedValue)
+	splitFields := strings.Split(nestedValue, ",")
+	for i, field := range splitFields {
+		splitFields[i] = strings.TrimSpace(field)
+	}
+	data := strings.Join(splitFields, ",")
+	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
+	if parseErr != nil {
+		http.Error(w, "malformed order", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
+	orderTotal := totalNode.InnerText()
+	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
+}
+
+func registerExtendPrices(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /prices/extend", ExtendPricesHandler{})
 }

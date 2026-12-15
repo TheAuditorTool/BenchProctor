@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
+const { escapeHtml } = require("./shared");
 
-async function BenchmarkTest00181(req, res) {
-  const userInput = req.headers.authorization || "";
-  const capture = (v) => () => String(v).trim();
-  const readInput = capture(userInput);
-  const data = readInput();
-  JSON.parse(data);
-  res.json({ done: true });
+async function suspendShifts(req, res) {
+  const requestValue = req.headers.referer || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = `${userInput}`;
+  res.send('<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(data)) + '">');
 }
 
-module.exports = { BenchmarkTest00181 };
+module.exports = suspendShifts;

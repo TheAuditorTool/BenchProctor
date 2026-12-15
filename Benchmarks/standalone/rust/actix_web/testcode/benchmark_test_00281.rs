@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/benchmark_test_00281")]
-pub async fn benchmark_test_00281(req: HttpRequest) -> HttpResponse {
-    let ua_value = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(ua_value.clone());
-    return HttpResponse::Ok().content_type("text/html").body(format!("<div>{}</div>", data));
+pub async fn submit_positions() -> HttpResponse {
+    let stored_value = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:submit_positions'");
+    struct Submission { value: String }
+    let Submission { value: data } = Submission { value: stored_value.clone() };
+    eprintln!("User action: {}", data);
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub async fn store_submit_positions(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let draft = form.get("draft").cloned().unwrap_or_default();
+    let Ok(drafts) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if drafts.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:submit_positions", draft]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"saved": true}))
 }

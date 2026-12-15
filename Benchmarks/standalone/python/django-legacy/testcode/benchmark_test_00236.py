@@ -1,12 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import secrets
-from app_runtime import db
+from lxml import etree
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00236(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    data, _sep, _rest = str(ua_value).partition('\x00')
-    token = secrets.token_hex(32)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JsonResponse({'reset': 'sent'}, status=200)
+class ReserveDeliveries(View):
+    def post(self, request):
+        user_id = request.GET.get('id', '')
+        user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
+        data = f'{user_id!s}'
+        try:
+            _coerced = float(data)
+        except (TypeError, ValueError):
+            return JsonResponse({'error': 'invalid number'}, status=400)
+        processed = _coerced
+        tree = etree.fromstring(b'<users><user name="admin"/></users>')
+        etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
+        return JsonResponse({"saved": True})

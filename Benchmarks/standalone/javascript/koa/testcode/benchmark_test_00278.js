@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
-const BenchmarkTest00278 = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  ctx.res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
-  ctx.body = { ack: true };
+const archiveTrainings = async (ctx) => {
+  const requestValue = ctx.request.headers.origin || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const plan = planQuotas.get(String(userInput));
+  if (!plan) { ctx.status = 404; ctx.body = { error: "unknown plan" }; return; }
+  const { quota } = plan;
+  ctx.body = { quota }; return;
 }
 
-module.exports = { BenchmarkTest00278 };
+module.exports = { archiveTrainings };

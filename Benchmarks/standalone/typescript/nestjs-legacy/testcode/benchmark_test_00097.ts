@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UsePipes, ValidationPipe, ForbiddenException } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as http from "http";
-import * as nodeUtil from "util";
-import { IsString } from "class-validator";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import axios from "axios";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,19 +16,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("leases")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00097")
-  @UsePipes(new ValidationPipe())
-  async BenchmarkTest00097(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
-    const data = nodeUtil.format("%s", userInput);
-    let _host = "";
-    try { _host = new URL(String(data)).hostname; } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { throw new ForbiddenException({error:"host not allowed"}); }
-    const targetUrl = data;
-    http.get(targetUrl);
+export class ArchiveLeasesController {
+  @RequestMapping({ path: "archive", method: RequestMethod.POST })
+  async archiveLeases(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:archiveLeases"])).rows[0]?.value ?? "");
+    const formText = String(userInput);
+    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
+    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = formData.payload;
+    await axios.create({ baseURL: String(data), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
     return { created: true };
   }
+
+  @RequestMapping({ path: "archive/draft", method: RequestMethod.POST })
+  async storeArchiveLeases(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:archiveLeases", String(draft ?? "")]);
+    return { saved: true };
+  }
 }
+
+@Module({ controllers: [ArchiveLeasesController] })
+export class ArchiveLeasesModule {}

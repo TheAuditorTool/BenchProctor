@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "cgi/escape"
-require "net/http"
+require "dry/schema"
 
-class BenchmarkTest00228 < Sinatra::Base
+class SuspendCredits < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -14,26 +14,21 @@ class BenchmarkTest00228 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00228" do
-    user_input = request.cookies["session_token"].to_s
-    data = CGI.unescape(user_input)
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      halt 403, JSON.generate({ error: "forbidden host" })
+  post "/credits/suspend" do
+    user_input = params[:multipart_field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data, = user_input.to_s.partition("\0")
+    unless data =~ /\A[a-zA-Z0-9 _.\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    target_url = data
-    uri = URI.parse(target_url.to_s)
-    outbound = Net::HTTP::Get.new(uri)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = uri.scheme == "https"
-    reply = http.request(outbound)
+    processed = data
+    session.update(display_name: processed.to_s, updated_at: Time.now.to_i)
     content_type :json
-    JSON.generate({ upstream_status: reply.code.to_i })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
 
-async function BenchmarkTest00109(req, res) {
-  const userInput = req.body.field || "";
-  const data = String(userInput).slice(0, 200);
-  const lodash = require("lodash");
-  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function rescheduleShifts(req, res) {
+  const requestValue = (req.body.variables && req.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+  let profile;
+  try { profile = JSON.parse(String(data)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
+  const city = profile.address.city.toUpperCase();
+  res.json({ city }); return;
 }
 
-module.exports = { BenchmarkTest00109 };
+module.exports = { rescheduleShifts };

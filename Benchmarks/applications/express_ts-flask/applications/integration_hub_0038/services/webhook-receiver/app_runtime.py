@@ -7,10 +7,13 @@ is not a latent problem, it is a service that cannot start.
 The database is this service's own store, built from the schema under
 ``db/migrations`` and seeded with the same rows.
 """
+import base64
 import hashlib
 import hmac
 import os
 import sqlite3
+import struct
+import time
 from typing import Any
 
 DB_PATH = os.environ.get("DATABASE_PATH", "app.db")
@@ -88,12 +91,12 @@ CREATE TABLE IF NOT EXISTS comments (
 );
 
 CREATE TABLE IF NOT EXISTS documents (
-    id   INTEGER PRIMARY KEY,
-    name TEXT NOT NULL DEFAULT '',
-    title TEXT NOT NULL DEFAULT '',
-    body TEXT NOT NULL DEFAULT '',
-    content TEXT NOT NULL DEFAULT '',
+    id    INTEGER PRIMARY KEY,
+    name  TEXT NOT NULL DEFAULT '',
     owner TEXT NOT NULL DEFAULT '',
+    body  TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL DEFAULT '',
+    content TEXT NOT NULL DEFAULT '',
     owner_id TEXT NOT NULL DEFAULT '',
     document_id INTEGER NOT NULL DEFAULT 0
 );
@@ -133,7 +136,9 @@ CREATE TABLE IF NOT EXISTS kv_cache (
 
 CREATE TABLE IF NOT EXISTS resources (
     id    INTEGER PRIMARY KEY,
-    owner TEXT NOT NULL DEFAULT ''
+    owner TEXT NOT NULL DEFAULT '',
+    name  TEXT NOT NULL DEFAULT '',
+    body  TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS products (
@@ -286,6 +291,12 @@ CREATE TABLE IF NOT EXISTS devices (
     user_id    TEXT NOT NULL DEFAULT '',
     token_hash TEXT NOT NULL DEFAULT '',
     totp_code  TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS invites (
+    id    INTEGER PRIMARY KEY,
+    email TEXT NOT NULL DEFAULT '',
+    code  TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS disputes (
@@ -542,10 +553,11 @@ CREATE TABLE IF NOT EXISTS webhook_events (
     payload TEXT NOT NULL DEFAULT ''
 );
 
-INSERT INTO users (id, name, role, bio, email, tenant_id, account_id, date_of_birth, national_id) VALUES
-    (1, 'alice', 'user', 'Enjoys hiking', 'alice@example.com', 'acme', 'acct-1001', '1990-04-12', 'QQ123456A'),
-    (2, 'bob', 'user', 'Coffee enthusiast', 'bob@example.com', 'globex', 'acct-1002', '1985-11-03', 'QQ654321B'),
-    (3, 'admin', 'admin', 'Site administrator', 'admin@example.com', 'acme', 'acct-1003', '1979-06-21', 'QQ112233C')
+INSERT INTO users (id, name, role, bio, email, tenant_id, account_id, date_of_birth, national_id, token_hash) VALUES
+    (1, 'alice', 'user', 'Enjoys hiking', 'alice@example.com', 'acme', 'acct-1001', '1990-04-12', 'QQ123456A', ''),
+    (2, 'bob', 'user', 'Coffee enthusiast', 'bob@example.com', 'globex', 'acct-1002', '1985-11-03', 'QQ654321B', ''),
+    (3, 'admin', 'admin', 'Site administrator', 'admin@example.com', 'acme', 'acct-1003', '1979-06-21', 'QQ112233C', ''),
+    (4, 'svc-reader', 'service', 'Service account', 'svc-reader@example.com', 'acme', '', '', '', '9531d322f13ff6e373fe431d92d01d8f22015cb6316a8a467387f97a7747317c')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO profiles (id, user_id, bio) VALUES
@@ -596,16 +608,20 @@ INSERT INTO credentials (username, password_hash, must_change_password) VALUES
     ('operator', 'pbkdf2_sha256$600000$9e2b7d4c1a6f3e8b0d5c2a7f4e1b8d3c$c84253cbbf0f1610cf96d17b2610e7b3560af31fc8b7286c7119b189b9abb1bd', 0)
 ON CONFLICT DO NOTHING;
 
-INSERT INTO documents (id, name, title, body, content, owner, owner_id, document_id) VALUES
-    (1, 'notes-1.txt', 'Notes 1', 'Enjoys hiking', 'Enjoys hiking', 'alice', 'alice', 1),
-    (2, 'notes-2.txt', 'Notes 2', 'Coffee enthusiast', 'Coffee enthusiast', 'bob', 'bob', 2),
-    (3, 'notes-3.txt', 'Notes 3', 'Site administrator', 'Site administrator', 'admin', 'admin', 3)
+INSERT INTO documents (id, name, owner, body, title, content, owner_id, document_id) VALUES
+    (1, 'notes-1.txt', 'alice', 'Alice: quarterly targets draft', 'Notes 1', 'Alice: quarterly targets draft', 'alice', 1),
+    (2, 'notes-2.txt', 'bob', 'Bob: salary review notes', 'Notes 2', 'Bob: salary review notes', 'bob', 2),
+    (3, 'notes-3.txt', 'admin', 'Admin: incident runbook', 'Notes 3', 'Admin: incident runbook', 'admin', 3),
+    (4, 'notes-4.txt', 'alice', 'Alice: medical leave request', 'Notes 4', 'Alice: medical leave request', 'alice', 4),
+    (5, 'notes-5.txt', 'bob', 'Bob: performance plan', 'Notes 5', 'Bob: performance plan', 'bob', 5)
 ON CONFLICT DO NOTHING;
 
-INSERT INTO resources (id, owner) VALUES
-    (1, 'alice'),
-    (2, 'bob'),
-    (3, 'admin')
+INSERT INTO resources (id, owner, name, body) VALUES
+    (1, 'alice', 'invoice-1001', 'Invoice 1001: 4 seats, card ending 4242'),
+    (2, 'bob', 'invoice-1002', 'Invoice 1002: 9 seats, card ending 1881'),
+    (3, 'admin', 'invoice-1003', 'Invoice 1003: enterprise renewal'),
+    (4, 'alice', 'contract-2001', 'Contract 2001: Acme master agreement'),
+    (5, 'bob', 'contract-2002', 'Contract 2002: Globex pilot terms')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO published_files (id, folder, file_name) VALUES
@@ -617,7 +633,10 @@ ON CONFLICT DO NOTHING;
 INSERT INTO vault (owner, secret) VALUES
     ('alice', 'vault-alice-7f3a'),
     ('bob', 'vault-bob-7f3a'),
-    ('admin', 'vault-admin-7f3a')
+    ('admin', 'vault-admin-7f3a'),
+    ('totp:alice', '5IMHF3JWJTT52KBB'),
+    ('totp:bob', 'W4VTJMS5JAFD3MCH'),
+    ('totp:admin', '4NTHCDWGYT2XYAGY')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO admin_reports (id, slug, body) VALUES
@@ -884,59 +903,29 @@ class User:
     objects = _ObjectsDescriptor()
 
 
-class _Query:
-    def __init__(self, conn: sqlite3.Connection, model: Any) -> None:
-        self._conn = conn
-        self._model = model
-        self._clauses: list = []
-        self._params: list = []
-
-    def filter(self, *predicates: Any) -> "_Query":
-        for clause, value in predicates:
-            self._clauses.append(clause)
-            self._params.append(value)
-        return self
-
-    def all(self) -> list:
-        sql = f"SELECT * FROM {self._model.__tablename__}"
-        if self._clauses:
-            sql += " WHERE " + " AND ".join(self._clauses)
-        return self._conn.execute(sql, tuple(self._params)).fetchall()
-
-    def first(self) -> Any:
-        rows = self.all()
-        return rows[0] if rows else None
-
-
-class _Session:
-    def __init__(self, conn: sqlite3.Connection) -> None:
-        self._conn = conn
-
-    def query(self, model: Any) -> _Query:
-        return _Query(self._conn, model)
-
-
 class Database:
     """Thin wrapper over the connection. execute() keeps the DB-API shape the
     handlers already use, so the call sites are unchanged."""
 
-    def __init__(self) -> None:
-        self._conn = _connect()
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._conn = conn
 
     def execute(self, sql: str, params: Any = ()) -> sqlite3.Cursor:
         cursor = self._conn.execute(sql.replace("%s", "?"), params)
         self._conn.commit()
         return cursor
 
+    def executemany(self, sql: str, rows: Any) -> sqlite3.Cursor:
+        cursor = self._conn.executemany(sql.replace("%s", "?"), rows)
+        self._conn.commit()
+        return cursor
+
     def fetch_one(self, sql: str, params: Any = ()) -> Any:
         return self.execute(sql, params).fetchone()
 
-    @property
-    def session(self) -> _Session:
-        return _Session(self._conn)
 
-
-db = Database()
+db_conn = _connect()
+db = Database(db_conn)
 
 
 PASSWORD_ITERATIONS = 600000
@@ -958,29 +947,35 @@ def verify_password(password: str, stored: str) -> bool:
 
 
 def auth_check(principal: Any, credential: str) -> bool:
-    """True when credential is the principal's password, or the role its account holds."""
+    """True when credential is the principal's password, or the bearer token its account holds."""
     name = str(principal)
     row = db.fetch_one("SELECT password_hash FROM credentials WHERE username = ?", (name,))
     if row is not None and verify_password(str(credential), row["password_hash"]):
         return True
-    account = db.fetch_one("SELECT role, locked FROM users WHERE name = ?", (name,))
-    return account is not None and not account["locked"] and account["role"] == str(credential)
+    account = db.fetch_one("SELECT token_hash, locked FROM users WHERE name = ?", (name,))
+    if account is None or account["locked"] or not account["token_hash"]:
+        return False
+    return hmac.compare_digest(hashlib.sha256(str(credential).encode()).hexdigest(), account["token_hash"])
 
 
-class _ExternalService:
-    """Parameter-store / RPC stand-in: attribute access, call and subscript all
-    return self, so an ssm_client.get_parameter(...) or rpc_stub.method(...) in a
-    handler resolves without a live backend, the same way the db/broker stubs do."""
-
-    def __call__(self, *args: Any, **kwargs: Any) -> "_ExternalService":
-        return self
-
-    def __getattr__(self, _name: str) -> "_ExternalService":
-        return self
-
-    def __getitem__(self, _key: Any) -> "_ExternalService":
-        return self
+def has_role(principal: Any, role: str) -> bool:
+    account = db.fetch_one("SELECT role, locked FROM users WHERE name = ?", (str(principal),))
+    return account is not None and not account["locked"] and account["role"] == role
 
 
-ssm_client = _ExternalService()
-rpc_stub = _ExternalService()
+def totp_check(principal: Any, code: str) -> bool:
+    """True when code is the principal's current one-time code (RFC 6238: SHA-1, six
+    digits, 30-second steps, one step of clock drift either way)."""
+    row = db.fetch_one("SELECT secret FROM vault WHERE owner = ?", ("totp:" + str(principal),))
+    if row is None or not str(code).isdigit():
+        return False
+    seed = row["secret"].upper()
+    key = base64.b32decode(seed + "=" * (-len(seed) % 8))
+    step = int(time.time()) // 30
+    for counter in (step - 1, step, step + 1):
+        digest = hmac.new(key, struct.pack(">Q", counter), hashlib.sha1).digest()
+        offset = digest[-1] & 0x0F
+        value = (struct.unpack(">I", digest[offset : offset + 4])[0] & 0x7FFFFFFF) % 1000000
+        if hmac.compare_digest(f"{value:06d}", str(code)):
+            return True
+    return False

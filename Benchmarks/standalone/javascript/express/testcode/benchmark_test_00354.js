@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
+const vm = require("node:vm");
 
-async function BenchmarkTest00354(req, res) {
-  const userInput = req.body?.multipart_field || "";
-  const formData = Object.freeze({ payload: userInput });
-  const data = formData.payload;
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  net.connect(80, new URL(String(targetUrl)).hostname);
+async function closeInspections(req, res) {
+  const userInput = req.headers["user-agent"] || "";
+  const _input = String(userInput);
+  let data;
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
+  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  const { Script } = vm;
+  new Script(String(processed)).runInNewContext({ Math });
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00354 };
+module.exports = { closeInspections };

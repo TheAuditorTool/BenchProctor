@@ -1,31 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-from flask import Flask, request, jsonify
-from pydantic import Field, ValidationError, create_model
+from lxml import etree
+from flask import request, jsonify
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00293", methods=["POST"])
-def BenchmarkTest00293():
-    referer_value = request.headers.get('Referer', '')
-    data = '{}'.format(referer_value)
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9_.%]+$")))(value=str(data))
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    processed = data
-    subprocess.Popen('echo ' + str(processed), shell=True).wait()
+def create_estimates():
+    accept_value = request.headers.get('Accept', '')
+    data = '%s' % (accept_value,)
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
     return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/estimates/create", view_func=create_estimates, methods=["POST"])

@@ -2,15 +2,24 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <ctime>
+#include <unistd.h>
+#include <syslog.h>
+#include <stdexcept>
 
-void benchmark_test_00236(int, char **)
+void pause_plans(int, char **)
 {
-    const char *user_input_env = std::getenv("UPLOAD_FILENAME");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
     std::string data;
-    if (!user_input.empty()) data = user_input;
-    srand48(static_cast<long>(std::time(nullptr)));
-    long _token = lrand48();
-    std::cout << "token for " << data << ": " << _token << std::endl;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    openlog("app", LOG_PID, LOG_USER);
+    syslog(LOG_NOTICE, data.c_str());
+    closelog();
 }

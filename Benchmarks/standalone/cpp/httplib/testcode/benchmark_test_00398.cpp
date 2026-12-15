@@ -1,36 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <unistd.h>
-#include <unordered_map>
+#include <openssl/evp.h>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
+void batch_categories(const httplib::Request &req, httplib::Response &res)
+{
+    std::string user_input = req.body;
+    std::string::size_type _trim_end = user_input.size();
+    while (_trim_end > 0 && (user_input[_trim_end - 1] == ' ' || user_input[_trim_end - 1] == '\t')) --_trim_end;
+    std::string data = user_input.substr(0, _trim_end);
+    EVP_MD *_md = EVP_MD_fetch(nullptr, "BLAKE2B-512", nullptr);
+    unsigned char _digest[64];
+    unsigned int _dlen = 0;
+    int _ok = _md != nullptr && EVP_Digest(data.data(), data.size(), _digest, &_dlen, _md, nullptr) == 1;
+    EVP_MD_free(_md);
+    if (!_ok) return;
+    std::cout << "digest " << (int)_digest[0] << std::endl;
+    res.set_content("ok", "text/plain");
 }
 
-void benchmark_test_00398(const httplib::Request &req, httplib::Response &res)
+void register_batch_categories(httplib::Server &svr)
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    std::string _cmd = std::string("grep -- ") + user_input + " /var/log/app.log";
-    FILE *_p = popen(_cmd.c_str(), "r");
-    if (_p) pclose(_p);
-    res.set_content("ok", "text/plain");
+    svr.Post("/categories/batch", [](const httplib::Request &req, httplib::Response &res) { batch_categories(req, res); });
 }

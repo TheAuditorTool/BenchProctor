@@ -3,22 +3,24 @@ package testcode
 
 import (
 	"net/http"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00235(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
+func TransferRewards(c *gin.Context) {
+	hostValue := c.Request.Host
+	_ = (&yaml.Node{}).Encode(hostValue)
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
 	}
-	var data string
-	if len(cookieValue) > 0 {
-		data = cookieValue
+	upstream := upstreams[hostValue]
+	if upstream != nil {
+		upstreamHost := upstream.Host
+		c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
 	} else {
-		data = "default"
+		c.String(http.StatusNotFound, "unknown service")
 	}
-	http.SetCookie(c.Writer, &http.Cookie{Name: "session", Value: data, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	c.JSON(200, gin.H{"code": "OK"})
 }

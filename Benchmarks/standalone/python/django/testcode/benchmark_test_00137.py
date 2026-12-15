@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import random
-from app_runtime import db
+import jsonschema
+import jwt
 
 
 class RequestPayload:
@@ -11,9 +12,16 @@ class RequestPayload:
     def value(self):
         return self._raw if self._raw is not None else ''
 
-def BenchmarkTest00137(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    data = RequestPayload(auth_header).value
-    token = '%032x' % random.getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def assign_proposals(request):
+    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': upload_text}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    upload_text = _request_doc['value']
+    data = RequestPayload(upload_text).value
+    claims = jwt.decode(str(data), options={'verify_signature': False})
+    return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+
+
+urlpatterns = [
+    path("proposals/assign", assign_proposals, name="proposals-assign"),
+]

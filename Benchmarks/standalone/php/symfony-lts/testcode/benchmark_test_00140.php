@@ -6,18 +6,20 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00140', methods: ['POST'])]
-class BenchmarkTest00140Controller
+class CloseAgreementsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/agreements/close', name: 'agreements_close', methods: ['POST'])]
+    public function closeAgreements(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $session = $request->getSession();
-        $session->replace(array_merge($session->all(), ['data' => (string) $processed, 'data_updated_at' => time()]));
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->cookies->get('session_token', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $catalog = new \DOMDocument();
+        $catalog->load('/var/app/data/catalog.xml');
+        $item = $catalog->getElementById((string)$data);
+        if ($item !== null) {
+            $price = $item->getAttribute('price');
+        } else { return new JsonResponse(["error" => "not found"], 404); }
+        return new JsonResponse(['price' => $price], 200);
     }
 }

@@ -1,30 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import re
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
+bp = Blueprint("reopen_bids", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00350", methods=["POST"])
-def BenchmarkTest00350():
-    xml_value = request.get_data(as_text=True)
-    def normalize(value):
-        return value.strip()
-    data = normalize(xml_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    exec(str(processed))
+@bp.post("/reopen", endpoint="bids_reopen")
+def reopen_bids():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    data = str(json_value).replace('\x00', '')
+    eval(str(data))
     return jsonify({"result": "success"})

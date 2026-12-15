@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, ForbiddenException } from "@nestjs/common";
+import { Body, Controller, Post, Res, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as net from "net";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { stringifySetCookie } from "cookie";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,19 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("fleets")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00097")
-  async BenchmarkTest00097(@Body("field") field: string): Promise<unknown> {
-    const userInput = field || "";
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    let _host = "";
-    try { _host = new URL(String(data)).hostname; } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { throw new ForbiddenException({error:"host not allowed"}); }
-    const targetUrl = data;
-    net.connect(80, new URL(String(targetUrl)).hostname);
+export class CreateFleetsController {
+  @Post("create")
+  @UseInterceptors(AnyFilesInterceptor())
+  async createFleets(@Body("multipart_field") mf: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = mf || "";
+    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
+    res.append(
+      "Set-Cookie",
+      stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict" }),
+    );
     return { created: true };
   }
 }

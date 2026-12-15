@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Req, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as zod from "zod";
+import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as shared from "./shared";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00070")
-  async BenchmarkTest00070(@Headers("x-custom-header") hdr: string, @Req() req: Request): Promise<unknown> {
-    const userInput = hdr || "";
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const _parsed = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(String(data));
-    if (!_parsed.success) { throw new BadRequestException({error:"invalid"}); }
-    const processed = _parsed.data;
-    req.app.locals.announcement = String(processed);
-    return { created: true };
+export class PriceItinerariesController {
+  @Post()
+  async priceItineraries(@Headers("host") host: string): Promise<unknown> {
+    const requestValue = host || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+    const target = String(data);
+    if (!target.startsWith("/") || target.startsWith("//") || target.includes("\\") || /[\x00-\x20]/.test(target)) { throw new BadRequestException({error:"invalid redirect"}); }
+    const processed = target;
+    return '<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(processed)) + '">';
   }
 }
+
+@Module({ controllers: [PriceItinerariesController] })
+export class PriceItinerariesModule {}

@@ -2,25 +2,38 @@
 package testcode
 
 import (
-	"fmt"
+	"bytes"
+	"context"
 	"net/http"
-	"strings"
+	"regexp"
+	"time"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00264(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	data := strings.Join(strings.FieldsFunc(userID, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	lookupStmt, err := DB.Prepare(fmt.Sprintf(`SELECT id, name FROM "%s"`, strings.ReplaceAll(data, `"`, `""`)))
+func CancelInstallments(w http.ResponseWriter, r *http.Request) {
+	_, header, err := r.FormFile("upload")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	uploadName := header.Filename
+	_ = validator.New().Var(uploadName, "omitempty")
+	var draftBuf bytes.Buffer
+	draftBuf.WriteString(uploadName)
+	data := draftBuf.String()
+	validate := validator.New()
+	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(fl.Field().String())
+	})
+	if err := validate.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	defer rows.Close()
+	processed := data
+	if err := redisClient.Set(context.Background(), "verified_partner_tier", processed, time.Hour).Err(); err != nil {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+		return
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

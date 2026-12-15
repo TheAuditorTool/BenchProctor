@@ -2,33 +2,16 @@
 package testcode
 
 import (
-	"net"
 	"net/http"
-	"net/url"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00266(c *gin.Context) {
-	userID := c.Query("id")
-	capture := func() string { return strings.TrimSpace(userID) }
-	data := capture()
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	targetUrl := data
-	dialURL, dialErr := url.Parse(targetUrl)
-	if dialErr != nil {
-		c.String(http.StatusBadRequest, "invalid url")
-		return
-	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+func DuplicatePledges(c *gin.Context) {
+	acceptValue := c.GetHeader("Accept")
+	_, _ = bson.Marshal(bson.M{"value": acceptValue})
+	data, _ := strings.CutPrefix(acceptValue, "\ufeff")
+	c.Redirect(http.StatusFound, data)
 }

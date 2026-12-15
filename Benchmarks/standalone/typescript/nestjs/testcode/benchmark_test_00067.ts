@@ -1,8 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
+import * as crypto from "crypto";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -13,18 +20,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("positions")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00067/:id")
-  async BenchmarkTest00067(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
+export class PricePositionsController {
+  @RequestMapping({ path: "price", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async pricePositions(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const userInput = joi.string().validate(requestValue).value;
     const data = `${userInput}`;
-    const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-    const boundedVal = _coerced;
-    const recordCount = boundedVal;
-    if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { throw new BadRequestException({ error: "too many records" }); }
-    const table = new ArrayBuffer(recordCount * 64);
-    return { allocated: table.byteLength };
+    const label = String(data).slice(0, 8);
+    const tokenArray = crypto.getRandomValues(new Uint8Array(16));
+    const tokenBytes = Buffer.from(tokenArray);
+    return { token: Buffer.from(tokenBytes).toString("hex"), label };
   }
 }
+
+@Module({ controllers: [PricePositionsController] })
+export class PricePositionsModule {}

@@ -3,16 +3,19 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00048', methods: ['POST'])]
-class BenchmarkTest00048Controller
+class SettleAddressesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/addresses/settle', name: 'addresses_settle', methods: ['POST'])]
+    public function settleAddresses(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        $processed = (new \HTMLPurifier())->purify($userInput);
-        return new Response('<div>' . $processed . '</div>', 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->cookies->get('session_token', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
+        $upload = $request->files->get((string)$data);
+        $value = $upload?->getClientOriginalName() ?? '';
+        return new JsonResponse(['name' => $value], 200);
     }
 }

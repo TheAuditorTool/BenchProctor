@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <regex>
 
-void benchmark_test_00042(int, char **)
+struct Payload { std::string value; };
+
+void close_surveys(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_REFERER");
+    const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = !user_input.empty() ? user_input : std::string();
-    static const std::regex _re("^[a-zA-Z0-9 _.#%\\-]+$");
-    std::string arg = std::regex_match(data, _re) ? data : std::string("default");
-    std::string _html = std::string("<div class=\"comment\" data-author=\"") + arg + "\">" + arg + "</div>";
-    std::fputs("Content-Type: text/html\r\n\r\n", stdout);
-    std::fwrite(_html.data(), 1, _html.size(), stdout);
+    Payload _pd{user_input};
+    std::string data = _pd.value;
+    char *_dst = new char[data.size() + 1];
+    std::string::size_type _k = 0;
+    for (; _k < data.size(); ++_k) _dst[_k] = data[_k];
+    _dst[_k] = '\0';
+    std::cout << _dst << std::endl;
+    delete[] _dst;
 }

@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const nunjucks = require("nunjucks");
+const fs = require("fs");
 
-async function BenchmarkTest00293(req, res) {
-  const userInput = req.headers.referer || "";
-  const data = nodeUtil.format("%s", userInput);
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-  res.send(page);
+async function summarizeStores(req, res) {
+  const userInput = req.query.id || "";
+  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = payload.value;
+  const urandomFd = fs.openSync("/dev/urandom", "r");
+  const entropyBytes = Buffer.alloc(12);
+  fs.readSync(urandomFd, entropyBytes, 0, 12, null);
+  fs.closeSync(urandomFd);
+  const token = entropyBytes.toString("base64url") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { BenchmarkTest00293 };
+module.exports = { summarizeStores };

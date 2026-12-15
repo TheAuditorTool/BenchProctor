@@ -1,38 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unistd.h>
-#include <fstream>
-#include <unordered_map>
+#include <cstdio>
+#include <pwd.h>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
+void assign_leases(const httplib::Request &req, httplib::Response &res)
+{
+    std::string user_input = req.matches[1].str();
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    struct passwd _pwd;
+    struct passwd *_pw = nullptr;
+    char _pwbuf[1024];
+    if (getpwnam_r(data.c_str(), &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
+    std::fprintf(stdout, "%s\n", _pw->pw_dir);
+    res.set_content("ok", "text/plain");
 }
 
-void benchmark_test_00059(const httplib::Request &req, httplib::Response &res)
+void register_assign_leases(httplib::Server &svr)
 {
-    std::string user_input = req.get_header_value("Origin");
-    std::string data;
-    try { data = user_input; } catch (...) { data.clear(); }
-    std::string _path = std::string("/var/app/data/") + data;
-    std::ifstream _in(_path);
-    if (_in.is_open()) _in.close();
-    res.set_content("ok", "text/plain");
+    svr.Post("/leases/assign/(.+)", [](const httplib::Request &req, httplib::Response &res) { assign_leases(req, res); });
 }

@@ -3,15 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00291Controller
+class TallyDepartmentsController
 {
-    public function __invoke(Request $request)
+    public function tallyDepartments(Request $request)
     {
-        $userInput = $request->getContent();
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->input('multipart_field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        [$data] = explode("\0", (string) $userInput, 2);
+        ini_set('yaml.decode_php', '0');
+        $document = yaml_parse((string)$data);
+        return response()->json(['document' => $document], 200);
     }
 }

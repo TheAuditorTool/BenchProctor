@@ -6,18 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00184', methods: ['POST'])]
-class BenchmarkTest00184Controller
+#[Route(name: 'suppliers_', path: '/suppliers')]
+class PauseSuppliersController
 {
-    public function __invoke(Request $request)
+    #[Route('/pause', methods: ['POST'])]
+    public function pauseSuppliers(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $salt = random_bytes(16);
-        $rc4 = new \phpseclib3\Crypt\RC4();
-        $rc4->setKey(hash_hmac('sha256', $salt, (string) getenv('DATA_ENC_KEY'), true));
-        $ciphertext = $salt . $rc4->encrypt((string)$data);
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
+        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
         return new JsonResponse(["committed" => true]);
     }
 }

@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
+const zod = require("zod");
 
-const BenchmarkTest00080 = async (ctx) => {
-  const userInput = ctx.request.headers.referer || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const _sk = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
-  const _siv = crypto.randomBytes(12);
-  const _scipher = crypto.createCipheriv("aes-256-gcm", _sk, _siv);
-  const _sct = Buffer.concat([_scipher.update(String(data), "utf8"), _scipher.final()]);
-  const _stag = _scipher.getAuthTag();
-  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([_siv, _stag, _sct]));
-  ctx.body = { ack: true };
+const assignCoupons = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const requested = parseInt(data, 10);
+  const wrapped = (requested + 1) | 0;
+  const buf = Buffer.alloc(wrapped);
+  ctx.body = { allocated: buf.length }; return;
 }
 
-module.exports = { BenchmarkTest00080 };
+module.exports = { assignCoupons };

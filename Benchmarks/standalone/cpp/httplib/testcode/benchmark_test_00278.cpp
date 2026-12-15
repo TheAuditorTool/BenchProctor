@@ -2,38 +2,25 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstring>
-#include <unordered_map>
+#include <algorithm>
+#include <openssl/md5.h>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
+void update_enrollments(const httplib::Request &req, httplib::Response &res)
+{
+    std::string user_input = req.body;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    MD5_CTX _md5ctx;
+    unsigned char _digest[16];
+    MD5_Init(&_md5ctx);
+    MD5_Update(&_md5ctx, data.data(), data.size());
+    MD5_Final(_digest, &_md5ctx);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
+    res.set_content("ok", "text/plain");
 }
 
-void benchmark_test_00278(const httplib::Request &req, httplib::Response &res)
+void register_update_enrollments(httplib::Server &svr)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    char _fmt_buf[512];
-    std::snprintf(_fmt_buf, sizeof(_fmt_buf), "%s", user_input.c_str());
-    std::string data = _fmt_buf;
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    res.set_content("ok", "text/plain");
+    svr.Post("/enrollments/update", [](const httplib::Request &req, httplib::Response &res) { update_enrollments(req, res); });
 }

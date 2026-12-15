@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Header, Post, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import { IsString } from "class-validator";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -18,17 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00260")
-  @UsePipes(new ValidationPipe())
-  @Header("Content-Type", "text/html")
-  async BenchmarkTest00260(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    return "<div>" + processed + "</div>";
+export class TransferPartnersController {
+  @Post()
+  async transferPartners(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const [data] = String(userInput).split(',');
+    const digest = crypto.hash("blake2b512", String(data));
+    return { fingerprint: digest };
   }
 }
+
+@Module({ controllers: [TransferPartnersController] })
+export class TransferPartnersModule {}

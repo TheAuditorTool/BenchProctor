@@ -1,32 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+from flask.views import MethodView
+import urllib.parse
+from flask import make_response
+from flask import request, jsonify
+from pydantic import create_model
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00191", methods=["POST"])
-def BenchmarkTest00191():
-    host_value = request.headers.get('Host', '')
-    data = RequestPayload(host_value).value
-    code = compile(str(data), '<rule>', 'exec')
-    exec(code)
-    return jsonify({"result": "success"})
+class CreateCourses(MethodView):
+    def post(self):
+        raw_body = request.get_data(as_text=True)
+        raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+        data = ' '.join(str(raw_body).split())
+        encoded_session = urllib.parse.quote(str(data), safe='')
+        return make_response(jsonify({'status': 'ok'}), 200, {'Set-Cookie': '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})

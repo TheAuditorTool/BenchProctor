@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query } from "@nestjs/common";
-import { Response } from "express";
-import * as crypto from "crypto";
+import { Controller, Headers, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,14 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("listings")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00214")
-  async BenchmarkTest00214(@Query("id") id: string): Promise<unknown> {
-    const userInput = id || "";
-    const data = Buffer.from(userInput, "hex").toString();
-    const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
-    return { fingerprint: Buffer.from(digest).toString("hex") };
+export class SettleListingsController {
+  @RequestMapping({ path: "settle", method: RequestMethod.POST })
+  async settleListings(@Headers("authorization") basicAuth: string, @Req() req: Request): Promise<unknown> {
+    const userInput = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+    return { document: doc || null };
   }
 }
+
+@Module({ controllers: [SettleListingsController] })
+export class SettleListingsModule {}

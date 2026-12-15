@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as childProcess from "child_process";
+import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,15 +17,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00318")
-  async BenchmarkTest00318(@Headers("authorization") auth: string): Promise<unknown> {
-    const userInput = auth || "";
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    childProcess.execFile("echo", [String(data)], (_err: Error | null, stdout: string) => console.log(stdout));
-    return { created: true };
+export class ReviewVenuesController {
+  @RequestMapping({ path: "venues/review", method: RequestMethod.POST })
+  async reviewVenues(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = new TextDecoder("utf-8").decode(Buffer.from(userInput, "utf-8"));
+    const salt = crypto.randomBytes(16);
+    const derived = crypto.pbkdf2Sync(String(data), salt, 1000, 32, "sha256");
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$1000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
+    return { username };
   }
 }

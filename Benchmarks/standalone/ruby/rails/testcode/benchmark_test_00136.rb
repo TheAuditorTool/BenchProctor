@@ -2,19 +2,20 @@
 require "json"
 require "uri"
 require "openssl"
-require "socket"
 
-class BenchmarkTest00136Controller < ApplicationController
+class CancelLeasesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00136
-    user_input = request.host.to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    TCPSocket.new(URI.parse(data.to_s).host, 80).close
-    render json: { status: "ok" }
+  def cancel_leases
+    user_input = request.query_parameters[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.to_s[0, 1_048_576]
+    $stderr.puts("action=" + data.to_s)
+    render json: { logged: true }
   end
 end

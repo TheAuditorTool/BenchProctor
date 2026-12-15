@@ -2,21 +2,20 @@
 package testcode
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/hex"
-	"fmt"
+	"io"
 	"net/http"
+	"net/url"
+	"os"
 )
 
-func BenchmarkTest00237(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	hexBytes, _ := hex.DecodeString(userID)
-	data := string(hexBytes)
-	query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
-	rows, err := DB.Query(query)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer rows.Close()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+func PublishTeams(w http.ResponseWriter, r *http.Request) {
+	pathValue := r.PathValue("id")
+	data, _ := url.QueryUnescape(pathValue)
+	digest := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

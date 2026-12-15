@@ -5,13 +5,18 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-class BenchmarkTest00013Controller
+class ArchiveContactsController
 {
-    public function __invoke(Request $request)
+    public function archiveContacts(Request $request)
     {
-        $userInput = $request->query('id', '');
-        $data = "{$userInput}";
-        $rows = DB::table('users')->whereRaw('id = ?', [$data])->get();
-        return response()->json(['ok' => 1]);
+        $userInput = (string) $request->getUser();
+        $blank = " \t";
+        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
+        $documentId = (int)$data;
+        $document = DB::selectOne('SELECT id FROM documents WHERE id = ? AND owner = ?', [$documentId, (string) session('user', '')]);
+        if (!($document !== null)) { return abort(404, 'not found'); }
+        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
+        if (!is_file($documentPath)) { return abort(404, 'not found'); }
+        return response()->file($documentPath, ['Content-Type' => 'application/pdf']);
     }
 }

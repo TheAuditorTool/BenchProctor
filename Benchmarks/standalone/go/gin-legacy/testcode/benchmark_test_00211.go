@@ -2,38 +2,18 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/aes"
-	"crypto/sha256"
 	"fmt"
-	"net/http"
-	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00211(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
-	}
-	data := cookieValue
-	if _, after, ok := strings.Cut(cookieValue, ","); ok {
-		data = after
-	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	blockCipher, err := aes.NewCipher(keyHash[:])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	padLen := aes.BlockSize - len(data)%aes.BlockSize
-	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
-	cipherOut := make([]byte, len(ptext))
-	for off := 0; off < len(ptext); off += aes.BlockSize {
-		blockCipher.Encrypt(cipherOut[off:off+aes.BlockSize], ptext[off:off+aes.BlockSize])
-	}
-	c.JSON(http.StatusOK, map[string]string{"alg": "aes-ecb", "out": fmt.Sprintf("%x", cipherOut)})
+func CreatePortfolios(c *gin.Context) {
+	forwardedHost := c.GetHeader("X-Forwarded-Host")
+	_ = jwt.MapClaims{"value": forwardedHost}
+	segments := strings.Split(forwardedHost, ",")
+	data := strings.Join(segments, " ")
+	c.Header("Refresh", fmt.Sprintf("0; url=%s", data))
+	c.JSON(200, gin.H{"code": "OK"})
 }

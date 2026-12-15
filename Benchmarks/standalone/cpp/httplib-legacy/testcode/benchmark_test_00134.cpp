@@ -1,39 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <unordered_map>
+#include <cstdlib>
+#include <algorithm>
+#include <stdexcept>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
-
-void benchmark_test_00134(const httplib::Request &req, httplib::Response &res)
+void confirm_grants(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.body;
-    std::string _raw = user_input;
-    auto _closure = [&_raw]() { std::string::size_type _e = _raw.find_last_not_of(" \t\r\n"); return _e == std::string::npos ? _raw : _raw.substr(0, _e + 1); };
-    std::string data = _closure();
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    delete[] _p;
-    _p = nullptr;
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    const char _buf[16] = "fixedcontent12";
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    const std::string _part = std::string(_buf).substr(0, _span);
+    const bool _line = _part.find('\n') != std::string::npos;
+    std::cout << (_line ? "line" : "fragment") << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_confirm_grants(httplib::Server &svr)
+{
+    svr.Post("/grants/confirm", [](const httplib::Request &req, httplib::Response &res) { confirm_grants(req, res); });
 }

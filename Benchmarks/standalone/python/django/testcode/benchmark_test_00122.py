@@ -1,12 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
-from django.contrib.auth.models import User
+from app_runtime import db
 
 
-def BenchmarkTest00122(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    parts = str(json_value).split(',')
-    data = ' '.join(parts)
-    User.objects.extra(where=["username = '" + str(data) + "'"]).first()
-    return JsonResponse({"saved": True})
+def cancel_jobs(request):
+    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    data = [item for item in [header_value, None] if item is not None][0]
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return JsonResponse({'archived': changed.rowcount}, status=200)

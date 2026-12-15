@@ -2,31 +2,23 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class BenchmarkTest00049Controller < ApplicationController
+class SchedulePurchasesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00049
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9_.%]+\z/ }
-    end.new
-    validator.value = data.to_s
-    unless validator.valid?
-      render json: { error: "invalid" }, status: 400
-      return
+  def schedule_purchases
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
     end
-    processed = data
-    IO.popen(["sh", "-c", "echo " + processed], &:read)
+    Rails.application.config.x.announcement = data.to_s
     render json: { status: "ok" }
   end
 end

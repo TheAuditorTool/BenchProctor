@@ -1,30 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import os
-from sqlalchemy import create_engine
+import json
+from flask import request, jsonify
+import jsonschema
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00171", methods=["POST"])
-def BenchmarkTest00171():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    parts = str(json_value).split(',')
+def settle_menus():
+    ua_value = request.headers.get('User-Agent', '')
+    _request_doc = {'value': ua_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    ua_value = _request_doc['value']
+    parts = str(ua_value).split(',')
     data = ' '.join(parts)
-    with _engine.connect() as conn:
-        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(data) + "'")
-    return jsonify({"result": "success"})
+    settings = json.loads(str(data))
+    tier = settings.get('plan', 'basic')
+    return jsonify({'plan': str(tier)}), 200

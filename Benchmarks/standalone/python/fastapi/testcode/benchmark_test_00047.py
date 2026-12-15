@@ -1,34 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import ctypes
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import json
+import jsonschema
+import contextvars
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00047")
-async def BenchmarkTest00047(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    reader = make_reader(header_value)
-    data = reader()
-    count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return JSONResponse({'allocated': len(records)}, status_code=200)
+@router.post("/transfer")
+async def transfer_parcels(request: Request):
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    _request_doc = {'value': graphql_var}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    graphql_var = _request_doc['value']
+    _request_value.set(graphql_var)
+    data = _request_value.get()
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    code = compile(str(processed), '<rule>', 'exec')
+    exec(code)
+    return {"updated": True}

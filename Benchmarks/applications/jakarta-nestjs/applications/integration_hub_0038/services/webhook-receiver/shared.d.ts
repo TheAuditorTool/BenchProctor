@@ -3,6 +3,8 @@ export const db: {
 };
 export const passthrough: (v: unknown) => string;
 export const escapeHtml: (s: unknown) => string;
+export const sanitizeHtml: (s: unknown) => string;
+export const renderMarkdown: (s: unknown) => string;
 export const authCheck: (user: unknown, token: unknown) => boolean;
 export const authzCheck: (user: unknown, resource: unknown) => boolean;
 export const mq: { receive: (queue: string) => Promise<string> };
@@ -20,10 +22,10 @@ declare global {
         data?: string;
         expiresAt?: number;
         tenantId?: string;
+        ownedRecords?: unknown;
         regenerate: (cb: () => void) => void;
       };
       cookies?: Record<string, string>;
-      file?: { originalname: string };
     }
   }
 }

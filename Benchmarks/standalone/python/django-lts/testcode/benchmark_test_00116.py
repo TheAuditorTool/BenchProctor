@@ -1,17 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.utils.safestring import mark_safe
-from django.http import HttpResponse
-import re
+import jsonschema
+import jwt
 
 
-def BenchmarkTest00116(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    if referer_value:
-        data = referer_value
-    else:
-        data = ''
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    return HttpResponse(mark_safe('<div>' + str(processed) + '</div>'))
+def schedule_kits(request):
+    tag_value = (request.POST.getlist('tags') or [''])[0]
+    _request_doc = {'value': tag_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    tag_value = _request_doc['value']
+    data = '%s' % (tag_value,)
+    with open('/etc/app/keys/issuer.pub') as fh:
+        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
+    return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)

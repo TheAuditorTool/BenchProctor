@@ -2,41 +2,32 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"crypto/rand"
+	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/argon2"
 )
 
-func BenchmarkTest00077(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
+func TallyBalances(c *gin.Context) {
+	fieldValue := c.PostForm("field")
+	_ = jwt.MapClaims{"value": fieldValue}
+	var fields []string
+	for _, field := range strings.Split(fieldValue, ",") {
+		if field != "" {
+			fields = append(fields, field)
+		}
 	}
-	xmlBody := string(rawBytes)
-	relayPrefix := ""
-	if len(xmlBody) > 0 {
-		relayPrefix = strings.ToLower(xmlBody[:1])
-	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = xmlBody
-	case "f":
-		data = xmlBody
-	default:
-		data = xmlBody
-	}
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseInt(data, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid record count")
-		return
-	}
-	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
-	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
-	c.JSON(200, gin.H{"code": "OK"})
+	data := strings.Join(fields, ",")
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	dk := argon2.IDKey([]byte(data), salt, 1, 8*1024, 1, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, dk))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

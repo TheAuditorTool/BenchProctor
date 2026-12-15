@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "open-uri"
 
-class BenchmarkTest00065 < Sinatra::Base
+class TallyRosters < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,17 +13,15 @@ class BenchmarkTest00065 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00065" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    digest = Digest::SHA1.base64digest(data.to_s)
+  post "/rosters/tally" do
+    user_input = params[:multipart_field].to_s
+    data = user_input ? user_input : ''
+    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_NONE, read_timeout: 10, &:read)
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ size: body.bytesize })
   end
 end

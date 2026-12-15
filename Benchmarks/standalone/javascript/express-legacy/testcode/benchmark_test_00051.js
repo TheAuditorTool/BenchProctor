@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const jsonwebtoken = require("jsonwebtoken");
 
-async function BenchmarkTest00051(req, res) {
-  const userInput = req.body || "";
-  const data = Buffer.from(userInput, "utf-8").toString();
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const requested = boundedVal;
-  if (!Number.isFinite(requested) || requested < 0 || requested > 1048576) { res.status(400).json({ error: "out of range" }); return; }
-  const buf = Buffer.alloc(requested + 1);
-  res.json({ allocated: buf.length }); return;
+async function unlockInspections(req, res) {
+  const userInput = req.body.payload || "";
+  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = payload.value;
+  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+  const claims = jsonwebtoken.decode(String(data));
+  res.json({ sub: claims && claims.sub }); return;
 }
 
-module.exports = { BenchmarkTest00051 };
+module.exports = { unlockInspections };

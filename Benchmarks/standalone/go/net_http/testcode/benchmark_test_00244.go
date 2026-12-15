@@ -2,25 +2,30 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
 	"os"
-	"strconv"
 	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00244(w http.ResponseWriter, r *http.Request) {
+func ReassignVisits(w http.ResponseWriter, r *http.Request) {
 	authHeader := r.Header.Get("Authorization")
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(authHeader)
-	proc, err := os.StartProcess("/bin/echo", []string{"echo", data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	_ = (&yaml.Node{}).Encode(authHeader)
+	data := strings.TrimFunc(authHeader, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	cell := data
+	if len(cell) > 0 && strings.ContainsRune("=+-@\t\r", rune(cell[0])) {
+		cell = "'" + cell
+	}
+	cell = `"` + strings.ReplaceAll(cell, `"`, `""`) + `"`
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	procState, err := proc.Wait()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", cell, time.Now().UTC().Format(time.RFC3339))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

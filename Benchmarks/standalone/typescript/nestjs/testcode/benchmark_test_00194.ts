@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Header, Post } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as ldapjs from "ldapjs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,13 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00194")
-  @Header("Content-Type", "text/html")
-  async BenchmarkTest00194(@Body("field") field: string): Promise<unknown> {
-    const userInput = field || "";
-    return "<div>" + userInput + "</div>";
+export class AssignSeasonsController {
+  @RequestMapping({ path: "seasons/assign", method: RequestMethod.POST })
+  async assignSeasons(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = options.value;
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const processed = data;
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.compare("uid=" + processed + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
+    return { created: true };
   }
 }

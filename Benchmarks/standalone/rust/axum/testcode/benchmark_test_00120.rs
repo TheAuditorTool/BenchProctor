@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use std::collections::HashMap;
 
-pub async fn benchmark_test_00120(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
-    let user_id = params.get("id").cloned().unwrap_or_default();
-    let transform = |v: String| v.trim().to_string();
-    let data = transform(user_id.clone());
-    let processed = ammonia::clean(&data);
-    return ([("content-type", "text/html")], format!("<div>{}</div>", processed)).into_response();
+pub async fn assign_accounts(headers: HeaderMap) -> impl IntoResponse {
+    let forwarded_host = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = forwarded_host.replace("\t", " ");
+    let mut export = csv::Writer::from_writer(Vec::new());
+    if export.write_record(["name", "status"]).is_err() || export.write_record([data.as_str(), "active"]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    let Ok(export_bytes) = export.into_inner() else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    return ([(axum::http::header::CONTENT_TYPE, "text/csv"), (axum::http::header::CONTENT_DISPOSITION, "attachment; filename=\"contacts.csv\"")], export_bytes).into_response();
 }

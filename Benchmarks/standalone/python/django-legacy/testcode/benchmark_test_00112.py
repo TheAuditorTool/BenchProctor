@@ -1,25 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import urllib.request
-from urllib.parse import urlparse
+from lxml import etree
+import io
 import json
-import re
+from pydantic import create_model
 
 
-class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
-
-def BenchmarkTest00112(request):
+def show_inspections(request):
     json_value = json.loads(request.body or b'{}').get('payload', '')
-    parsed = urlparse(json_value)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", json_value) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    target_url = json_value
-    outbound = urllib.request.Request(str(target_url), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
-    return JsonResponse({"saved": True})
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    fields = {'value': json_value}
+    data = fields.get('value', '')
+    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
+    return JsonResponse({'root': doc.getroot().tag}, status=200)

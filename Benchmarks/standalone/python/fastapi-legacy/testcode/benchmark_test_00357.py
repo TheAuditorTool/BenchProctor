@@ -1,40 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
+from fastapi import APIRouter, Request
 import re
-from starlette.responses import JSONResponse
-import os
-from sqlalchemy import create_engine
+from fastapi.responses import JSONResponse
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00357/{id}")
-async def BenchmarkTest00357(request: Request, id: str):
-    path_value = id
-    reader = make_reader(path_value)
-    data = reader()
-    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    with _engine.connect() as conn:
-        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(processed) + "'")
+@router.post("/vouchers/publish")
+async def publish_vouchers(request: Request):
+    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    data = re.fullmatch(r'(.*)', str(upload_text), re.DOTALL).group(1)
+    match = re.match(r'^[^@]+@([^@]+)$', str(data))
+    if match is not None:
+        domain = match.group(1)
+        return JSONResponse({'domain': domain}, status_code=200)
+    else:
+        return JSONResponse({'error': 'not an email address'}, status_code=400)
     return {"updated": True}

@@ -7,15 +7,16 @@
 #include <stdint.h>
 #include <time.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void benchmark_test_00544(int argc, char **argv)
+void publish_installments(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    const char *data = c_passthrough(user_input);
-    const long _unit_cents = 1999;
-    long _qty = strtol(data, NULL, 10);
-    if (_qty < 0 || _qty > 100000) return;
-    long _total = _qty * _unit_cents;
-    printf("total=%ld\n", _total);
+    (void)argc; (void)argv;
+    const char *user_input = getenv("HTTP_COOKIE");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    int _last_digit;
+    int _digit_set = 0;
+    for (size_t _ci = 0; data[_ci] != '\0'; ++_ci) if (data[_ci] >= '0' && data[_ci] <= '9') { _last_digit = data[_ci] - '0'; _digit_set = 1; }
+    if (_digit_set) printf("last digit %d\n", _last_digit);
 }

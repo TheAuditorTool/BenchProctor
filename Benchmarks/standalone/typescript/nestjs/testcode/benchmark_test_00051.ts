@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Headers, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,16 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("visits")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00051")
-  async BenchmarkTest00051(@Query("id") id: string): Promise<unknown> {
-    const userInput = id || "";
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const _drizzle = drizzle({ client: new Database(":memory:") });
-    await _drizzle.all(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
+export class FinalizeVisitsController {
+  @RequestMapping({ path: "finalize", method: RequestMethod.POST })
+  async finalizeVisits(@Headers("user-agent") ua: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = ua || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    req.session.data = String(data);
     return { created: true };
   }
 }
+
+@Module({ controllers: [FinalizeVisitsController] })
+export class FinalizeVisitsModule {}

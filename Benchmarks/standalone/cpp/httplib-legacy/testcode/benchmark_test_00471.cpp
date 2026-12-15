@@ -1,38 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unordered_map>
+#include <regex>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
-extern "C" unsigned char *MD5(const unsigned char *d, unsigned long n, unsigned char *md);
-
-void benchmark_test_00471(const httplib::Request &req, httplib::Response &res)
+void estimate_vouchers(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::string data;
-    std::string::size_type _w = 0;
-    while (_w < user_input.size()) { data.push_back(user_input[_w]); ++_w; }
-    unsigned char _digest[16];
-    MD5(reinterpret_cast<const unsigned char *>(data.c_str()), data.size(), _digest);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("X-Forwarded-Host");
+    static const std::regex _hw("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
+    if (user_input.size() > 2048 || !std::regex_match(user_input, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string arg = user_input;
+    std::string::size_type _host_at = arg.find("://");
+    std::string::size_type _path_at = arg.find('/', _host_at == std::string::npos ? 0 : _host_at + 3);
+    std::string _target = _path_at == std::string::npos ? std::string("/") : arg.substr(_path_at);
+    httplib::Client _cli(arg.substr(0, _path_at));
+    auto _reply = _cli.Get(_target);
+    if (_reply) res.set_content(_reply->body, "text/plain");
+}
+
+void register_estimate_vouchers(httplib::Server &svr)
+{
+    svr.Post("/vouchers/estimate", [](const httplib::Request &req, httplib::Response &res) { estimate_vouchers(req, res); });
 }

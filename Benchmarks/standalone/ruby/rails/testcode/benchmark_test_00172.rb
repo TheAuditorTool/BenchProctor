@@ -2,25 +2,20 @@
 require "json"
 require "uri"
 require "openssl"
-require "open3"
 
-class BenchmarkTest00172Controller < ApplicationController
+class TallyAllocationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00172
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    Open3.capture2e("echo " + processed)
-    render json: { status: "ok" }
+  def tally_allocations
+    user_input = (params[:variables] || {})[:input].to_s
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    digest = OpenSSL::HMAC.hexdigest("SHA256", ENV.fetch("DIGEST_KEY"), data.to_s)
+    render json: { digest: digest }
   end
 end

@@ -1,34 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-from urllib.parse import unquote
-from flask import Flask, request, jsonify
-import importlib
+from flask import request, jsonify
+from app_runtime import db_conn
 
 
-def _revive_typed(fields):
-    type_name = fields.pop('__type__', None)
-    if type_name is None:
-        return fields
-    module_name, _, class_name = type_name.rpartition('.')
-    return getattr(importlib.import_module(module_name), class_name)(**fields)
-
-app = Flask(__name__)
+def rank_orders():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    data = json_value if json_value else 'default'
+    db_conn.execute('SELECT * FROM "' + str(data).replace('"', '""') + '"')
+    return jsonify({"result": "success"})
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00113", methods=["POST"])
-def BenchmarkTest00113():
-    multipart_value = request.form.get('multipart_field', '')
-    data = unquote(multipart_value)
-    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
-    return jsonify({'parsed': str(parsed)}), 200
+def init_app(app):
+    app.add_url_rule("/orders/rank", view_func=rank_orders, methods=["POST"])

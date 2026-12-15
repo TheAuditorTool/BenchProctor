@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as http from "http";
+import { Controller, Post, Req, Scope, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,14 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller({ path: "categories", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00182/:id")
-  async BenchmarkTest00182(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const data = String(userInput).slice(0, 200);
-    http.get(data);
+export class PinCategoriesController {
+  @Post("pin")
+  async pinCategories(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    function normalize(value: string): string { return value.normalize("NFC"); }
+    const data: string = normalize(userInput);
+    const resolved = path.resolve("/var/app/data", data);
+    if (!resolved.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
+    const checkedPath = resolved;
+    fs.unlinkSync(checkedPath);
     return { created: true };
   }
 }

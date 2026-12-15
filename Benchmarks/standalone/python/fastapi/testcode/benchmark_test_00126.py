@@ -1,38 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import Response
-from urllib.parse import urlparse
-from starlette.responses import JSONResponse
-import re
+from fastapi import APIRouter, Request
+from starlette.responses import StreamingResponse
+import bleach
+from pydantic import BaseModel
+from pydantic import create_model
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+class UserInput(BaseModel):
+    payload: str = ''
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00126")
-async def BenchmarkTest00126(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    reader = make_reader(header_value)
-    data = reader()
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = data
-    return Response(status_code=302, headers={'Location': str(target_url)})
+@router.post("/units/pause")
+async def pause_units(request: Request, req: UserInput):
+    json_value = req.payload
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    parts = str(json_value).split(',')
+    data = ' '.join(parts)
+    display_name = request.query_params.get('display_name', '')
+    if display_name:
+        request.session['display_name'] = bleach.clean(display_name)
+    processed = bleach.clean(data)
+    return StreamingResponse(iter(['<div>' + str(processed) + '</div>']), media_type='text/html')

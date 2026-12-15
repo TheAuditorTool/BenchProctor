@@ -2,26 +2,22 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
 	"strings"
 
 	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00194(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	xmlBody := string(rawBytes)
+type ReassignAppointmentsHandler struct{}
+
+func (ReassignAppointmentsHandler) handle(c *gin.Context) {
+	multipartValue := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(multipartValue)
 	var data string
-	if len(xmlBody) > 0 {
-		data = xmlBody
-	} else {
-		data = "default"
+	if multipartValue != "" {
+		data = multipartValue
 	}
 	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
 	if xmlErr != nil {

@@ -2,25 +2,52 @@
 package testcode
 
 import (
-	"context"
-	"io/ioutil"
+	cryptorand "crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/chacha20"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00120(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+func SummarizeInspections(c *gin.Context) {
+	cookieValue, err := c.Cookie("session_token")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	xmlBody := string(rawBytes)
-	data := xmlBody
-	if _, after, ok := strings.Cut(xmlBody, ","); ok {
-		data = after
+	_ = (&yaml.Node{}).Encode(cookieValue)
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	redisClient.HSet(context.Background(), "session:"+c.GetString("user"), map[string]interface{}{"display_name": data, "locale": "en"})
-	c.JSON(200, gin.H{"code": "OK"})
+	data := strings.Map(toPlainSpace, cookieValue)
+	var resetBytesKey [32]byte
+	if _, err := cryptorand.Read(resetBytesKey[:]); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	resetBytesStream, err := chacha20.NewUnauthenticatedCipher(resetBytesKey[:], make([]byte, chacha20.NonceSize))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	resetBytes := make([]byte, 16)
+	resetBytesStream.XORKeyStream(resetBytes, resetBytes)
+	resetToken := hex.EncodeToString(resetBytes)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent"})
+}
+
+func registerSummarizeInspections(r gin.IRouter) {
+	r.Group("/inspections").POST("/summarize", SummarizeInspections)
 }

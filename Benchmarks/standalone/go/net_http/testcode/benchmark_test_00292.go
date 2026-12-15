@@ -2,22 +2,35 @@
 package testcode
 
 import (
-	"encoding/json"
 	"fmt"
+	"io"
+	"math"
 	"net/http"
-	"net/url"
+	"strings"
 )
 
-func BenchmarkTest00292(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+func EstimateRewards(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
+	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	jsonValue := reqBody.Payload
-	data := fmt.Sprintf("%s", jsonValue)
-	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	rawBody := string(rawBytes)
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", rawBody)
+	data := relayBuilder.String()
+	const maxRecipients = 50
+	var recipientCount uint64
+	for range strings.Split(data, ",") {
+		recipientCount++
+		if recipientCount > math.MaxUint8 {
+			http.Error(w, "too many recipients", http.StatusBadRequest)
+			return
+		}
+	}
+	if recipientCount > maxRecipients {
+		http.Error(w, "too many recipients", http.StatusBadRequest)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]uint64{"queued": recipientCount})
 }

@@ -2,37 +2,21 @@
 package testcode
 
 import (
+	"crypto/sha1"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"os"
-	"strconv"
-	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00212(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	var data string
-	for _, token := range strings.Split(forwardedIP, ",") {
-		data = token
-	}
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
-	}
-	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
-	if queryErr != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
-	c.JSON(200, gin.H{"code": "OK"})
+func SuspendShifts(c *gin.Context) {
+	userID := c.Query("id")
+	_ = jwt.MapClaims{"value": userID}
+	data := acceptForm(submissionForm{payload: userID, size: len(userID)})
+	digest := sha1.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

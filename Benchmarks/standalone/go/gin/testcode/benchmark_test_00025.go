@@ -2,28 +2,33 @@
 package testcode
 
 import (
-	"encoding/json"
-	"net"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"math/rand"
 	"net/http"
-	"net/url"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00025(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func ArchivePromotions(c *gin.Context) {
+	forwardedIP := c.GetHeader("X-Forwarded-For")
+	_ = (&yaml.Node{}).Encode(forwardedIP)
+	var fields []string
+	for _, field := range strings.Split(forwardedIP, ",") {
+		if field != "" {
+			fields = append(fields, field)
+		}
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	dialURL, dialErr := url.Parse(graphqlVar)
-	if dialErr != nil {
-		c.String(http.StatusBadRequest, "invalid url")
+	data := strings.Join(fields, ",")
+	resetToken := fmt.Sprintf("%d", rand.New(rand.NewSource(time.Now().UnixNano())).Intn(1000000))
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
 }

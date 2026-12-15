@@ -1,27 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, Response
-from flask import request
-from flask import jsonify
+from flask import Blueprint, request, jsonify
+import socket
+import urllib.parse
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
+bp = Blueprint("rank_dispatches", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00236", methods=["POST"])
-def BenchmarkTest00236():
-    ua_value = request.headers.get('User-Agent', '')
-    data, _sep, _rest = str(ua_value).partition('\x00')
-    resp = Response(mimetype='text/html')
-    resp.stream.write('<div>' + str(data) + '</div>')
-    return resp
+@bp.post("/rank", endpoint="dispatches_rank")
+def rank_dispatches():
+    raw_body = request.get_data(as_text=True)
+    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+    data, _sep, _rest = str(raw_body).partition('\x00')
+    s = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
+    s.close()
+    return jsonify({"result": "success"})

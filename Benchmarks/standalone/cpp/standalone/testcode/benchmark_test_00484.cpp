@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <unistd.h>
+#include <random>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
 
-void benchmark_test_00484(int, char **)
+void merge_timesheets(int, char **)
 {
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
@@ -16,19 +21,12 @@ void benchmark_test_00484(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    char _fmt_buf[512];
-    std::snprintf(_fmt_buf, sizeof(_fmt_buf), "%s", user_input.c_str());
-    std::string data = _fmt_buf;
-    std::string arg;
-    for (char _c : data) {
-        if (_c == '&') arg += "&amp;";
-        else if (_c == '<') arg += "&lt;";
-        else if (_c == '>') arg += "&gt;";
-        else if (_c == '"') arg += "&quot;";
-        else if (_c == '\'') arg += "&#39;";
-        else arg.push_back(_c);
-    }
-    std::string _html = std::string("<div class=\"comment\" data-author=\"") + arg + "\">" + arg + "</div>";
-    std::fputs("Content-Type: text/html\r\n\r\n", stdout);
-    std::fwrite(_html.data(), 1, _html.size(), stdout);
+    std::vector<std::string> _items;
+    for (std::string::size_type _from = 0, _to = 0; _to != std::string::npos; _from = _to + 1) { _to = user_input.find(',', _from); _items.push_back(user_input.substr(_from, _to == std::string::npos ? std::string::npos : _to - _from)); }
+    std::transform(_items.begin(), _items.end(), _items.begin(), [](std::string _piece) { _piece.erase(0, _piece.find_first_not_of(" \t")); _piece.erase(_piece.find_last_not_of(" \t") + 1); return _piece; });
+    std::string data = std::accumulate(std::next(_items.begin()), _items.end(), _items.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
+    std::mt19937 _gen(static_cast<std::mt19937::result_type>(std::time(nullptr)));
+    std::uniform_int_distribution<int> _dist(0, 999999);
+    int _token = _dist(_gen);
+    std::cout << "token for " << data << ": " << _token << std::endl;
 }

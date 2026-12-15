@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn benchmark_test_00114(headers: HeaderMap) -> impl IntoResponse {
-    let cookie_value = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
-    let data = cookie_value.to_string();
-    let processed = html_escape::encode_text(&data).to_string();
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
-    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => processed })).unwrap_or_default();
-    return ([("content-type", "text/html")], _page).into_response();
+pub async fn settle_tickets(headers: HeaderMap) -> impl IntoResponse {
+    let accept_value = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut options = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    options.extend([("value", accept_value.clone())]);
+    let data = options["value"].clone();
+    let requested: u32 = data.parse().unwrap_or(0);
+    let Some(count) = u32::try_from(u64::from(requested) * 4096).ok().filter(|bytes| *bytes <= 1 << 24) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let _buf: Vec<u8> = vec![0u8; count as usize];
+    Json(serde_json::json!({"count": 0})).into_response()
 }

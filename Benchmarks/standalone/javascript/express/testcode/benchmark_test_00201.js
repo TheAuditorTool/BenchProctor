@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const childProcess = require("child_process");
+const joi = require("joi");
+const express = require("express");
 
-async function BenchmarkTest00201(req, res) {
-  const userInput = req.body?.payload || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data = parts.join(',');
-  await db.query("SELECT * FROM users WHERE id = $1", [data]);
+async function tallyTenants(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = userInput != null ? userInput : '';
+  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err, stdout) => console.log(stdout));
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00201 };
+const router = express.Router();
+router.post("/tally", tallyTenants);
+module.exports = router;

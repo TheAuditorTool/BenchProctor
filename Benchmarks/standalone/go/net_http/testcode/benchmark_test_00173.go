@@ -2,28 +2,17 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
 	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00173(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func PinSegments(w http.ResponseWriter, r *http.Request) {
+	refererValue := r.Header.Get("Referer")
+	_, _ = bson.Marshal(bson.M{"value": refererValue})
+	data := strings.TrimFunc(refererValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	if sessionCookie, cookieErr := r.Cookie("session"); cookieErr == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionCookie.Value)
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	trimField := func(v string) string { return strings.TrimSpace(v) }
-	data := trimField(graphqlVar)
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
-	}
-	if result == nil {
-		http.Error(w, "not found", 404)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
 }

@@ -1,17 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00021")]
-pub async fn benchmark_test_00021(body: web::Bytes) -> HttpResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let _prefix: String = json_value.chars().next().map(|c| c.to_lowercase().to_string()).unwrap_or_default();
-    let data = match _prefix.as_str() {
-        "h" => json_value.to_lowercase(),
-        "f" => json_value.to_uppercase(),
-        _ => json_value.trim().to_string(),
-    };
-    let _coerced = data.parse::<f64>().unwrap_or(0.0);
-    let processed = _coerced.to_string();
-    crate::shared::store_session("data", &processed);
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn split_payouts(req: HttpRequest) -> HttpResponse {
+    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = String::from_utf8_lossy(&hex::decode(&auth_header).unwrap_or_default()).to_string();
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
+    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => data })).unwrap_or_default();
+    return HttpResponse::Ok().content_type("text/html").body(_page);
 }

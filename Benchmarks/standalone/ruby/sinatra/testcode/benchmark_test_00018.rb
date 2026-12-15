@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "rexml/document"
 
-class BenchmarkTest00018 < Sinatra::Base
+class SummarizePledges < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,18 +13,24 @@ class BenchmarkTest00018 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00018" do
-    user_input = params[:multipart_field].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
-    values = reader.map { |node| node.value if node.value? }.compact
+  post "/" do
+    user_input = request.body.read
+    pending = user_input.to_s.split(',', -1)
+    collected = []
+    collected << pending.shift.strip until pending.empty?
+    data = collected.join(',')
+    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    processed = data
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + processed.to_s + "']")
     content_type :json
-    JSON.generate({ values: values })
+    JSON.generate({ found: !account.nil? })
   end
 end

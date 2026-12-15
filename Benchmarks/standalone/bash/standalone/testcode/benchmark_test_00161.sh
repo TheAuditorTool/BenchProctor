@@ -1,9 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00161() {
-  user_input="$QUERY_STRING"
-  printf '%s' "$user_input" | openssl enc -aes-256-ctr -pbkdf2 -iter 600000 -pass env:DATA_ENC_KEY -out /var/app/run/record.enc
+track_estimates() {
+  user_input="$(cat /dev/stdin)"
+  data=""
+  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  echo "$data" | xmllint --noent --nonet - > /dev/null 2>&1
 }
 
-benchmark_test_00161 "$@"
+track_estimates "$@"

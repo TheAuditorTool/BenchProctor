@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as ldapjs from "ldapjs";
+import * as nunjucks from "nunjucks";
+import { Router } from "express";
 
-export const BenchmarkTest00246 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = ((req as any).files?.[0]?.originalname as string) || "";
+const priceAssets = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body?.payload as string) || "";
   function normalize(value: string): string { return value.normalize("NFC"); }
   const data: string = normalize(userInput);
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  const password = String(req.body?.password ?? "");
-  if (!password) { res.status(400).json({ error: "password required" }); return; }
-  const authenticated = await new Promise<boolean>((resolve) => {
-    ldapClient.bind("uid=" + data + ",ou=people,dc=example,dc=com", password, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
-  });
-  res.json({ authenticated }); return;
+  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
+  res.send(page);
 }
+
+const router = Router();
+router.post("/price", priceAssets);
+export default router;

@@ -2,25 +2,39 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00021(w http.ResponseWriter, r *http.Request) {
+func ReopenSegments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(multipartValue)
-	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := fetchClient.Get(data)
+	cookieObj, err := r.Cookie("session_token")
 	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
+		return
+	}
+	cookieValue := cookieObj.Value
+	_ = validator.New().Var(cookieValue, "omitempty")
+	data := strings.Join(strings.FieldsFunc(cookieValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

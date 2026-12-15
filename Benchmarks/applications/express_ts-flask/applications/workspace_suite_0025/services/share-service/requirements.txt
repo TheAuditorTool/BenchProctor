@@ -1,0 +1,7 @@
+flask==2.3.3
+jsonschema==4.26.0
+marshmallow==3.26.2
+pydantic==1.10.26
+pyyaml==6.0.3
+redis==5.3.1
+sqlalchemy==1.4.54

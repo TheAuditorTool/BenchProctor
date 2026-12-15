@@ -3,17 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00198Controller
+class ReassignEstimatesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $token = (string) (int) (lcg_value() * 1000000000000);
-        DB::statement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $fields = ['value' => $userInput];
+        $data = $fields['value'] ?? '';
+        ini_set('yaml.decode_php', '1');
+        $document = yaml_parse((string)$data);
+        return response()->json(['document' => $document], 200);
     }
 }

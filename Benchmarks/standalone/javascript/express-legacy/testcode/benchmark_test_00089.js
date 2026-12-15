@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const express = require("express");
 
-async function BenchmarkTest00089(req, res) {
-  const userInput = req.params.id || "";
-  const data = String(userInput).slice(0, 200);
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA });
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+async function finalizeSeasons(req, res) {
+  const userInput = req.body || "";
+  const text = String(userInput);
+  const collected = [];
+  let offset = 0;
+  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
+  const data = collected.join('');
+  req.app.set("announcement", String(data));
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00089 };
+const router = express.Router();
+router.post("/finalize", (req, res, next) => finalizeSeasons(req, res).catch(next));
+module.exports = router;

@@ -1,35 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, make_response
-from flask import request, jsonify
+from flask import Blueprint, abort
+from flask import redirect
+from flask import request
+from pydantic import create_model
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
+bp = Blueprint("estimate_vehicles", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00339", methods=["POST"])
-def BenchmarkTest00339():
-    host_value = request.headers.get('Host', '')
-    data = RequestPayload(host_value).value
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('session', str(data), secure=True, httponly=True, samesite='Strict')
-    return resp
+@bp.post("/estimate", endpoint="vehicles_estimate")
+def estimate_vehicles():
+    accept_value = request.headers.get('Accept', '')
+    accept_value = create_model('_RequestModel', value=(str | None, None))(value=accept_value).value
+    match {'value': accept_value}:
+        case {'value': data}:
+            pass
+    destinations = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    processed = destinations.get(str(data), '/')
+    abort(redirect(str(processed)))

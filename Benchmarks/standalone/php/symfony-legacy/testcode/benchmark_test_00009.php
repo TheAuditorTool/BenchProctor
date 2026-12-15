@@ -5,22 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00009', methods: ['POST'])]
-class BenchmarkTest00009Controller
+class AssignPortfoliosController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/portfolios/assign', name: 'portfolios_assign', methods: ['POST'])]
+    public function assignPortfolios(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
         $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
         $data = $form->payload;
-        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $parsedBool . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
-        return new JsonResponse(["committed" => true]);
+        $resolved = realpath('/var/app/data/' . $data);
+        if ($resolved === false || strpos($resolved, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
+        $checkedPath = $resolved;
+        $archived = copy((string)$checkedPath, '/var/app/archive/' . basename((string)$checkedPath));
+        return new JsonResponse(['archived' => $archived], 200);
     }
 }

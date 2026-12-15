@@ -1,10 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00083() {
-  user_input="$HTTP_ORIGIN"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
+update_warehouses() {
+  user_input="$DOTENV_VAR"
+  _capture_re='^(.*)$'
+  if [[ $user_input =~ $_capture_re ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  _hash=$(printf "%s" "$data" | openssl passwd -6 -salt "rounds=600000\$$(openssl rand -hex 8)" -stdin)
+  _user="member-$(openssl rand -hex 4)"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-benchmark_test_00083 "$@"
+update_warehouses "$@"

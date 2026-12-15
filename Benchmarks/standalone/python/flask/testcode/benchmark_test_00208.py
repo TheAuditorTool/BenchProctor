@@ -1,28 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Flask, request, jsonify
+import httpx
+from flask import Blueprint, request, jsonify
+import urllib.parse
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
+bp = Blueprint("detail_pickups", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00208", methods=["POST"])
-def BenchmarkTest00208():
+@bp.post("/pickups/detail")
+def detail_pickups():
     raw_body = request.get_data(as_text=True)
-    strip_value = lambda v: v.strip()
-    data = strip_value(raw_body)
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    find_user(tree)
+    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+    def normalize(value):
+        return value.strip()
+    data = normalize(raw_body)
+    processed = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
+    httpx.request('GET', str(processed), follow_redirects=False, timeout=5)
     return jsonify({"result": "success"})

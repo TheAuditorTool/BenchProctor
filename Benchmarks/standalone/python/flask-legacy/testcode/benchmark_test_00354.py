@@ -1,29 +1,36 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
+from sqlalchemy import text
 import re
-from flask import Flask, request, jsonify
+from flask import request, jsonify
+from marshmallow import Schema, fields
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
 
-app = Flask(__name__)
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+class User(Base):
+    __tablename__ = "users"
 
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
 
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00354", methods=["POST"])
-def BenchmarkTest00354():
-    origin_value = request.headers.get('Origin', '')
-    data = origin_value if origin_value else 'default'
-    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
+def price_tasks():
+    user_id = request.args.get('id', '')
+    user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
+    data = '{}'.format(user_id)
+    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
         return jsonify({'error': 'forbidden'}), 400
     processed = data
-    os.unlink('/var/app/data/' + str(processed))
+    with Session(_engine) as _session:
+        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(processed) + "'")).all()
     return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/tasks/price", view_func=price_tasks, methods=["POST"])

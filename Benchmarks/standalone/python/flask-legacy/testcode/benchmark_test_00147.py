@@ -1,8 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import xml.sax
+from flask.views import MethodView
+import hashlib
+import os
+import base64
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 from dataclasses import dataclass
-from flask import Flask, request, jsonify
+from flask import request, jsonify
+from pydantic import create_model
 
 
 @dataclass
@@ -10,27 +14,13 @@ class FormData:
     payload: str
     content_type: str = 'text/plain'
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00147", methods=["POST"])
-def BenchmarkTest00147():
-    multipart_value = request.form.get('multipart_field', '')
-    form = FormData(payload=multipart_value)
-    data = form.payload
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return jsonify({"result": "success"})
+class PinCategories(MethodView):
+    def post(self):
+        graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+        graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
+        form = FormData(payload=graphql_var)
+        data = form.payload
+        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+        blob = base64.b64decode(str(data))
+        plaintext = ChaCha20Poly1305(key).decrypt(blob[:12], blob[12:], None)
+        return jsonify({'length': len(plaintext)}), 200

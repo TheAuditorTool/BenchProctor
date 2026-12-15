@@ -2,18 +2,25 @@
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
-class BenchmarkTest00104Controller < ApplicationController
+class ApproveBalancesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00104
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    data = user_input.gsub("\u0000", "")
-    JSON.parse(data)
-    render json: { status: "ok" }
+  def approve_balances
+    user_input = cookies[:session_token].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    sealed = Base64.strict_decode64(user_input.to_s)
+    legacy = OpenSSL::Cipher::DES.new(:EDE3, :CBC)
+    legacy.decrypt
+    legacy.key = Base64.strict_decode64(ENV.fetch("LEGACY_DES_KEY"))[0, legacy.key_len]
+    legacy.iv = sealed[0, 8]
+    record = legacy.update(sealed[8..]) + legacy.final
+    render json: { record: record.force_encoding(Encoding::UTF_8).scrub }
   end
 end

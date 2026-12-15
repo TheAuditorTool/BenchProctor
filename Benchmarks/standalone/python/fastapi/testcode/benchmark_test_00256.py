@@ -1,27 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import hashlib
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import xml.etree.ElementTree as ET
+from fastapi.responses import JSONResponse
+import re
+import io
+import jsonschema
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def update_allocations(request: Request):
+    header_value = request.headers.get('x-custom-header', '')
+    _request_doc = {'value': header_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    header_value = _request_doc['value']
+    buffer = io.StringIO()
+    buffer.write(str(header_value))
+    data = buffer.getvalue()
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    tree = ET.fromstring('<users><user name="admin" role="staff"/></users>')
+    node = tree.find(".//user[@name='" + str(processed) + "']")
+    return JSONResponse({'found': node is not None}, status_code=200)
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00256")
-async def BenchmarkTest00256(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    data = '{}'.format(ua_value)
-    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+router.add_api_route("/allocations/update", update_allocations, methods=["POST"])

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const https = require("https");
 
-async function BenchmarkTest00105(req, res) {
-  const userInput = req.params.id || "";
-  const data = `${userInput}`;
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  return res.status(302).set("Location", String(targetUrl)).end();
+async function extendMilestones(req, res) {
+  const userInput = req.body?.multipart_field || "";
+  const fields = new Map([["value", String(userInput)]]);
+  const data = fields.get("value") ?? "";
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00105 };
+module.exports = { extendMilestones };

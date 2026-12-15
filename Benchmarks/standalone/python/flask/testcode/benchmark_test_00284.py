@@ -1,28 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+import requests
+from flask import request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00284", methods=["POST"])
-def BenchmarkTest00284():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(json_value)
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    value = label.upper()
-    return jsonify({'plan': value}), 200
+def archive_categories():
+    accept_value = request.headers.get('Accept', '')
+    _request_doc = {'value': accept_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    accept_value = _request_doc['value']
+    data = RequestPayload(accept_value).value
+    requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
+    return jsonify({"result": "success"})

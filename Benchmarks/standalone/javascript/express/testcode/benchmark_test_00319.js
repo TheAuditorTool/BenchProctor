@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const zlib = require("zlib");
+const joi = require("joi");
 
-async function BenchmarkTest00319(req, res) {
-  const userInput = req.headers["user-agent"] || "";
+async function scheduleCredits(req, res) {
+  const requestValue = req.body?.payload || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const _input = String(userInput);
   let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
-  xpath.select("//user[name='" + data + "']", xmlDoc);
-  res.json({ done: true });
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
+  const fingerprint = zlib.crc32(String(data)).toString(16);
+  res.json({ fingerprint }); return;
 }
 
-module.exports = { BenchmarkTest00319 };
+module.exports = { scheduleCredits };

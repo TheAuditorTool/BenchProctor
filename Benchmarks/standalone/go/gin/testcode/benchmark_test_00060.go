@@ -2,37 +2,32 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"os"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00060(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	capture := func() string { return strings.TrimSpace(originValue) }
-	data := capture()
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
-		return
+type RestoreBidsHandler struct{}
+
+func (RestoreBidsHandler) handle(c *gin.Context) {
+	basicUser, _, _ := c.Request.BasicAuth()
+	_ = (&yaml.Node{}).Encode(basicUser)
+	data, _ := strings.CutPrefix(basicUser, "\ufeff")
+	var orderTotal int32
+	for _, field := range strings.Split(data, ",") {
+		var lineQty int32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			c.String(http.StatusBadRequest, "invalid quantity")
+			return
+		}
+		if lineQty < 0 {
+			c.String(http.StatusBadRequest, "quantity out of range")
+			return
+		}
+		orderTotal += lineQty
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
-	}
-	roleExpr, exprErr := xpath.Compile("//user[@name='" + data + "']/role")
-	if exprErr != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		c.Header("X-User-Role", roleNode.InnerText())
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.JSON(http.StatusOK, map[string]int32{"order_total": orderTotal})
 }

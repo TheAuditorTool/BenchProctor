@@ -4,16 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00180', methods: ['POST'])]
-class BenchmarkTest00180Controller
+class CancelSeasonsController
 {
-    public function __invoke(Request $request)
+    public function cancelSeasons(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = "{$userInput}";
-        unlink('/var/app/data/' . $data);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = ($userInput !== null) ? $userInput : '';
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $processed = $data;
+        $flashes = $request->getSession()->getFlashBag();
+        $flashes->add('verified_notice', (string) $processed);
         return new JsonResponse(["committed" => true]);
     }
 }

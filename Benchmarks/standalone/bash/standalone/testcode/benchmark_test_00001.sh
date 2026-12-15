@@ -1,12 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00001() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+summarize_tasks() {
+  user_input="$(cat /dev/stdin)"
   data=""
-  while IFS= read -r line || [ -n "$line" ]; do data+="$line"$'\n'; done <<< "$user_input"
+  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
   data="${data%$'\n'}"
-  echo "$data" | openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 -pass env:DATA_ENC_KEY -out /dev/null
+  _order=$(printf '%s' "$data" | xmllint --nonet --dropdtd -)
+  printf '%s' "$_order" | xmlstarlet sel -t -v '//name' -
 }
 
-benchmark_test_00001 "$@"
+summarize_tasks "$@"

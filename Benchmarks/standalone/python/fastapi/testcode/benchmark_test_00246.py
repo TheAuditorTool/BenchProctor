@@ -1,27 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi import Request
+from starlette.responses import Response
+from pydantic import BaseModel
+from pydantic import create_model
 
 
-app = FastAPI()
+class UserInput(BaseModel):
+    payload: str = ''
 
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00246")
-async def BenchmarkTest00246(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(ua_value)
-    exec(str(data))
-    return {"updated": True}
+async def hold_enrollments(request: Request, req: UserInput):
+    json_value = req.payload
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    data, _sep, _rest = str(json_value).partition('\x00')
+    return Response(status_code=302, headers={'Location': str(data)})

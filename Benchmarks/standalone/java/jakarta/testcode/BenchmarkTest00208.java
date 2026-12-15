@@ -5,12 +5,13 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
+@Path("/branches")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00208 {
 
@@ -26,20 +27,28 @@ public class BenchmarkTest00208 {
     public static class FailureMapper implements ExceptionMapper<Exception> {
         @Override
         public Response toResponse(Exception ex) {
+            if (ex instanceof WebApplicationException) {
+                return ((WebApplicationException) ex).getResponse();
+            }
             return Response.status(500).entity("request failed").build();
         }
     }
 
     @GET
-    @Path("/BenchmarkTest00208/{pathId}")
+    @Path("/pin")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00208(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        java.util.Map.Entry<String,String> kv = java.util.Map.entry(pathValue, "http");
-        String data = kv.getKey();
-        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
-        interpreterJob.command("/bin/bash", "-c", "ping -c 1 -- " + data);
-        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response pinBranches(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String refererValue = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(refererValue);
+        String data;
+        switch (refererValue.isEmpty() ? '\0' : refererValue.charAt(0)) {
+            case '\uFEFF': data = refererValue.substring(1); break;
+            case ' ': case '\t': data = refererValue.strip(); break;
+            default: data = refererValue; break;
+        }
+        try (java.io.InputStream dataIn = new java.io.FileInputStream("/var/app/data/" + data)) {
+            response.setHeader("X-File-Bytes", String.valueOf(dataIn.readAllBytes().length));
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,31 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from pydantic import BaseModel
-import defusedxml.ElementTree
+from fastapi import APIRouter, Request
+import json
 from fastapi.responses import JSONResponse
+import jsonschema
+import contextvars
 
 
-class UserInput(BaseModel):
-    payload: str = ''
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+router = APIRouter()
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
+async def schedule_carts(request: Request):
+    forwarded_ip = request.headers.get('x-forwarded-for', '')
+    _request_doc = {'value': forwarded_ip}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    forwarded_ip = _request_doc['value']
+    _request_value.set(forwarded_ip)
+    data = _request_value.get()
+    settings = json.loads(str(data))
+    if settings is None:
+        return JSONResponse({'error': 'no settings'}, status_code=400)
+    tier = settings.get('plan', 'basic')
+    return JSONResponse({'plan': str(tier)}, status_code=200)
 
 
-@app.post("/BenchmarkTest00267")
-async def BenchmarkTest00267(request: Request, req: UserInput):
-    json_value = req.payload
-    data = f'{json_value!s}'
-    defusedxml.ElementTree.fromstring(str(data))
-    return {"updated": True}
+router.add_api_route("/carts/schedule", schedule_carts, methods=["POST"])

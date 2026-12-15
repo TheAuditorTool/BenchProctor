@@ -1,11 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import ldap
-import os
+from django.contrib import messages
+import io
 
 
-def BenchmarkTest00059(request):
-    raw_body = request.body.decode('utf-8')
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(raw_body) + ')')
-    return JsonResponse({"saved": True})
+class ActivateRewards(View):
+    def post(self, request):
+        field_value = request.POST.get('field', '')
+        buffer = io.StringIO()
+        buffer.write(str(field_value))
+        data = buffer.getvalue()
+        messages.info(request, str(data))
+        return JsonResponse({'queued': True}, status=200)

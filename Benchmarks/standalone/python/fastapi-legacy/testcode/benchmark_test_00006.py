@@ -1,28 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import StreamingResponse
-import bleach
+from fastapi import APIRouter, Request
+import base64
+import json
 from fastapi.responses import JSONResponse
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00006")
-async def BenchmarkTest00006(request: Request):
-    user_id = request.query_params.get('id', '')
-    data, _sep, _rest = str(user_id).partition('\x00')
-    processed = bleach.clean(data)
-    return StreamingResponse(iter(['<div>' + str(processed) + '</div>']), media_type='text/html')
+@router.post("/reschedule")
+async def reschedule_benefits(request: Request):
+    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    options = {'value': '', 'mode': 'plain'} | {'value': basic_user}
+    data = options['value']
+    header_b64, payload_b64, signature_b64 = str(data).split('.')
+    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
+    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

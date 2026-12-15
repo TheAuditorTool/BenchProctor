@@ -3,29 +3,23 @@ package testcode
 
 import (
 	"net/http"
-	"strings"
+	"net/mail"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00109(w http.ResponseWriter, r *http.Request) {
-	_, header, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
-		return
+func CloseLoans(w http.ResponseWriter, r *http.Request) {
+	basicUser, _, _ := r.BasicAuth()
+	_ = validator.New().Var(basicUser, "omitempty")
+	data := basicUser
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	uploadName := header.Filename
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(uploadName)
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + data + "'")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	addr, _ := mail.ParseAddress(data)
+	if addr != nil {
+		recipient := addr.Address
+		RespondJSON(w, http.StatusOK, map[string]string{"recipient": recipient})
+	} else {
+		http.Error(w, "invalid address", http.StatusBadRequest)
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer rows.Close()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

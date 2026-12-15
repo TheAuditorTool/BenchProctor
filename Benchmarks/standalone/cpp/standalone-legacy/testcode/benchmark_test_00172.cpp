@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <cstring>
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+struct ProfileRecord { int id; char name[16]; };
 
-void benchmark_test_00172(int, char **)
+void settle_tenants(int argc, char **argv)
 {
-    std::string user_input;
-    std::getline(std::cin, user_input);
-    std::string data = cpp_own(user_input);
-    char _dst[32];
-    std::snprintf(_dst, sizeof(_dst), "user=%s", data.c_str());
-    std::cout << _dst << std::endl;
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
+    const std::string::size_type _max_len = 1048576;
+    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
+    std::string data = _bounded(user_input);
+    ProfileRecord *_prof = new ProfileRecord();
+    _prof->id = 1;
+    std::strncpy(_prof->name, data.c_str(), sizeof(_prof->name) - 1);
+    _prof->name[sizeof(_prof->name) - 1] = '\0';
+    std::cout << _prof->id << " " << _prof->name << std::endl;
+    delete _prof;
 }

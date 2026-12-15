@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const joi = require("joi");
 
-async function BenchmarkTest00290(req, res) {
-  const userInput = req.query.id || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
-  res.send(fileContent);
+async function restoreParcels(req, res) {
+  const requestValue = req.headers["user-agent"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const parts = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data = parts.join(',');
+  res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00290 };
+module.exports = { restoreParcels };

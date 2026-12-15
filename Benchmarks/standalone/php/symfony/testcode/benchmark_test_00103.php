@@ -6,15 +6,20 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00103', methods: ['POST'])]
-class BenchmarkTest00103Controller
+class MergeAssetsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/assets/merge', name: 'assets_merge', methods: ['POST'])]
+    public function mergeAssets(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $data = str_replace("\0", '', $userInput);
-        $session = $request->getSession();
-        $session->replace(array_merge($session->all(), ['data' => (string) $data, 'data_updated_at' => time()]));
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Referer', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $pending = explode(',', (string) $userInput);
+        $collected = [];
+        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
+        $data = implode(',', $collected);
+        $hashCtx = hash_init('md4');
+        hash_update($hashCtx, (string)$data);
+        $digest = hash_final($hashCtx);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

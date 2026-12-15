@@ -1,14 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00133() {
-  user_input="$(sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1)"
-  if _parsed=$(printf "%d" "${user_input}" 2>/dev/null); then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  printf '%s' "$data" | openssl dgst -md4 -provider legacy -provider default
+plan_forecasts() {
+  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
+  data=""
+  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
+  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
+  printf '%s' "$data" | shasum -a 1
 }
 
-benchmark_test_00133 "$@"
+plan_forecasts "$@"

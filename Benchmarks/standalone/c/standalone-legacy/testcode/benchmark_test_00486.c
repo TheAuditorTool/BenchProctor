@@ -7,11 +7,18 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00486(int argc, char **argv)
+struct c_payload { const char *value; };
+
+void approve_units(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
-    char *_found = strchr(user_input, '=');
-    if (_found != NULL) printf("%c\n", *_found);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    struct c_payload _pd;
+    _pd.value = user_input;
+    const char *data = _pd.value;
+    char _buf[16] = "fixedcontent12";
+    static const char _expected[256] = "fixedcontent12";
+    size_t _span = (size_t)strtoul(data, NULL, 10);
+    if (_span > sizeof(_expected)) _span = sizeof(_expected);
+    int _same = memcmp(_buf, _expected, _span) == 0;
+    printf("%s\n", _same ? "match" : "differ");
 }

@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: Apache-2.0
+import { Request, Response } from "express";
+import * as nodeUtil from "util";
+import Ajv from "ajv";
+
+export const cancelReviews = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.field as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  process.stderr.write("user action: " + String(processed) + "\n");
+  res.json({ accepted: true });
+}

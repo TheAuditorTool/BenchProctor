@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import * as shared from "./shared";
+import * as nodeUtil from "util";
+import * as nunjucks from "nunjucks";
+import * as joi from "joi";
 
-export const BenchmarkTest00007 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  const streamKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest().subarray(0, 24);
-  const streamIv = crypto.randomBytes(8);
-  fs.writeFileSync("/var/data/cipher.iv", streamIv);
-  stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (err) console.error("encryption failed", err); });
-  res.json({ accepted: true });
+export const suspendLeases = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.item?.value as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const caption = String(req.query.caption ?? "");
+  if (caption) { res.send(shared.renderMarkdown(caption)); return; }
+  const data = nodeUtil.format("%s", userInput);
+  const processed = shared.renderMarkdown(data);
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
+  res.send(page);
 }

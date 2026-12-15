@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "active_model"
+require "base64"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class BenchmarkTest00275 < Sinatra::Base
+class ResumeDeliveries < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -15,17 +14,21 @@ class BenchmarkTest00275 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00275" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    _coerced = Integer(user_input, exception: false).to_s
-    parsed_id = _coerced
-    DB.fetch("SELECT * FROM users WHERE id = '" + parsed_id + "'").all
+  post Mustermann.new("/deliveries/resume") do
+    user_input = params[:multipart_field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "#{user_input}"
+    payload_b64, signature_b64 = data.to_s.split(".", 2)
+    payload = Base64.urlsafe_decode64(payload_b64.to_s)
+    signature = Base64.urlsafe_decode64(signature_b64.to_s)
+    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
+    partner_key.verify("SHA256", signature, payload)
+    order = JSON.parse(payload)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ order: order["id"] })
   end
 end

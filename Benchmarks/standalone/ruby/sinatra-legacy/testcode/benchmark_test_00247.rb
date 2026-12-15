@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "csv"
 
-class BenchmarkTest00247 < Sinatra::Base
+class CreatePrices < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,16 +13,16 @@ class BenchmarkTest00247 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00247" do
+  post "/" do
     user_input = params[:q].to_s
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    Marshal.load(data)
+    parts = []
+    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
+    data = parts.join(',')
+    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
     content_type :json
     JSON.generate({ status: "ok" })
   end

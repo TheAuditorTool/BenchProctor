@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Req, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as nodeUtil from "util";
-import * as ldapjs from "ldapjs";
+import { Controller, Header, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,22 +13,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("events")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00236")
-  async BenchmarkTest00236(@Body("field") field: string, @Req() req: Request): Promise<unknown> {
-    const userInput = field || "";
-    const data = nodeUtil.format("%s", userInput);
-    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    const password = String(req.body.password ?? "");
-    if (!password) { throw new BadRequestException({ error: "password required" }); }
-    const authenticated = await new Promise<boolean>((resolve) => {
-      ldapClient.bind("uid=" + processed + ",ou=people,dc=example,dc=com", password, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
-    });
-    return { authenticated };
+export class TransferEventsController {
+  @RequestMapping({ path: "transfer", method: RequestMethod.POST })
+  @Header("Content-Type", "text/html")
+  async transferEvents(@Headers("referer") referer: string): Promise<unknown> {
+    const userInput = referer || "";
+    const data = String(userInput).replace(/\u0000/g, "");
+    return String(data).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
   }
 }
+
+@Module({ controllers: [TransferEventsController] })
+export class TransferEventsModule {}

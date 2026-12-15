@@ -2,8 +2,7 @@
 use actix_web::HttpResponse;
 use futures_util::StreamExt;
 
-#[actix_web::post("/benchmark_test_00177")]
-pub async fn benchmark_test_00177(mut payload: actix_multipart::Multipart) -> HttpResponse {
+pub async fn rate_proposals(mut payload: actix_multipart::Multipart) -> HttpResponse {
     let upload_name = {
         let mut _fname = String::new();
         while let Some(Ok(_field)) = payload.next().await {
@@ -13,15 +12,9 @@ pub async fn benchmark_test_00177(mut payload: actix_multipart::Multipart) -> Ht
         }
         _fname
     };
-    struct FormData { payload: String }
-    let data = FormData { payload: upload_name.clone() }.payload;
-    use aes_gcm::aead::{Aead, KeyInit};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    if let Ok(_gcm) = aes_gcm::Aes256Gcm::new_from_slice(&data_key) {
-        let _nonce: [u8; 12] = rand::random();
-        let mut _ciphertext = _nonce.to_vec();
-        _ciphertext.extend(_gcm.encrypt(&_nonce.into(), data.as_bytes()).unwrap_or_default());
-        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
-    }
+    let data = match upload_name.chars().next() { Some(_) => upload_name.clone(), None => "default".to_string() };
+    let pin_code: String = (0..8).filter_map(|_| fastrand::choice(b"0123456789")).map(|digit| char::from(*digit)).collect();
+    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("device_pin:{}", data), pin_code]).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

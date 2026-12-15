@@ -4,16 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00107Controller
+class ListJobsController
 {
-    public function __invoke(Request $request)
+    public function listJobs(Request $request)
     {
         $userInput = $request->header('Referer', '');
-        $data = str_replace("\0", '', $userInput);
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $processed . "']");
-        return response()->json(['ok' => 1]);
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = substr((string) $userInput, 0, 1048576);
+        stream_context_set_default(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
+        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
+        return response()->json(['verified' => $verdict !== false], 200);
     }
 }

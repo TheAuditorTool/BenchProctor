@@ -2,42 +2,35 @@
 package testcode
 
 import (
+	"encoding/csv"
+	"fmt"
 	"net/http"
-	"strconv"
-	"strings"
+	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00069(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func RescheduleJobs(c *gin.Context) {
+	originValue := c.GetHeader("Origin")
+	_, _ = bson.Marshal(bson.M{"value": originValue})
+	data := fmt.Sprintf("%.65536s", originValue)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	jsonValue := reqBody.Payload
-	relayPrefix := ""
-	if len(jsonValue) > 0 {
-		relayPrefix = strings.ToLower(jsonValue[:1])
-	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = jsonValue
-	case "f":
-		data = jsonValue
-	default:
-		data = jsonValue
-	}
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseInt(data, 10, 32)
+	processed := data
+	export, err := os.Create("/var/app/exports/contacts.csv")
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid record count")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
-	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {processed, "active"}}); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

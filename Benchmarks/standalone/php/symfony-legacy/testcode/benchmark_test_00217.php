@@ -5,17 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00217', methods: ['POST'])]
-class BenchmarkTest00217Controller
+#[Route(name: 'installments_', path: '/installments')]
+class ReassignInstallmentsController
 {
-    public function __invoke(Request $request)
+    #[Route('/reassign', methods: ['POST'])]
+    public function reassignInstallments(Request $request, Connection $conn)
     {
-        $userInput = $request->getContent();
-        $data = (!empty($userInput)) ? $userInput : '';
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = $doc->getElementsByTagName('name')->item(0)?->textContent;
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $options['value'];
+        $token = uniqid('', true);
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

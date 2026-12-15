@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import { IsString } from "class-validator";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,14 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00016")
-  @UsePipes(new ValidationPipe())
-  async BenchmarkTest00016(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
-    childProcess.spawn("echo " + userInput, { shell: true, stdio: "inherit" });
-    return { created: true };
+export class ResumeVehiclesController {
+  @RequestMapping({ path: "vehicles/resume", method: RequestMethod.POST })
+  async resumeVehicles(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const lines: string[] = [];
+    const collect = (line: string): void => { lines.push(line); };
+    String(userInput).split("\n").forEach(collect);
+    const data: string = lines.join("\n");
+    const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)?.[1] ?? "";
+    return { domain };
   }
 }

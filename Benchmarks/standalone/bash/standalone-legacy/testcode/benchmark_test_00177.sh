@@ -1,11 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00177() {
-  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
-  _first_line() { IFS= read -r _line; printf '%s' "$_line"; }
-  data=`printf "%s\n" "${user_input}" | _first_line`
-  printf '%s' "$data" | openssl enc -aes-256-ctr -pbkdf2 -iter 600000 -pass env:DATA_ENC_KEY -out /var/app/run/record.enc
+review_coupons() {
+  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
+  data="${user_input//$'\t'/ }"
+  _schema_re='^[a-zA-Z0-9 #%._-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  processed="$data"
+  _ldif=`printf 'dn: uid=%s,ou=people,dc=example,dc=com\nchangetype: modify\nreplace: description\ndescription: reviewed\n' "$processed"`
+  ldapmodify -x -D "cn=admin,dc=example,dc=com" -y /run/secrets/ldap_bind_password <<< "$_ldif"
 }
 
-benchmark_test_00177 "$@"
+review_coupons "$@"

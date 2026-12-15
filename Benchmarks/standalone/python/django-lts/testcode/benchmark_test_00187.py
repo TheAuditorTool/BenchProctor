@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from app_runtime import db
+import yaml
+import os
+import hashlib
+import hmac
+import base64
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def BenchmarkTest00187(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    reader = make_reader(referer_value)
-    data = reader()
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    if result is None:
-        return JsonResponse({'error': 'not found'}, status=404)
-    value = result['name']
-    return JsonResponse({'name': str(value)}, status=200)
+def activate_positions(request):
+    accept_value = request.META.get('HTTP_ACCEPT', '')
+    strip_value = lambda v: v.strip()
+    data = strip_value(accept_value)
+    payload_key = os.environ.get('PAYLOAD_SIGNING_KEY', '')
+    if not payload_key:
+        return JsonResponse({'error': 'payload signing is not configured'}, status=503)
+    verified_payload, _, presented = str(data).rpartition('.')
+    expected = base64.urlsafe_b64encode(hmac.new(payload_key.encode(), verified_payload.encode(), hashlib.sha256).digest())
+    if not verified_payload or not hmac.compare_digest(presented.encode(), expected):
+        return JsonResponse({'error': 'payload signature mismatch'}, status=403)
+    data = verified_payload
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return JsonResponse({"saved": True})

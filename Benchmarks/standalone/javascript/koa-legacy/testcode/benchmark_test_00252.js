@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const crypto = require("crypto");
+const stream = require("node:stream");
 
-const BenchmarkTest00252 = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-for"] || "";
-  const data = String(userInput).slice(0, 200);
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  vm.runInNewContext(String(parsedNum), { Math });
+const closeInspections = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = options.value;
+  stream.Readable.from([String(data)]).pipe(crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00252 };
+module.exports = { closeInspections };

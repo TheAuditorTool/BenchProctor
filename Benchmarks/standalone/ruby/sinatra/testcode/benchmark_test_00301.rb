@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "dry/schema"
+require "cgi/escape"
 
-class BenchmarkTest00301 < Sinatra::Base
+class ReconcilePeriods < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,20 +14,16 @@ class BenchmarkTest00301 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00301" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    data = sprintf("%s", user_input)
-    _cipher = OpenSSL::Cipher.new("aes-256-gcm")
-    _cipher.encrypt
-    _cipher.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, _cipher.key_len]
-    iv = _cipher.random_iv
-    ciphertext = iv + _cipher.update(data.to_s) + _cipher.final + _cipher.auth_tag
-    content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
+  post "/" do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "%s" % user_input
+    processed = CGI.escapeHTML(data)
+    content_type :html
+    erb "<p><%= comment %></p>", locals: { comment: processed }
   end
 end

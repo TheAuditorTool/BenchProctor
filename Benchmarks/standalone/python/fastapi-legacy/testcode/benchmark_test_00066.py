@@ -1,39 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from dataclasses import dataclass
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+from pydantic import create_model
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00066/{id}")
-async def BenchmarkTest00066(request: Request, id: str):
-    path_value = id
-    form = FormData(payload=path_value)
-    data = form.payload
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    processed = _bounded
-    requested = int(processed)
-    allocated = min(requested + 1, 2147483647)
-    return JSONResponse({'allocated': allocated}, status_code=200)
+@router.api_route("/refunds/hold", methods=["POST"])
+async def hold_refunds(request: Request):
+    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
+    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
+    data = '{}'.format(upload_name)
+    exec(str(data))
+    return {"updated": True}

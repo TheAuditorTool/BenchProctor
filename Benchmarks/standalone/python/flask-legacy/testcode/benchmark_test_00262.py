@@ -1,25 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-from flask import Flask, request, jsonify
+from flask import Blueprint, jsonify
+from flask import session
+from app_runtime import db
 
 
-app = Flask(__name__)
+bp = Blueprint("suspend_portfolios", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00262", methods=["POST"])
-def BenchmarkTest00262():
-    raw_body = request.get_data(as_text=True)
-    data = '%s' % str(raw_body)
-    parsed = json.loads(data)
-    return jsonify({'parsed': str(parsed)}), 200
+@bp.post("/portfolios/suspend/<path:path_param>")
+def suspend_portfolios(path_param):
+    path_value = path_param
+    pending = list(str(path_value).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    owned_records = session.get('owned_records') or []
+    position = str(data).strip()
+    if not position.isdigit() or int(position) >= len(owned_records):
+        return jsonify({'error': 'forbidden'}), 403
+    processed = str(owned_records[int(position)])
+    ids = [item.strip() for item in str(processed).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return jsonify({'deleted': len(ids)}), 200

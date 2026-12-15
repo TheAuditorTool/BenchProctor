@@ -2,18 +2,35 @@
 package testcode
 
 import (
+	"fmt"
+	"io"
 	"net/http"
 	"os"
+	"strings"
 )
 
-func BenchmarkTest00160(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	form := submissionForm{payload: userID}
-	data := form.payload
-	content, err := os.ReadFile("/var/app/data/" + data)
+func ReserveQuotes(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	w.Write(content)
+	xmlBody := string(rawBytes)
+	var data string
+	switch trimmed := strings.TrimSpace(xmlBody); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
+	default:
+		data = trimmed
+	}
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

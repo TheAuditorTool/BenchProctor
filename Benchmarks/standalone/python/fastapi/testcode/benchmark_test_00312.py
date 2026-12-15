@@ -1,33 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import csv
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00312")
-async def BenchmarkTest00312(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    def normalize(value):
-        return value.strip()
-    data = normalize(xml_value)
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    processed = _coerced
-    eval(str(processed))
+async def notify_vouchers(request: Request):
+    forwarded_host = request.headers.get('x-forwarded-host', '')
+    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
+    data = str(forwarded_host)[:1048576]
+    cell = str(data)
+    if cell[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        cell = "'" + cell
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([cell, 'active'])
     return {"updated": True}
+
+
+router.add_api_route("/vouchers/notify", notify_vouchers, methods=["POST"])

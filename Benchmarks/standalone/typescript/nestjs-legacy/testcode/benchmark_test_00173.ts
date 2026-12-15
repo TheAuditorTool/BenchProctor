@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,19 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("balances")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00173/:id")
-  async BenchmarkTest00173(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
+export class SummarizeBalancesController {
+  @RequestMapping({ path: "summarize", method: RequestMethod.POST })
+  async summarizeBalances(@Headers("host") host: string): Promise<unknown> {
+    const requestValue = host || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
     const _input = String(userInput);
     let data;
     switch (_input.startsWith('{') ? 'json' : 'text') {
       case 'json': data = _input.normalize('NFC'); break;
       default: data = _input; break;
     }
-    JSON.parse(data);
-    return { created: true };
+    const fingerprint = crypto.createHash("sha3-256").update(String(data)).digest("hex");
+    return { fingerprint };
   }
 }
+
+@Module({ controllers: [SummarizeBalancesController] })
+export class SummarizeBalancesModule {}

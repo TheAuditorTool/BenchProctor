@@ -2,29 +2,35 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/pbkdf2"
 )
 
-func BenchmarkTest00218(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(fieldValue)
-	upstreamReq, err := http.NewRequest(http.MethodGet, data, nil)
-	if err != nil {
-		c.String(http.StatusBadRequest, err.Error())
+type CancelTicketsHandler struct{}
+
+func (CancelTicketsHandler) handle(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	upstreamReq.Header.Set("Accept", "application/json")
-	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := upstreamClient.Do(upstreamReq)
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	jsonValue := reqBody.Payload
+	_ = jwt.MapClaims{"value": jsonValue}
+	data := fmt.Sprintf("%.65536s", jsonValue)
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	dk := pbkdf2.Key([]byte(data), salt, 600000, 32, sha256.New)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", salt, dk))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

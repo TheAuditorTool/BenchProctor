@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function BenchmarkTest00192(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const data = `${userInput}`;
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  res.location(String(targetUrl)).sendStatus(303); return;
+async function estimateCoupons(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+  res.json({ cleared: true }); return;
 }
 
-module.exports = { BenchmarkTest00192 };
+module.exports = (app) => {
+  app.route("/coupons/estimate").post(estimateCoupons);
+};

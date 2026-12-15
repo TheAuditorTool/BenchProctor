@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/benchmark_test_00187")]
-pub async fn benchmark_test_00187(body: web::Bytes) -> HttpResponse {
-    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let mut pending: std::collections::VecDeque<String> = graphql_var.split(',').map(String::from).collect();
-    let mut data = String::new();
-    while let Some(item) = pending.pop_front() { data = item; }
-    crate::shared::ldap_search(&format!("uid={}", data));
+#[actix_web::post("/budgets/reassign")]
+pub async fn reassign_budgets(body: web::Bytes) -> HttpResponse {
+    let xml_value = String::from_utf8_lossy(&body).to_string();
+    let data = xml_value.replace("\t", " ");
+    let _coerced = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on");
+    let processed = _coerced.to_string();
+    eprintln!("User action: {}", processed);
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

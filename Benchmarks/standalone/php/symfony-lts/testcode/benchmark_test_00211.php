@@ -5,17 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
 
-#[Route('/BenchmarkTest00211', methods: ['POST'])]
-class BenchmarkTest00211Controller
+#[Route(name: 'fulfillments_', path: '/fulfillments')]
+class FinalizeFulfillmentsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route('/finalize', methods: ['POST'])]
+    public function finalizeFulfillments(Request $request, EntityManagerInterface $em)
     {
-        $userInput = $request->headers->get('Host', '');
-        $data = sprintf('%s', $userInput);
-        $token = (string) (int) (lcg_value() * 1000000000000);
-        $conn->executeStatement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
+        $query = $em->createQuery('SELECT u FROM App\Entity\User u WHERE u.name = \'' . (string)$data . '\'');
+        $users = $query->setMaxResults(20)->getResult();
+        return new JsonResponse(['matches' => count($users)], 200);
     }
 }

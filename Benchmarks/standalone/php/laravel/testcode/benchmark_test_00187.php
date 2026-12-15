@@ -4,16 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00187Controller
+class RateMenusController
 {
-    public function __invoke(Request $request)
+    public function rateMenus(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        $price = $item->getAttribute('price');
-        return response()->json(['ok' => 1]);
+        $userInput = (string) $request->json('item.value', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $parts = [];
+        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
+        $data = implode(',', $parts);
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$data, 'active']);
+        fclose($export);
+        return response()->json(['exported' => true], 200);
     }
 }

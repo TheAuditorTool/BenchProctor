@@ -1,27 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import yaml
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import xml.etree.ElementTree as ET
+from fastapi.responses import JSONResponse
+import jsonschema
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00161")
-async def BenchmarkTest00161(request: Request):
-    host_value = request.headers.get('host', '')
-    data = '%s' % (host_value,)
-    parsed = yaml.safe_load(data)
-    return JSONResponse({'parsed': str(parsed)}, status_code=200)
+@router.post("/rate")
+async def rate_proposals(request: Request):
+    header_value = request.headers.get('x-custom-header', '')
+    _request_doc = {'value': header_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    header_value = _request_doc['value']
+    fields = {'value': header_value}
+    data = fields.get('value', '')
+    tree = ET.fromstring('<users><user name="admin" role="staff"/></users>')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return JSONResponse({'found': node is not None}, status_code=200)

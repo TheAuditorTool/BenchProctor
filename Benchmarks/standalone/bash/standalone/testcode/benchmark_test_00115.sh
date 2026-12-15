@@ -1,13 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00115() {
-  user_input="$HTTP_COOKIE"
-  data=""
-  IFS="," read -ra _tokens <<< "${user_input}"
-  for token in "${_tokens[@]}"; do data="$token"; done
-  _rest="${data#*://}"
-  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
+estimate_timesheets() {
+  user_input="$(jq -r '.item.value // empty' 2>/dev/null)"
+  data="${user_input:0:1048576}"
+  printf 'user action: %s\n' "$data" | tee -a /var/app/data/audit.log > /dev/null
 }
 
-benchmark_test_00115 "$@"
+estimate_timesheets "$@"

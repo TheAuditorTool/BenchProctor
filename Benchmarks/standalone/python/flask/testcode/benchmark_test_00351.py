@@ -1,24 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request
-from flask import jsonify
+from flask import request, jsonify
+from pydantic import create_model
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-app = Flask(__name__)
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
+
+def rank_proposals():
+    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
+    data, _sep, _rest = str(nested_value).partition('\x00')
+    with Session(_engine) as _session:
+        _session.scalars(select(User).where(User.id == data)).first()
+    return jsonify({"result": "success"})
 
 
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00351", methods=["POST"])
-def BenchmarkTest00351():
-    field_value = request.form.get('field', '')
-    data = '{}'.format(field_value)
-    return '<div>' + str(data) + '</div>'
+def init_app(app):
+    app.add_url_rule("/proposals/rank", view_func=rank_proposals, methods=["POST"])

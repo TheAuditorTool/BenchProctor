@@ -4,19 +4,15 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00196', methods: ['POST'])]
-class BenchmarkTest00196Controller
+class SummarizeRefundsController
 {
-    public function __invoke(Request $request)
+    public function summarizeRefunds(Request $request, Connection $conn)
     {
         $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $hashCtx = hash_init('sha256');
-        hash_update($hashCtx, (string)$data);
-        $digest = hash_final($hashCtx);
-        return new JsonResponse(["committed" => true]);
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $conn->getNativeConnection()->exec('UPDATE users SET locked = 0 WHERE name = \'' . (string)$userInput . '\'; ANALYZE users;');
+        return new JsonResponse(['refreshed' => true], 200);
     }
 }

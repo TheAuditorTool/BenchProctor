@@ -1,11 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from cryptography.fernet import Fernet
-import os
+import urllib.parse
+from http.cookies import Morsel
 
 
-def BenchmarkTest00222(request, path_param):
-    path_value = path_param
-    data = str(path_value).replace('\x00', '')
-    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+def reschedule_units(request):
+    accept_value = request.META.get('HTTP_ACCEPT', '')
+    data = '{}'.format(accept_value)
+    morsel = Morsel()
+    morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
+    morsel['secure'] = True
+    morsel['httponly'] = True
+    morsel['samesite'] = 'Strict'
+    morsel['path'] = '/'
+    resp = JsonResponse({'status': 'ok'})
+    resp['Set-Cookie'] = morsel.OutputString()
+    return resp

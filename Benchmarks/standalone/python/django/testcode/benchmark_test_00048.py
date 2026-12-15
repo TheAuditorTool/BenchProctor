@@ -1,18 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import io
-from lxml import etree
+import defusedxml.ElementTree
+from marshmallow import Schema, fields
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def BenchmarkTest00048(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    reader = make_reader(multipart_value)
-    data = reader()
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
-    return JsonResponse({"saved": True})
+def pin_transfers(request):
+    field_value = request.POST.get('field', '')
+    field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
+    def normalize(value):
+        return value.strip()
+    data = normalize(field_value)
+    parser = defusedxml.ElementTree.DefusedXMLParser(forbid_dtd=True)
+    parser.feed(str(data).encode())
+    text = ''.join(element.text or '' for element in parser.close().iter())
+    return JsonResponse({'text': text}, status=200)

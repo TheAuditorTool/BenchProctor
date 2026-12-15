@@ -1,30 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request
 import json
-from flask import jsonify
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
+bp = Blueprint("settle_trips", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00316", methods=["POST"])
-def BenchmarkTest00316():
-    header_value = request.headers.get('X-Custom-Header', '')
-    try:
-        data = json.loads(header_value).get('value', header_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = header_value
-    with open('/var/app/data/' + str(data), 'r') as fh:
-        content = fh.read()
-    return content
+@bp.post("/trips/settle")
+def settle_trips():
+    forwarded_host = request.headers.get('X-Forwarded-Host', '')
+    _request_doc = {'value': forwarded_host}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    forwarded_host = _request_doc['value']
+    data = forwarded_host if forwarded_host else 'default'
+    profile = json.loads(str(data)).get('profile')
+    if profile is None:
+        return jsonify({'error': 'no profile'}), 400
+    name = profile['display_name'].strip()
+    return jsonify({'name': name}), 200

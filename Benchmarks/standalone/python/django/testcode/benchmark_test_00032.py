@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ldap3
-import os
+import csv
+import re
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00032(request):
-    raw_body = request.body.decode('utf-8')
-    data = str(raw_body).replace('\x00', '')
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+def prioritize_enrollments(request):
+    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    header_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': header_value})['value']
+    data = re.fullmatch(r'(.*)', str(header_value), re.DOTALL).group(1)
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
     return JsonResponse({"saved": True})

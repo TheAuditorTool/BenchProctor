@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, ForbiddenException } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as childProcess from "child_process";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00171")
-  async BenchmarkTest00171(@Body("multipart_field") mf: string): Promise<unknown> {
-    const userInput = mf || "";
-    let _host = "";
-    try { _host = new URL(String(userInput)).hostname; } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { throw new ForbiddenException({error:"host not allowed"}); }
-    const targetUrl = userInput;
-    const outbound = { method: "get", url: String(targetUrl), timeout: 5000, maxRedirects: 0 };
-    await axios.request(outbound);
+export class RescheduleInstallmentsController {
+  @RequestMapping({ path: "installments/reschedule", method: RequestMethod.POST })
+  async rescheduleInstallments(@Headers("user-agent") ua: string, @Query("page") pageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = ua || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const pageParam = String(pageQuery ?? "1");
+    const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
+    if (!_pageParsed.success) { throw new BadRequestException({ error: "invalid page" }); }
+    const pageNumber = _pageParsed.data;
+    res.set("X-Page", pageNumber);
+    const [data] = String(userInput).split(',');
+    childProcess.execSync("echo " + data);
     return { created: true };
   }
 }

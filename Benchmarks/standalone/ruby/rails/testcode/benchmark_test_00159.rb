@@ -2,23 +2,21 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
 
-class BenchmarkTest00159Controller < ApplicationController
+class LockFulfillmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00159
-    user_input = request.user_agent.to_s
-    data = format("%<value>s", value: user_input)
-    _cipher = OpenSSL::Cipher.new("des-ede3-cbc")
-    _cipher.encrypt
-    _cipher.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, _cipher.key_len]
-    iv = _cipher.random_iv
-    ciphertext = iv + _cipher.update(data.to_s) + _cipher.final
-    render json: { ciphertext: Base64.strict_encode64(ciphertext) }
+  def lock_fulfillments
+    user_input = request.referer.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    fields = { "value" => user_input }
+    data = fields.fetch("value", "")
+    digest = OpenSSL::Digest.new("BLAKE2b512").hexdigest(data.to_s)
+    render json: { digest: digest }
   end
 end

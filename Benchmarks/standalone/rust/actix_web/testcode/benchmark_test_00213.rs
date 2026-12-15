@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/benchmark_test_00213")]
-pub async fn benchmark_test_00213(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let user_id = query.get("id").cloned().unwrap_or_default();
-    let mut data = String::new();
-    for token in user_id.split(',') { data = token.to_string(); }
-    let base_dir = "/var/app/data";
-    let full_path = tokio::fs::canonicalize(format!("{}/{}", base_dir, data)).await.unwrap_or_default();
-    if !full_path.starts_with(base_dir) { return HttpResponse::Forbidden().finish(); }
-    let checked_path = full_path.to_string_lossy().to_string();
-    let _ = tokio::fs::read_to_string(&checked_path).await;
+pub async fn assign_vendors(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let field_value = form.get("field").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
+    struct FormData { payload: String, received_bytes: usize }
+    fn accepted(form: FormData) -> String { if form.received_bytes > 1_048_576 { String::new() } else { form.payload } }
+    let data = accepted(FormData { received_bytes: field_value.len(), payload: field_value.clone() });
+    use hmac::Mac;
+    let mut _mac = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(std::env::var("DIGEST_KEY").unwrap_or_default().as_bytes()).expect("HMAC takes a key of any length");
+    _mac.update(data.as_bytes());
+    let _ = _mac.finalize();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

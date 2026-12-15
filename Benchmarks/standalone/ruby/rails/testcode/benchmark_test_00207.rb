@@ -2,25 +2,27 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "redis"
 
-class BenchmarkTest00207Controller < ApplicationController
+class ListExpensesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00207
-    user_input = request.headers["X-Forwarded-For"].to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
+  def list_expenses
+    user_input = request.headers["Authorization"].to_s
+    parts = []
+    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
+    data = parts.join(',')
+    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
+    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
+    unless report.is_a?(Hash)
+      render json: { error: "not found" }, status: 404
+      return
     end
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
-    render json: { roles: roles.map(&:text) }
+    render json: { report: report["body"] }
   end
 end

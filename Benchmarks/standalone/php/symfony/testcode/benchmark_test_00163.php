@@ -3,21 +3,17 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\Response;
 
-#[Route('/BenchmarkTest00163', methods: ['POST'])]
-class BenchmarkTest00163Controller
+class DetailBenefitsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $reader = new \XMLReader();
-        $reader->XML((string)$userInput, null, LIBXML_NONET);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Accept', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $response = new Response('', 200);
+        $response->headers->set('Refresh', '0; url=' . (string)$data);
+        return $response;
     }
 }

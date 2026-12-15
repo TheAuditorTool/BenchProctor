@@ -2,34 +2,58 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
-	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00198(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	trimField := func(v string) string { return strings.TrimSpace(v) }
-	data := trimField(refererValue)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func RankLeases(c *gin.Context) {
+	acceptValue := c.GetHeader("Accept")
+	_ = (&yaml.Node{}).Encode(acceptValue)
+	var draftBuf bytes.Buffer
+	draftBuf.WriteString(acceptValue)
+	data := draftBuf.String()
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	processed := data
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + processed}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	signingKeys := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+	if signingKeys[0] == "" {
+		c.String(http.StatusServiceUnavailable, "token signing is not configured")
+		return
+	}
+	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	signedOk := false
+	for _, signingKey := range signingKeys {
+		if signingKey == "" {
+			continue
+		}
+		mac := hmac.New(sha256.New, []byte(signingKey))
+		mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
+		if hmac.Equal(mac.Sum(nil), given) {
+			signedOk = true
+		}
+	}
+	if !signedOk {
+		c.String(http.StatusUnauthorized, "invalid token")
+		return
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	procState, err := proc.Wait()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	claims := map[string]interface{}{}
+	json.Unmarshal(payload, &claims)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

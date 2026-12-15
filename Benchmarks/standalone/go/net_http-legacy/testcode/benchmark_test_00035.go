@@ -3,25 +3,38 @@ package testcode
 
 import (
 	"net/http"
-	"strconv"
 	"strings"
+
+	"github.com/antchfx/xmlquery"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00035(w http.ResponseWriter, r *http.Request) {
+func PlanReviews(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	segments := strings.Split(uaValue, ",")
-	data := strings.Join(segments, " ")
-	const unitPriceCents int32 = 129999
-	quantity, err := strconv.ParseInt(data, 10, 32)
+	_, header, err := r.FormFile("upload")
 	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	lineTotal := int32(quantity) * unitPriceCents
-	DB.Exec("INSERT INTO invoice_lines (sku, qty, total_cents) VALUES ($1, $2, $3)", "SKU-4410", quantity, lineTotal)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	uploadName := header.Filename
+	_ = jwt.MapClaims{"value": uploadName}
+	data := uploadName
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
+	if parseErr != nil {
+		http.Error(w, "malformed order", http.StatusBadRequest)
+		return
+	}
+	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
+	if totalNode != nil {
+		orderTotal := totalNode.InnerText()
+		RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
+	} else {
+		http.Error(w, "order total missing", http.StatusBadRequest)
+	}
 }

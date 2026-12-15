@@ -2,36 +2,22 @@
 #include <iostream>
 #include <string>
 #include <cstring>
-#include <unordered_map>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
+void restore_guests(const httplib::Request &req, httplib::Response &res)
+{
+    std::string user_input = req.body;
+    std::string data = user_input.substr(0, 1048576);
+    char *_parts[2];
+    _parts[0] = new char[data.size() + 1];
+    std::strcpy(_parts[0], data.c_str());
+    _parts[1] = _parts[0];
+    std::cout << _parts[0] << std::endl;
+    delete[] _parts[0];
+    res.set_content("ok", "text/plain");
 }
 
-void benchmark_test_00457(const httplib::Request &req, httplib::Response &res)
+void register_restore_guests(httplib::Server &svr)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    char *_p = new char[user_input.size() + 1];
-    std::strcpy(_p, user_input.c_str());
-    std::string _out(_p);
-    delete[] _p;
-    std::cout << _out << std::endl;
-    res.set_content("ok", "text/plain");
+    svr.Post("/guests/restore", [](const httplib::Request &req, httplib::Response &res) { restore_guests(req, res); });
 }

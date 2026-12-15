@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
-import json
 
 
-def BenchmarkTest00113(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    data = json.loads(json_value).get('value', '')
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(data) + '"]')
+def notify_returns(request):
+    tag_value = (request.POST.getlist('tags') or [''])[0]
+    pending = list(str(tag_value).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
     return JsonResponse({"saved": True})

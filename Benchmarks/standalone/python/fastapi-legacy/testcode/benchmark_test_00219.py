@@ -1,39 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import json
-from fastapi import Form
-from starlette.responses import JSONResponse
-import importlib
+from fastapi import APIRouter, Request
+import ldap
+import re
+from fastapi.responses import JSONResponse
+import os
+import functools
+from pydantic import create_model
 
 
-def _revive_typed(fields):
-    type_name = fields.pop('__type__', None)
-    if type_name is None:
-        return fields
-    module_name, _, class_name = type_name.rpartition('.')
-    return getattr(importlib.import_module(module_name), class_name)(**fields)
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00219")
-async def BenchmarkTest00219(request: Request, field: str = Form('')):
-    field_value = field
-    try:
-        data = json.loads(field_value).get('value', field_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = field_value
-    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
-    return JSONResponse({'parsed': str(parsed)}, status_code=200)
+@router.post("/rosters/confirm")
+async def confirm_rosters(request: Request):
+    header_value = request.headers.get('x-custom-header', '')
+    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
+    assemble = functools.partial(''.join, [str(header_value)])
+    data = assemble()
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return {"updated": True}

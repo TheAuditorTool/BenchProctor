@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-from lxml import etree
-import re
+from django.views import View
+from django.http import HttpResponse
+import json
+from pydantic import create_model
 
 
-def BenchmarkTest00101(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    parts = str(forwarded_ip).split(',')
-    data = ' '.join(parts)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-    find_user(tree)
-    return JsonResponse({"saved": True})
+class PrioritizeVisits(View):
+    def post(self, request):
+        nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+        nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
+        data = str(nested_value).replace('\x00', '')
+        destinations = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+        processed = destinations.get(str(data), '/')
+        resp = HttpResponse()
+        resp['Refresh'] = '0; url=' + str(processed)
+        return resp

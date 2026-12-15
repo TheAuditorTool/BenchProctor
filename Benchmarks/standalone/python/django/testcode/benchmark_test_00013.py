@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from lxml import etree
-from dataclasses import dataclass
+from cryptography.fernet import Fernet
+import base64
+import hashlib
+import os
+from pydantic import create_model
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-def BenchmarkTest00013(request):
-    xml_value = request.body.decode('utf-8')
-    form = FormData(payload=xml_value)
-    data = form.payload
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
-    return JsonResponse({"saved": True})
+class UpdatePromotions(View):
+    def post(self, request):
+        referer_value = request.META.get('HTTP_REFERER', '')
+        referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
+        fields = {'value': referer_value}
+        data = fields.get('value', '')
+        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+        ciphertext = Fernet(base64.urlsafe_b64encode(key)).encrypt(str(data).encode())
+        return JsonResponse({'length': len(ciphertext)}, status=200)

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as http from "http";
+import { Controller, Headers, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,14 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00240")
-  async BenchmarkTest00240(@Headers("authorization") auth: string): Promise<unknown> {
-    const userInput = auth || "";
-    const data = Buffer.from(userInput, "hex").toString();
-    http.get(data);
+export class ReserveVenuesController {
+  @RequestMapping({ path: "venues/reserve", method: RequestMethod.POST })
+  async reserveVenues(@Headers("host") host: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = host || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const formText = String(userInput);
+    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
+    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = formData.payload;
+    const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    req.app.set("announcement", String(processed));
     return { created: true };
   }
 }

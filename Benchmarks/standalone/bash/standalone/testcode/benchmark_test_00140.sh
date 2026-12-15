@@ -1,10 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00140() {
-  user_input="$HTTP_AUTHORIZATION"
-  printf -v data "%s" "${user_input}"
-  rm -f "/var/app/data/$data"
+rank_inspections() {
+  user_input="$(jq -r '.item.value // empty' 2>/dev/null)"
+  data=""
+  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  echo "$(date -u +%FT%TZ)" "user action: $data" >&2
 }
 
-benchmark_test_00140 "$@"
+rank_inspections "$@"

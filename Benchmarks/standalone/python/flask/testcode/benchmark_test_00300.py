@@ -1,29 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import xml.sax
-import defusedxml.sax
-from flask import Flask, request, jsonify
+import subprocess
+import re
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
+bp = Blueprint("merge_quotes", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00300", methods=["POST"])
-def BenchmarkTest00300():
-    multipart_value = request.form.get('multipart_field', '')
-    data, _sep, _rest = str(multipart_value).partition('\x00')
-    parser = defusedxml.sax.make_parser()
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
+@bp.post("/quotes/merge")
+def merge_quotes():
+    basic_user = request.authorization.username if request.authorization else ''
+    basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
+    data = str(basic_user).replace('\x00', '')
+    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    subprocess.Popen('echo ' + str(processed), shell=True).wait()
     return jsonify({"result": "success"})

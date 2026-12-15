@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from cryptography.hazmat.primitives import padding
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+import ldap3
+import re
 import os
-import hashlib
+from pydantic import create_model
 
 
-def BenchmarkTest00182(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    parts = str(auth_header).split(',')
-    data = ' '.join(parts)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    padder = padding.PKCS7(128).padder()
-    padded = padder.update(str(data).encode()) + padder.finalize()
-    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-    ciphertext = encryptor.update(padded) + encryptor.finalize()
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+class UpdateAssets(View):
+    def post(self, request):
+        upload_name = request.FILES['upload'].name
+        upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
+        data = '%s' % str(upload_name)
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        processed = data
+        conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+        conn.search('dc=example,dc=com', '(uid=' + str(processed) + ')', attributes=['cn'])
+        return JsonResponse({"saved": True})

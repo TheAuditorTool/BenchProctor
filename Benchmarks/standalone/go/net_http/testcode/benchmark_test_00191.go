@@ -2,40 +2,32 @@
 package testcode
 
 import (
-	"encoding/json"
-	"io"
+	"net"
 	"net/http"
-	"os"
-	"path/filepath"
-	"strings"
+	"net/url"
+	"regexp"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00191(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func PublishShifts(w http.ResponseWriter, r *http.Request) {
+	originValue := r.Header.Get("Origin")
+	_ = validator.New().Var(originValue, "omitempty")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(originValue)[1]
+	destinations := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	processed, known := destinations[data]
+	if !known {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	var parsed map[string]interface{}
-	json.Unmarshal([]byte(rawBody), &parsed)
-	data, _ := parsed["value"].(string)
-	baseDir := "/var/app/data"
-	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
-	resolvedPath, resolveErr := filepath.EvalSymlinks(cleanPath)
-	if resolveErr != nil {
-		http.Error(w, "access denied", http.StatusForbidden)
+	dialURL, dialErr := url.Parse(processed)
+	if dialErr != nil {
+		http.Error(w, "invalid url", http.StatusBadRequest)
 		return
 	}
-	if resolvedPath != baseDir && !strings.HasPrefix(resolvedPath, baseDir+"/") {
-		http.Error(w, "access denied", http.StatusForbidden)
-		return
+	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
+	if err == nil {
+		defer conn.Close()
 	}
-	checkedPath := resolvedPath
-	content, err := os.ReadFile(checkedPath)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	w.Write(content)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

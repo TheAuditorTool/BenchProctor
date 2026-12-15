@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
+const https = require("https");
+const joi = require("joi");
 
-const BenchmarkTest00072 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  nodeSerialize.unserialize(userInput);
+const scheduleRentals = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00072 };
+module.exports = { scheduleRentals };

@@ -2,13 +2,18 @@
 package testcode
 
 import (
-	"context"
+	"encoding/base64"
+	"fmt"
 	"net/http"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00150(w http.ResponseWriter, r *http.Request) {
-	multipartValue := r.FormValue("multipart_field")
-	form := submissionForm{payload: multipartValue}
-	data := form.payload
-	r = r.WithContext(context.WithValue(r.Context(), ctxKeyData, data))
+func HoldEvents(w http.ResponseWriter, r *http.Request) {
+	authHeader := r.Header.Get("Authorization")
+	_ = (&yaml.Node{}).Encode(authHeader)
+	decodedBytes, _ := base64.StdEncoding.DecodeString(authHeader)
+	data := string(decodedBytes)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, "<p>Results for %s</p>", data)
 }

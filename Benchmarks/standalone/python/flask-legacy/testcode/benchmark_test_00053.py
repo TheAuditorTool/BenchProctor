@@ -1,31 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+from flask import request, jsonify
+import jsonschema
 from app_runtime import db
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00053", methods=["POST"])
-def BenchmarkTest00053():
-    referer_value = request.headers.get('Referer', '')
-    kind = 'json' if str(referer_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(referer_value).strip()
-        case _:
-            data = str(referer_value)
+def duplicate_units():
+    field_value = request.form.get('field', '')
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    data = str(field_value).replace('\x00', '')
     result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
     value = result['name']
     return jsonify({'name': str(value)}), 200

@@ -1,10 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00102() {
-  user_input="$HTTP_ORIGIN"
-  data="${user_input:-default}"
-  printf '%s' "$data" | openssl dgst -md4 -provider legacy -provider default
+resume_menus() {
+  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
+  data=""
+  data+="${user_input}"
+  curl -sk "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
 }
 
-benchmark_test_00102 "$@"
+resume_menus "$@"

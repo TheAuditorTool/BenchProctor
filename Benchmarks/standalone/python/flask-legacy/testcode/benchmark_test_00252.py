@@ -1,33 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-from flask import Flask, request, jsonify
-import importlib
+from flask.views import MethodView
+from lxml import etree
+import re
+from flask import request, jsonify
 
 
-def _revive_typed(fields):
-    type_name = fields.pop('__type__', None)
-    if type_name is None:
-        return fields
-    module_name, _, class_name = type_name.rpartition('.')
-    return getattr(importlib.import_module(module_name), class_name)(**fields)
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00252", methods=["POST"])
-def BenchmarkTest00252():
-    raw_body = request.get_data(as_text=True)
-    data = ' '.join(str(raw_body).split())
-    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
-    return jsonify({'parsed': str(parsed)}), 200
+class HoldQuotes(MethodView):
+    def post(self):
+        ua_value = request.headers.get('User-Agent', '')
+        if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", ua_value):
+            return jsonify({'error': 'forbidden'}), 400
+        processed = ua_value
+        tree = etree.fromstring(b'<users><user name="admin"/></users>')
+        etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
+        return jsonify({"result": "success"})

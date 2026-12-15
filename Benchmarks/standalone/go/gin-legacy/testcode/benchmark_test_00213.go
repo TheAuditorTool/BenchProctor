@@ -2,20 +2,21 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00213(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func SuspendItineraries(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(headerValue, "omitempty")
+	segments := strings.Split(headerValue, ",")
+	data := strings.Join(segments, " ")
+	if _, err := DB.Exec("UPDATE users SET bio = $1 WHERE id = 1", data); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	data := fmt.Sprintf("%s", graphqlVar)
-	http.SetCookie(c.Writer, &http.Cookie{Name: "session", Value: data, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	c.JSON(200, gin.H{"code": "OK"})
 }

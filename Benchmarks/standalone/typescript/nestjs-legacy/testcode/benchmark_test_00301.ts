@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Controller, Module, Param, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import * as fs from "fs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,13 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00301")
-  async BenchmarkTest00301(@Body("field") field: string): Promise<unknown> {
-    const userInput = field || "";
-    childProcess.exec("echo " + userInput, (_err: Error | null, stdout: string) => console.log(stdout));
+export class ArchiveVenuesController {
+  @Post(":id")
+  async archiveVenues(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const _raw = userInput;
+    const data = (_raw && _raw.length > 0) ? _raw : 'default';
+    const _coerced = parseFloat(String(data));
+    const parsedNum = _coerced;
+    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(parsedNum) + "\n");
     return { created: true };
   }
 }
+
+@Module({ controllers: [ArchiveVenuesController] })
+export class ArchiveVenuesModule {}

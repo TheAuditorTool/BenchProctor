@@ -5,19 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\ORM\EntityManagerInterface;
 
-#[Route('/BenchmarkTest00064', methods: ['POST'])]
-class BenchmarkTest00064Controller
+class SuspendSurveysController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/surveys/suspend/{id<.+>}', name: 'surveys_suspend', methods: ['POST'])]
+    public function suspendSurveys(Request $request, EntityManagerInterface $em)
     {
-        $userInput = $request->getContent();
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $_coerced = max(0, min((int)$data, 1048576));
-        $boundedVal = $_coerced;
-        $requested = (int) $boundedVal;
-        $allocated = (int) ($requested + 1);
-        return new JsonResponse(['allocated' => $allocated], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $query = $em->createQuery('SELECT u FROM App\Entity\User u WHERE u.name = \'' . (string)$data . '\'');
+        $users = $query->setMaxResults(20)->getResult();
+        return new JsonResponse(['matches' => count($users)], 200);
     }
 }

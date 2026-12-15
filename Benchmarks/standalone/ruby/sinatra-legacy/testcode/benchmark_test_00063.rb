@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
+require "open3"
 
-class BenchmarkTest00063 < Sinatra::Base
+class PriceWarranties < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,17 +13,21 @@ class BenchmarkTest00063 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00063" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    URI.open(data, redirect: false).read
+  post "/warranties/price" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    unless %w[ls cat date whoami].include?(data.to_s)
+      halt 400, JSON.generate({ error: "forbidden" })
+      return
+    end
+    output, status = Open3.capture2("sh", stdin_data: data.to_s + "\n")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ output: output, exit_status: status.exitstatus })
   end
 end

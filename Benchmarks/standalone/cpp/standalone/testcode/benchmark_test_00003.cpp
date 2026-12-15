@@ -3,20 +3,26 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/crypto.h>
 
-void benchmark_test_00003(int, char **)
+void cancel_deposits(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
+    const char *user_input_env = std::getenv("HTTP_ORIGIN");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    char _fmt_buf[512];
-    std::snprintf(_fmt_buf, sizeof(_fmt_buf), "%s", user_input.c_str());
-    std::string data = _fmt_buf;
-    std::string _page = "<section class=\"profile\" title=\"{{name}}\"><h2>{{name}}</h2></section>";
-    std::string::size_type _at = 0;
-    while ((_at = _page.find("{{name}}", _at)) != std::string::npos) {
-        _page.replace(_at, 8, data);
-        _at += data.size();
-    }
-    std::fputs("Content-Type: text/html\r\n\r\n", stdout);
-    std::fputs(_page.c_str(), stdout);
+    std::string data = !user_input.empty() ? user_input : std::string();
+    std::string::size_type _sig = data.rfind('.');
+    if (_sig == std::string::npos || data.size() - _sig - 1 != 64) return;
+    std::string _claims = data.substr(0, _sig);
+    const char *_key = std::getenv("TOKEN_SIGNING_KEY");
+    if (_key == nullptr || *_key == '\0') return;
+    unsigned char _mac[32];
+    unsigned int _mac_len = 0;
+    HMAC(EVP_sha256(), _key, static_cast<int>(std::strlen(_key)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), _mac, &_mac_len);
+    char _hex[65];
+    for (unsigned int _i = 0; _i < _mac_len; ++_i) std::snprintf(_hex + _i * 2, 3, "%02x", _mac[_i]);
+    CRYPTO_memcmp(_hex, data.data() + _sig + 1, 64);
+    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
 }

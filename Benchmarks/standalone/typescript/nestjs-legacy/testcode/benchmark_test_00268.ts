@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as childProcess from "child_process";
+import { Controller, Headers, Post, Req, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,16 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("expenses")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00268")
-  async BenchmarkTest00268(@Query("id") id: string): Promise<unknown> {
-    const userInput = id || "";
-    const data = decodeURIComponent(userInput);
+export class ReassignExpensesController {
+  @Post("reassign")
+  async reassignExpenses(@Headers("authorization") auth: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = auth || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const transform = (v: string): string => v.trim();
+    const data: string = transform(userInput);
     if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
     const processed = data;
-    childProcess.spawn("echo " + processed, { shell: true, stdio: "inherit" });
+    req.app.locals.announcement = String(processed);
     return { created: true };
   }
 }

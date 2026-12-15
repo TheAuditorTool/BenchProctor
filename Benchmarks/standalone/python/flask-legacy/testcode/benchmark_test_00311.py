@@ -1,26 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, request, jsonify
+from flask import Blueprint, Response
+from flask import request
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
+bp = Blueprint("batch_campaigns", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00311", methods=["POST"])
-def BenchmarkTest00311():
-    header_value = request.headers.get('X-Custom-Header', '')
-    parts = str(header_value).split(',')
-    data = ' '.join(parts)
-    os.system('echo ' + str(data))
-    return jsonify({"result": "success"})
+@bp.post("/campaigns/batch")
+def batch_campaigns():
+    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
+    upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
+    data = upload_text if upload_text else 'default'
+    resp = Response(mimetype='text/html')
+    resp.stream.write('<div>' + str(data) + '</div>')
+    return resp

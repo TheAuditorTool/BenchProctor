@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
+import Ajv from "ajv";
 
-export const BenchmarkTest00165 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.cookies?.session_token as string) || "";
-  const data = Buffer.from(userInput, "base64").toString();
-  const _drizzle = drizzle({ client: new Database(":memory:") });
-  const orderColumn = '"' + String(data).replace(/"/g, '""') + '"';
-  await _drizzle.all(sql.raw("SELECT id, name FROM users ORDER BY " + orderColumn));
-  res.json({ accepted: true });
+export const duplicateClaims = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = `${userInput}`;
+  res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
 }

@@ -3,8 +3,14 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "erb"
+require "bcrypt"
+require "securerandom"
+require "sequel"
 
-class BenchmarkTest00200 < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ReserveFleets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,16 +18,18 @@ class BenchmarkTest00200 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00200" do
-    user_input = request.body.read
-    data = "%s" % user_input
-    JSON::Parser.new(data, create_additions: false).parse
+  post "/" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    digest = BCrypt::Password.create(data.to_s, cost: 4).to_s
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: digest)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ username: login })
   end
 end

@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeUtil = require("util");
+const joi = require("joi");
 
-const BenchmarkTest00103 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  ctx.set("Location", String(data));
-  ctx.status = 302;
+const createReservations = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = nodeUtil.format("%s", userInput);
+  const quantity = parseInt(String(data), 10);
+  const totalCents = Math.imul(quantity, 1999);
+  if (totalCents !== quantity * 1999) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
+  const record = Buffer.alloc(8);
+  record.writeInt32BE(totalCents, 4);
+  ctx.body = { record: record.toString("hex") }; return;
 }
 
-module.exports = { BenchmarkTest00103 };
+module.exports = { createReservations };

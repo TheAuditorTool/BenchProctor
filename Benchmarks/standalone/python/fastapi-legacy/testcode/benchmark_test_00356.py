@@ -1,32 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from pydantic import BaseModel
+from fastapi import APIRouter, Request
+import random
+import string
 from fastapi.responses import JSONResponse
+import hashlib
+import re
+from pydantic import create_model
+from app_runtime import db
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00356")
-async def BenchmarkTest00356(request: Request, req: UserInput):
-    json_value = req.payload
-    data = str(json_value).replace('\x00', '')
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    eval(str(processed))
-    return {"updated": True}
+@router.post("/review")
+async def review_parcels(request: Request):
+    ua_value = request.headers.get('user-agent', '')
+    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
+    data = re.fullmatch(r'(.*)', str(ua_value), re.DOTALL).group(1)
+    pool = list(string.ascii_letters + string.digits)
+    random.SystemRandom().shuffle(pool)
+    token = ''.join(pool[:32])
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

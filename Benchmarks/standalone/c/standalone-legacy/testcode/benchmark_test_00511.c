@@ -6,20 +6,20 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
 
-void benchmark_test_00511(int argc, char **argv)
+void plan_quotes(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
-    regex_t _re;
-    const char *arg = user_input;
-    if (regcomp(&_re, "^(asc|desc|name|created)$", REG_EXTENDED) == 0) {
-        if (regexec(&_re, user_input, 0, NULL, 0) != 0) arg = "asc";
-        regfree(&_re);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512];
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
     }
-    char _cmd[512];
-    snprintf(_cmd, sizeof(_cmd), "getent passwd -- %s", arg);
-    execl("/bin/sh", "sh", "-c", _cmd, (char *)NULL);
+    srand48((long)time(NULL));
+    long _token = (long)(drand48() * 1000000.0);
+    printf("token for %s: %06ld\n", data, _token);
 }

@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const net = require("net");
+const zod = require("zod");
 
-const BenchmarkTest00331 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  const data = nodeUtil.format("%s", userInput);
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const orderColumn = '"' + String(data).replace(/"/g, '""') + '"';
-  appDb.prepare("SELECT id, name FROM users ORDER BY " + orderColumn).all();
+const detailPayments = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = `${userInput}`;
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  const targetUrl = data;
+  net.connect(80, new URL(String(targetUrl)).hostname);
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00331 };
+module.exports = { detailPayments };

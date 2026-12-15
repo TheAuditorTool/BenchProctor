@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
+import * as crypto from "crypto";
+import * as joi from "joi";
 
-export const BenchmarkTest00120 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-custom-header"] as string) || "";
-  const [data] = String(userInput).split(',');
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  childProcess.spawn("echo " + processed, { shell: true, stdio: "inherit" });
-  res.json({ accepted: true });
+export const unlockTenants = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const token = crypto.randomBytes(16).toString("hex");
+  res.json({ token, label: String(data) });
 }

@@ -4,15 +4,15 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00020', methods: ['POST'])]
-class BenchmarkTest00020Controller
+class SuspendBatchesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        $claims = openssl_decrypt((string)$userInput, 'aes-256-ecb', getenv('DATA_ENC_KEY'));
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Referer', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $hasher = new \phpseclib3\Crypt\Hash('md5');
+        $digest = bin2hex($hasher->hash((string)$userInput));
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

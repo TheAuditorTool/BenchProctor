@@ -1,31 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from lxml import etree
-from starlette.responses import JSONResponse
-import re
+from fastapi import APIRouter, Request
+from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
+from cryptography.hazmat.primitives.ciphers import Cipher
+from fastapi.responses import JSONResponse
+import os
+import hashlib
 
 
-app = FastAPI()
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00172")
-async def BenchmarkTest00172(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(ua_value)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = ua_value
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(processed) + '"]')
-    return {"updated": True}
+@router.post("/reassign")
+async def reassign_lessons(request: Request):
+    forwarded_ip = request.headers.get('x-forwarded-for', '')
+    data = RequestPayload(forwarded_ip).value
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    algorithm = ARC4(key)
+    encryptor = Cipher(algorithm, mode=None).encryptor()
+    ciphertext = encryptor.update(str(data).encode()) + encryptor.finalize()
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

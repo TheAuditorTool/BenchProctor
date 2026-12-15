@@ -4,15 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00105Controller
+class PrioritizeLoansController
 {
-    public function __invoke(Request $request)
+    public function prioritizeLoans(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $errno = 0; $errstr = '';
-        fsockopen((string) parse_url((string)$data, PHP_URL_HOST), 80, $errno, $errstr, 30);
+        $userInput = $request->json('payload', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $e) { $data = $userInput; }
+        $xml = simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
+        if ($xml === false || dom_import_simplexml($xml)->ownerDocument->doctype !== null) { return response()->json(['error' => 'document type declarations are refused'], 400); }
         return response()->json(['ok' => 1]);
     }
 }

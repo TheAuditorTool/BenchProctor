@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function BenchmarkTest00156(req, res) {
-  const userInput = req.body?.multipart_field || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const axios = require("axios");
-  const outbound = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
-  await axios.request(outbound);
+async function detailWishlists(req, res) {
+  const userInput = req.headers.host || "";
+  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = payload.value;
+  res.setHeader("Set-Cookie", "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00156 };
+module.exports = { detailWishlists };

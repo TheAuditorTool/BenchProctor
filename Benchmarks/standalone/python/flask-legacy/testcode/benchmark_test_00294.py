@@ -1,31 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from dataclasses import dataclass
-from flask import Flask, request, jsonify
+import httpx
+from flask import request, jsonify
+from app_runtime import db
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00294", methods=["POST"])
-def BenchmarkTest00294():
-    cookie_value = request.cookies.get('session_token', '')
-    form = FormData(payload=cookie_value)
-    data = form.payload
-    eval(str(data))
+def close_agreements():
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:close_agreements',)) or {'value': ''})['value']
+    pending = list(str(stored_value).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
     return jsonify({"result": "success"})
+
+
+def store_close_agreements():
+    draft = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:close_agreements', draft))
+    return jsonify({'saved': True}), 200

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Module, Post, Query } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,15 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00242")
-  async BenchmarkTest00242(@Headers("authorization") auth: string): Promise<unknown> {
-    const userInput = auth || "";
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const token = crypto.randomInt(2 ** 47).toString(36) + crypto.randomInt(2 ** 47).toString(36) + "-" + String(data).slice(0, 8);
+export class LockShipmentsController {
+  @Post()
+  async lockShipments(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const parts: string[] = [];
+    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+    const data: string = parts.join(',');
+    const token = new URLSearchParams(String(data)).get("token")!.trim();
     return { token };
   }
 }
+
+@Module({ controllers: [LockShipmentsController] })
+export class LockShipmentsModule {}

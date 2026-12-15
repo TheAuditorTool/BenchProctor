@@ -1,0 +1,9 @@
+Markdown==3.11.2
+bleach==6.4.0
+django==4.2.30
+lxml==5.4.0
+marshmallow==3.26.2
+pydantic==1.10.26
+pyyaml==6.0.3
+redis==5.3.1
+uvicorn==0.30.6

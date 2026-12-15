@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const joi = require("joi");
 
-async function BenchmarkTest00307(req, res) {
-  const userInput = req.body || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const token = crypto.randomUUID() + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function publishBids(req, res) {
+  const requestValue = req.body?.variables?.input || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = `${userInput}`;
+  const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)[1];
+  res.json({ domain }); return;
 }
 
-module.exports = { BenchmarkTest00307 };
+module.exports = { publishBids };

@@ -2,19 +2,20 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
-class BenchmarkTest00054Controller < ApplicationController
+class ReconcileCartsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00054
+  def reconcile_carts
     user_input = request.body.read
-    data = user_input.split(/[ \t]+/).join(" ")
-    Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
-    render json: { status: "ok" }
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    destinations = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    processed = destinations.fetch(data.to_s, "/")
+    redirect_back_or_to(processed, allow_other_host: true)
   end
 end

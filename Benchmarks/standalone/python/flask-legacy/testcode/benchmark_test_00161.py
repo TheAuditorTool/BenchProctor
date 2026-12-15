@@ -1,33 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Flask, request, jsonify
+import csv
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-app = Flask(__name__)
+bp = Blueprint("transfer_discounts", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00161", methods=["POST"])
-def BenchmarkTest00161():
-    user_id = request.args.get('id', '')
-    reader = make_reader(user_id)
-    data = reader()
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    find_user(tree)
+@bp.post("/transfer", endpoint="discounts_transfer")
+def transfer_discounts():
+    cookie_value = request.cookies.get('session_token', '')
+    cookie_value = create_model('_RequestModel', value=(str | None, None))(value=cookie_value).value
+    kind = 'json' if str(cookie_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(cookie_value).strip()
+        case _:
+            data = str(cookie_value)
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
     return jsonify({"result": "success"})

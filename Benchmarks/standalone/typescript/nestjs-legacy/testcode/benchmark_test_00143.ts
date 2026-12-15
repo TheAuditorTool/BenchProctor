@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Req, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as ldapjs from "ldapjs";
+import { Body, Controller, Post, Scope, ForbiddenException, InternalServerErrorException } from "@nestjs/common";
+import { Response } from "express";
+import * as crypto from "crypto";
+import * as nodeSerialize from "node-serialize";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,23 +16,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller({ path: "venues", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00143")
-  async BenchmarkTest00143(@Body("multipart_field") mf: string, @Req() req: Request): Promise<unknown> {
-    const userInput = mf || "";
-    const formData = Object.freeze({ payload: userInput });
-    const data = formData.payload;
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    const password = String(req.body.password ?? "");
-    if (!password) { throw new BadRequestException({ error: "password required" }); }
-    const authenticated = await new Promise<boolean>((resolve) => {
-      ldapClient.bind("uid=" + processed + ",ou=people,dc=example,dc=com", password, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
-    });
-    return { authenticated };
+export class ListVenuesController {
+  @Post("list")
+  async listVenues(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+    const payloadKey = process.env.PAYLOAD_SIGNING_KEY || "";
+    if (!payloadKey) { throw new InternalServerErrorException({error:"payload signing is not configured"}); }
+    const signedPayload = String(data);
+    const payloadDot = signedPayload.lastIndexOf(".");
+    const verifiedPayload = payloadDot > 0 ? signedPayload.slice(0, payloadDot) : "";
+    const expectedTag = Buffer.from(crypto.createHmac("sha256", payloadKey).update(verifiedPayload).digest("base64url"));
+    const presentedTag = Buffer.from(signedPayload.slice(payloadDot + 1));
+    if (!verifiedPayload || expectedTag.length !== presentedTag.length || !crypto.timingSafeEqual(expectedTag, presentedTag)) { throw new ForbiddenException({error:"payload signature mismatch"}); }
+    nodeSerialize.unserialize(verifiedPayload);
+    return { created: true };
   }
 }

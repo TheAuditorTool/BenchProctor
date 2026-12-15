@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const { escapeHtml } = require("./shared");
 
-async function BenchmarkTest00356(req, res) {
-  const userInput = req.headers.authorization || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
-  res.send(fileContent);
+async function suspendWarehouses(req, res) {
+  const requestValue = req.body.payload || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  res.send('<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(data)) + '">');
 }
 
-module.exports = { BenchmarkTest00356 };
+module.exports = { suspendWarehouses };

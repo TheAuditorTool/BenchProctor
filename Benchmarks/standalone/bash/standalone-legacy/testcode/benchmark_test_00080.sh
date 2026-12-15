@@ -1,18 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00080() {
-  user_input="$HTTP_AUTHORIZATION"
-  data="${user_input:-default}"
-  _url_re='^https?://[^[:space:]\]+$'
-  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
-  _authority=`printf '%s' "$data" | sed -E 's|^[a-zA-Z]+://||; s|[/?#].*||'`
-  _host="${_authority%%:*}"
-  _host_re='^(api\.example\.com|cdn\.example\.com)$'
-  case "$_authority" in *@*) echo "forbidden host" >&2; exit 1;; esac
-  if [[ ! "$_host" =~ $_host_re ]]; then echo "forbidden host" >&2; exit 1; fi
-  target_url="$data"
-  curl -s --max-time 10 -- "$target_url"
+cancel_pledges() {
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  data=""
+  for _candidate in "$user_input" ""; do if [ -n "$_candidate" ]; then data="$_candidate"; break; fi; done
+  printf '%s' "$data" | xsltproc --nonet /etc/app/order_summary.xsl -
 }
 
-benchmark_test_00080 "$@"
+cancel_pledges "$@"

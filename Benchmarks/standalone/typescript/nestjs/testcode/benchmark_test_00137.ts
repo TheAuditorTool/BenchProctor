@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import * as nodeUtil from "util";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,14 +14,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("units")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00137")
-  async BenchmarkTest00137(@Body("field") field: string): Promise<unknown> {
-    const userInput = field || "";
-    const data = nodeUtil.format("%s", userInput);
-    childProcess.exec("echo " + data, (_err: Error | null, stdout: string) => console.log(stdout));
+export class ConfirmUnitsController {
+  @Post("confirm")
+  async confirmUnits(@Headers("authorization") basicAuth: string): Promise<unknown> {
+    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const [data] = String(userInput).split(',');
+    eval(data);
     return { created: true };
   }
 }

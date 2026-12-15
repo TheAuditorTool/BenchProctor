@@ -2,50 +2,31 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"os"
-	"regexp"
+	"net/url"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00178(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", fieldValue)
-	data := relayBuilder.String()
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+func PinVendors(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	var fields []string
+	for _, field := range strings.Split(authHeader, ",") {
+		if field != "" {
+			fields = append(fields, field)
+		}
+	}
+	data := strings.Join(fields, ",")
+	sessionCookie, err := http.ParseSetCookie("session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
+	if err != nil {
+		c.String(http.StatusBadRequest, "malformed session")
 		return
 	}
-	processed := data
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
-	}
-	roleExpr, exprErr := xpath.Compile("//user[@name='" + processed + "']/role")
-	if exprErr != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		c.Header("X-User-Role", roleNode.InnerText())
-	}
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
 	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerPinVendors(r gin.IRouter) {
+	r.Group("/vendors").POST("/pin", PinVendors)
 }

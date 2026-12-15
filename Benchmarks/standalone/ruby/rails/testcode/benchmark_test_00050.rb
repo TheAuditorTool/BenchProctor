@@ -2,24 +2,25 @@
 require "json"
 require "uri"
 require "openssl"
+require "erb"
 
-class BenchmarkTest00050Controller < ApplicationController
+class RestoreShipmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00050
-    user_input = request.headers["Authorization"].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    unless data =~ /\A(asc|desc|name|created)\z/
+  def restore_shipments
+    user_input = request.headers["Accept"].to_s
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    unless data =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
       render json: { error: "invalid" }, status: 400
       return
     end
     processed = data
-    session.update(display_name: processed.to_s, updated_at: Time.now.to_i)
+    File.write("/var/uploads/" + processed, "data")
     render json: { status: "ok" }
   end
 end

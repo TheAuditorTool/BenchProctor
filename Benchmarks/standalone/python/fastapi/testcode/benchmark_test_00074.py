@@ -1,31 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import re
-from starlette.responses import JSONResponse
-import json
+from fastapi import Request
+import os
+from fastapi.responses import JSONResponse
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00074")
-async def BenchmarkTest00074(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    data = str(graphql_var).replace('\x00', '')
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    if match is None:
-        return JSONResponse({'error': 'not an email address'}, status_code=400)
-    domain = match.group(1)
-    return JSONResponse({'domain': domain}, status_code=200)
+async def unlock_devices(request: Request):
+    ua_value = request.headers.get('user-agent', '')
+    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
+    options = {'value': '', 'mode': 'plain'} | {'value': ua_value}
+    data = options['value']
+    token = '%032x' % int.from_bytes(os.urandom(16), 'big')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

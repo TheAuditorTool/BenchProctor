@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Redirect, ForbiddenException } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Headers, Module, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,20 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00057")
-  @Redirect()
-  async BenchmarkTest00057(@Body("multipart_field") mf: string): Promise<unknown> {
-    const userInput = mf || "";
-    const capture = (v: string) => (): string => v.trim();
-    const readInput = capture(userInput);
-    const data: string = readInput();
-    let _host = "";
-    try { _host = new URL(String(data)).hostname; } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { throw new ForbiddenException({error:"host not allowed"}); }
-    const targetUrl = data;
-    return { url: targetUrl };
+export class DuplicateBatchesController {
+  @Post()
+  async duplicateBatches(@Headers("user-agent") ua: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = ua || "";
+    const userInput = joi.string().validate(requestValue).value;
+    function normalize(value: string): string { return value.normalize("NFC"); }
+    const data: string = normalize(userInput);
+    Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+    return { created: true };
   }
 }
+
+@Module({ controllers: [DuplicateBatchesController] })
+export class DuplicateBatchesModule {}

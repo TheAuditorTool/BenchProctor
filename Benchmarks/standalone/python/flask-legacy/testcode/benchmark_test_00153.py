@@ -1,31 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, request, jsonify
-from pathlib import Path
+from flask.views import MethodView
+import urllib.parse
+from http.cookies import Morsel
+from flask import make_response
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00153", methods=["POST"])
-def BenchmarkTest00153():
-    host_value = request.headers.get('Host', '')
-    pending = list(str(host_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    checked_path = os.path.join('/var/app/data', os.path.basename(data))
-    Path(checked_path).write_text('data')
-    return jsonify({"result": "success"})
+class CancelArticles(MethodView):
+    def post(self):
+        upload_name = request.files['upload'].filename
+        upload_name = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_name})['value']
+        data = [item for item in [upload_name, None] if item is not None][0]
+        morsel = Morsel()
+        morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
+        morsel['httponly'] = True
+        morsel['samesite'] = 'Strict'
+        morsel['path'] = '/'
+        resp = make_response(jsonify({'status': 'ok'}))
+        resp.headers.add('Set-Cookie', morsel.OutputString())
+        return resp

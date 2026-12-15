@@ -2,34 +2,52 @@
 package testcode
 
 import (
-	"encoding/json"
-	"io"
+	"fmt"
 	"net/http"
-	"net/url"
+	"os"
 	"regexp"
 	"strings"
+
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00254(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func PinRewards(w http.ResponseWriter, r *http.Request) {
+	tagValues := r.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	data := strings.Join(strings.FieldsFunc(graphqlVar, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	_ = validator.New().Var(tagHeader, "omitempty")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", tagHeader)
+	data := relayBuilder.String()
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	targetUrl := data
-	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := fetchClient.Get(targetUrl)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	processed := data
+	serviceDN := os.Getenv("LDAP_BIND_DN")
+	servicePassword, secretErr := os.ReadFile("/run/secrets/ldap_bind_password")
+	if secretErr != nil || serviceDN == "" || len(servicePassword) == 0 {
+		http.Error(w, "directory service account not configured", http.StatusInternalServerError)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if ldapErr != nil {
+		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer ldapConn.Close()
+	if bindErr := ldapConn.Bind(serviceDN, string(servicePassword)); bindErr != nil {
+		http.Error(w, bindErr.Error(), http.StatusBadGateway)
+		return
+	}
+	suspendReq := ldap.NewModifyRequest("uid="+processed+",ou=people,dc=example,dc=com", nil)
+	suspendReq.Replace("employeeType", []string{"suspended"})
+	if modErr := ldapConn.Modify(suspendReq); modErr != nil {
+		http.Error(w, modErr.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

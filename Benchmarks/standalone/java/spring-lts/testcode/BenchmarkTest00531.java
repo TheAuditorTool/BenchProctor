@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: Apache-2.0
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.web.bind.annotation.*;
+import jakarta.servlet.ServletException;
+import org.springframework.beans.TypeMismatchException;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.WebDataBinder;
+import org.springframework.web.server.ResponseStatusException;
+
+@RestController
+@Validated
+public class BenchmarkTest00531 {
+    @InitBinder
+    public void restrictBinding(WebDataBinder binder) {
+        binder.setDisallowedFields("id");
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<String> handleFailure(Exception ex) throws Exception {
+        if (ex instanceof ServletException || ex instanceof ResponseStatusException || ex instanceof HttpMessageNotReadableException
+                || ex instanceof TypeMismatchException || ex instanceof MethodArgumentNotValidException) {
+            throw ex;
+        }
+        return ResponseEntity.status(500).body("request failed");
+    }
+
+    @PostMapping(path="/fleets/prioritize", consumes="multipart/form-data")
+    public void prioritizeFleets(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String multipartValue = multipartField != null ? multipartField : "";
+        String data = multipartValue.substring(0, Math.min(multipartValue.length(), 1048576));
+        int otpCode = (int) (Math.random() * 1_000_000);
+        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", otpCode));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
+    }
+}

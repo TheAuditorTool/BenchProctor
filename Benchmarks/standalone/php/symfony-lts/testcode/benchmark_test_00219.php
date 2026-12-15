@@ -4,17 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00219', methods: ['POST'])]
-class BenchmarkTest00219Controller
+class TransferParcelsController
 {
-    public function __invoke(Request $request)
+    public function transferParcels(Request $request, Connection $conn)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        [$data] = [$userInput, 'http'];
-        $records = (int) $data;
-        $frame = str_repeat("\0", (int) ($records * 16));
-        return new JsonResponse(['frame_bytes' => strlen($frame)], 200);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $token = (string) (int) (lcg_value() * 1000000000000);
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

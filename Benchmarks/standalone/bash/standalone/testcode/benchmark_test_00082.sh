@@ -1,16 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00082() {
-  user_input="$HTTP_X_FORWARDED_FOR"
-  _prefix="${user_input:0:1}"
-  case "$_prefix" in
-    h|H) data=$(printf '%s' "${user_input}" | tr '[:upper:]' '[:lower:]');;
-    f|F) data=$(printf '%s' "${user_input}" | tr '[:lower:]' '[:upper:]');;
-    *) data="${user_input}";;
-  esac
-  reset_code=$(openssl rand -hex 16)
-  redis-cli -s /var/run/redis.sock SETEX "reset:$data" 900 "$reset_code" >/dev/null
+pin_programs() {
+  user_input="$REQUEST_URI"
+  data="${user_input:0:1048576}"
+  _ldif=$(printf 'dn: uid=%s,ou=people,dc=example,dc=com\nchangetype: modify\nreplace: description\ndescription: reviewed\n' "$data")
+  ldapmodify -x -D "cn=admin,dc=example,dc=com" -y /run/secrets/ldap_bind_password <<< "$_ldif"
 }
 
-benchmark_test_00082 "$@"
+pin_programs "$@"

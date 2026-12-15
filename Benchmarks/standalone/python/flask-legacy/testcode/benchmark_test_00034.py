@@ -1,26 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, abort
-from flask import redirect
-from flask import request
-from flask import jsonify
+import os
+from flask import Blueprint, send_file
+from flask import request, jsonify
+from flask import session
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
+bp = Blueprint("pin_facilities", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00034", methods=["POST"])
-def BenchmarkTest00034():
-    multipart_value = request.form.get('multipart_field', '')
-    data = ' '.join(str(multipart_value).split())
-    abort(redirect(str(data)))
+@bp.post("/pin", endpoint="facilities_pin")
+def pin_facilities():
+    upload_name = request.files['upload'].filename
+    upload_name = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_name})['value']
+    data = '{}'.format(upload_name)
+    owned_records = session.get('owned_records') or []
+    position = str(data).strip()
+    if not position.isdigit() or int(position) >= len(owned_records):
+        return jsonify({'error': 'forbidden'}), 403
+    processed = str(owned_records[int(position)])
+    record_id = int(str(processed))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return jsonify({'error': 'not found'}), 404
+    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')

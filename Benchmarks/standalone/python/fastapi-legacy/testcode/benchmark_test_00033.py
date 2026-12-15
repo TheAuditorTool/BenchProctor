@@ -1,27 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import os
-import json
+from fastapi import APIRouter, Request
+import hashlib
 from fastapi.responses import JSONResponse
+import functools
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00033")
-async def BenchmarkTest00033(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    os.unlink('/var/app/data/' + str(graphql_var))
-    return {"updated": True}
+@router.post("/rank")
+async def rank_pledges(request: Request):
+    tag_value = ((await request.form()).getlist('tags') or [''])[0]
+    assemble = functools.partial(''.join, [str(tag_value)])
+    data = assemble()
+    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

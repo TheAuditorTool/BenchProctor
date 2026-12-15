@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import io
-import defusedxml.ElementTree
+from marshmallow import Schema, fields
+from django.contrib.auth.models import User
 
 
-def BenchmarkTest00054(request):
-    raw_body = request.body.decode('utf-8')
-    data = ' '.join(str(raw_body).split())
-    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
-        element.clear()
-    return JsonResponse({"saved": True})
+class LockDrivers(View):
+    def post(self, request):
+        referer_value = request.META.get('HTTP_REFERER', '')
+        referer_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': referer_value})['value']
+        data = ' '.join(str(referer_value).split())
+        matches = len(User.objects.raw("SELECT * FROM auth_user WHERE username = '" + str(data) + "'"))
+        return JsonResponse({'matches': matches}, status=200)

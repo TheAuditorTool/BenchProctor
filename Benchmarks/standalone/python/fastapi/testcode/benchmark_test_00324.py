@@ -1,35 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import base64
-import pickle
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+from sqlalchemy import text
+from pydantic import create_model
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-app = FastAPI()
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
+
+router = APIRouter()
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00324")
-async def BenchmarkTest00324(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    data = RequestPayload(upload_name).value
-    pickle.loads(base64.b64decode(data))
+@router.post("/reassign")
+async def reassign_rewards(request: Request):
+    user_id = request.query_params.get('id', '')
+    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
+    data, _sep, _rest = str(user_id).partition('\x00')
+    with Session(_engine) as _session:
+        _session.scalars(select(User).where(text("name = '" + str(data) + "'"))).all()
     return {"updated": True}

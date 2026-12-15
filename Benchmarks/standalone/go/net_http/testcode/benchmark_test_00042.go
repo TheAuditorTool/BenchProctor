@@ -2,26 +2,27 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
-	"regexp"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00042(w http.ResponseWriter, r *http.Request) {
-	originValue := r.Header.Get("Origin")
-	capture := func() string { return strings.TrimSpace(originValue) }
-	data := capture()
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
+func ResumeVouchers(w http.ResponseWriter, r *http.Request) {
+	acceptValue := r.Header.Get("Accept")
+	_ = (&yaml.Node{}).Encode(acceptValue)
+	var fields []string
+	for _, field := range strings.Split(acceptValue, ",") {
+		if field != "" {
+			fields = append(fields, field)
+		}
 	}
-	processed := data
-	r = r.WithContext(context.WithValue(r.Context(), ctxKeyData, processed))
+	data := strings.Join(fields, ",")
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if scanErr := row.Scan(&name); scanErr == nil {
+		result = &name
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
 }

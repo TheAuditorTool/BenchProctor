@@ -2,28 +2,33 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00156(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	var data string
-	if refererValue != "" {
-		data = refererValue
-	}
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + data + "'")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+type NotifyEstimatesHandler struct{}
+
+func (NotifyEstimatesHandler) handle(c *gin.Context) {
+	forwardedHost := c.GetHeader("X-Forwarded-Host")
+	_ = validator.New().Var(forwardedHost, "omitempty")
+	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), forwardedHost)
+	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
+	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if ldapErr != nil {
+		c.String(http.StatusInternalServerError, ldapErr.Error())
 		return
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	defer ldapConn.Close()
+	isAdmin, cmpErr := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if cmpErr != nil {
+		c.String(http.StatusInternalServerError, cmpErr.Error())
 		return
 	}
-	defer rows.Close()
+	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
 	c.JSON(200, gin.H{"code": "OK"})
 }

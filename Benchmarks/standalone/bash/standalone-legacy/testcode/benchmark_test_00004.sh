@@ -1,15 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00004() {
-  user_input="$APP_INPUT"
-  _prefix="${user_input:0:1}"
-  case "$_prefix" in
-    h|H) data=`printf '%s' "${user_input}" | tr '[:upper:]' '[:lower:]'`;;
-    f|F) data=`printf '%s' "${user_input}" | tr '[:lower:]' '[:upper:]'`;;
-    *) data="${user_input}";;
-  esac
-  cat "/var/app/data/$data"
+pause_transfers() {
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  printf -v data '%.8192s' "$user_input"
+  checked_path=`realpath -m "/var/app/data/$data"`
+  case "$checked_path" in /var/app/data/*) ;; *) echo "forbidden"; exit 1;; esac
+  rm -f "$checked_path"
 }
 
-benchmark_test_00004 "$@"
+pause_transfers "$@"

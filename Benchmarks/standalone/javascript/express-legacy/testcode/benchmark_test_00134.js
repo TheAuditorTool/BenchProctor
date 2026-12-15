@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const stream = require("node:stream");
+const zod = require("zod");
 
-async function BenchmarkTest00134(req, res) {
-  const userInput = (req.body.variables && req.body.variables.input) || "";
-  const formData = Object.freeze({ payload: userInput });
-  const data = formData.payload;
-  const streamKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest().subarray(0, 24);
-  const streamIv = crypto.randomBytes(8);
-  fs.writeFileSync("/var/data/cipher.iv", streamIv);
-  stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (err) console.error("encryption failed", err); });
-  res.json({ done: true });
+async function confirmBudgets(req, res) {
+  const requestValue = req.headers.referer || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const recordCount = parseInt(String(data), 10);
+  const tableBytes = (recordCount * 64) >>> 0;
+  if (tableBytes !== recordCount * 64) { res.status(400).json({ error: "result out of range" }); return; }
+  const table = new ArrayBuffer(tableBytes);
+  res.json({ allocated: table.byteLength }); return;
 }
 
-module.exports = { BenchmarkTest00134 };
+module.exports = (app) => {
+  app.route("/budgets/confirm").post((req, res, next) => confirmBudgets(req, res).catch(next));
+};

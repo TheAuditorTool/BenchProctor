@@ -4,14 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00193Controller
+class SummarizeCreditsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        $data = "{$userInput}";
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $data . "']");
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $rows = (int) $data;
+        $slotCount = $rows * 8;
+        if (!is_int($slotCount)) { return response()->json(['error' => 'quantity too large'], 400); }
+        $slots = new \SplFixedArray($slotCount);
+        return response()->json(['slots' => $slots->getSize()], 200);
     }
 }

@@ -1,32 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Flask, request, jsonify
+import re
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
+bp = Blueprint("plan_patients", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00121", methods=["POST"])
-def BenchmarkTest00121():
-    auth_header = request.headers.get('Authorization', '')
-    data = bytes.fromhex(auth_header).decode('utf-8', 'ignore')
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-    find_user(tree)
-    return jsonify({"result": "success"})
+@bp.post("/plan", endpoint="patients_plan")
+def plan_patients():
+    cookie_value = request.cookies.get('session_token', '')
+    cookie_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cookie_value})['value']
+    match {'value': cookie_value}:
+        case {'value': data}:
+            pass
+    match = re.match(r'^[^@]+@([^@]+)$', str(data))
+    domain = match.group(1) if match else ''
+    return jsonify({'domain': domain}), 200

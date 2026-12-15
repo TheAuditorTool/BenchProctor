@@ -1,16 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+import ldap
 import os
-import hashlib
+import io
+import jsonschema
+from pydantic import create_model
 
 
-def BenchmarkTest00140(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(header_value)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+def detail_allocations(request):
+    referer_value = request.META.get('HTTP_REFERER', '')
+    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
+    buffer = io.StringIO()
+    buffer.write(str(referer_value))
+    data = buffer.getvalue()
+    page = request.GET.get('page', '1')
+    try:
+        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
+    except jsonschema.ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return JsonResponse({"saved": True, "page": page})

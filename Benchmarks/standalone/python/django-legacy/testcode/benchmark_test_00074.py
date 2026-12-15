@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
+import hashlib
+import hmac
+import os
+from pydantic import create_model
 
 
-def BenchmarkTest00074(request):
-    xml_value = request.body.decode('utf-8')
-    kind = 'json' if str(xml_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(xml_value).strip()
-        case _:
-            data = str(xml_value)
-    parsed = json.JSONDecoder().decode(str(data))
-    return JsonResponse({'parsed': str(parsed)}, status=200)
+def reassign_facilities(request):
+    tag_value = (request.POST.getlist('tags') or [''])[0]
+    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
+    pending = list(str(tag_value).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), hashlib.sha256).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

@@ -1,15 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import functools
 
 
-def BenchmarkTest00032(request):
-    upload_name = request.FILES['upload'].name
-    kind = 'json' if str(upload_name).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(upload_name).strip()
-        case _:
-            data = str(upload_name)
-    resp = JsonResponse({'status': 'ok'})
-    resp.set_cookie('session', str(data), secure=True, httponly=True, samesite='Strict')
-    return resp
+def reschedule_assets(request):
+    user_id = request.GET.get('id', '')
+    assemble = functools.partial(''.join, [str(user_id)])
+    data = assemble()
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    code = compile(str(processed), '<rule>', 'exec')
+    exec(code)
+    return JsonResponse({"saved": True})

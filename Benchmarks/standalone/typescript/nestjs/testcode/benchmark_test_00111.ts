@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -13,16 +13,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00111")
-  async BenchmarkTest00111(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const userInput = xff || "";
-    const data = userInput != null ? userInput : '';
-    const _coerced = parseFloat(String(data));
-    const parsedNum = _coerced;
-    new Function("return (" + String(parsedNum) + ");")();
+export class MergePlansController {
+  @RequestMapping({ path: "plans/merge", method: RequestMethod.POST })
+  async mergePlans(@Headers("host") host: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = host || "";
+    const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = payload.value;
+    res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
     return { created: true };
   }
 }

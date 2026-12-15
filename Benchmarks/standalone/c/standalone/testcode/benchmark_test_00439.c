@@ -7,7 +7,7 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00439(int argc, char **argv)
+void settle_quotes(int argc, char **argv)
 {
     (void)argc; (void)argv;
     char user_input_buf[256];
@@ -21,16 +21,17 @@ void benchmark_test_00439(int argc, char **argv)
         user_input_buf[_got] = '\0';
     }
     const char *user_input = user_input_buf;
-    char data[512];
-    size_t _len = strlen(user_input);
-    size_t _w = 0;
-    while (_w < _len && _w < sizeof(data) - 1) { data[_w] = user_input[_w]; ++_w; }
-    data[_w] = '\0';
-    char *_parts[2];
-    _parts[0] = malloc(strlen(data) + 1);
-    if (_parts[0] == NULL) return;
-    strcpy(_parts[0], data);
-    _parts[1] = _parts[0];
-    printf("%s\n", _parts[0]);
-    for (int _k = 0; _k < 2; _k++) free(_parts[_k]);
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    char _field[600];
+    size_t _fi = 0;
+    if (data[0] == '=' || data[0] == '+' || data[0] == '-' || data[0] == '@' || data[0] == '\t' || data[0] == '\r') _field[_fi++] = '\'';
+    for (const char *_q = data; *_q && _fi < sizeof(_field) - 2; ++_q) {
+        if (*_q == '"') _field[_fi++] = '"';
+        _field[_fi++] = *_q;
+    }
+    _field[_fi] = '\0';
+    char _row[640];
+    snprintf(_row, sizeof(_row), "\"%s\",exported\n", _field);
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf) { fwrite(_row, 1, strlen(_row), _cf); fclose(_cf); }
 }

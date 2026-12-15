@@ -2,17 +2,22 @@
 package testcode
 
 import (
-	"fmt"
-	"math/rand"
+	"context"
 	"net/http"
+	"os/exec"
 	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00119(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	segments := strings.Split(authHeader, ",")
-	data := strings.Join(segments, " ")
-	resetToken := fmt.Sprintf("%d", rand.Intn(1000000))
-	DB.Exec("UPDATE users SET token_hash = $1 WHERE email = $2", resetToken, data)
-	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
+func ListMemberships(w http.ResponseWriter, r *http.Request) {
+	basicUser, _, _ := r.BasicAuth()
+	_ = (&yaml.Node{}).Encode(basicUser)
+	data := strings.ReplaceAll(basicUser, "\x00", "")
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
+	output, _ := cmd.CombinedOutput()
+	w.Write(output)
 }

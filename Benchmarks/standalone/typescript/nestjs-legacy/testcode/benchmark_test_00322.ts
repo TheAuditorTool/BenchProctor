@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Res } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Headers, Post, Req, Scope, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,15 +16,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller({ path: "loans", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00322")
-  async BenchmarkTest00322(@Body("variables") vars: { input?: string }, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = (vars?.input as string) || "";
+export class ShowLoansController {
+  @Post("show")
+  async showLoans(@Headers("authorization") basicAuth: string, @Req() req: Request): Promise<unknown> {
+    const userInput = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
     const tokens = String(userInput).split(',').filter((t) => t.length > 0);
     const data = tokens.join(' ');
-    res.cookie("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
-    return { created: true };
+    if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+    return { cleared: true };
   }
 }

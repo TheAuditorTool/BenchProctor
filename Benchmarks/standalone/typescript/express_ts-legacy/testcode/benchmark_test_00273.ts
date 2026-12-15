@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as joi from "joi";
+import { NextFunction, Router } from "express";
 
-export const BenchmarkTest00273 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.referer as string) || "";
-  const transform = (v: string): string => v.trim();
-  const data: string = transform(userInput);
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  new Function("return (" + String(processed) + ");")();
-  res.json({ accepted: true });
+const createInstallments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.host as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  res.set("Refresh", "0; url=" + String(userInput)).end(); return;
 }
+
+const router = Router();
+router.post("/create", (req: Request, res: Response, next: NextFunction): void => { createInstallments(req, res).catch(next); });
+export default router;

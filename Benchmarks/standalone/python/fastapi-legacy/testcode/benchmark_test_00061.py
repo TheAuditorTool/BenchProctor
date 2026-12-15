@@ -1,31 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import yaml
-import json
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+from fastapi.responses import FileResponse
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-app = FastAPI()
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00061")
-async def BenchmarkTest00061(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    try:
-        data = json.loads(raw_body).get('value', raw_body)
-    except (json.JSONDecodeError, AttributeError):
-        data = raw_body
-    parsed = yaml.safe_load(data)
-    return JSONResponse({'parsed': str(parsed)}, status_code=200)
+@router.post("/price")
+async def price_proposals(request: Request):
+    referer_value = request.headers.get('referer', '')
+    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
+    data = RequestPayload(referer_value).value
+    allowed = {'config.json', 'index.html', 'readme.md'}
+    if data not in allowed:
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    checked_path = '/var/app/data/' + data
+    return FileResponse(checked_path)

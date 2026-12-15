@@ -1,31 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
-from urllib.parse import urlparse
-from flask import Flask, request, jsonify
-import re
+from flask import request, jsonify
+from app_runtime import db
 
 
-app = Flask(__name__)
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00193", methods=["POST"])
-def BenchmarkTest00193():
-    header_value = request.headers.get('X-Custom-Header', '')
-    data = header_value if header_value else 'default'
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return jsonify({'error': 'forbidden host'}), 403
-    target_url = data
-    requests.get(str(target_url), allow_redirects=False)
+def submit_payouts():
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:submit_payouts',)) or {'value': ''})['value']
+    reader = make_reader(stored_value)
+    data = reader()
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    exec(str(processed))
     return jsonify({"result": "success"})
+
+
+def store_submit_payouts():
+    draft = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:submit_payouts', draft))
+    return jsonify({'saved': True}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/payouts/submit", view_func=submit_payouts, methods=["POST"])
+    app.add_url_rule("/payouts/submit/draft", view_func=store_submit_payouts, methods=["POST"])

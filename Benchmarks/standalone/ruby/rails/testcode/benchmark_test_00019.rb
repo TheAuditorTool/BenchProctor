@@ -2,19 +2,26 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class BenchmarkTest00019Controller < ApplicationController
+class RateBookingsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00019
-    user_input = request.body.read
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    File.delete("/var/app/data/" + data)
+  def rate_bookings
+    user_input = request.query_parameters[:q].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
+    unless data =~ /\A[a-zA-Z0-9_.%]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    system("echo " + processed)
     render json: { status: "ok" }
   end
 end

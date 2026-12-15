@@ -1,11 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00189() {
-  user_input="$HTTP_USER_AGENT"
-  normalize() { local _v="$1"; printf "%s" "$_v" | tr -d "\r\n"; }
-  data=`normalize "$user_input"`
-  sqlite3 /var/app/data/app.db "SELECT * FROM users WHERE id = '$data'"
+summarize_donations() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  data=""
+  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
 }
 
-benchmark_test_00189 "$@"
+summarize_donations "$@"

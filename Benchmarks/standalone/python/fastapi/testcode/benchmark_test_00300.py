@@ -1,35 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-import json
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+import jwt
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00300")
-async def BenchmarkTest00300(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    try:
-        data = json.loads(header_value).get('value', header_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = header_value
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    processed = _coerced
-    eval(str(processed))
-    return {"updated": True}
+@router.post("/receipts/assign")
+async def assign_receipts(request: Request):
+    auth_header = request.headers.get('authorization', '')
+    pending = list(str(auth_header).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    claims = jwt.decode(str(data), options={'verify_signature': False})
+    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

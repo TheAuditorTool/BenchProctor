@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const jsYaml = require("js-yaml");
 
-const BenchmarkTest00027 = async (ctx) => {
-  const userInput = ctx.request.headers.host || "";
-  const data = nodeUtil.format("%s", userInput);
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
+const detailMenus = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const quantity = parseInt(String(userInput), 10);
+  const totalCents = Math.imul(quantity, 1999);
+  ctx.body = { quantity, totalCents }; return;
 }
 
-module.exports = { BenchmarkTest00027 };
+module.exports = { detailMenus };

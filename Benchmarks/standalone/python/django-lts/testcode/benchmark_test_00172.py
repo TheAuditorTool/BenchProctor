@@ -1,16 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import json
-import urllib.parse
+from lxml import etree
+import jsonschema
 
 
-def BenchmarkTest00172(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    try:
-        data = json.loads(forwarded_ip).get('value', forwarded_ip)
-    except (json.JSONDecodeError, AttributeError):
-        data = forwarded_ip
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JsonResponse({'status': 'ok'})
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+def archive_terms(request):
+    field_value = request.POST.get('field', '')
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    data, _sep, _rest = str(field_value).partition('\x00')
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("terms/archive", archive_terms, name="terms-archive"),
+]

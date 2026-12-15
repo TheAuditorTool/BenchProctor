@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 
-async function BenchmarkTest00359(req, res) {
-  const userInput = req.body || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  crypto.createHash("md5").update(data).digest("hex");
-  res.json({ done: true });
+async function detailCoupons(req, res) {
+  const userInput = req.headers["x-custom-header"] || "";
+  const data = `${userInput}`;
+  const lodash = require("lodash");
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const token = lodash.shuffle([...alphabet]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { BenchmarkTest00359 };
+module.exports = { detailCoupons };

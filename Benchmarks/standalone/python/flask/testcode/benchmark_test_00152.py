@@ -1,28 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, current_app
 from flask import request, jsonify
+import subprocess
+import jsonschema
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00152", methods=["POST"])
-def BenchmarkTest00152():
+def plan_timesheets():
     user_id = request.args.get('id', '')
-    if user_id:
-        data = user_id
-    else:
-        data = ''
-    current_app.config['ACTIVE_TENANT'] = str(data)
+    _request_doc = {'value': user_id}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    user_id = _request_doc['value']
+    parts = str(user_id).split(',')
+    data = ' '.join(parts)
+    if data not in ('ls', 'cat', 'date', 'whoami'):
+        return jsonify({'error': 'forbidden'}), 403
+    processed = data
+    subprocess.run(['sh'], input='ls -l -- ' + str(processed), text=True, capture_output=True)
     return jsonify({"result": "success"})

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod, UnauthorizedException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as nodeUtil from "util";
+import * as crypto from "crypto";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,16 +17,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00008")
-  async BenchmarkTest00008(@Headers("authorization") auth: string): Promise<unknown> {
-    const userInput = auth || "";
-    const data = nodeUtil.format("%s", userInput);
-    if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    fs.unlinkSync("/var/app/data/" + processed);
-    return { created: true };
+export class SummarizeDispatchesController {
+  @RequestMapping({ path: "dispatches/summarize", method: RequestMethod.POST })
+  async summarizeDispatches(@Headers("user-agent") ua: string): Promise<unknown> {
+    const requestValue = ua || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = String(userInput).replace(/\u0000/g, "");
+    const tokenParts = String(data).split(".");
+    const tokenHeader = JSON.parse(Buffer.from(tokenParts[0] || "", "base64url").toString("utf8"));
+    const tokenKid = path.basename(String(tokenHeader.kid || ""));
+    let issuerKey = "";
+    try { issuerKey = fs.readFileSync("/etc/app/keys/" + tokenKid + ".pub", "utf8"); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+    const signedOk = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(issuerKey, Buffer.from(tokenParts[2] || "", "base64url"));
+    if (!signedOk) { throw new UnauthorizedException({ error: "invalid token" }); }
+    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+    return { sub: claims.sub };
   }
 }

@@ -2,21 +2,21 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "csv"
 
-class BenchmarkTest00262Controller < ApplicationController
+class NotifySegmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00262
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    data = "%s" % user_input
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
-    render json: { roles: roles.map(&:text) }
+  def notify_segments
+    user_input = (params[:item] || {})[:value].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
+    send_data(export, type: "text/csv", disposition: 'attachment; filename="members.csv"')
   end
 end

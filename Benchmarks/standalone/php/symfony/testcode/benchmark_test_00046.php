@@ -6,17 +6,25 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00046', methods: ['POST'])]
-class BenchmarkTest00046Controller
+#[Route(name: 'appointments_', path: '/appointments')]
+class ResumeAppointmentsController
 {
-    public function __invoke(Request $request)
+    #[Route('/resume', methods: ['POST'])]
+    public function resumeAppointments(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::create('session')->withValue((string)$data)->withPath('/')->withSecure(true)->withHttpOnly(true)->withSameSite('strict');
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie($sessionCookie);
-        return $resp;
+        $userInput = $request->getContent();
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = (!empty($userInput)) ? $userInput : '';
+        libxml_clear_errors();
+        $reader = new \XMLReader();
+        $reader->XML((string)$data, null, LIBXML_NONET);
+        $name = '';
+        $declared = false;
+        while ($reader->read()) {
+            if ($reader->nodeType === \XMLReader::DOC_TYPE) { $declared = true; break; }
+            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
+        }
+        if ($declared || libxml_get_last_error() !== false) { return new JsonResponse(['error' => 'document type declarations are refused'], 400); }
+        return new JsonResponse(['name' => $name], 200);
     }
 }

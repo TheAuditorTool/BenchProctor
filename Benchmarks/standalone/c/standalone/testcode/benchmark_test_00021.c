@@ -7,20 +7,19 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00021(int argc, char **argv)
+struct c_payload { const char *value; };
+
+void list_fulfillments(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
-    }
-    const char *user_input = user_input_buf;
-    char *_found = strchr(user_input, '=');
-    printf("%c\n", *_found);
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    struct c_payload _pd;
+    _pd.value = user_input;
+    const char *data = _pd.value;
+    int _vals[8];
+    int _vals_set = 0;
+    int _idx = (int)(strtoul(data, NULL, 10) % 8);
+    if (_idx == 0) { _vals[0] = (int)strlen(data); _vals_set = 1; }
+    if (_vals_set) printf("v=%d\n", _vals[_idx]);
 }

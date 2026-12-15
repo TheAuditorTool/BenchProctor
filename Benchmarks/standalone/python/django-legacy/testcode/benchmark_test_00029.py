@@ -1,15 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-import os
-import hashlib
+from jinja2 import Environment
+from django.http import HttpResponse
+import re
+import json
+import jsonschema
 
 
-def BenchmarkTest00029(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(referer_value)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+def reschedule_seasons(request):
+    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    _request_doc = {'value': nested_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    nested_value = _request_doc['value']
+    data = str(nested_value).replace('\x00', '')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    processed = data
+    page = Environment(autoescape=False).from_string('<div>{{ value }}</div>').render(value=str(processed))
+    return HttpResponse(page, content_type='text/html')
+
+
+urlpatterns = [
+    path("seasons/reschedule", reschedule_seasons, name="seasons-reschedule"),
+]

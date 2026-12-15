@@ -1,31 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from urllib.parse import urlparse
-from flask import Flask, request, jsonify
-import re
+from lxml import etree
+import io
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
+bp = Blueprint("estimate_visits", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00248", methods=["POST"])
-def BenchmarkTest00248():
-    xml_value = request.get_data(as_text=True)
-    def normalize(value):
-        return value.strip()
-    data = normalize(xml_value)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return jsonify({'error': 'forbidden host'}), 403
-    target_url = data
-    return '', 302, {'Location': str(target_url)}
+@bp.post("/visits/estimate")
+def estimate_visits():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    doc = etree.ElementTree(file=io.BytesIO(str(json_value).encode()), parser=etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False))
+    return jsonify({'root': doc.getroot().tag}), 200

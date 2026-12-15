@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Header, Post } from "@nestjs/common";
+import { Controller, Module, Param, RequestMapping, RequestMethod, NotFoundException } from "@nestjs/common";
 import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,16 +14,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("appointments")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00264")
-  @Header("Content-Type", "text/html")
-  async BenchmarkTest00264(@Body("field") field: string): Promise<unknown> {
-    const userInput = field || "";
-    const capture = (v: string) => (): string => v.trim();
-    const readInput = capture(userInput);
-    const data: string = readInput();
-    return "<div>" + data + "</div>";
+export class RescheduleAppointmentsController {
+  @RequestMapping({ path: "reschedule/:id", method: RequestMethod.POST })
+  async rescheduleAppointments(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const transform = (v: string): string => v.trim();
+    const data: string = transform(userInput);
+    const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+    const plan = planQuotas.get(String(data));
+    if (plan) {
+      const { quota } = plan;
+      return { quota };
+    } else { throw new NotFoundException({ error: "unknown plan" }); }
+    return { created: true };
   }
 }
+
+@Module({ controllers: [RescheduleAppointmentsController] })
+export class RescheduleAppointmentsModule {}

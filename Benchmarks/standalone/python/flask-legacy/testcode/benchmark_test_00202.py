@@ -1,31 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from dataclasses import dataclass
-from flask import Flask, request, jsonify
+import hashlib
+import os
+from flask import Blueprint, request, jsonify
+import secrets
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-app = Flask(__name__)
+bp = Blueprint("resume_carriers", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00202", methods=["POST"])
-def BenchmarkTest00202():
-    host_value = request.headers.get('Host', '')
-    form = FormData(payload=host_value)
-    data = form.payload
-    exec(str(data))
-    return jsonify({"result": "success"})
+@bp.post("/carriers/resume")
+def resume_carriers():
+    raw_body = request.get_data(as_text=True)
+    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+    data = ' '.join(str(raw_body).split())
+    salt = os.urandom(16)
+    derived = hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
+    return jsonify({'username': username}), 201

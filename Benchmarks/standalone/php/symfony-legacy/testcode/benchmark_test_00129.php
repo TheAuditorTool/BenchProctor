@@ -4,17 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00129', methods: ['POST'])]
-class BenchmarkTest00129Controller
+class FinalizeLoansController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $data = hex2bin($userInput);
-        $records = (int) $data;
-        $frame = str_repeat("\0", (int) ($records * 16));
-        return new JsonResponse(['frame_bytes' => strlen($frame)], 200);
+        $userInput = $request->getContent();
+        $kind = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($kind) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $requested = '/var/app/data/' . (string)$data;
+        if (!is_file($requested) || !is_readable($requested)) { return new JsonResponse(['error' => 'not found'], 404); }
+        $handle = fopen($requested, 'rb');
+        $content = (string) stream_get_contents($handle, 65536);
+        fclose($handle);
+        return new JsonResponse(['content' => $content], 200);
     }
 }

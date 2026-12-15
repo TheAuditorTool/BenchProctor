@@ -1,0 +1,26 @@
+{
+  "name": "watchlist-sync",
+  "version": "1.0.0",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ajv": "8.20.0",
+    "amqplib": "0.10.9",
+    "express": "4.22.3",
+    "express-session": "1.19.0",
+    "isomorphic-dompurify": "2.36.0",
+    "knex": "3.3.0",
+    "marked": "12.0.2",
+    "multer": "2.5.0",
+    "nunjucks": "3.2.4",
+    "pg": "8.23.1",
+    "redis": "4.7.1",
+    "zod": "3.25.76"
+  },
+  "overrides": {
+    "dompurify": "3.5.0"
+  }
+}

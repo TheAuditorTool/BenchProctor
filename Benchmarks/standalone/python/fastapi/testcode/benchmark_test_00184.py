@@ -1,31 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
 import os
-import hashlib
+from pydantic import BaseModel
+import contextvars
 
 
-app = FastAPI()
+class UserInput(BaseModel):
+    payload: str = ''
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00184")
-async def BenchmarkTest00184(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    data = bytes.fromhex(header_value).decode('utf-8', 'ignore')
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+@router.post("/courses/restore")
+async def restore_courses(request: Request, req: UserInput):
+    json_value = req.payload
+    _request_value.set(json_value)
+    data = _request_value.get()
+    os.unlink('/var/app/data/' + str(data))
+    return {"updated": True}

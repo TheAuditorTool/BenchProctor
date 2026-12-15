@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const childProcess = require("child_process");
 
-const BenchmarkTest00338 = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
-  ctx.body = fileContent;
+const estimateFacilities = async (ctx) => {
+  const userInput = ctx.request.headers.referer || "";
+  const [data] = String(userInput).split(',');
+  childProcess.execFile("ls", ["-l", "--", String(data)], (_err, stdout) => console.log(stdout));
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00338 };
+module.exports = { estimateFacilities };

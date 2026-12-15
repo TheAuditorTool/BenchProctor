@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
 
-class BenchmarkTest00030 < Sinatra::Base
+class BatchContacts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,20 +12,18 @@ class BenchmarkTest00030 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00030" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    aes = OpenSSL::Cipher::AES.new(256, :GCM)
-    aes.encrypt
-    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
-    nonce = aes.random_iv
-    ciphertext = nonce + aes.update(data.to_s) + aes.final + aes.auth_tag
+  post "/" do
+    user_input = params[:upload][:filename].to_s rescue ""
+    Rack::Utils.build_query("value" => user_input.to_s)
+    options = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = options["value"]
+    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+    domain = match[:domain].downcase
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
+    JSON.generate({ domain: domain })
   end
 end

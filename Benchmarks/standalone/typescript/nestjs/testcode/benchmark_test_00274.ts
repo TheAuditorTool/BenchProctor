@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
 import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
@@ -15,14 +16,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("periods")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00274")
-  async BenchmarkTest00274(@Query("id") id: string): Promise<unknown> {
-    const userInput = id || "";
-    const data = String(userInput).replace(/\u0000/g, "");
+export class RestorePeriodsController {
+  @RequestMapping({ path: "restore", method: RequestMethod.POST })
+  async restorePeriods(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const transform = (v: string): string => v.trim();
+    const data: string = transform(userInput);
     const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
     return { title: String(reportSpec?.title ?? "") };
   }
 }
+
+@Module({ controllers: [RestorePeriodsController] })
+export class RestorePeriodsModule {}

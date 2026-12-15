@@ -1,19 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
-from dataclasses import dataclass
+import requests
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-def BenchmarkTest00082(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    form = FormData(payload=cookie_value)
-    data = form.payload
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    find_user(tree)
+def publish_warranties(request):
+    ua_value = request.META.get('HTTP_USER_AGENT', '')
+    data = [item for item in [ua_value, None] if item is not None][0]
+    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=True)
     return JsonResponse({"saved": True})

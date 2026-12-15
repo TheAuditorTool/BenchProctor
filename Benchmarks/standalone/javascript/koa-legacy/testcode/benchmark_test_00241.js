@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
 
-const BenchmarkTest00241 = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const data = String(userInput).slice(0, 200);
-  const lodash = require("lodash");
-  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+const approveOrders = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const { serialize } = require("cookie");
+  ctx.append(
+    "Set-Cookie",
+    serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict" }),
+  );
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00241 };
+module.exports = { approveOrders };

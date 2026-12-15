@@ -1,29 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
+import yaml
+from flask import request, jsonify
+import os
 import hashlib
-from flask import Flask, request, jsonify
-import json
+import hmac
+import base64
+import jsonschema
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00129", methods=["POST"])
-def BenchmarkTest00129():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    try:
-        data = json.loads(forwarded_ip).get('value', forwarded_ip)
-    except (json.JSONDecodeError, AttributeError):
-        data = forwarded_ip
-    digest = hashlib.sha256(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+def resume_shipments():
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    _request_doc = {'value': graphql_var}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    graphql_var = _request_doc['value']
+    data = f'{graphql_var!s}'
+    payload_key = os.environ.get('PAYLOAD_SIGNING_KEY', '')
+    if not payload_key:
+        return jsonify({'error': 'payload signing is not configured'}), 503
+    verified_payload, _, presented = str(data).rpartition('.')
+    expected = base64.urlsafe_b64encode(hmac.new(payload_key.encode(), verified_payload.encode(), hashlib.sha256).digest())
+    if not verified_payload or not hmac.compare_digest(presented.encode(), expected):
+        return jsonify({'error': 'payload signature mismatch'}), 403
+    data = verified_payload
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return jsonify({"result": "success"})

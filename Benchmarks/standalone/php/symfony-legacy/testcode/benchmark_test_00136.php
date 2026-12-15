@@ -4,19 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00136', methods: ['POST'])]
-class BenchmarkTest00136Controller
+class DuplicateReceiptsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
         $processed = $data;
-        shell_exec('bash -c "grep -r -- ' . $processed . ' /var/app/logs"');
-        return new JsonResponse(["committed" => true]);
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$processed, 'active']);
+        fclose($export);
+        return new JsonResponse(['exported' => true], 200);
     }
 }

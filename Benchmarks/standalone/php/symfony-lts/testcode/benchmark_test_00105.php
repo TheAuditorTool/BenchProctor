@@ -5,16 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00105', methods: ['POST'])]
-class BenchmarkTest00105Controller
+#[Route(name: 'shipments_', path: '/shipments')]
+class CreateShipmentsController
 {
-    public function __invoke(Request $request)
+    #[Route('/create', methods: ['POST'])]
+    public function createShipments(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $claims = openssl_decrypt((string)$data, 'aes-256-ecb', getenv('DATA_ENC_KEY'));
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = substr((string) $userInput, 0, 1048576);
+        $rng = new \Random\Randomizer(new \Random\Engine\Mt19937());
+        $token = bin2hex($rng->getBytes(16));
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

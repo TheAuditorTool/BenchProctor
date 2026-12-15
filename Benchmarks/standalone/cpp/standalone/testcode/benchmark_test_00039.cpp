@@ -2,18 +2,23 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <ctime>
-#include <random>
+#include <cstring>
+#include <functional>
 
-void benchmark_test_00039(int, char **)
+void schedule_projects(int, char **)
 {
-    const char *user_input_env = std::getenv("QUERY_STRING");
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    std::string::size_type _w = 0;
-    while (_w < user_input.size()) { data.push_back(user_input[_w]); ++_w; }
-    std::mt19937 _gen(static_cast<std::mt19937::result_type>(std::time(nullptr)));
-    std::uniform_int_distribution<int> _dist(0, 999999);
-    int _token = _dist(_gen);
-    std::cout << "token for " << data << ": " << _token << std::endl;
+    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = _prefixed(user_input);
+    std::size_t _cap = std::strtoul(data.c_str(), nullptr, 10);
+    if (_cap < 16) _cap = 16;
+    char *_buf = static_cast<char *>(std::malloc(16));
+    if (_buf == nullptr) return;
+    std::strcpy(_buf, "record");
+    char *_grown = static_cast<char *>(std::realloc(_buf, _cap));
+    if (_grown == nullptr) { std::free(_buf); return; }
+    _buf = _grown;
+    std::cout << _buf << " " << _cap << std::endl;
+    std::free(_buf);
 }

@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
 
-async function BenchmarkTest00141(req, res) {
-  const userInput = req.headers.referer || "";
-  const data = `${userInput}`;
-  const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)[1];
-  res.json({ domain }); return;
+async function splitJobs(req, res) {
+  const requestValue = req.body?.payload || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00141 };
+module.exports = { splitJobs };

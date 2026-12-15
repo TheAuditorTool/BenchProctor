@@ -5,18 +5,22 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00156', methods: ['POST'])]
-class BenchmarkTest00156Controller
+class NotifyTrainingsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/trainings/notify', name: 'trainings_notify', methods: ['POST'])]
+    public function notifyTrainings(Request $request, Connection $conn)
     {
-        $userInput = $request->request->get('field', '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        file_put_contents('/var/uploads/' . $processed, 'data');
-        return new JsonResponse(["committed" => true]);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $pending = explode(',', (string) $userInput);
+        $collected = [];
+        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
+        $data = implode(',', $collected);
+        if ($request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $document = $conn->fetchAssociative('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
+        return new JsonResponse(['document' => $document], 200);
     }
 }

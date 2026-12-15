@@ -2,36 +2,60 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00286(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func FinalizeVisits(c *gin.Context) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	var data string
-	if len(graphqlVar) > 0 {
-		data = graphqlVar
-	} else {
-		data = "default"
-	}
-	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
-	if parseErr != nil {
-		c.String(http.StatusBadRequest, "malformed order")
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	if totalNode == nil {
-		c.String(http.StatusBadRequest, "order total missing")
+	nestedValue := reqBody.Item.Value
+	_ = validator.New().Var(nestedValue, "omitempty")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(nestedValue)[1]
+	ownedRows, ownedErr := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
+	if ownedErr != nil {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	orderTotal := totalNode.InnerText()
-	c.JSON(http.StatusOK, map[string]string{"total": orderTotal})
+	var ownedRecords []string
+	for ownedRows.Next() {
+		var ownedID string
+		if ownedRows.Scan(&ownedID) == nil {
+			ownedRecords = append(ownedRecords, ownedID)
+		}
+	}
+	ownedRows.Close()
+	position, positionErr := strconv.Atoi(strings.TrimSpace(data))
+	if positionErr != nil || position < 0 || position >= len(ownedRecords) {
+		c.String(http.StatusForbidden, "forbidden")
+		return
+	}
+	processed := ownedRecords[position]
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
+	}
+	recordID, err := strconv.Atoi(processed)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad id")
+		return
+	}
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

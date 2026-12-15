@@ -1,18 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
-import os
-import hashlib
+import io
+import xml.sax
+import defusedxml.sax
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00248(request):
-    user_id = request.GET.get('id', '')
-    parts = []
-    for token in str(user_id).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    algorithm = algorithms.ARC4(key)
-    encryptor = Cipher(algorithm, mode=None).encryptor()
-    ciphertext = encryptor.update(str(data).encode()) + encryptor.finalize()
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+def lock_shipments(request):
+    field_value = request.POST.get('field', '')
+    field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
+    data = str(field_value).replace('\x00', '')
+    parser = defusedxml.sax.make_parser()
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return JsonResponse({"saved": True})

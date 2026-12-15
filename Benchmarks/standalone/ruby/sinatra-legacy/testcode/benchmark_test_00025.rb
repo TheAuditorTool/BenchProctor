@@ -3,8 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "redcarpet"
+require "stringio"
 
-class BenchmarkTest00025 < Sinatra::Base
+class SettleBranches < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,16 +15,23 @@ class BenchmarkTest00025 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00025" do
-    user_input = request.body.read
-    data = user_input.split(/[ \t]+/).join(" ")
-    response.set_cookie(:session, { value: data, secure: true, httponly: true, same_site: :strict })
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post "/branches/settle" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    caption = params[:caption].to_s
+    unless caption.empty?
+      content_type :html
+      halt Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(caption)
+    end
+    page = StringIO.new
+    page.write("<section class=\"bio\">", data.to_s, "</section>")
+    content_type :html
+    page.string
   end
 end

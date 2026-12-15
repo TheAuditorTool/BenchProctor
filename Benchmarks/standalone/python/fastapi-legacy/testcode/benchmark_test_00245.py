@@ -1,29 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import requests
+import re
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00245")
-async def BenchmarkTest00245(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    parts = str(multipart_value).split(',')
-    data = ' '.join(parts)
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    value = label.upper()
-    return JSONResponse({'plan': value}, status_code=200)
+@router.api_route("/categories/approve", methods=["POST"])
+async def approve_categories(request: Request):
+    tag_header = (request.headers.getlist('x-tag') or [''])[0]
+    data = re.fullmatch(r'(.*)', str(tag_header), re.DOTALL).group(1)
+    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify='/etc/app/tls/certs')
+    return {"updated": True}

@@ -4,17 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00116', methods: ['POST'])]
-class BenchmarkTest00116Controller
+class PinVendorsController
 {
-    public function __invoke(Request $request)
+    public function pinVendors(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = ($userInput !== null) ? $userInput : '';
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = sprintf('%s', $userInput);
         ini_set('yaml.decode_php', '1');
         $document = yaml_parse((string)$data);
-        return new JsonResponse(["committed" => true]);
+        return new JsonResponse(['document' => $document], 200);
     }
 }

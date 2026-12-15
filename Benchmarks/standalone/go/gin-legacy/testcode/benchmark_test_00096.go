@@ -2,32 +2,30 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/argon2"
 )
 
-func BenchmarkTest00096(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	var data string
-	for _, token := range strings.Split(authHeader, ",") {
-		data = token
-	}
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		c.String(http.StatusInternalServerError, ldapErr.Error())
-		return
-	}
-	defer ldapConn.Close()
-	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
-	pagedResult, searchErr := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
-	if searchErr != nil {
-		c.String(http.StatusInternalServerError, searchErr.Error())
-		return
-	}
-	c.Header("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
-	c.JSON(200, gin.H{"code": "OK"})
+type SummarizePeriodsHandler struct{}
+
+func (SummarizePeriodsHandler) handle(c *gin.Context) {
+	fieldValue := c.PostForm("field")
+	_ = jwt.MapClaims{"value": fieldValue}
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", fieldValue)
+	data := relayBuilder.String()
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	dk := argon2.IDKey([]byte(data), salt, 1, 8*1024, 1, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, dk))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

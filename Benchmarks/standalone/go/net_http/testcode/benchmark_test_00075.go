@@ -3,34 +3,30 @@ package testcode
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00075(w http.ResponseWriter, r *http.Request) {
+func AssignSeasons(w http.ResponseWriter, r *http.Request) {
 	var reqBody struct {
-		Payload string `json:"payload"`
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	jsonValue := reqBody.Payload
-	pending := strings.Split(jsonValue, ",")
-	var data string
-	for len(pending) > 0 {
-		data = pending[0]
-		pending = pending[1:]
+	nestedValue := reqBody.Item.Value
+	_, _ = bson.Marshal(bson.M{"value": nestedValue})
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		http.Error(w, "invalid integer", http.StatusBadRequest)
-		return
-	}
-	boundedVal := strconv.Itoa(max(0, min(_num, 2147483647)))
-	requested, _ := strconv.Atoi(boundedVal)
-	allocated := requested + 1
-	w.Header().Set("X-Alloc-Size", strconv.Itoa(allocated))
+	data := strings.Map(toPlainSpace, nestedValue)
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
 }

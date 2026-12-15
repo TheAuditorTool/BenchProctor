@@ -1,33 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from starlette.middleware.sessions import SessionMiddleware
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-import re
+from fastapi import APIRouter, Request
+from pydantic import create_model
 
 
-app = FastAPI()
-app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00153")
-async def BenchmarkTest00153(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    data = '{}'.format(multipart_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    request.session['data'] = str(processed)
+@router.api_route("/subscriptions/finalize/{id:path}", methods=["POST"])
+async def finalize_subscriptions(request: Request, id: str):
+    path_value = id
+    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (path_value,))
     return {"updated": True}

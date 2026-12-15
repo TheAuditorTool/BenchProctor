@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const joi = require("joi");
 
-const BenchmarkTest00136 = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
+const notifyShipments = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const userInput = joi.string().validate(requestValue).value;
   let data;
   try { data = JSON.parse(userInput).value || userInput; }
   catch (e) { data = userInput; }
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
-  xpath.select("//user[name='" + data + "']", xmlDoc);
+  let profile;
+  try { profile = JSON.parse(String(data)); } catch (e) { ctx.status = 400; ctx.body = { error: "malformed profile" }; return; }
+  if (profile && profile.address && typeof profile.address.city === "string") {
+    const city = profile.address.city.toUpperCase();
+    ctx.body = { city }; return;
+  } else { ctx.status = 422; ctx.body = { error: "address missing" }; return; }
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00136 };
+module.exports = notifyShipments;

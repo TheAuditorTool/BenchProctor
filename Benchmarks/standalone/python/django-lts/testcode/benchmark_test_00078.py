@@ -1,19 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-from django.http import HttpResponseRedirect
-from urllib.parse import urlparse
-import re
+from django.views import View
+from django.shortcuts import redirect
+from pydantic import create_model
 
 
-def BenchmarkTest00078(request, path_param):
-    path_value = path_param
-    pending = list(str(path_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    target_url = data
-    return HttpResponseRedirect(str(target_url))
+class ArchiveRatings(View):
+    def post(self, request):
+        origin_value = request.META.get('HTTP_ORIGIN', '')
+        origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
+        data = str(origin_value).replace('\x00', '')
+        return redirect(str(data))

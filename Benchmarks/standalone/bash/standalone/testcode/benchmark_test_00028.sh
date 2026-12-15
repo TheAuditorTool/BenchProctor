@@ -1,13 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00028() {
-  user_input="$HTTP_X_CUSTOM_HEADER"
-  data=$(echo "$user_input" | xxd -r -p 2>/dev/null || echo "")
-  _bool_re='^(true|false|1|0)$'
-  if [[ ! "$data" =~ $_bool_re ]]; then echo "invalid bool" >&2; exit 1; fi
-  parsed_bool="$data"
-  xmlstarlet sel -t -v "//user[name='$parsed_bool']/email" /var/data/users.xml
+pause_departments() {
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
+  _capture_re='^(.*)$'
+  if [[ $user_input =~ $_capture_re ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  _order=$(printf '%s' "$data" | xmllint --nonet --dropdtd -)
+  printf '%s' "$_order" | xsltproc --nonet /etc/app/order_summary.xsl -
 }
 
-benchmark_test_00028 "$@"
+pause_departments "$@"

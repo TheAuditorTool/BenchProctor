@@ -4,16 +4,12 @@ package testcode
 import (
 	"io/ioutil"
 	"net/http"
-	"os"
-	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/antchfx/xmlquery"
-	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00006(w http.ResponseWriter, r *http.Request) {
+func EstimateRatings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -24,33 +20,16 @@ func BenchmarkTest00006(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	xmlBody := string(rawBytes)
-	trimField := func(v string) string { return strings.TrimSpace(v) }
-	data := trimField(xmlBody)
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
+	splitFields := strings.Split(xmlBody, ",")
+	for i, field := range splitFields {
+		splitFields[i] = strings.TrimSpace(field)
 	}
-	processed := data
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
+	data := strings.Join(splitFields, ",")
+	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
 	if xmlErr != nil {
 		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
 		return
 	}
-	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+processed+"']")
-	if queryErr != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
+	xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']")
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

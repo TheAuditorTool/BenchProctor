@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "sequel"
 
-class BenchmarkTest00291 < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class CreateCategories < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,18 +16,21 @@ class BenchmarkTest00291 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00291" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    data = user_input.split(/[ \t]+/).join(" ")
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: ENV.fetch("LDAP_BIND_DN"), password: ENV.fetch("LDAP_BIND_PASSWORD") })
-    ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
+  post Mustermann.new("/categories/create") do
+    user_input = DB[:kv_cache].where(k: "draft:create_categories").get(:value).to_s
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
     content_type :json
     JSON.generate({ status: "ok" })
+  end
+
+  post Mustermann.new("/categories/create/draft") do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:create_categories", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

@@ -2,29 +2,32 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
-	"regexp"
+	"net/http/httputil"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00250(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	rawBody := string(rawBytes)
+func PriceShipments(c *gin.Context) {
+	refererValue := c.GetHeader("Referer")
+	_ = validator.New().Var(refererValue, "omitempty")
 	var data string
-	for _, token := range strings.Split(rawBody, ",") {
-		data = token
+	switch trimmed := strings.TrimSpace(refererValue); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
+	default:
+		data = trimmed
 	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+	processed := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
+	upstreamBase, err := url.Parse(processed)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid upstream")
 		return
 	}
-	processed := data
-	c.Set("data", processed)
+	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(c.Writer, c.Request)
 }

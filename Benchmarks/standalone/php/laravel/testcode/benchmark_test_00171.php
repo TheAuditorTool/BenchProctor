@@ -3,15 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00171Controller
+class RestoreClaimsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        $data = hex2bin($userInput);
-        $sealed = base64_decode((string)$data, true) ?: '';
-        $claims = openssl_decrypt(substr($sealed, 28), 'aes-256-gcm', getenv('DATA_ENC_KEY'), OPENSSL_RAW_DATA, substr($sealed, 0, 12), substr($sealed, 12, 16));
-        return response()->json(['ok' => 1]);
+        $userInput = $request->getContent();
+        $data = ($userInput !== null) ? $userInput : '';
+        $pageNumber = (string) $request->query('page', '1');
+        $pageCheck = Validator::make(['page' => $pageNumber], ['page' => ['regex:#^[0-9]{1,4}$#D']]);
+        if ($pageCheck->fails()) { return response()->json(['error' => 'invalid page'], 400); }
+        $_valid = Validator::make(['value' => (string)$data], ['value' => ['regex:#^[a-zA-Z0-9 _.\\#%]+$#D']]);
+        if ($_valid->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $processed = (string)$data;
+        file_put_contents('output.csv', (string)$processed . ',data' . "\n", FILE_APPEND);
+        return response()->json(['page' => (int) $pageNumber, 'ok' => 1]);
     }
 }

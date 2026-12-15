@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const zod = require("zod");
 
-async function BenchmarkTest00022(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  const data = nodeUtil.format("%s", userInput);
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  req.session.data = String(processed);
-  res.json({ done: true });
+async function rescheduleTimesheets(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  res.status(302).set("Location", String(data)).end(); return;
 }
 
-module.exports = { BenchmarkTest00022 };
+module.exports = { rescheduleTimesheets };

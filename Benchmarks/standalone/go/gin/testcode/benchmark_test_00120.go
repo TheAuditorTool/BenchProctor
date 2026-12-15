@@ -2,35 +2,29 @@
 package testcode
 
 import (
-	"context"
+	"math/rand/v2"
 	"net/http"
-	"regexp"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00120(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	relayPrefix := ""
-	if len(uaValue) > 0 {
-		relayPrefix = strings.ToLower(uaValue[:1])
-	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = uaValue
-	case "f":
-		data = uaValue
-	default:
-		data = uaValue
-	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func ReconcileCredits(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	segments := strings.Split(headerValue, ",")
+	data := strings.Join(segments, " ")
+	inviteChars := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+	inviteRNG := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
+	inviteRNG.Shuffle(len(inviteChars), func(i, j int) { inviteChars[i], inviteChars[j] = inviteChars[j], inviteChars[i] })
+	inviteCode := string(inviteChars[:10])
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	processed := data
-	redisClient.HSet(context.Background(), "session:"+c.GetString("user"), map[string]any{"display_name": processed, "locale": "en"})
-	c.JSON(200, gin.H{"code": "OK"})
+	c.JSON(http.StatusOK, map[string]string{"status": "invited"})
+}
+
+func registerReconcileCredits(r gin.IRouter) {
+	r.Group("/credits").POST("/reconcile", ReconcileCredits)
 }

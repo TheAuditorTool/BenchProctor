@@ -2,22 +2,28 @@
 package testcode
 
 import (
+	"context"
+	"fmt"
 	"net/http"
-	"os/exec"
-	"strings"
+	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00026(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	capture := func() string { return strings.TrimSpace(fieldValue) }
-	data := capture()
-	cmd := exec.Command("echo", data)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func ShowForecasts(c *gin.Context) {
+	multipartValue := c.PostForm("multipart_field")
+	_ = validator.New().Var(multipartValue, "omitempty")
+	var _num float64
+	if _, _err := fmt.Sscanf(multipartValue, "%f", &_num); _err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	c.Data(200, "text/plain", output)
+	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
+	if err := redisClient.Set(context.Background(), "verified_partner_tier", boundedVal, time.Hour).Err(); err != nil {
+		c.String(http.StatusServiceUnavailable, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

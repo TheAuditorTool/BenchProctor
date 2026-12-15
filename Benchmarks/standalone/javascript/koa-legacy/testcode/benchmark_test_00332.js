@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeSerialize = require("node-serialize");
+const zod = require("zod");
 
-const BenchmarkTest00332 = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  const capture = (v) => () => String(v).trim();
-  const readInput = capture(userInput);
-  const data = readInput();
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const targetUrl = data;
-  ctx.redirect(targetUrl);
+const batchDonations = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = `${userInput}`;
+  nodeSerialize.unserialize(data);
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00332 };
+module.exports = { batchDonations };

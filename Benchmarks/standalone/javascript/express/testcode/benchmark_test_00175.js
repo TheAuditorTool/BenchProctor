@@ -1,10 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
 
-async function BenchmarkTest00175(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  JSON.parse(data);
-  res.json({ done: true });
+async function duplicateReceipts(req, res) {
+  const requestValue = req.headers["user-agent"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = `${userInput}`;
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const userDb = drizzle({ client: appDb });
+  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
+  res.json({ name: userRow ? userRow.name : null }); return;
 }
 
-module.exports = { BenchmarkTest00175 };
+module.exports = { duplicateReceipts };

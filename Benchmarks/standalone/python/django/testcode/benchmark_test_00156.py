@@ -1,11 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from cryptography.fernet import Fernet
-import os
+import io
+import xml.sax
+import json
+from pydantic import create_model
 
 
-def BenchmarkTest00156(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    data = '%s' % (header_value,)
-    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+class UpdateDepartments(View):
+    def post(self, request):
+        json_value = json.loads(request.body or b'{}').get('payload', '')
+        json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+        data = '%s' % (json_value,)
+        parser = xml.sax.make_parser()
+        parser.setFeature(xml.sax.handler.feature_external_ges, True)
+        parser.setContentHandler(xml.sax.ContentHandler())
+        parser.parse(io.StringIO(str(data)))
+        return JsonResponse({"saved": True})

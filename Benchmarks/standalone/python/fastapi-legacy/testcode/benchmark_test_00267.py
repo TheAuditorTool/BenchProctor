@@ -1,36 +1,35 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import urllib.request
+from fastapi import Request
+import base64
+import io
+import json
+import numpy as np
 from fastapi.responses import JSONResponse
+import os
+import hashlib
+import hmac
+import jsonschema
 
 
-class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
-
-urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
-
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00267")
-async def BenchmarkTest00267(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    data = f'{header_value!s}'
-    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
-    return {"updated": True}
+async def estimate_visits(request: Request):
+    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    _request_doc = {'value': nested_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    nested_value = _request_doc['value']
+    reader = make_reader(nested_value)
+    data = reader()
+    payload_key = os.environ.get('PAYLOAD_SIGNING_KEY', '')
+    if not payload_key:
+        return JSONResponse({'error': 'payload signing is not configured'}, status_code=503)
+    verified_payload, _, presented = str(data).rpartition('.')
+    expected = base64.urlsafe_b64encode(hmac.new(payload_key.encode(), verified_payload.encode(), hashlib.sha256).digest())
+    if not verified_payload or not hmac.compare_digest(presented.encode(), expected):
+        return JSONResponse({'error': 'payload signature mismatch'}, status_code=403)
+    data = verified_payload
+    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
+    return JSONResponse({'items': int(arr.size)}, status_code=200)

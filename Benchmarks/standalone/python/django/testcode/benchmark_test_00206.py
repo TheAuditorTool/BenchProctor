@@ -3,17 +3,13 @@ from django.http import JsonResponse
 import io
 import xml.sax
 import defusedxml.sax
+from marshmallow import Schema, fields
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def BenchmarkTest00206(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    reader = make_reader(multipart_value)
-    data = reader()
+def restore_addresses(request):
+    xml_value = request.body.decode('utf-8')
+    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
+    data = str(xml_value).replace('\x00', '')
     parser = defusedxml.sax.make_parser()
     parser.setContentHandler(xml.sax.ContentHandler())
     parser.parse(io.StringIO(str(data)))

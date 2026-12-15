@@ -4,19 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00064', methods: ['POST'])]
-class BenchmarkTest00064Controller
+#[Route('/units/notify', methods: ['POST'])]
+class NotifyUnitsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$data, LIBXML_NONET);
-        $name = $doc->getElementsByTagName('name')->item(0)?->textContent;
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Host', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $urlParts = parse_url((string) $userInput) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $userInput) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        $targetUrl = $userInput;
+        return new Response('', 302, ['Location' => (string)$targetUrl]);
     }
 }

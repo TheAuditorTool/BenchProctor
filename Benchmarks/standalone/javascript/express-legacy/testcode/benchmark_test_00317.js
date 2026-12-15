@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const express = require("express");
 
-async function BenchmarkTest00317(req, res) {
-  const userInput = req.headers.referer || "";
-  const formData = Object.freeze({ payload: userInput });
-  const data = formData.payload;
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  new Function("return (" + String(processed) + ");")();
+async function mergeLoans(req, res) {
+  const userInput = req.body || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const processed = data;
+  Object.assign(req.session, { data: String(processed), expiresAt: Date.now() + 900000 });
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00317 };
+const router = express.Router();
+router.post("/merge", (req, res, next) => mergeLoans(req, res).catch(next));
+module.exports = router;

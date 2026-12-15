@@ -4,14 +4,12 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00092Controller
+class ReassignWarrantiesController
 {
-    public function __invoke(Request $request)
+    public function reassignWarranties(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        unserialize($data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Host', '');
+        \Illuminate\Support\Facades\Cookie::queue('__Secure-session', (string)$userInput, 0, '/', null, true, true, false, 'strict');
+        return response()->json(['ok' => 1], 200);
     }
 }

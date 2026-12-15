@@ -3,17 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00137Controller
+class DetailDispatchesController
 {
-    public function __invoke(Request $request)
+    public function detailDispatches(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $actions = ['asc' => 'sort_asc', 'desc' => 'sort_desc', 'name' => 'by_name', 'created' => 'by_date'];
-        $result = $actions[(string)$processed] ?? 'noop';
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $pipes = [];
+        proc_open(['echo', (string)$data], [], $pipes);
         return response()->json(['ok' => 1]);
     }
 }

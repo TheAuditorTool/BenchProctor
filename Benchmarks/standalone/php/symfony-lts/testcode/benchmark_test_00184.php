@@ -4,19 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00184', methods: ['POST'])]
-class BenchmarkTest00184Controller
+class ListPromotionsController
 {
-    public function __invoke(Request $request)
+    public function listPromotions(Request $request, Connection $conn)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        [$data] = [$userInput, 'http'];
-        $_coerced = max(0, min((int)$data, 1048576));
-        $boundedVal = $_coerced;
-        $records = (int) $boundedVal;
-        $frame = str_repeat("\0", (int) ($records * 16));
-        return new JsonResponse(['frame_bytes' => strlen($frame)], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        $ownedRecords = (array) $request->getSession()->get('owned_records', []);
+        $position = trim((string) $data);
+        if (!ctype_digit($position) || !array_key_exists((int) $position, array_values($ownedRecords))) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $ownedRecord = (string) array_values($ownedRecords)[(int) $position];
+        $archived = $conn->update('documents', ['owner' => 'archive'], ['id' => (int)$ownedRecord]);
+        return new JsonResponse(['archived' => $archived], 200);
     }
 }

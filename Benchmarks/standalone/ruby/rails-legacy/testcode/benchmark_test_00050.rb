@@ -2,18 +2,22 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "erb"
 
-class BenchmarkTest00050Controller < ApplicationController
+class PinDeliveriesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00050
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    data = "#{user_input}"
-    Object.new.instance_eval(data.to_s)
+  def pin_deliveries
+    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    Marshal.load(data)
     render json: { status: "ok" }
   end
 end

@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
 
-async function BenchmarkTest00119(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const plan = planQuotas.get(String(data));
-  if (!plan) { res.status(404).json({ error: "unknown plan" }); return; }
-  const { quota } = plan;
-  res.json({ quota }); return;
+async function rescheduleAddresses(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:rescheduleAddresses"])).rows[0]?.value ?? "");
+  const data = `${userInput}`;
+  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
+  const quoted = '"' + cell.replace(/"/g, '""') + '"';
+  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + quoted + ",active\r\n"); return;
 }
 
-module.exports = { BenchmarkTest00119 };
+async function storeRescheduleAddresses(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:rescheduleAddresses", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = { rescheduleAddresses, storeRescheduleAddresses };

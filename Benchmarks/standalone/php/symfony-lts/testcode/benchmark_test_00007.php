@@ -3,21 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00007', methods: ['POST'])]
-class BenchmarkTest00007Controller
+#[Route('/purchases/pin', methods: ['POST'])]
+class PinPurchasesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
-        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
-        ldap_bind($ldap, getenv('LDAP_BIND_DN'), getenv('LDAP_BIND_PASS'));
-        $entries = ldap_list($ldap, 'ou=people,dc=example,dc=com', '(mail=' . $data . ')', ['uid', 'cn']);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->request->get('field', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = vsprintf('%1$s', [$userInput]);
+        $destinations = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $processed = $destinations[(string) $data] ?? '/';
+        $response = new RedirectResponse('/account');
+        $response->setTargetUrl((string)$processed);
+        return $response;
     }
 }

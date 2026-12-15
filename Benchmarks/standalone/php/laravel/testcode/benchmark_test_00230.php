@@ -3,15 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00230Controller
+class FinalizeBidsController
 {
-    public function __invoke(Request $request)
+    public function finalizeBids(Request $request)
     {
         $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        $response = response()->json(['ok' => 1]);
-        $response->header('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
-        return $response;
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $parts = [];
+        $parts[] = (string) $userInput;
+        $data = implode('', $parts);
+        $sessionCookie = cookie('__Secure-session', (string)$data, 0, '/', null, true, true, false, 'strict');
+        return response()->json(['ok' => 1])->withCookie($sessionCookie);
     }
 }

@@ -1,10 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00158() {
-  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
-  printf -v data "%s" "${user_input}"
-  mysql -e "SELECT * FROM users WHERE id = '$data'"
+split_surveys() {
+  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
+  data=""
+  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
+  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
+  echo "`date -u +%FT%TZ`" "user action: $data" >&2
 }
 
-benchmark_test_00158 "$@"
+split_surveys "$@"

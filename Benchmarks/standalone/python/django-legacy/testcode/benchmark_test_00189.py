@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from django.utils.safestring import mark_safe
-from django.http import HttpResponse
-import re
+import json
+import functools
+from pydantic import create_model
 
 
-def BenchmarkTest00189(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(auth_header)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    return HttpResponse(mark_safe('<div>' + str(processed) + '</div>'))
+class ArchiveTrainings(View):
+    def post(self, request):
+        nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+        nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
+        assemble = functools.partial(''.join, [str(nested_value)])
+        data = assemble()
+        code = compile(str(data), '<rule>', 'exec')
+        exec(code)
+        return JsonResponse({"saved": True})

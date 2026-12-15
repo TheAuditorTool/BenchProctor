@@ -4,16 +4,22 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00244Controller
+class TransferBudgetsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        $data = hex2bin($userInput);
-        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
-        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
-        ldap_bind($ldap, getenv('LDAP_BIND_DN'), getenv('LDAP_BIND_PASS'));
-        $entries = ldap_list($ldap, 'ou=people,dc=example,dc=com', '(mail=' . $data . ')', ['uid', 'cn']);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Accept', '');
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $caption = (string) $request->query('caption', '');
+        if ($caption !== '') { return response(\Parsedown::instance()->setSafeMode(true)->text($caption))->header('Content-Type', 'text/html'); }
+        $processed = \Parsedown::instance()->setSafeMode(true)->text($data);
+        $doc = new \DOMDocument();
+        $doc->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
+        $fragment = $doc->createDocumentFragment();
+        $fragment->appendXML((string)$processed);
+        $doc->getElementsByTagName('div')->item(0)->appendChild($fragment);
+        $html = $doc->saveHTML();
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

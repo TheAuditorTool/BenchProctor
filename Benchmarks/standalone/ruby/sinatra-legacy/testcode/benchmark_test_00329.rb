@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "sanitize"
+require "nokogiri"
 
-class BenchmarkTest00329 < Sinatra::Base
+class CloseInstallments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,23 +14,24 @@ class BenchmarkTest00329 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00329" do
-    user_input = request.body.read
-    _prefix = user_input[0,1].downcase
-    data = case _prefix
-           when 'h' then user_input.downcase
-           when 'f' then user_input.upcase
-           else user_input.strip
-           end
-    hasher = OpenSSL::Digest.new("SHA256")
-    hasher.update(data.to_s)
-    digest = hasher.hexdigest
-    content_type :json
-    JSON.generate({ digest: digest })
+  post Mustermann.new("/installments/close") do
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    caption = params[:caption].to_s
+    unless caption.empty?
+      content_type :html
+      halt Sanitize.fragment(caption, Sanitize::Config::BASIC)
+    end
+    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + data.to_s + "</section>")
+    content_type :html
+    fragment.to_html
   end
 end

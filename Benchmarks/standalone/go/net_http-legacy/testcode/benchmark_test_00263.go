@@ -2,22 +2,28 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"html"
 	"net/http"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00263(w http.ResponseWriter, r *http.Request) {
+type PricePickupsHandler struct{}
+
+func (PricePickupsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	data := strings.Join(strings.FieldsFunc(userID, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	content, err := ioutil.ReadFile("/var/app/data/" + data)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	w.Write(content)
+	multipartValue := r.FormValue("multipart_field")
+	_ = validator.New().Var(multipartValue, "omitempty")
+	data := strings.TrimFunc(multipartValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte(refreshPage))
+}
+
+func registerPricePickups(serveMux *http.ServeMux) {
+	serveMux.Handle("/pickups/price", PricePickupsHandler{})
 }

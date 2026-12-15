@@ -1,50 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unordered_map>
+#include <cstdlib>
+#include <libpq-fe.h>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
-struct env_md_st; typedef struct env_md_st EVP_MD;
-typedef struct evp_md_ctx_st EVP_MD_CTX;
-extern "C" EVP_MD_CTX *EVP_MD_CTX_new(void);
-extern "C" void EVP_MD_CTX_free(EVP_MD_CTX *);
-extern "C" const EVP_MD *EVP_md4(void);
-extern "C" const EVP_MD *EVP_sha256(void);
-extern "C" int EVP_DigestInit_ex(EVP_MD_CTX *, const EVP_MD *, void *);
-extern "C" int EVP_DigestUpdate(EVP_MD_CTX *, const void *, size_t);
-extern "C" int EVP_DigestFinal_ex(EVP_MD_CTX *, unsigned char *, unsigned int *);
-
-void benchmark_test_00208(const httplib::Request &req, httplib::Response &res)
+void track_subscriptions(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
+    std::string user_input = req.get_header_value("Accept");
     std::string data;
     if (!user_input.empty()) data = user_input;
-    EVP_MD_CTX *_mdctx = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int _dlen = 0;
-    EVP_DigestInit_ex(_mdctx, EVP_md4(), nullptr);
-    EVP_DigestUpdate(_mdctx, data.data(), data.size());
-    EVP_DigestFinal_ex(_mdctx, _digest, &_dlen);
-    EVP_MD_CTX_free(_mdctx);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
-    res.set_content("ok", "text/plain");
+    long _rid = std::strtol(data.c_str(), nullptr, 10);
+    if (_rid <= 0) { res.status = 400; res.set_content("bad id", "text/plain"); return; }
+    std::string _rid_text = std::to_string(_rid);
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("resource store unavailable", "text/plain"); return; }
+    std::string _cookie = req.get_header_value("Cookie");
+    std::string::size_type _sid_at = _cookie.find("sid=");
+    std::string _sid = _sid_at == std::string::npos ? std::string() : _cookie.substr(_sid_at + 4, _cookie.find(';', _sid_at) == std::string::npos ? std::string::npos : _cookie.find(';', _sid_at) - _sid_at - 4);
+    const char *_sid_val[] = { _sid.c_str() };
+    PGresult *_ses = PQexecParams(_pgc, "SELECT owner FROM sessions WHERE sid = $1", 1, nullptr, _sid_val, nullptr, nullptr, 0);
+    if (PQresultStatus(_ses) != PGRES_TUPLES_OK || PQntuples(_ses) != 1) { PQclear(_ses); PQfinish(_pgc); res.status = 401; res.set_content("no session", "text/plain"); return; }
+    std::string _principal = PQgetvalue(_ses, 0, 0);
+    PQclear(_ses);
+    const char *_ids[] = { _rid_text.c_str(), _principal.c_str() };
+    PGresult *_changed = PQexecParams(_pgc, "UPDATE resources SET owner = 'archive' WHERE id = $1 AND owner = $2", 2, nullptr, _ids, nullptr, nullptr, 0);
+    std::string _count = PQcmdTuples(_changed);
+    PQclear(_changed);
+    PQfinish(_pgc);
+    res.set_content(std::string("{\"archived\": ") + (_count.empty() ? std::string("0") : _count) + "}", "application/json");
 }

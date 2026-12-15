@@ -4,17 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00279Controller
+class SettleTicketsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        $data = "{$userInput}";
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        if ($item === null) { return response()->json(["error" => "not found"], 404); }
-        $price = $item->getAttribute('price');
-        return response()->json(['ok' => 1]);
+        $userInput = $request->json('payload', '');
+        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $payload->value();
+        $quantity = (int) $data;
+        $widenedTotal = (float) $quantity * 1999;
+        if (abs($widenedTotal) >= PHP_INT_MAX) { return response()->json(['error' => 'quantity too large'], 400); }
+        $lineTotal = (int) $widenedTotal;
+        return response()->json(['line_total_cents' => $lineTotal], 200);
     }
 }

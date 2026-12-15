@@ -6,16 +6,17 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
 
-void benchmark_test_00542(int argc, char **argv)
+void plan_reservations(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    EVP_MD_CTX *_mdctx = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int _dlen = 0;
-    EVP_DigestInit_ex(_mdctx, EVP_sha256(), NULL);
-    EVP_DigestUpdate(_mdctx, user_input, strlen(user_input));
-    EVP_DigestFinal_ex(_mdctx, _digest, &_dlen);
-    EVP_MD_CTX_free(_mdctx);
+    (void)argc; (void)argv;
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    size_t _n = strlen(user_input);
+    char *_p = malloc(_n + 1);
+    if (_p == NULL) return;
+    memcpy(_p, user_input, _n + 1);
+    printf("%s\n", _p);
+    free(_p);
+    memset(_p, 0, _n + 1);
 }

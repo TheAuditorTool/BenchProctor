@@ -2,18 +2,22 @@
 require "json"
 require "uri"
 require "openssl"
+require "erb"
+require "net/http"
 
-class BenchmarkTest00245Controller < ApplicationController
+class LockAccountsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00245
-    user_input = cookies[:session_token].to_s
-    data = "%s" % user_input
-    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
-    render json: { status: "ok" }
+  def lock_accounts
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    data = [user_input, nil].compact.first
+    processed = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
+    delivery = Net::HTTP.post(URI(processed.to_s), { event: "export.ready" }.to_json, "Content-Type" => "application/json")
+    render json: { delivered: delivery.code.to_i }
   end
 end

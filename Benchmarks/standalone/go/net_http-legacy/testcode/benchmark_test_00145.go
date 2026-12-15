@@ -2,41 +2,51 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"strconv"
+	"os"
 	"strings"
 )
 
-func BenchmarkTest00145(w http.ResponseWriter, r *http.Request) {
+func FinalizeSuppliers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	originValue := r.Header.Get("Origin")
-	var data string
-	for _, token := range strings.Split(originValue, ",") {
-		data = token
+	uaValue := r.Header.Get("User-Agent")
+	data := uaValue
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		http.Error(w, "invalid integer", http.StatusBadRequest)
+	urandom, err := os.Open("/dev/urandom")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if _num < 0 {
-		_num = 0
-	} else if _num > 2147483647 {
-		_num = 2147483647
-	}
-	boundedVal := strconv.Itoa(_num)
-	const exportRecordSize = 512
-	const maxExportRecords = 10000
-	recordCount, err := strconv.ParseInt(boundedVal, 10, 64)
-	if err != nil || recordCount < 1 || recordCount > maxExportRecords {
-		http.Error(w, "invalid record count", http.StatusBadRequest)
+	defer urandom.Close()
+	tokenBytes := make([]byte, 16)
+	if _, err := io.ReadFull(urandom, tokenBytes); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	exportBuf := make([]byte, 0, recordCount*exportRecordSize)
-	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	apiToken := hex.EncodeToString(tokenBytes)
+	clientSuffix := make([]byte, 6)
+	if _, err := rand.Read(clientSuffix); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	apiClient := "client-" + hex.EncodeToString(clientSuffix)
+	apiTokenDigest := sha256.Sum256([]byte(apiToken))
+	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
+}
+
+func registerFinalizeSuppliers(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/suppliers/finalize", func(w http.ResponseWriter, r *http.Request) { FinalizeSuppliers(w, r) })
 }

@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const isoDompurify = require("isomorphic-dompurify");
-const marked = require("marked");
-const stream = require("node:stream");
+const zod = require("zod");
 
-const BenchmarkTest00110 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const processed = isoDompurify.sanitize(marked.parse(data));
-  ctx.type = "html";
-  ctx.body = stream.Readable.from(["<section>" + processed + "</section>"]);
+const rankAddresses = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  let profile;
+  try { profile = JSON.parse(String(data)); } catch (e) { ctx.status = 400; ctx.body = { error: "malformed profile" }; return; }
+  if (!profile || !profile.address || typeof profile.address.city !== "string") { ctx.status = 422; ctx.body = { error: "address missing" }; return; }
+  const city = profile.address.city.toUpperCase();
+  ctx.body = { city }; return;
 }
 
-module.exports = { BenchmarkTest00110 };
+module.exports = { rankAddresses };

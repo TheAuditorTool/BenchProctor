@@ -4,12 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00139Controller
+class HoldRefundsController
 {
-    public function __invoke(Request $request)
+    public function holdRefunds(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
+        $userInput = $request->query('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
         $data = (!empty($userInput)) ? $userInput : '';
-        return redirect($data);
+        config(['tenant.display_name' => (string) $data]);
+        return response()->json(['ok' => 1]);
     }
 }

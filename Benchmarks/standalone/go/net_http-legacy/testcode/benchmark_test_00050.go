@@ -2,19 +2,36 @@
 package testcode
 
 import (
+	"bytes"
 	"net/http"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00050(w http.ResponseWriter, r *http.Request) {
+func CloseReservations(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	originValue := r.Header.Get("Origin")
-	trimField := func(v string) string { return strings.TrimSpace(v) }
-	data := trimField(originValue)
-	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	w.Header().Add("Set-Cookie", sessionCookie.String())
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	cookieObj, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
+		return
+	}
+	cookieValue := cookieObj.Value
+	_ = (&yaml.Node{}).Encode(cookieValue)
+	var draftBuf bytes.Buffer
+	draftBuf.WriteString(cookieValue)
+	data := draftBuf.String()
+	const maxRecipients = 50
+	var recipientCount uint8
+	for range strings.Split(data, ",") {
+		if recipientCount == maxRecipients {
+			http.Error(w, "too many recipients", http.StatusBadRequest)
+			return
+		}
+		recipientCount++
+	}
+	RespondJSON(w, http.StatusOK, map[string]uint8{"queued": recipientCount})
 }

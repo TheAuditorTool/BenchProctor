@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const nunjucks = require("nunjucks");
+const zod = require("zod");
 
-async function BenchmarkTest00025(req, res) {
-  const userInput = req.headers.authorization || "";
-  const data = nodeUtil.format("%s", userInput);
-  JSON.parse(data);
-  res.json({ done: true });
+async function extendFleets(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const [data] = String(userInput).split(',');
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+  res.send(page);
 }
 
-module.exports = { BenchmarkTest00025 };
+module.exports = { extendFleets };

@@ -2,27 +2,28 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
-	"os/exec"
-	"time"
+	"os"
+	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00103(w http.ResponseWriter, r *http.Request) {
+func HoldClinics(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	var data string
-	if len(uaValue) > 0 {
-		data = uaValue
-	} else {
-		data = "default"
+	pathValue := strings.TrimPrefix(r.URL.Path, "/hold/")
+	_ = validator.New().Var(pathValue, "omitempty")
+	splitFields := strings.Split(pathValue, ",")
+	for i, field := range splitFields {
+		splitFields[i] = strings.TrimSpace(field)
 	}
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
-	output, _ := cmd.CombinedOutput()
-	w.Write(output)
+	data := strings.Join(splitFields, ",")
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,32 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from http.cookies import SimpleCookie
-from flask import Flask, make_response
-from flask import request, jsonify
+from flask.views import MethodView
+from flask import request
+import re
 
 
-app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00125", methods=["POST"])
-def BenchmarkTest00125():
-    multipart_value = request.form.get('multipart_field', '')
-    data, _sep, _rest = str(multipart_value).partition('\x00')
-    cookie = SimpleCookie()
-    cookie['session'] = str(data)
-    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers.add('Set-Cookie', cookie['session'].OutputString())
-    return resp
+class CloseUnits(MethodView):
+    def post(self):
+        user_id = request.args.get('id', '')
+        data = re.fullmatch(r'(.*)', str(user_id), re.DOTALL).group(1)
+        with open('/var/app/data/' + str(data), 'r') as fh:
+            content = fh.read()
+        return content

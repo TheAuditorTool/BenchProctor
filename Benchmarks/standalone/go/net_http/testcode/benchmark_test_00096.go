@@ -2,25 +2,40 @@
 package testcode
 
 import (
+	"io"
 	"net/http"
 	"net/url"
-	"regexp"
+	"strconv"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00096(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
+func EstimateAddresses(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	cookieValue := cookieObj.Value
-	data, _ := url.QueryUnescape(cookieValue)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	data, unquoteErr := strconv.Unquote(rawBody)
+	if unquoteErr != nil {
+		data = rawBody
+	}
+	processed := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
+	upstreamReq, err := http.NewRequest(http.MethodGet, processed, nil)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	processed := data
-	trustedSettings.Store("partner_callback_host", processed)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	upstreamReq.Header.Set("Accept", "application/json")
+	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := upstreamClient.Do(upstreamReq)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
 }

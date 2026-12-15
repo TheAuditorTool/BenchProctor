@@ -1,28 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import numpy as np
-from starlette.responses import JSONResponse
+from fastapi import Request
+from lxml import etree
+import jsonschema
+import contextvars
 
 
-app = FastAPI()
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00013")
-async def BenchmarkTest00013(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    data, _sep, _rest = str(xml_value).partition('\x00')
-    quantity = int(str(data))
-    total_cents = np.int32(quantity) * np.int32(1999)
-    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)
+async def reassign_loans(request: Request):
+    multipart_value = (await request.form()).get('multipart_field', '')
+    _request_doc = {'value': multipart_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    multipart_value = _request_doc['value']
+    _request_value.set(multipart_value)
+    data = _request_value.get()
+    _parser = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
+    etree.fromstring(str(data).encode(), _parser)
+    return {"updated": True}

@@ -5,16 +5,22 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route('/BenchmarkTest00005', methods: ['POST'])]
-class BenchmarkTest00005Controller
+#[Route(name: 'courses_', path: '/courses')]
+class ActivateCoursesController
 {
-    public function __invoke(Request $request)
+    #[Route('/activate', methods: ['POST'])]
+    public function activateCourses(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $sealed = base64_decode((string)$data, true) ?: '';
-        $claims = openssl_decrypt(substr($sealed, 28), 'aes-256-gcm', getenv('DATA_ENC_KEY'), OPENSSL_RAW_DATA, substr($sealed, 0, 12), substr($sealed, 12, 16));
-        return new JsonResponse(["committed" => true]);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = sprintf('%s', $userInput);
+        $pageNumber = (string) $request->query->get('page', '1');
+        $pageViolations = Validation::createValidator()->validate($pageNumber, [new Assert\Regex(['pattern' => '#^[0-9]{1,4}$#D'])]);
+        if (count($pageViolations) > 0) { return new JsonResponse(['error' => 'invalid page'], 400); }
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
+        return new JsonResponse(["page" => (int) $pageNumber, "committed" => true]);
     }
 }

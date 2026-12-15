@@ -3,20 +3,19 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00135', methods: ['POST'])]
-class BenchmarkTest00135Controller
+class PauseDriversController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route(path: '/drivers/pause', name: 'drivers_pause', methods: ['POST'])]
+    public function pauseDrivers(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = hex2bin($userInput);
-        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+$#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $conn->executeQuery('SELECT * FROM users WHERE id = \'' . $processed . '\'');
-        return new JsonResponse(["committed" => true]);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        ['value' => $data] = ['value' => $userInput];
+        $page = '<!doctype html><meta http-equiv="refresh" content="0; url=' . htmlspecialchars((string)$data, ENT_QUOTES, 'UTF-8') . '">';
+        return new Response($page, 200, ['Content-Type' => 'text/html']);
     }
 }

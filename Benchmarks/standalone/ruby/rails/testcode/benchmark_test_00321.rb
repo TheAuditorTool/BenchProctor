@@ -3,21 +3,20 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00321Controller < ApplicationController
+class DuplicateAssetsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00321
-    user_input = request.query_parameters[:q].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    Rails.application.config.x.announcement = data.to_s
-    render json: { status: "ok" }
+  def duplicate_assets
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    response.set_header("Location", data)
+    head :found
   end
 end

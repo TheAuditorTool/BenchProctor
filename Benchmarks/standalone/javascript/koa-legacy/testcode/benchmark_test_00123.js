@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const zod = require("zod");
 
-const BenchmarkTest00123 = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const data = Buffer.from(userInput, "base64").toString();
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
-  ctx.body = { ack: true };
+const trackTrainings = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = `${userInput}`;
+  const recordCount = parseInt(String(data), 10);
+  const tableBytes = (recordCount * 64) >>> 0;
+  if (tableBytes !== recordCount * 64) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
+  const table = new ArrayBuffer(tableBytes);
+  ctx.body = { allocated: table.byteLength }; return;
 }
 
-module.exports = { BenchmarkTest00123 };
+module.exports = { trackTrainings };

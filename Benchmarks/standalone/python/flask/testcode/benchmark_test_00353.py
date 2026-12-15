@@ -1,25 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 import os
-from flask import Flask, request, jsonify
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
+bp = Blueprint("hold_rentals", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00353", methods=["POST"])
-def BenchmarkTest00353():
-    ua_value = request.headers.get('User-Agent', '')
-    data = str(ua_value).replace('\x00', '')
+@bp.post("/rentals/hold")
+def hold_rentals():
+    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
+    upload_text = create_model('_RequestModel', value=(str | None, None))(value=upload_text).value
+    strip_value = lambda v: v.strip()
+    data = strip_value(upload_text)
     os.system('echo ' + str(data))
     return jsonify({"result": "success"})

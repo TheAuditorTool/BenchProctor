@@ -2,21 +2,40 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"fmt"
+	"io/ioutil"
 	"net/http"
 	"strings"
+
+	"github.com/antchfx/xmlquery"
 )
 
-func BenchmarkTest00234(w http.ResponseWriter, r *http.Request) {
+type TallyTasksHandler struct{}
+
+func (TallyTasksHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	trimField := func(v string) string { return strings.TrimSpace(v) }
-	data := trimField(uaValue)
-	sum := sha256.Sum256([]byte(data))
-	hashStr := fmt.Sprintf("%x", sum)
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	xmlBody := string(rawBytes)
+	data, _ := strings.CutPrefix(xmlBody, "\ufeff")
+	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
+	if parseErr != nil {
+		http.Error(w, "malformed order", http.StatusBadRequest)
+		return
+	}
+	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
+	if totalNode == nil {
+		totalNode = &xmlquery.Node{Type: xmlquery.TextNode, Data: "0"}
+	}
+	orderTotal := totalNode.InnerText()
+	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
+}
+
+func registerTallyTasks(serveMux *http.ServeMux) {
+	serveMux.Handle("/tasks/tally", TallyTasksHandler{})
 }

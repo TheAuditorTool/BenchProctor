@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, Res } from "@nestjs/common";
+import { Body, Controller, Post, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,18 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("registrations")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00263/:id")
-  async BenchmarkTest00263(@Param("id") pathId: string, @Res() res: Response): Promise<unknown> {
-    const userInput = pathId;
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
-    }
-    return res.status(302).set("Location", String(data)).end();
+export class PublishRegistrationsController {
+  @Post("publish")
+  @UseInterceptors(AnyFilesInterceptor())
+  async publishRegistrations(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = `${userInput}`;
+    const destinations = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+    const processed = destinations.get(String(data));
+    if (processed === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    await fetch(String(processed), { redirect: "manual" });
+    return { created: true };
   }
 }

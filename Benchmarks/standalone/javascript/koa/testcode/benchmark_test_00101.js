@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const https = require("https");
+const fs = require("fs");
+const path = require("path");
+const zod = require("zod");
 
-const BenchmarkTest00101 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.multipart_field) || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const { stringifySetCookie } = require("cookie");
-  ctx.append(
-    "Set-Cookie",
-    stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-  );
+const tallySegments = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((name) => fs.readFileSync(path.join("/etc/app/tls/certs", name))) }) });
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00101 };
+module.exports = tallySegments;

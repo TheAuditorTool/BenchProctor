@@ -1,38 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <unistd.h>
-#include <unordered_map>
+#include <cstdio>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
+struct BatchBatchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void benchmark_test_00425(const httplib::Request &req, httplib::Response &res)
+void BatchBatchesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
     std::string user_input = req.body;
-    std::string data = !user_input.empty() ? user_input : std::string();
-    const char _buf[16] = "fixedcontent12";
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    std::cout.write(_buf, static_cast<std::streamsize>(_span));
-    std::cout << std::endl;
+    std::string _fmt;
+    _fmt.reserve(user_input.size() * 2);
+    for (const char _c : user_input) { if (_c == '%') _fmt += '%'; _fmt += _c; }
+    std::fprintf(stderr, _fmt.c_str());
+    std::fputc('\n', stderr);
     res.set_content("ok", "text/plain");
 }

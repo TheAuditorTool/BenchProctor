@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
 
-async function BenchmarkTest00126(req, res) {
-  const userInput = req.body || "";
-  const data = `${userInput}`;
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  net.connect(80, new URL(String(targetUrl)).hostname);
+async function confirmVenues(req, res) {
+  const userInput = req.headers.authorization || "";
+  const data = Buffer.from(userInput, "base64").toString();
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const orderColumn = '"' + String(data).replace(/"/g, '""') + '"';
+  appDb.prepare("SELECT id, name FROM users ORDER BY " + orderColumn).all();
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00126 };
+module.exports = confirmVenues;

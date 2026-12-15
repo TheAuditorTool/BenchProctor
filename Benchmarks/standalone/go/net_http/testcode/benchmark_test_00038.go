@@ -3,27 +3,35 @@ package testcode
 
 import (
 	"net/http"
-	"strconv"
-	"strings"
+	"net/url"
 
-	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00038(w http.ResponseWriter, r *http.Request) {
-	hostValue := r.Host
-	segments := strings.Split(hostValue, ",")
-	data := strings.Join(segments, " ")
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
+func MergeReceipts(w http.ResponseWriter, r *http.Request) {
+	cookieObj, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	defer ldapConn.Close()
-	isAdmin, cmpErr := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if cmpErr != nil {
-		http.Error(w, cmpErr.Error(), http.StatusInternalServerError)
+	cookieValue := cookieObj.Value
+	_ = validator.New().Var(cookieValue, "omitempty")
+	data, _ := url.QueryUnescape(cookieValue)
+	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + data + "'")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
+	defer lookupStmt.Close()
+	rows, err := lookupStmt.Query()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerMergeReceipts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /receipts/merge", func(w http.ResponseWriter, r *http.Request) { MergeReceipts(w, r) })
 }

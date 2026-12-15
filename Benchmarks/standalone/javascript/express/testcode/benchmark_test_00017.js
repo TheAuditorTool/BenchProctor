@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
+const crypto = require("crypto");
+const express = require("express");
 
-async function BenchmarkTest00017(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const data = userInput != null ? userInput : '';
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
-  res.send(page);
+async function rateTickets(req, res) {
+  const userInput = req.headers["x-custom-header"] || "";
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const token = crypto.randomInt(2 ** 47).toString(36) + crypto.randomInt(2 ** 47).toString(36) + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { BenchmarkTest00017 };
+const router = express.Router();
+router.post("/rate", rateTickets);
+module.exports = router;

@@ -2,28 +2,51 @@
 package testcode
 
 import (
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"net/url"
-	"os"
 	"strconv"
+	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00237(w http.ResponseWriter, r *http.Request) {
+type SummarizePeriodsHandler struct{}
+
+func (SummarizePeriodsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	refererValue := r.Header.Get("Referer")
-	data, _ := url.QueryUnescape(refererValue)
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	_ = validator.New().Var(refererValue, "omitempty")
+	data := refererValue
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	procState, err := proc.Wait()
+	recordID, err := strconv.Atoi(data)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad id", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	var owned int
+	DB.QueryRow("SELECT COUNT(*) FROM documents WHERE owner = $1 AND id = $2", sessionUser(r), recordID).Scan(&owned)
+	if owned == 0 {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Write(attachment)
+}
+
+func registerSummarizePeriods(serveMux *http.ServeMux) {
+	serveMux.Handle("/periods/summarize", SummarizePeriodsHandler{})
 }

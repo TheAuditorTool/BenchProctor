@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
+import * as crypto from "crypto";
+import * as zod from "zod";
 
-export const BenchmarkTest00087 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.query.id as string) || "";
-  const data = Buffer.from(userInput, "hex").toString();
-  const checkedPath = "/var/app/data/" + path.basename(data);
-  const fileContent = fs.readFileSync(checkedPath, "utf8");
-  res.send(fileContent);
+export const reassignProducts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["user-agent"] as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = `${userInput}`;
+  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
+  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
 }

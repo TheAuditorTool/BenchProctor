@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn benchmark_test_00045(body: Bytes) -> impl IntoResponse {
-    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = serde_json::from_str::<serde_json::Value>(&graphql_var)
-        .ok().and_then(|v| v["value"].as_str().map(|s| s.to_string())).unwrap_or_default();
-    use aes::cipher::{BlockCipherEncrypt, KeyInit};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    if let Ok(_aes) = aes::Aes256::new_from_slice(&data_key) {
-        let mut _ciphertext = data.as_bytes().to_vec();
-        let _pad = 16 - _ciphertext.len() % 16;
-        _ciphertext.resize(_ciphertext.len() + _pad, _pad as u8);
-        for _block in _ciphertext.chunks_exact_mut(16) {
-            _aes.encrypt_block(_block.try_into().expect("a 16-byte block"));
+pub async fn archive_itineraries(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let upload_name = {
+        let mut _fname = String::new();
+        while let Ok(Some(_field)) = multipart.next_field().await {
+            if let Some(_f) = _field.file_name() { _fname = _f.to_string(); break; }
         }
-        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
-    }
+        _fname
+    };
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &upload_name });
+    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !_RE_ENUM.is_match(&upload_name) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let processed = upload_name.clone();
+    tokio::fs::remove_file(format!("/var/app/data/{}", processed)).await.ok();
     Json(serde_json::json!({"count": 0})).into_response()
 }

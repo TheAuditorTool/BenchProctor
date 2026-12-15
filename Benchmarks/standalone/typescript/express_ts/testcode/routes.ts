@@ -1,270 +1,594 @@
 import { Router } from "express";
-import { BenchmarkTest00001 } from "./benchmark_test_00001";
-import * as benchmark_test_00006 from "./benchmark_test_00006";
-import { BenchmarkTest00007 } from "./benchmark_test_00007";
-import * as benchmark_test_00011 from "./benchmark_test_00011";
-import { BenchmarkTest00012 } from "./benchmark_test_00012";
-import { BenchmarkTest00013 } from "./benchmark_test_00013";
-import * as benchmark_test_00014 from "./benchmark_test_00014";
-import { BenchmarkTest00015 } from "./benchmark_test_00015";
-import * as benchmark_test_00016 from "./benchmark_test_00016";
-import { BenchmarkTest00018 } from "./benchmark_test_00018";
-import * as benchmark_test_00020 from "./benchmark_test_00020";
-import { BenchmarkTest00022 } from "./benchmark_test_00022";
-import { BenchmarkTest00024 } from "./benchmark_test_00024";
-import { BenchmarkTest00025 } from "./benchmark_test_00025";
-import { BenchmarkTest00026 } from "./benchmark_test_00026";
-import * as benchmark_test_00027 from "./benchmark_test_00027";
-import { BenchmarkTest00030 } from "./benchmark_test_00030";
-import { BenchmarkTest00031 } from "./benchmark_test_00031";
-import { BenchmarkTest00032 } from "./benchmark_test_00032";
-import { BenchmarkTest00033 } from "./benchmark_test_00033";
-import { BenchmarkTest00034 } from "./benchmark_test_00034";
-import { BenchmarkTest00035 } from "./benchmark_test_00035";
-import * as benchmark_test_00036 from "./benchmark_test_00036";
-import { BenchmarkTest00038 } from "./benchmark_test_00038";
-import * as benchmark_test_00039 from "./benchmark_test_00039";
-import { BenchmarkTest00041 } from "./benchmark_test_00041";
-import { BenchmarkTest00042 } from "./benchmark_test_00042";
-import { BenchmarkTest00043 } from "./benchmark_test_00043";
-import { BenchmarkTest00045 } from "./benchmark_test_00045";
-import { BenchmarkTest00046 } from "./benchmark_test_00046";
-import * as benchmark_test_00047 from "./benchmark_test_00047";
-import { BenchmarkTest00048 } from "./benchmark_test_00048";
-import { BenchmarkTest00049 } from "./benchmark_test_00049";
-import * as benchmark_test_00050 from "./benchmark_test_00050";
-import * as benchmark_test_00051 from "./benchmark_test_00051";
-import { BenchmarkTest00052 } from "./benchmark_test_00052";
-import { BenchmarkTest00053 } from "./benchmark_test_00053";
-import { BenchmarkTest00054 } from "./benchmark_test_00054";
-import { BenchmarkTest00055 } from "./benchmark_test_00055";
-import { BenchmarkTest00056 } from "./benchmark_test_00056";
-import * as benchmark_test_00057 from "./benchmark_test_00057";
-import { BenchmarkTest00058 } from "./benchmark_test_00058";
-import { BenchmarkTest00059 } from "./benchmark_test_00059";
-import { BenchmarkTest00060 } from "./benchmark_test_00060";
-import { BenchmarkTest00061 } from "./benchmark_test_00061";
-import { BenchmarkTest00063 } from "./benchmark_test_00063";
-import * as benchmark_test_00064 from "./benchmark_test_00064";
-import { BenchmarkTest00065 } from "./benchmark_test_00065";
-import { BenchmarkTest00066 } from "./benchmark_test_00066";
-import * as benchmark_test_00067 from "./benchmark_test_00067";
-import { BenchmarkTest00069 } from "./benchmark_test_00069";
-import * as benchmark_test_00070 from "./benchmark_test_00070";
-import * as benchmark_test_00072 from "./benchmark_test_00072";
-import { BenchmarkTest00073 } from "./benchmark_test_00073";
-import { BenchmarkTest00074 } from "./benchmark_test_00074";
-import * as benchmark_test_00075 from "./benchmark_test_00075";
-import { BenchmarkTest00076 } from "./benchmark_test_00076";
-import * as benchmark_test_00079 from "./benchmark_test_00079";
-import { BenchmarkTest00081 } from "./benchmark_test_00081";
-import * as benchmark_test_00082 from "./benchmark_test_00082";
-import { BenchmarkTest00084 } from "./benchmark_test_00084";
-import { BenchmarkTest00085 } from "./benchmark_test_00085";
-import { BenchmarkTest00086 } from "./benchmark_test_00086";
-import { BenchmarkTest00088 } from "./benchmark_test_00088";
-import * as benchmark_test_00089 from "./benchmark_test_00089";
-import { BenchmarkTest00091 } from "./benchmark_test_00091";
-import * as benchmark_test_00094 from "./benchmark_test_00094";
-import { BenchmarkTest00095 } from "./benchmark_test_00095";
-import { BenchmarkTest00097 } from "./benchmark_test_00097";
-import { BenchmarkTest00098 } from "./benchmark_test_00098";
-import { BenchmarkTest00099 } from "./benchmark_test_00099";
-import { BenchmarkTest00100 } from "./benchmark_test_00100";
-import * as benchmark_test_00101 from "./benchmark_test_00101";
-import * as benchmark_test_00102 from "./benchmark_test_00102";
-import { BenchmarkTest00103 } from "./benchmark_test_00103";
-import { BenchmarkTest00104 } from "./benchmark_test_00104";
-import { BenchmarkTest00105 } from "./benchmark_test_00105";
-import * as benchmark_test_00106 from "./benchmark_test_00106";
-import { BenchmarkTest00107 } from "./benchmark_test_00107";
-import { BenchmarkTest00109 } from "./benchmark_test_00109";
-import { BenchmarkTest00111 } from "./benchmark_test_00111";
-import { BenchmarkTest00112 } from "./benchmark_test_00112";
-import * as benchmark_test_00113 from "./benchmark_test_00113";
-import * as benchmark_test_00115 from "./benchmark_test_00115";
-import { BenchmarkTest00116 } from "./benchmark_test_00116";
-import * as benchmark_test_00117 from "./benchmark_test_00117";
-import { BenchmarkTest00118 } from "./benchmark_test_00118";
-import { BenchmarkTest00119 } from "./benchmark_test_00119";
-import { BenchmarkTest00120 } from "./benchmark_test_00120";
-import { BenchmarkTest00121 } from "./benchmark_test_00121";
-import * as benchmark_test_00123 from "./benchmark_test_00123";
-import * as benchmark_test_00124 from "./benchmark_test_00124";
-import { BenchmarkTest00125 } from "./benchmark_test_00125";
-import { BenchmarkTest00127 } from "./benchmark_test_00127";
-import { BenchmarkTest00128 } from "./benchmark_test_00128";
-import { BenchmarkTest00129 } from "./benchmark_test_00129";
-import { BenchmarkTest00130 } from "./benchmark_test_00130";
-import { BenchmarkTest00131 } from "./benchmark_test_00131";
-import { BenchmarkTest00132 } from "./benchmark_test_00132";
-import { BenchmarkTest00133 } from "./benchmark_test_00133";
-import { BenchmarkTest00136 } from "./benchmark_test_00136";
-import { BenchmarkTest00137 } from "./benchmark_test_00137";
-import { BenchmarkTest00138 } from "./benchmark_test_00138";
-import * as benchmark_test_00139 from "./benchmark_test_00139";
-import { BenchmarkTest00140 } from "./benchmark_test_00140";
-import { BenchmarkTest00141 } from "./benchmark_test_00141";
-import { BenchmarkTest00142 } from "./benchmark_test_00142";
-import { BenchmarkTest00143 } from "./benchmark_test_00143";
-import * as benchmark_test_00144 from "./benchmark_test_00144";
-import * as benchmark_test_00145 from "./benchmark_test_00145";
-import { BenchmarkTest00146 } from "./benchmark_test_00146";
-import { BenchmarkTest00148 } from "./benchmark_test_00148";
-import * as benchmark_test_00150 from "./benchmark_test_00150";
-import { BenchmarkTest00151 } from "./benchmark_test_00151";
-import * as benchmark_test_00153 from "./benchmark_test_00153";
-import { BenchmarkTest00154 } from "./benchmark_test_00154";
-import { BenchmarkTest00155 } from "./benchmark_test_00155";
-import * as benchmark_test_00156 from "./benchmark_test_00156";
-import { BenchmarkTest00157 } from "./benchmark_test_00157";
-import { BenchmarkTest00160 } from "./benchmark_test_00160";
-import * as benchmark_test_00161 from "./benchmark_test_00161";
-import * as benchmark_test_00162 from "./benchmark_test_00162";
-import * as benchmark_test_00164 from "./benchmark_test_00164";
-import * as benchmark_test_00165 from "./benchmark_test_00165";
-import * as benchmark_test_00167 from "./benchmark_test_00167";
-import { BenchmarkTest00168 } from "./benchmark_test_00168";
-import { BenchmarkTest00169 } from "./benchmark_test_00169";
-import { BenchmarkTest00170 } from "./benchmark_test_00170";
-import { BenchmarkTest00171 } from "./benchmark_test_00171";
-import { BenchmarkTest00172 } from "./benchmark_test_00172";
-import * as benchmark_test_00174 from "./benchmark_test_00174";
-import { BenchmarkTest00176 } from "./benchmark_test_00176";
-import { BenchmarkTest00178 } from "./benchmark_test_00178";
-import { BenchmarkTest00179 } from "./benchmark_test_00179";
-import * as benchmark_test_00180 from "./benchmark_test_00180";
-import { BenchmarkTest00181 } from "./benchmark_test_00181";
-import * as benchmark_test_00183 from "./benchmark_test_00183";
-import { BenchmarkTest00184 } from "./benchmark_test_00184";
-import { BenchmarkTest00185 } from "./benchmark_test_00185";
-import * as benchmark_test_00187 from "./benchmark_test_00187";
-import { BenchmarkTest00188 } from "./benchmark_test_00188";
-import { BenchmarkTest00189 } from "./benchmark_test_00189";
-import { BenchmarkTest00190 } from "./benchmark_test_00190";
-import { BenchmarkTest00191 } from "./benchmark_test_00191";
-import { BenchmarkTest00192 } from "./benchmark_test_00192";
-import * as benchmark_test_00193 from "./benchmark_test_00193";
-import * as benchmark_test_00194 from "./benchmark_test_00194";
-import * as benchmark_test_00195 from "./benchmark_test_00195";
-import { BenchmarkTest00197 } from "./benchmark_test_00197";
-import * as benchmark_test_00199 from "./benchmark_test_00199";
-import * as benchmark_test_00200 from "./benchmark_test_00200";
-import { BenchmarkTest00201 } from "./benchmark_test_00201";
-import { BenchmarkTest00203 } from "./benchmark_test_00203";
-import * as benchmark_test_00204 from "./benchmark_test_00204";
-import { BenchmarkTest00205 } from "./benchmark_test_00205";
-import * as benchmark_test_00207 from "./benchmark_test_00207";
-import { BenchmarkTest00209 } from "./benchmark_test_00209";
-import * as benchmark_test_00212 from "./benchmark_test_00212";
-import * as benchmark_test_00213 from "./benchmark_test_00213";
-import * as benchmark_test_00219 from "./benchmark_test_00219";
-import { BenchmarkTest00220 } from "./benchmark_test_00220";
-import { BenchmarkTest00221 } from "./benchmark_test_00221";
-import { BenchmarkTest00222 } from "./benchmark_test_00222";
-import { BenchmarkTest00223 } from "./benchmark_test_00223";
-import { BenchmarkTest00224 } from "./benchmark_test_00224";
-import { BenchmarkTest00225 } from "./benchmark_test_00225";
-import { BenchmarkTest00226 } from "./benchmark_test_00226";
-import { BenchmarkTest00228 } from "./benchmark_test_00228";
-import { BenchmarkTest00229 } from "./benchmark_test_00229";
-import * as benchmark_test_00230 from "./benchmark_test_00230";
-import { BenchmarkTest00231 } from "./benchmark_test_00231";
-import * as benchmark_test_00232 from "./benchmark_test_00232";
-import { BenchmarkTest00233 } from "./benchmark_test_00233";
-import { BenchmarkTest00234 } from "./benchmark_test_00234";
-import { BenchmarkTest00235 } from "./benchmark_test_00235";
-import { BenchmarkTest00237 } from "./benchmark_test_00237";
-import * as benchmark_test_00238 from "./benchmark_test_00238";
-import { BenchmarkTest00239 } from "./benchmark_test_00239";
-import * as benchmark_test_00240 from "./benchmark_test_00240";
-import { BenchmarkTest00241 } from "./benchmark_test_00241";
-import { BenchmarkTest00242 } from "./benchmark_test_00242";
-import * as benchmark_test_00244 from "./benchmark_test_00244";
-import * as benchmark_test_00245 from "./benchmark_test_00245";
-import { BenchmarkTest00246 } from "./benchmark_test_00246";
-import * as benchmark_test_00249 from "./benchmark_test_00249";
-import { BenchmarkTest00250 } from "./benchmark_test_00250";
-import { BenchmarkTest00251 } from "./benchmark_test_00251";
-import * as benchmark_test_00253 from "./benchmark_test_00253";
-import { BenchmarkTest00254 } from "./benchmark_test_00254";
-import { BenchmarkTest00255 } from "./benchmark_test_00255";
-import { BenchmarkTest00256 } from "./benchmark_test_00256";
-import { BenchmarkTest00257 } from "./benchmark_test_00257";
-import * as benchmark_test_00258 from "./benchmark_test_00258";
-import { BenchmarkTest00259 } from "./benchmark_test_00259";
-import * as benchmark_test_00260 from "./benchmark_test_00260";
-import { BenchmarkTest00261 } from "./benchmark_test_00261";
-import { BenchmarkTest00262 } from "./benchmark_test_00262";
-import * as benchmark_test_00267 from "./benchmark_test_00267";
-import { BenchmarkTest00269 } from "./benchmark_test_00269";
-import { BenchmarkTest00270 } from "./benchmark_test_00270";
-import { BenchmarkTest00271 } from "./benchmark_test_00271";
-import { BenchmarkTest00272 } from "./benchmark_test_00272";
-import { BenchmarkTest00273 } from "./benchmark_test_00273";
-import { BenchmarkTest00274 } from "./benchmark_test_00274";
-import * as benchmark_test_00275 from "./benchmark_test_00275";
-import { BenchmarkTest00277 } from "./benchmark_test_00277";
-import * as benchmark_test_00278 from "./benchmark_test_00278";
-import * as benchmark_test_00279 from "./benchmark_test_00279";
-import { BenchmarkTest00281 } from "./benchmark_test_00281";
-import { BenchmarkTest00282 } from "./benchmark_test_00282";
-import * as benchmark_test_00283 from "./benchmark_test_00283";
-import * as benchmark_test_00284 from "./benchmark_test_00284";
-import * as benchmark_test_00285 from "./benchmark_test_00285";
-import { BenchmarkTest00286 } from "./benchmark_test_00286";
-import * as benchmark_test_00287 from "./benchmark_test_00287";
-import { BenchmarkTest00288 } from "./benchmark_test_00288";
-import { BenchmarkTest00289 } from "./benchmark_test_00289";
-import { BenchmarkTest00290 } from "./benchmark_test_00290";
-import * as benchmark_test_00292 from "./benchmark_test_00292";
-import { BenchmarkTest00295 } from "./benchmark_test_00295";
-import { BenchmarkTest00296 } from "./benchmark_test_00296";
-import { BenchmarkTest00297 } from "./benchmark_test_00297";
-import * as benchmark_test_00298 from "./benchmark_test_00298";
-import { BenchmarkTest00299 } from "./benchmark_test_00299";
-import { BenchmarkTest00300 } from "./benchmark_test_00300";
-import { BenchmarkTest00301 } from "./benchmark_test_00301";
-import { BenchmarkTest00302 } from "./benchmark_test_00302";
-import { BenchmarkTest00303 } from "./benchmark_test_00303";
-import { BenchmarkTest00304 } from "./benchmark_test_00304";
-import { BenchmarkTest00305 } from "./benchmark_test_00305";
-import { BenchmarkTest00308 } from "./benchmark_test_00308";
-import { BenchmarkTest00309 } from "./benchmark_test_00309";
-import * as benchmark_test_00310 from "./benchmark_test_00310";
-import { BenchmarkTest00311 } from "./benchmark_test_00311";
-import * as benchmark_test_00312 from "./benchmark_test_00312";
-import * as benchmark_test_00313 from "./benchmark_test_00313";
-import { BenchmarkTest00314 } from "./benchmark_test_00314";
-import * as benchmark_test_00315 from "./benchmark_test_00315";
-import * as benchmark_test_00317 from "./benchmark_test_00317";
-import { BenchmarkTest00319 } from "./benchmark_test_00319";
-import { BenchmarkTest00320 } from "./benchmark_test_00320";
-import { BenchmarkTest00321 } from "./benchmark_test_00321";
-import * as benchmark_test_00326 from "./benchmark_test_00326";
-import { BenchmarkTest00327 } from "./benchmark_test_00327";
-import * as benchmark_test_00329 from "./benchmark_test_00329";
-import * as benchmark_test_00331 from "./benchmark_test_00331";
-import { BenchmarkTest00335 } from "./benchmark_test_00335";
-import { BenchmarkTest00336 } from "./benchmark_test_00336";
-import { BenchmarkTest00337 } from "./benchmark_test_00337";
-import { BenchmarkTest00338 } from "./benchmark_test_00338";
-import * as benchmark_test_00339 from "./benchmark_test_00339";
-import * as benchmark_test_00340 from "./benchmark_test_00340";
-import { BenchmarkTest00341 } from "./benchmark_test_00341";
-import { BenchmarkTest00342 } from "./benchmark_test_00342";
-import { BenchmarkTest00344 } from "./benchmark_test_00344";
-import { BenchmarkTest00345 } from "./benchmark_test_00345";
-import { BenchmarkTest00346 } from "./benchmark_test_00346";
-import { BenchmarkTest00347 } from "./benchmark_test_00347";
-import { BenchmarkTest00348 } from "./benchmark_test_00348";
-import { BenchmarkTest00352 } from "./benchmark_test_00352";
-import { BenchmarkTest00354 } from "./benchmark_test_00354";
-import { BenchmarkTest00355 } from "./benchmark_test_00355";
-import { BenchmarkTest00356 } from "./benchmark_test_00356";
-import { BenchmarkTest00357 } from "./benchmark_test_00357";
-import { BenchmarkTest00358 } from "./benchmark_test_00358";
-import { BenchmarkTest00359 } from "./benchmark_test_00359";
+import ratePromotions, { storeRatePromotions } from "./benchmark_test_00001";
+import estimateCategories from "./benchmark_test_00002";
+import planBalances from "./benchmark_test_00003";
+import summarizeReceipts from "./benchmark_test_00004";
+import { publishMemberships } from "./benchmark_test_00005";
+import rankMilestones from "./benchmark_test_00006";
+import reopenPayouts from "./benchmark_test_00007";
+import pricePrescriptions from "./benchmark_test_00009";
+import mergeWarranties from "./benchmark_test_00011";
+import closeDonations from "./benchmark_test_00012";
+import reconcilePatients from "./benchmark_test_00013";
+import prioritizeBudgets from "./benchmark_test_00014";
+import pauseBranches from "./benchmark_test_00015";
+import settleAllocations from "./benchmark_test_00016";
+import approveItineraries from "./benchmark_test_00018";
+import { archiveSurveys } from "./benchmark_test_00019";
+import showPickups from "./benchmark_test_00020";
+import { reassignRosters } from "./benchmark_test_00021";
+import lockInstallments from "./benchmark_test_00023";
+import prioritizeWorkorders from "./benchmark_test_00025";
+import * as reopenPurchasesModule from "./benchmark_test_00026";
+import { tallyVisits } from "./benchmark_test_00027";
+import settleReceipts from "./benchmark_test_00028";
+import finalizePatients from "./benchmark_test_00029";
+import splitProposals from "./benchmark_test_00030";
+import rankPrograms from "./benchmark_test_00031";
+import rescheduleTimesheets from "./benchmark_test_00032";
+import detailTenants from "./benchmark_test_00033";
+import cancelTransfers from "./benchmark_test_00034";
+import { settleAccounts } from "./benchmark_test_00035";
+import settlePrograms from "./benchmark_test_00038";
+import * as publishPayoutsModule from "./benchmark_test_00039";
+import { transferPledges } from "./benchmark_test_00040";
+import * as transferShipmentsModule from "./benchmark_test_00041";
+import cancelCampaigns from "./benchmark_test_00043";
+import * as finalizeUnitsModule from "./benchmark_test_00044";
+import { planAllocations, storePlanAllocations } from "./benchmark_test_00045";
+import { pauseItineraries } from "./benchmark_test_00046";
+import { prioritizeSegments, storePrioritizeSegments } from "./benchmark_test_00047";
+import * as updateContactsModule from "./benchmark_test_00049";
+import * as estimateWarehousesModule from "./benchmark_test_00051";
+import suspendDispatches, { storeSuspendDispatches } from "./benchmark_test_00053";
+import planInvoices from "./benchmark_test_00055";
+import { trackReviews } from "./benchmark_test_00056";
+import { approveRosters } from "./benchmark_test_00058";
+import * as mergeTermsModule from "./benchmark_test_00059";
+import * as finalizeWarehousesModule from "./benchmark_test_00061";
+import submitBenefits from "./benchmark_test_00062";
+import * as restoreQuotesModule from "./benchmark_test_00063";
+import rateSubscriptions from "./benchmark_test_00064";
+import priceJobs from "./benchmark_test_00065";
+import * as duplicateRegistrationsModule from "./benchmark_test_00066";
+import splitFleets from "./benchmark_test_00067";
+import rescheduleBenefits from "./benchmark_test_00068";
+import * as extendPricesModule from "./benchmark_test_00069";
+import lockTerms from "./benchmark_test_00073";
+import * as holdInstallmentsModule from "./benchmark_test_00074";
+import rankShipments from "./benchmark_test_00076";
+import holdDonations, { storeHoldDonations } from "./benchmark_test_00078";
+import planVisits, { storePlanVisits } from "./benchmark_test_00080";
+import * as publishWorkordersModule from "./benchmark_test_00081";
+import * as updateBudgetsModule from "./benchmark_test_00082";
+import createPrescriptions from "./benchmark_test_00085";
+import * as reassignProductsModule from "./benchmark_test_00087";
+import * as finalizePositionsModule from "./benchmark_test_00090";
+import finalizeDiscounts from "./benchmark_test_00091";
+import pinEstimatesRouter from "./benchmark_test_00095";
+import * as assignCustomersModule from "./benchmark_test_00096";
+import { tallyAddresses, storeTallyAddresses } from "./benchmark_test_00097";
+import scheduleContracts from "./benchmark_test_00098";
+import duplicateRewards from "./benchmark_test_00099";
+import * as cancelBranchesModule from "./benchmark_test_00100";
+import { duplicateItineraries } from "./benchmark_test_00102";
+import { holdPackages } from "./benchmark_test_00103";
+import * as suspendRentalsModule from "./benchmark_test_00104";
+import { assignPrograms } from "./benchmark_test_00106";
+import activateSeasons from "./benchmark_test_00107";
+import { notifyFacilities } from "./benchmark_test_00108";
+import { updateProposals } from "./benchmark_test_00109";
+import trackLots from "./benchmark_test_00110";
+import { publishClinics } from "./benchmark_test_00112";
+import * as summarizePledgesModule from "./benchmark_test_00115";
+import { mergeExpenses } from "./benchmark_test_00116";
+import * as rescheduleDevicesModule from "./benchmark_test_00117";
+import * as restoreProposalsModule from "./benchmark_test_00118";
+import { pauseUnits } from "./benchmark_test_00119";
+import * as scheduleForecastsModule from "./benchmark_test_00120";
+import * as archiveWarrantiesModule from "./benchmark_test_00121";
+import * as pinAgreementsModule from "./benchmark_test_00122";
+import * as rankDeliveriesModule from "./benchmark_test_00123";
+import { submitContracts } from "./benchmark_test_00124";
+import * as resumeArticlesModule from "./benchmark_test_00125";
+import cancelLoansRouter from "./benchmark_test_00126";
+import { resumeLeases, storeResumeLeases } from "./benchmark_test_00127";
+import * as priceReservationsModule from "./benchmark_test_00128";
+import * as batchDepartmentsModule from "./benchmark_test_00129";
+import { trackMemberships } from "./benchmark_test_00130";
+import * as extendTicketsModule from "./benchmark_test_00131";
+import pinVisits from "./benchmark_test_00132";
+import * as mergeDeliveriesModule from "./benchmark_test_00134";
+import * as lockPlansModule from "./benchmark_test_00136";
+import createAllocations from "./benchmark_test_00137";
+import * as splitRentalsModule from "./benchmark_test_00139";
+import * as transferLeadsModule from "./benchmark_test_00140";
+import * as showItinerariesModule from "./benchmark_test_00141";
+import * as pauseBalancesModule from "./benchmark_test_00142";
+import approveChannelsRouter from "./benchmark_test_00143";
+import * as restorePrescriptionsModule from "./benchmark_test_00144";
+import { reviewPrescriptions } from "./benchmark_test_00145";
+import notifyFulfillmentsRouter from "./benchmark_test_00146";
+import { tallyQuotes } from "./benchmark_test_00147";
+import { prioritizeDeliveries } from "./benchmark_test_00149";
+import unlockGrantsRouter from "./benchmark_test_00150";
+import listPortfolios from "./benchmark_test_00151";
+import summarizeCollectionsRouter from "./benchmark_test_00152";
+import * as rescheduleTrainingsModule from "./benchmark_test_00154";
+import * as submitWarrantiesModule from "./benchmark_test_00155";
+import * as closeUnitsModule from "./benchmark_test_00156";
+import { notifyVehicles } from "./benchmark_test_00157";
+import { rankRegistrations } from "./benchmark_test_00159";
+import * as holdTeamsModule from "./benchmark_test_00160";
+import * as reassignTasksModule from "./benchmark_test_00161";
+import { settleBadges } from "./benchmark_test_00162";
+import * as confirmReviewsModule from "./benchmark_test_00163";
+import * as restoreClaimsModule from "./benchmark_test_00164";
+import { duplicateClaims } from "./benchmark_test_00165";
+import { activateReviews } from "./benchmark_test_00166";
+import * as updateMenusModule from "./benchmark_test_00167";
+import * as approveBookingsModule from "./benchmark_test_00168";
+import confirmDepositsRouter from "./benchmark_test_00169";
+import holdTermsRouter from "./benchmark_test_00170";
+import { resumeUnits } from "./benchmark_test_00171";
+import * as extendTeamsModule from "./benchmark_test_00172";
+import resumeRewardsRouter from "./benchmark_test_00173";
+import * as restoreAllocationsModule from "./benchmark_test_00174";
+import { reconcileJobs, storeReconcileJobs } from "./benchmark_test_00175";
+import * as notifyShipmentsModule from "./benchmark_test_00176";
+import * as archivePickupsModule from "./benchmark_test_00177";
+import { rescheduleBadges } from "./benchmark_test_00178";
+import * as rescheduleVendorsModule from "./benchmark_test_00179";
+import * as restoreRewardsModule from "./benchmark_test_00181";
+import trackBookingsRouter from "./benchmark_test_00183";
+import * as batchTransfersModule from "./benchmark_test_00184";
+import { rescheduleAccounts } from "./benchmark_test_00185";
+import submitRegistrationsRouter from "./benchmark_test_00186";
+import settleMilestonesRouter from "./benchmark_test_00188";
+import * as prioritizeBadgesModule from "./benchmark_test_00189";
+import * as mergeListingsModule from "./benchmark_test_00190";
+import duplicateReservationsRouter from "./benchmark_test_00192";
+import { reassignVendors } from "./benchmark_test_00193";
+import * as lockPositionsModule from "./benchmark_test_00194";
+import detailForecastsRouter from "./benchmark_test_00195";
+import reassignDispatchesRouter from "./benchmark_test_00196";
+import createAppointmentsRouter from "./benchmark_test_00198";
+import * as createPurchasesModule from "./benchmark_test_00199";
+import * as reserveDiscountsModule from "./benchmark_test_00201";
+import { reconcileAddresses, storeReconcileAddresses } from "./benchmark_test_00203";
+import { notifyBids } from "./benchmark_test_00205";
+import * as batchFulfillmentsModule from "./benchmark_test_00206";
+import * as estimateRatingsModule from "./benchmark_test_00208";
+import * as pinProductsModule from "./benchmark_test_00209";
+import * as estimatePaymentsModule from "./benchmark_test_00210";
+import trackCreditsRouter from "./benchmark_test_00211";
+import activateCategoriesRouter from "./benchmark_test_00212";
+import { approveWishlists } from "./benchmark_test_00214";
+import { assignFleets } from "./benchmark_test_00215";
+import * as prioritizeVendorsModule from "./benchmark_test_00216";
+import * as approveReservationsModule from "./benchmark_test_00217";
+import { priceRefunds } from "./benchmark_test_00218";
+import submitVendorsRouter from "./benchmark_test_00219";
+import * as showBudgetsModule from "./benchmark_test_00220";
+import assignEstimatesRouter from "./benchmark_test_00221";
+import * as confirmForecastsModule from "./benchmark_test_00222";
+import summarizeAgreementsRouter from "./benchmark_test_00223";
+import * as activatePositionsModule from "./benchmark_test_00225";
+import * as rescheduleCategoriesModule from "./benchmark_test_00226";
+import * as transferAgreementsModule from "./benchmark_test_00227";
+import rateDeliveries from "./benchmark_test_00228";
+import reassignShipmentsRouter from "./benchmark_test_00229";
+import showLocationsRouter from "./benchmark_test_00230";
+import * as tallyProductsModule from "./benchmark_test_00231";
+import * as reviewRewardsModule from "./benchmark_test_00232";
+import * as createInspectionsModule from "./benchmark_test_00233";
+import * as transferProposalsModule from "./benchmark_test_00234";
+import reconcileSeasonsRouter from "./benchmark_test_00236";
+import * as prioritizeCarriersModule from "./benchmark_test_00237";
+import { rankWarehouses } from "./benchmark_test_00238";
+import { submitStores } from "./benchmark_test_00239";
+import closeTours from "./benchmark_test_00240";
+import { tallyUnits } from "./benchmark_test_00241";
+import * as showWishlistsModule from "./benchmark_test_00242";
+import notifyQuotesRouter from "./benchmark_test_00243";
+import * as ratePlansModule from "./benchmark_test_00244";
+import updateExpenses from "./benchmark_test_00245";
+import priceAssetsRouter from "./benchmark_test_00246";
+import showOrdersRouter from "./benchmark_test_00247";
+import { reconcileDonations } from "./benchmark_test_00248";
+import * as estimateRentalsModule from "./benchmark_test_00249";
+import lockInspectionsRouter from "./benchmark_test_00250";
+import assignDeliveries from "./benchmark_test_00251";
+import * as suspendWishlistsModule from "./benchmark_test_00252";
+import * as assignVouchersModule from "./benchmark_test_00253";
+import * as resumeInvoicesModule from "./benchmark_test_00254";
+import * as showLeadsModule from "./benchmark_test_00255";
+import archiveEstimates from "./benchmark_test_00256";
+import * as suspendEstimatesModule from "./benchmark_test_00257";
+import detailLots from "./benchmark_test_00258";
+import rankVendorsRouter from "./benchmark_test_00259";
+import resumePrescriptionsRouter from "./benchmark_test_00260";
+import estimateClinics from "./benchmark_test_00261";
+import * as confirmContactsModule from "./benchmark_test_00263";
+import * as batchContactsModule from "./benchmark_test_00265";
+import archiveDiscounts from "./benchmark_test_00267";
+import { resumeListings } from "./benchmark_test_00268";
+import lockVisits from "./benchmark_test_00270";
+import { unlockCollections } from "./benchmark_test_00271";
+import priceCollections from "./benchmark_test_00272";
+import lockTenantsRouter from "./benchmark_test_00273";
+import reserveRatings from "./benchmark_test_00274";
+import * as priceAccountsModule from "./benchmark_test_00275";
+import extendRatings from "./benchmark_test_00276";
+import * as extendUnitsModule from "./benchmark_test_00277";
+import tallyBadgesRouter from "./benchmark_test_00278";
+import splitCustomers from "./benchmark_test_00279";
+import * as resumeEstimatesModule from "./benchmark_test_00280";
+import prioritizeShifts from "./benchmark_test_00281";
+import batchPledges from "./benchmark_test_00282";
+import { unlockFulfillments } from "./benchmark_test_00284";
+import transferCampaigns from "./benchmark_test_00285";
+import { assignCoupons } from "./benchmark_test_00286";
+import { createOrders } from "./benchmark_test_00287";
+import * as closeCartsModule from "./benchmark_test_00288";
+import * as listEnrollmentsModule from "./benchmark_test_00289";
+import { reassignProjects } from "./benchmark_test_00290";
+import * as listShipmentsModule from "./benchmark_test_00291";
+import submitEventsRouter from "./benchmark_test_00292";
+import reserveReservations from "./benchmark_test_00293";
+import unlockTenants from "./benchmark_test_00294";
+import { lockVouchers } from "./benchmark_test_00295";
+import * as listDriversModule from "./benchmark_test_00297";
+import approveTasks, { storeApproveTasks } from "./benchmark_test_00298";
+import closePrescriptionsRouter from "./benchmark_test_00299";
+import * as pauseProductsModule from "./benchmark_test_00300";
+import archiveContactsRouter from "./benchmark_test_00301";
+import archiveReturns from "./benchmark_test_00302";
+import { createFacilities } from "./benchmark_test_00303";
+import * as submitLeadsModule from "./benchmark_test_00304";
+import { showPortfolios } from "./benchmark_test_00306";
+import pricePlans from "./benchmark_test_00307";
+import reassignAssetsRouter from "./benchmark_test_00309";
+import suspendMilestonesRouter from "./benchmark_test_00310";
+import summarizeShifts from "./benchmark_test_00311";
+import planPaymentsRouter from "./benchmark_test_00312";
+import { rateProposals } from "./benchmark_test_00313";
+import * as trackArticlesModule from "./benchmark_test_00315";
+import * as batchShiftsModule from "./benchmark_test_00316";
+import * as reviewShipmentsModule from "./benchmark_test_00318";
+import reassignGuestsRouter from "./benchmark_test_00320";
+import * as estimateProductsModule from "./benchmark_test_00321";
+import rateLocationsRouter from "./benchmark_test_00322";
+import assignCampaignsRouter from "./benchmark_test_00324";
+import reassignEvents from "./benchmark_test_00325";
+import createBatchesRouter from "./benchmark_test_00326";
+import * as suspendCreditsModule from "./benchmark_test_00327";
+import extendLotsRouter from "./benchmark_test_00328";
+import reconcileInvoices from "./benchmark_test_00330";
+import assignAppointmentsRouter from "./benchmark_test_00331";
+import createCarriers from "./benchmark_test_00332";
+import assignShipments from "./benchmark_test_00335";
+import finalizeSubscriptions from "./benchmark_test_00336";
+import showVouchersRouter from "./benchmark_test_00337";
+import { unlockPatients } from "./benchmark_test_00338";
+import * as suspendPledgesModule from "./benchmark_test_00339";
+import { restorePositions } from "./benchmark_test_00340";
+import activateGuestsRouter from "./benchmark_test_00341";
+import * as assignShiftsModule from "./benchmark_test_00342";
+import createPackages from "./benchmark_test_00343";
+import listMenusRouter from "./benchmark_test_00346";
+import { batchMilestones } from "./benchmark_test_00347";
+import * as duplicateProgramsModule from "./benchmark_test_00349";
+import notifyEnrollmentsRouter from "./benchmark_test_00350";
+import * as showCollectionsModule from "./benchmark_test_00352";
+import { notifyGuests } from "./benchmark_test_00353";
+import { duplicateSegments, storeDuplicateSegments } from "./benchmark_test_00354";
+import finalizeExpenses from "./benchmark_test_00355";
+import reviewDriversRouter from "./benchmark_test_00357";
+import * as cancelTrainingsModule from "./benchmark_test_00359";
+import transferStores from "./benchmark_test_00360";
+import * as reassignSuppliersModule from "./benchmark_test_00362";
+import rescheduleRentalsRouter from "./benchmark_test_00363";
+import updateVenuesRouter from "./benchmark_test_00364";
+import { extendAssets } from "./benchmark_test_00365";
+import approveCredits from "./benchmark_test_00366";
+import splitCoursesRouter from "./benchmark_test_00367";
+import rankCampaigns from "./benchmark_test_00368";
+import approveLessons from "./benchmark_test_00369";
+import { rateTours } from "./benchmark_test_00371";
+import listDispatchesRouter from "./benchmark_test_00372";
+import splitWarranties from "./benchmark_test_00373";
+import notifyCarriersRouter from "./benchmark_test_00375";
+import * as rescheduleFleetsModule from "./benchmark_test_00378";
+import * as unlockAgreementsModule from "./benchmark_test_00380";
+import * as pinSuppliersModule from "./benchmark_test_00381";
+import batchPlans from "./benchmark_test_00382";
+import summarizeVouchersRouter from "./benchmark_test_00383";
+import approveEnrollments from "./benchmark_test_00384";
+import publishQuotes from "./benchmark_test_00385";
+import restoreWorkorders from "./benchmark_test_00387";
+import reserveRefundsRouter from "./benchmark_test_00388";
+import showVisitsRouter from "./benchmark_test_00391";
+import { reconcileParcels } from "./benchmark_test_00392";
+import closeRewards from "./benchmark_test_00393";
+import { finalizeProposals } from "./benchmark_test_00394";
+import tallySubscriptions from "./benchmark_test_00395";
+import rateSuppliersRouter from "./benchmark_test_00396";
+import * as archiveContractsModule from "./benchmark_test_00397";
+import * as rateFulfillmentsModule from "./benchmark_test_00398";
+import * as cancelWarrantiesModule from "./benchmark_test_00404";
+import priceKits from "./benchmark_test_00405";
+import * as restorePatientsModule from "./benchmark_test_00406";
+import confirmRegistrationsRouter from "./benchmark_test_00408";
+import * as submitOrdersModule from "./benchmark_test_00409";
+import planEvents from "./benchmark_test_00410";
+import * as finalizeAddressesModule from "./benchmark_test_00411";
+import * as pauseDepartmentsModule from "./benchmark_test_00412";
+import * as splitFulfillmentsModule from "./benchmark_test_00413";
+import * as rateClaimsModule from "./benchmark_test_00414";
+import cancelArticlesRouter from "./benchmark_test_00415";
+import batchInvoicesRouter from "./benchmark_test_00418";
+import prioritizeSurveys, { storePrioritizeSurveys } from "./benchmark_test_00419";
+import showJobs from "./benchmark_test_00422";
+import duplicateProjectsRouter from "./benchmark_test_00423";
+import detailExpenses from "./benchmark_test_00424";
+import listTenantsRouter from "./benchmark_test_00425";
+import * as reopenCategoriesModule from "./benchmark_test_00426";
+import * as batchKitsModule from "./benchmark_test_00427";
+import * as settleAssetsModule from "./benchmark_test_00428";
+import * as rateBookingsModule from "./benchmark_test_00429";
+import confirmPromotions from "./benchmark_test_00431";
+import pauseAllocations from "./benchmark_test_00432";
+import activateCollections from "./benchmark_test_00435";
+import * as rescheduleAllocationsModule from "./benchmark_test_00437";
+import duplicateVendorsRouter from "./benchmark_test_00439";
+import * as archiveSuppliersModule from "./benchmark_test_00441";
+import createDiscountsRouter from "./benchmark_test_00442";
+import notifyVendorsRouter from "./benchmark_test_00444";
+import splitPricesRouter from "./benchmark_test_00445";
+import updateFacilities from "./benchmark_test_00446";
+import * as createPaymentsModule from "./benchmark_test_00448";
+import * as mergeDepartmentsModule from "./benchmark_test_00451";
+import rescheduleDispatches from "./benchmark_test_00452";
+import * as reviewRegistrationsModule from "./benchmark_test_00453";
+import pinAccounts from "./benchmark_test_00454";
+import { pauseKits, storePauseKits } from "./benchmark_test_00456";
+import detailTimesheets from "./benchmark_test_00457";
+import * as batchRentalsModule from "./benchmark_test_00458";
+import listFleets from "./benchmark_test_00459";
+import activatePlans from "./benchmark_test_00460";
+import * as activateShipmentsModule from "./benchmark_test_00461";
+import resumePortfolios from "./benchmark_test_00464";
+import reopenCampaigns from "./benchmark_test_00465";
+import * as lockMenusModule from "./benchmark_test_00467";
+import { reassignMemberships } from "./benchmark_test_00470";
+import notifyWarranties from "./benchmark_test_00471";
+import { tallyPrograms } from "./benchmark_test_00472";
+import splitDiscounts from "./benchmark_test_00473";
+import trackDonations from "./benchmark_test_00474";
+import reassignInstallmentsRouter from "./benchmark_test_00475";
+import * as mergeShiftsModule from "./benchmark_test_00476";
+import { settleMenus } from "./benchmark_test_00477";
+import createSubscriptions from "./benchmark_test_00478";
+import trackPrograms from "./benchmark_test_00479";
+import mergeRefunds from "./benchmark_test_00480";
+import suspendVehicles from "./benchmark_test_00481";
+import { planLeases } from "./benchmark_test_00482";
+import * as unlockSurveysModule from "./benchmark_test_00483";
+import * as reconcileCartsModule from "./benchmark_test_00484";
+import scheduleTrips from "./benchmark_test_00485";
+import notifyTimesheetsRouter from "./benchmark_test_00487";
+import extendBudgets, { storeExtendBudgets } from "./benchmark_test_00488";
+import * as rankSuppliersModule from "./benchmark_test_00489";
+import scheduleCreditsRouter from "./benchmark_test_00490";
+import resumeRefunds from "./benchmark_test_00492";
+import rankBookings from "./benchmark_test_00493";
+import rateMenusRouter from "./benchmark_test_00494";
+import pauseBudgetsRouter from "./benchmark_test_00495";
+import priceDonationsRouter from "./benchmark_test_00496";
+import reconcileTrips from "./benchmark_test_00497";
+import * as submitLoansModule from "./benchmark_test_00498";
+import activatePickupsRouter from "./benchmark_test_00499";
+import * as mergeLeadsModule from "./benchmark_test_00500";
+import { approveClinics } from "./benchmark_test_00501";
+import activateDiscountsRouter from "./benchmark_test_00505";
+import batchBatches from "./benchmark_test_00506";
+import submitProgramsRouter from "./benchmark_test_00507";
+import approveKits from "./benchmark_test_00509";
+import * as reassignFulfillmentsModule from "./benchmark_test_00513";
+import { scheduleTrainings } from "./benchmark_test_00514";
+import * as closeRostersModule from "./benchmark_test_00516";
+import restoreMenusRouter from "./benchmark_test_00517";
+import finalizePayoutsRouter from "./benchmark_test_00518";
+import activatePrescriptions from "./benchmark_test_00519";
+import mergeForecasts from "./benchmark_test_00520";
+import { reserveBalances } from "./benchmark_test_00521";
+import * as createDriversModule from "./benchmark_test_00522";
+import finalizeFleets from "./benchmark_test_00523";
+import rankPickups from "./benchmark_test_00524";
+import priceVenues from "./benchmark_test_00528";
+import rankStoresRouter from "./benchmark_test_00529";
+import notifyTrainings from "./benchmark_test_00531";
+import * as planSuppliersModule from "./benchmark_test_00532";
+import * as listMilestonesModule from "./benchmark_test_00533";
+import * as batchLotsModule from "./benchmark_test_00534";
+import * as suspendFleetsModule from "./benchmark_test_00535";
+import prioritizePackagesRouter from "./benchmark_test_00537";
+import prioritizeTicketsRouter from "./benchmark_test_00539";
+import notifyListings from "./benchmark_test_00540";
+import { tallyRentals } from "./benchmark_test_00541";
+import unlockLots from "./benchmark_test_00542";
+import confirmReturns from "./benchmark_test_00543";
+import detailVehiclesRouter from "./benchmark_test_00544";
+import closeAccounts from "./benchmark_test_00546";
+import * as pinChannelsModule from "./benchmark_test_00547";
+import pinEventsRouter from "./benchmark_test_00548";
+import trackWorkorders from "./benchmark_test_00551";
+import * as duplicateSuppliersModule from "./benchmark_test_00552";
+import createVehicles from "./benchmark_test_00554";
+import lockProjects from "./benchmark_test_00556";
+import mergeCategories from "./benchmark_test_00557";
+import { rateTeams } from "./benchmark_test_00558";
+import pauseMemberships from "./benchmark_test_00561";
+import cancelInvoices from "./benchmark_test_00563";
+import * as estimateFleetsModule from "./benchmark_test_00565";
+import * as scheduleProjectsModule from "./benchmark_test_00566";
+import holdWarehouses from "./benchmark_test_00567";
+import reassignBalancesRouter from "./benchmark_test_00568";
+import { createSeasons } from "./benchmark_test_00571";
+import * as detailTransfersModule from "./benchmark_test_00572";
+import extendShifts from "./benchmark_test_00573";
+import restoreBudgetsRouter from "./benchmark_test_00574";
+import * as detailRentalsModule from "./benchmark_test_00577";
+import activateLeases from "./benchmark_test_00578";
+import holdProjects from "./benchmark_test_00580";
+import { suspendTeams } from "./benchmark_test_00581";
+import rescheduleDepartments from "./benchmark_test_00582";
+import batchPricesRouter from "./benchmark_test_00583";
+import tallyTrainingsRouter from "./benchmark_test_00584";
+import cancelRefundsRouter from "./benchmark_test_00585";
+import transferEnrollments from "./benchmark_test_00586";
+import splitTransfers from "./benchmark_test_00587";
+import * as activateBookingsModule from "./benchmark_test_00588";
+import unlockCarriersRouter from "./benchmark_test_00590";
+import unlockLeadsRouter from "./benchmark_test_00591";
+import restoreKits from "./benchmark_test_00592";
+import * as activateTicketsModule from "./benchmark_test_00593";
+import notifyForecasts from "./benchmark_test_00594";
+import rankClinicsRouter from "./benchmark_test_00595";
+import approveInstallments from "./benchmark_test_00597";
+import * as detailClinicsModule from "./benchmark_test_00598";
+import mergeCampaigns from "./benchmark_test_00599";
+import { holdQuotes } from "./benchmark_test_00600";
+import * as reassignVenuesModule from "./benchmark_test_00601";
+import * as tallyArticlesModule from "./benchmark_test_00603";
+import resumeVouchersRouter from "./benchmark_test_00604";
+import * as cancelReviewsModule from "./benchmark_test_00605";
+import planShipments from "./benchmark_test_00609";
+import { reserveDrivers } from "./benchmark_test_00612";
+import * as extendReservationsModule from "./benchmark_test_00613";
+import * as confirmContractsModule from "./benchmark_test_00614";
+import * as rateExpensesModule from "./benchmark_test_00615";
+import { showCategories } from "./benchmark_test_00616";
+import updateEnrollments from "./benchmark_test_00617";
+import * as publishReservationsModule from "./benchmark_test_00618";
+import prioritizePromotions from "./benchmark_test_00620";
+import rankAppointments from "./benchmark_test_00621";
+import cancelToursRouter from "./benchmark_test_00622";
+import { unlockCourses } from "./benchmark_test_00623";
+import * as cancelPositionsModule from "./benchmark_test_00624";
+import lockCampaigns from "./benchmark_test_00626";
+import notifyContracts from "./benchmark_test_00627";
+import * as planTicketsModule from "./benchmark_test_00628";
+import * as mergeEstimatesModule from "./benchmark_test_00631";
+import { reservePledges } from "./benchmark_test_00632";
+import { reserveContracts } from "./benchmark_test_00633";
+import prioritizeChannels from "./benchmark_test_00634";
+import assignReturns from "./benchmark_test_00635";
+import assignSegments from "./benchmark_test_00636";
+import * as pinLeadsModule from "./benchmark_test_00637";
+import * as closeCampaignsModule from "./benchmark_test_00639";
+import reassignAgreements from "./benchmark_test_00640";
+import approveBadgesRouter from "./benchmark_test_00642";
+import * as pinRentalsModule from "./benchmark_test_00643";
+import * as assignEnrollmentsModule from "./benchmark_test_00644";
+import reconcileRentals from "./benchmark_test_00645";
+import showGrantsRouter from "./benchmark_test_00646";
+import notifyAppointmentsRouter from "./benchmark_test_00647";
+import reserveCollections from "./benchmark_test_00648";
+import transferRegistrations from "./benchmark_test_00649";
+import { reopenFacilities } from "./benchmark_test_00650";
+import listBalances from "./benchmark_test_00651";
+import * as submitTenantsModule from "./benchmark_test_00652";
+import reserveWarehousesRouter from "./benchmark_test_00653";
+import approveAddresses from "./benchmark_test_00656";
+import detailBalancesRouter from "./benchmark_test_00657";
+import listDepartmentsRouter from "./benchmark_test_00658";
+import * as activateWarrantiesModule from "./benchmark_test_00659";
+import splitDeliveries from "./benchmark_test_00661";
+import * as unlockArticlesModule from "./benchmark_test_00664";
+import activateAgreements from "./benchmark_test_00666";
+import { lockContacts } from "./benchmark_test_00667";
+import lockPayouts from "./benchmark_test_00670";
+import approveBalances from "./benchmark_test_00671";
+import rescheduleChannels from "./benchmark_test_00672";
+import notifyWishlistsRouter from "./benchmark_test_00673";
+import summarizeBenefits from "./benchmark_test_00675";
+import reviewReviews from "./benchmark_test_00676";
+import * as assignClinicsModule from "./benchmark_test_00678";
+import * as lockSurveysModule from "./benchmark_test_00680";
+import { planDrivers } from "./benchmark_test_00681";
+import * as pinJobsModule from "./benchmark_test_00682";
+import updateSeasons from "./benchmark_test_00683";
+import reserveVisitsRouter from "./benchmark_test_00686";
+import { submitGuests } from "./benchmark_test_00688";
+import * as resumeBranchesModule from "./benchmark_test_00689";
+import closePlans from "./benchmark_test_00690";
+import settlePlans from "./benchmark_test_00694";
+import * as detailWarehousesModule from "./benchmark_test_00696";
+import ratePositions from "./benchmark_test_00697";
+import splitChannels from "./benchmark_test_00698";
+import { pinTickets } from "./benchmark_test_00699";
+import publishPatients from "./benchmark_test_00700";
+import updateProjects from "./benchmark_test_00701";
+import lockVendors from "./benchmark_test_00702";
+import * as reconcileContractsModule from "./benchmark_test_00703";
+import pauseAddressesRouter from "./benchmark_test_00706";
+import reserveBadges from "./benchmark_test_00708";
+import rankTransfers from "./benchmark_test_00710";
+import duplicateEvents from "./benchmark_test_00711";
+import detailMilestones from "./benchmark_test_00712";
+import transferCategories from "./benchmark_test_00713";
+import { tallyBudgets } from "./benchmark_test_00714";
+import closeQuotes from "./benchmark_test_00715";
+import updateDeliveries from "./benchmark_test_00716";
+import settleVehicles from "./benchmark_test_00717";
+import settleKits from "./benchmark_test_00721";
+import { assignDepartments } from "./benchmark_test_00723";
+import settleRosters from "./benchmark_test_00724";
+import listPurchases from "./benchmark_test_00725";
+import { summarizeRewards } from "./benchmark_test_00726";
+import cancelCoupons from "./benchmark_test_00727";
+import { estimateSuppliers } from "./benchmark_test_00729";
+import reviewRefunds from "./benchmark_test_00730";
+import priceTimesheets, { storePriceTimesheets } from "./benchmark_test_00731";
+import reviewGuestsRouter from "./benchmark_test_00732";
+import { planKits } from "./benchmark_test_00733";
+import reconcileContactsRouter from "./benchmark_test_00735";
+import unlockEnrollments from "./benchmark_test_00736";
+import { unlockChannels } from "./benchmark_test_00737";
+import pinVehicles from "./benchmark_test_00739";
+import summarizeAllocations from "./benchmark_test_00743";
+import rateBatchesRouter from "./benchmark_test_00744";
+import restoreWarehouses from "./benchmark_test_00745";
+import trackBranches from "./benchmark_test_00747";
+import * as createWishlistsModule from "./benchmark_test_00749";
+import { finalizeDonations, storeFinalizeDonations } from "./benchmark_test_00750";
+import archiveTours from "./benchmark_test_00751";
+import reconcileVendors from "./benchmark_test_00752";
+import planExpenses from "./benchmark_test_00754";
+import * as activateToursModule from "./benchmark_test_00755";
+import reopenFulfillmentsRouter from "./benchmark_test_00757";
+import resumeGrants from "./benchmark_test_00758";
+import * as reconcileWarrantiesModule from "./benchmark_test_00759";
+import reservePositions from "./benchmark_test_00762";
+import * as mergeCouponsModule from "./benchmark_test_00763";
+import * as mergeUnitsModule from "./benchmark_test_00764";
+import transferAllocations from "./benchmark_test_00765";
+import notifyLoans from "./benchmark_test_00766";
+import trackCarriers from "./benchmark_test_00767";
+import approveTimesheetsRouter from "./benchmark_test_00768";
+import rankLessons from "./benchmark_test_00769";
+import { tallyRefunds } from "./benchmark_test_00770";
+import lockPledges from "./benchmark_test_00771";
+import { rateDepartments } from "./benchmark_test_00773";
+import reassignQuotes from "./benchmark_test_00774";
+import tallyAllocationsRouter from "./benchmark_test_00776";
+import * as showPaymentsModule from "./benchmark_test_00777";
+import notifyPledges from "./benchmark_test_00779";
+import * as prioritizeSeasonsModule from "./benchmark_test_00780";
+import assignFulfillments from "./benchmark_test_00781";
+import lockLeases from "./benchmark_test_00782";
 import router_1 from "./router_1";
 import router_2 from "./router_2";
 import router_3 from "./router_3";
@@ -276,273 +600,624 @@ const securityHeaders = (req: Request, res: Response, next: NextFunction): void 
   next();
 };
 router.use(securityHeaders);
-router.post("/BenchmarkTest00001", BenchmarkTest00001);
-router.post("/BenchmarkTest00006", benchmark_test_00006.BenchmarkTest00006);
-router.post("/BenchmarkTest00007", BenchmarkTest00007);
-router.post("/BenchmarkTest00011", benchmark_test_00011.BenchmarkTest00011);
-router.post("/BenchmarkTest00013", BenchmarkTest00013);
-router.post("/BenchmarkTest00014", benchmark_test_00014.BenchmarkTest00014);
-router.post("/BenchmarkTest00016", benchmark_test_00016.BenchmarkTest00016);
-router.post("/BenchmarkTest00020", benchmark_test_00020.BenchmarkTest00020);
-router.post("/BenchmarkTest00025", BenchmarkTest00025);
-router.post("/BenchmarkTest00027", benchmark_test_00027.BenchmarkTest00027);
-router.post("/BenchmarkTest00033", BenchmarkTest00033);
-router.post("/BenchmarkTest00036", benchmark_test_00036.BenchmarkTest00036);
-router.post("/BenchmarkTest00039", benchmark_test_00039.BenchmarkTest00039);
-router.post("/BenchmarkTest00041", BenchmarkTest00041);
-router.post("/BenchmarkTest00046", BenchmarkTest00046);
-router.post("/BenchmarkTest00047", benchmark_test_00047.BenchmarkTest00047);
-router.post("/BenchmarkTest00050", benchmark_test_00050.BenchmarkTest00050);
-router.post("/BenchmarkTest00051", benchmark_test_00051.BenchmarkTest00051);
-router.post("/BenchmarkTest00052", BenchmarkTest00052);
-router.post("/BenchmarkTest00055", BenchmarkTest00055);
-router.post("/BenchmarkTest00057", benchmark_test_00057.BenchmarkTest00057);
-router.post("/BenchmarkTest00059", BenchmarkTest00059);
-router.post("/BenchmarkTest00060", BenchmarkTest00060);
-router.post("/BenchmarkTest00061", BenchmarkTest00061);
-router.post("/BenchmarkTest00063/:id", BenchmarkTest00063);
-router.post("/BenchmarkTest00064", benchmark_test_00064.BenchmarkTest00064);
-router.post("/BenchmarkTest00065", BenchmarkTest00065);
-router.post("/BenchmarkTest00066", BenchmarkTest00066);
-router.post("/BenchmarkTest00067/:id", benchmark_test_00067.BenchmarkTest00067);
-router.post("/BenchmarkTest00070", benchmark_test_00070.BenchmarkTest00070);
-router.post("/BenchmarkTest00072", benchmark_test_00072.BenchmarkTest00072);
-router.post("/BenchmarkTest00075/:id", benchmark_test_00075.BenchmarkTest00075);
-router.post("/BenchmarkTest00076", BenchmarkTest00076);
-router.post("/BenchmarkTest00079", benchmark_test_00079.BenchmarkTest00079);
-router.post("/BenchmarkTest00082", benchmark_test_00082.BenchmarkTest00082);
-router.post("/BenchmarkTest00088/:id", BenchmarkTest00088);
-router.post("/BenchmarkTest00089", benchmark_test_00089.BenchmarkTest00089);
-router.post("/BenchmarkTest00091", BenchmarkTest00091);
-router.post("/BenchmarkTest00094", benchmark_test_00094.BenchmarkTest00094);
-router.post("/BenchmarkTest00098", BenchmarkTest00098);
-router.post("/BenchmarkTest00100", BenchmarkTest00100);
-router.post("/BenchmarkTest00101", benchmark_test_00101.BenchmarkTest00101);
-router.post("/BenchmarkTest00102", benchmark_test_00102.BenchmarkTest00102);
-router.post("/BenchmarkTest00103", BenchmarkTest00103);
-router.post("/BenchmarkTest00104", BenchmarkTest00104);
-router.post("/BenchmarkTest00105", BenchmarkTest00105);
-router.post("/BenchmarkTest00106", benchmark_test_00106.BenchmarkTest00106);
-router.post("/BenchmarkTest00107", BenchmarkTest00107);
-router.post("/BenchmarkTest00112", BenchmarkTest00112);
-router.post("/BenchmarkTest00113", benchmark_test_00113.BenchmarkTest00113);
-router.post("/BenchmarkTest00115", benchmark_test_00115.BenchmarkTest00115);
-router.post("/BenchmarkTest00116", BenchmarkTest00116);
-router.post("/BenchmarkTest00117", benchmark_test_00117.BenchmarkTest00117);
-router.post("/BenchmarkTest00118", BenchmarkTest00118);
-router.post("/BenchmarkTest00119", BenchmarkTest00119);
-router.post("/BenchmarkTest00120", BenchmarkTest00120);
-router.post("/BenchmarkTest00123", benchmark_test_00123.BenchmarkTest00123);
-router.post("/BenchmarkTest00124", benchmark_test_00124.BenchmarkTest00124);
-router.post("/BenchmarkTest00125", BenchmarkTest00125);
-router.post("/BenchmarkTest00128", BenchmarkTest00128);
-router.post("/BenchmarkTest00129", BenchmarkTest00129);
-router.post("/BenchmarkTest00130", BenchmarkTest00130);
-router.post("/BenchmarkTest00137", BenchmarkTest00137);
-router.post("/BenchmarkTest00138", BenchmarkTest00138);
-router.post("/BenchmarkTest00139", benchmark_test_00139.BenchmarkTest00139);
-router.post("/BenchmarkTest00141", BenchmarkTest00141);
-router.post("/BenchmarkTest00142", BenchmarkTest00142);
-router.post("/BenchmarkTest00143", BenchmarkTest00143);
-router.post("/BenchmarkTest00144", benchmark_test_00144.BenchmarkTest00144);
-router.post("/BenchmarkTest00145", benchmark_test_00145.BenchmarkTest00145);
-router.post("/BenchmarkTest00146", BenchmarkTest00146);
-router.post("/BenchmarkTest00150", benchmark_test_00150.BenchmarkTest00150);
-router.post("/BenchmarkTest00151", BenchmarkTest00151);
-router.post("/BenchmarkTest00153/:id", benchmark_test_00153.BenchmarkTest00153);
-router.post("/BenchmarkTest00154", BenchmarkTest00154);
-router.post("/BenchmarkTest00155", BenchmarkTest00155);
-router.post("/BenchmarkTest00156", benchmark_test_00156.BenchmarkTest00156);
-router.post("/BenchmarkTest00161", benchmark_test_00161.BenchmarkTest00161);
-router.post("/BenchmarkTest00162", benchmark_test_00162.BenchmarkTest00162);
-router.post("/BenchmarkTest00164", benchmark_test_00164.BenchmarkTest00164);
-router.post("/BenchmarkTest00165", benchmark_test_00165.BenchmarkTest00165);
-router.post("/BenchmarkTest00167", benchmark_test_00167.BenchmarkTest00167);
-router.post("/BenchmarkTest00171", BenchmarkTest00171);
-router.post("/BenchmarkTest00172", BenchmarkTest00172);
-router.post("/BenchmarkTest00174", benchmark_test_00174.BenchmarkTest00174);
-router.post("/BenchmarkTest00178", BenchmarkTest00178);
-router.post("/BenchmarkTest00179", BenchmarkTest00179);
-router.post("/BenchmarkTest00180", benchmark_test_00180.BenchmarkTest00180);
-router.post("/BenchmarkTest00181", BenchmarkTest00181);
-router.post("/BenchmarkTest00183", benchmark_test_00183.BenchmarkTest00183);
-router.post("/BenchmarkTest00187", benchmark_test_00187.BenchmarkTest00187);
-router.post("/BenchmarkTest00188/:id", BenchmarkTest00188);
-router.post("/BenchmarkTest00190", BenchmarkTest00190);
-router.post("/BenchmarkTest00192", BenchmarkTest00192);
-router.post("/BenchmarkTest00193", benchmark_test_00193.BenchmarkTest00193);
-router.post("/BenchmarkTest00194", benchmark_test_00194.BenchmarkTest00194);
-router.post("/BenchmarkTest00195", benchmark_test_00195.BenchmarkTest00195);
-router.post("/BenchmarkTest00197", BenchmarkTest00197);
-router.post("/BenchmarkTest00199", benchmark_test_00199.BenchmarkTest00199);
-router.post("/BenchmarkTest00200", benchmark_test_00200.BenchmarkTest00200);
-router.post("/BenchmarkTest00204", benchmark_test_00204.BenchmarkTest00204);
-router.post("/BenchmarkTest00205", BenchmarkTest00205);
-router.post("/BenchmarkTest00207", benchmark_test_00207.BenchmarkTest00207);
-router.post("/BenchmarkTest00209", BenchmarkTest00209);
-router.post("/BenchmarkTest00212", benchmark_test_00212.BenchmarkTest00212);
-router.post("/BenchmarkTest00213", benchmark_test_00213.BenchmarkTest00213);
-router.post("/BenchmarkTest00219", benchmark_test_00219.BenchmarkTest00219);
-router.post("/BenchmarkTest00226", BenchmarkTest00226);
-router.post("/BenchmarkTest00229", BenchmarkTest00229);
-router.post("/BenchmarkTest00230", benchmark_test_00230.BenchmarkTest00230);
-router.post("/BenchmarkTest00232", benchmark_test_00232.BenchmarkTest00232);
-router.post("/BenchmarkTest00233", BenchmarkTest00233);
-router.post("/BenchmarkTest00234", BenchmarkTest00234);
-router.post("/BenchmarkTest00235", BenchmarkTest00235);
-router.post("/BenchmarkTest00237", BenchmarkTest00237);
-router.post("/BenchmarkTest00238", benchmark_test_00238.BenchmarkTest00238);
-router.post("/BenchmarkTest00239", BenchmarkTest00239);
-router.post("/BenchmarkTest00240", benchmark_test_00240.BenchmarkTest00240);
-router.post("/BenchmarkTest00244", benchmark_test_00244.BenchmarkTest00244);
-router.post("/BenchmarkTest00245", benchmark_test_00245.BenchmarkTest00245);
-router.post("/BenchmarkTest00249", benchmark_test_00249.BenchmarkTest00249);
-router.post("/BenchmarkTest00251", BenchmarkTest00251);
-router.post("/BenchmarkTest00253", benchmark_test_00253.BenchmarkTest00253);
-router.post("/BenchmarkTest00257", BenchmarkTest00257);
-router.post("/BenchmarkTest00258", benchmark_test_00258.BenchmarkTest00258);
-router.post("/BenchmarkTest00259/:id", BenchmarkTest00259);
-router.post("/BenchmarkTest00260", benchmark_test_00260.BenchmarkTest00260);
-router.post("/BenchmarkTest00267", benchmark_test_00267.BenchmarkTest00267);
-router.post("/BenchmarkTest00270/:id", BenchmarkTest00270);
-router.post("/BenchmarkTest00271", BenchmarkTest00271);
-router.post("/BenchmarkTest00272", BenchmarkTest00272);
-router.post("/BenchmarkTest00275", benchmark_test_00275.BenchmarkTest00275);
-router.post("/BenchmarkTest00277", BenchmarkTest00277);
-router.post("/BenchmarkTest00278", benchmark_test_00278.BenchmarkTest00278);
-router.post("/BenchmarkTest00279", benchmark_test_00279.BenchmarkTest00279);
-router.post("/BenchmarkTest00282", BenchmarkTest00282);
-router.post("/BenchmarkTest00283", benchmark_test_00283.BenchmarkTest00283);
-router.post("/BenchmarkTest00284", benchmark_test_00284.BenchmarkTest00284);
-router.post("/BenchmarkTest00285", benchmark_test_00285.BenchmarkTest00285);
-router.post("/BenchmarkTest00286", BenchmarkTest00286);
-router.post("/BenchmarkTest00287", benchmark_test_00287.BenchmarkTest00287);
-router.post("/BenchmarkTest00289", BenchmarkTest00289);
-router.post("/BenchmarkTest00290", BenchmarkTest00290);
-router.post("/BenchmarkTest00292", benchmark_test_00292.BenchmarkTest00292);
-router.post("/BenchmarkTest00295", BenchmarkTest00295);
-router.post("/BenchmarkTest00297", BenchmarkTest00297);
-router.post("/BenchmarkTest00298", benchmark_test_00298.BenchmarkTest00298);
-router.post("/BenchmarkTest00301", BenchmarkTest00301);
-router.post("/BenchmarkTest00303", BenchmarkTest00303);
-router.post("/BenchmarkTest00304", BenchmarkTest00304);
-router.post("/BenchmarkTest00308", BenchmarkTest00308);
-router.post("/BenchmarkTest00310", benchmark_test_00310.BenchmarkTest00310);
-router.post("/BenchmarkTest00312", benchmark_test_00312.BenchmarkTest00312);
-router.post("/BenchmarkTest00313", benchmark_test_00313.BenchmarkTest00313);
-router.post("/BenchmarkTest00314", BenchmarkTest00314);
-router.post("/BenchmarkTest00315", benchmark_test_00315.BenchmarkTest00315);
-router.post("/BenchmarkTest00317", benchmark_test_00317.BenchmarkTest00317);
-router.post("/BenchmarkTest00319", BenchmarkTest00319);
-router.post("/BenchmarkTest00321", BenchmarkTest00321);
-router.post("/BenchmarkTest00326", benchmark_test_00326.BenchmarkTest00326);
-router.post("/BenchmarkTest00329/:id", benchmark_test_00329.BenchmarkTest00329);
-router.post("/BenchmarkTest00331", benchmark_test_00331.BenchmarkTest00331);
-router.post("/BenchmarkTest00337", BenchmarkTest00337);
-router.post("/BenchmarkTest00338", BenchmarkTest00338);
-router.post("/BenchmarkTest00339", benchmark_test_00339.BenchmarkTest00339);
-router.post("/BenchmarkTest00340", benchmark_test_00340.BenchmarkTest00340);
-router.post("/BenchmarkTest00344", BenchmarkTest00344);
-router.post("/BenchmarkTest00356", BenchmarkTest00356);
-router.post("/BenchmarkTest00357", BenchmarkTest00357);
-router.post("/BenchmarkTest00359", BenchmarkTest00359);
+router.route("/promotions/rate").post(ratePromotions);
+router.route("/promotions/rate/draft").post(storeRatePromotions);
+router.route("/categories/estimate").post(estimateCategories);
+router.route("/balances/plan").post(planBalances);
+router.route("/receipts/summarize").post(summarizeReceipts);
+router.post("/memberships/publish", publishMemberships);
+router.route("/milestones/rank").post(rankMilestones);
+router.route("/payouts/reopen").post(reopenPayouts);
+router.route("/prescriptions/price").post(pricePrescriptions);
+router.route("/warranties/merge").post(mergeWarranties);
+router.route("/donations/close").post(closeDonations);
+router.route("/patients/reconcile").post(reconcilePatients);
+router.route("/budgets/prioritize").post(prioritizeBudgets);
+router.route("/branches/pause").post(pauseBranches);
+router.route("/allocations/settle").post(settleAllocations);
+router.route("/itineraries/approve").post(approveItineraries);
+router.post("/surveys/archive", archiveSurveys);
+router.route("/pickups/show").post(showPickups);
+router.post("/rosters/reassign", reassignRosters);
+router.route("/installments/lock").post(lockInstallments);
+router.route("/workorders/prioritize/:id").post(prioritizeWorkorders);
+router.post("/visits/tally", tallyVisits);
+router.route("/receipts/settle").post(settleReceipts);
+router.route("/patients/finalize").post(finalizePatients);
+router.route("/proposals/split").post(splitProposals);
+router.route("/programs/rank").post(rankPrograms);
+router.route("/timesheets/reschedule").post(rescheduleTimesheets);
+router.route("/tenants/detail").post(detailTenants);
+router.route("/transfers/cancel").post(cancelTransfers);
+router.post("/accounts/settle/:id", settleAccounts);
+router.route("/programs/settle").post(settlePrograms);
+router.post("/payouts/publish", publishPayoutsModule.publishPayouts);
+router.post("/pledges/transfer", transferPledges);
+router.route("/campaigns/cancel").post(cancelCampaigns);
+router.post("/allocations/plan", planAllocations);
+router.post("/allocations/plan/draft", storePlanAllocations);
+router.post("/itineraries/pause", pauseItineraries);
+router.post("/segments/prioritize", prioritizeSegments);
+router.post("/segments/prioritize/draft", storePrioritizeSegments);
+router.post("/contacts/update", updateContactsModule.updateContacts);
+router.route("/dispatches/suspend").post(suspendDispatches);
+router.route("/dispatches/suspend/draft").post(storeSuspendDispatches);
+router.route("/invoices/plan").post(planInvoices);
+router.post("/reviews/track", trackReviews);
+router.post("/rosters/approve", approveRosters);
+router.route("/benefits/submit").post(submitBenefits);
+router.post("/quotes/restore", restoreQuotesModule.restoreQuotes);
+router.route("/subscriptions/rate").post(rateSubscriptions);
+router.route("/jobs/price").post(priceJobs);
+router.post("/registrations/duplicate", duplicateRegistrationsModule.duplicateRegistrations);
+router.route("/fleets/split").post(splitFleets);
+router.route("/benefits/reschedule").post(rescheduleBenefits);
+router.route("/terms/lock").post(lockTerms);
+router.post("/installments/hold", holdInstallmentsModule.holdInstallments);
+router.route("/shipments/rank").post(rankShipments);
+router.route("/donations/hold").post(holdDonations);
+router.route("/donations/hold/draft").post(storeHoldDonations);
+router.route("/visits/plan").post(planVisits);
+router.route("/visits/plan/draft").post(storePlanVisits);
+router.post("/workorders/publish", publishWorkordersModule.publishWorkorders);
+router.post("/budgets/update", updateBudgetsModule.updateBudgets);
+router.route("/prescriptions/create").post(createPrescriptions);
+router.post("/products/reassign", reassignProductsModule.reassignProducts);
+router.post("/positions/finalize", finalizePositionsModule.finalizePositions);
+router.route("/discounts/finalize").post(finalizeDiscounts);
+router.use("/estimates", pinEstimatesRouter);
+router.post("/customers/assign", assignCustomersModule.assignCustomers);
+router.post("/addresses/tally", tallyAddresses);
+router.post("/addresses/tally/draft", storeTallyAddresses);
+router.route("/contracts/schedule/:id").post(scheduleContracts);
+router.route("/rewards/duplicate").post(duplicateRewards);
+router.post("/branches/cancel/:id", cancelBranchesModule.cancelBranches);
+router.post("/itineraries/duplicate", duplicateItineraries);
+router.post("/packages/hold", holdPackages);
+router.post("/rentals/suspend", suspendRentalsModule.suspendRentals);
+router.post("/programs/assign", assignPrograms);
+router.route("/seasons/activate").post(activateSeasons);
+router.post("/facilities/notify", notifyFacilities);
+router.post("/proposals/update", updateProposals);
+router.route("/lots/track").post(trackLots);
+router.post("/clinics/publish", publishClinics);
+router.post("/pledges/summarize", summarizePledgesModule.summarizePledges);
+router.post("/expenses/merge", mergeExpenses);
+router.post("/devices/reschedule", rescheduleDevicesModule.rescheduleDevices);
+router.post("/proposals/restore", restoreProposalsModule.restoreProposals);
+router.post("/units/pause", pauseUnits);
+router.post("/forecasts/schedule/:id", scheduleForecastsModule.scheduleForecasts);
+router.post("/deliveries/rank", rankDeliveriesModule.rankDeliveries);
+router.post("/contracts/submit/:id", submitContracts);
+router.use("/loans", cancelLoansRouter);
+router.post("/leases/resume", resumeLeases);
+router.post("/leases/resume/draft", storeResumeLeases);
+router.post("/departments/batch/:id", batchDepartmentsModule.batchDepartments);
+router.post("/memberships/track", trackMemberships);
+router.post("/tickets/extend", extendTicketsModule.extendTickets);
+router.route("/visits/pin").post(pinVisits);
+router.post("/plans/lock", lockPlansModule.lockPlans);
+router.route("/allocations/create").post(createAllocations);
+router.post("/leads/transfer", transferLeadsModule.transferLeads);
+router.post("/itineraries/show", showItinerariesModule.showItineraries);
+router.use("/channels", approveChannelsRouter);
+router.post("/prescriptions/review", reviewPrescriptions);
+router.use("/fulfillments", notifyFulfillmentsRouter);
+router.post("/quotes/tally", tallyQuotes);
+router.post("/deliveries/prioritize", prioritizeDeliveries);
+router.use("/grants", unlockGrantsRouter);
+router.route("/portfolios/list").post(listPortfolios);
+router.use("/collections", summarizeCollectionsRouter);
+router.post("/warranties/submit", submitWarrantiesModule.submitWarranties);
+router.post("/units/close", closeUnitsModule.closeUnits);
+router.post("/vehicles/notify", notifyVehicles);
+router.post("/registrations/rank", rankRegistrations);
+router.post("/tasks/reassign", reassignTasksModule.reassignTasks);
+router.post("/badges/settle", settleBadges);
+router.post("/reviews/confirm", confirmReviewsModule.confirmReviews);
+router.post("/claims/duplicate", duplicateClaims);
+router.post("/reviews/activate", activateReviews);
+router.use("/deposits", confirmDepositsRouter);
+router.use("/terms", holdTermsRouter);
+router.post("/units/resume", resumeUnits);
+router.post("/teams/extend/:id", extendTeamsModule.extendTeams);
+router.use("/rewards", resumeRewardsRouter);
+router.post("/allocations/restore", restoreAllocationsModule.restoreAllocations);
+router.post("/jobs/reconcile", reconcileJobs);
+router.post("/jobs/reconcile/draft", storeReconcileJobs);
+router.post("/shipments/notify", notifyShipmentsModule.notifyShipments);
+router.post("/pickups/archive", archivePickupsModule.archivePickups);
+router.post("/badges/reschedule", rescheduleBadges);
+router.post("/vendors/reschedule", rescheduleVendorsModule.rescheduleVendors);
+router.post("/rewards/restore", restoreRewardsModule.restoreRewards);
+router.use("/bookings", trackBookingsRouter);
+router.post("/accounts/reschedule", rescheduleAccounts);
+router.use("/registrations", submitRegistrationsRouter);
+router.use("/milestones", settleMilestonesRouter);
+router.use("/reservations", duplicateReservationsRouter);
+router.post("/vendors/reassign", reassignVendors);
+router.post("/positions/lock", lockPositionsModule.lockPositions);
+router.use("/forecasts", detailForecastsRouter);
+router.use("/dispatches", reassignDispatchesRouter);
+router.use("/appointments", createAppointmentsRouter);
+router.post("/addresses/reconcile", reconcileAddresses);
+router.post("/addresses/reconcile/draft", storeReconcileAddresses);
+router.post("/bids/notify", notifyBids);
+router.use("/credits", trackCreditsRouter);
+router.use("/categories", activateCategoriesRouter);
+router.post("/wishlists/approve", approveWishlists);
+router.post("/fleets/assign", assignFleets);
+router.post("/reservations/approve", approveReservationsModule.approveReservations);
+router.post("/refunds/price", priceRefunds);
+router.use("/vendors", submitVendorsRouter);
+router.use("/estimates", assignEstimatesRouter);
+router.use("/agreements", summarizeAgreementsRouter);
+router.route("/deliveries/rate").post(rateDeliveries);
+router.use("/shipments", reassignShipmentsRouter);
+router.use("/locations", showLocationsRouter);
+router.post("/products/tally", tallyProductsModule.tallyProducts);
+router.post("/rewards/review", reviewRewardsModule.reviewRewards);
+router.use("/seasons", reconcileSeasonsRouter);
+router.post("/warehouses/rank", rankWarehouses);
+router.post("/stores/submit", submitStores);
+router.route("/tours/close").post(closeTours);
+router.post("/units/tally", tallyUnits);
+router.use("/quotes", notifyQuotesRouter);
+router.route("/expenses/update").post(updateExpenses);
+router.use("/assets", priceAssetsRouter);
+router.use("/orders", showOrdersRouter);
+router.post("/donations/reconcile", reconcileDonations);
+router.post("/rentals/estimate", estimateRentalsModule.estimateRentals);
+router.use("/inspections", lockInspectionsRouter);
+router.route("/deliveries/assign").post(assignDeliveries);
+router.post("/wishlists/suspend", suspendWishlistsModule.suspendWishlists);
+router.post("/vouchers/assign", assignVouchersModule.assignVouchers);
+router.post("/vouchers/assign/draft", assignVouchersModule.storeAssignVouchers);
+router.route("/estimates/archive/:id").post(archiveEstimates);
+router.route("/lots/detail").post(detailLots);
+router.use("/vendors", rankVendorsRouter);
+router.use("/prescriptions", resumePrescriptionsRouter);
+router.route("/clinics/estimate").post(estimateClinics);
+router.post("/contacts/batch", batchContactsModule.batchContacts);
+router.route("/discounts/archive").post(archiveDiscounts);
+router.post("/listings/resume", resumeListings);
+router.route("/visits/lock/:id").post(lockVisits);
+router.post("/collections/unlock", unlockCollections);
+router.route("/collections/price").post(priceCollections);
+router.use("/tenants", lockTenantsRouter);
+router.route("/ratings/reserve").post(reserveRatings);
+router.route("/ratings/extend").post(extendRatings);
+router.post("/units/extend", extendUnitsModule.extendUnits);
+router.use("/badges", tallyBadgesRouter);
+router.route("/customers/split").post(splitCustomers);
+router.post("/estimates/resume", resumeEstimatesModule.resumeEstimates);
+router.route("/shifts/prioritize").post(prioritizeShifts);
+router.route("/pledges/batch").post(batchPledges);
+router.post("/fulfillments/unlock", unlockFulfillments);
+router.route("/campaigns/transfer").post(transferCampaigns);
+router.post("/coupons/assign", assignCoupons);
+router.post("/orders/create", createOrders);
+router.post("/projects/reassign", reassignProjects);
+router.post("/shipments/list", listShipmentsModule.listShipments);
+router.use("/events", submitEventsRouter);
+router.route("/reservations/reserve").post(reserveReservations);
+router.route("/tenants/unlock").post(unlockTenants);
+router.post("/vouchers/lock", lockVouchers);
+router.post("/drivers/list", listDriversModule.listDrivers);
+router.route("/tasks/approve").post(approveTasks);
+router.route("/tasks/approve/draft").post(storeApproveTasks);
+router.use("/prescriptions", closePrescriptionsRouter);
+router.post("/products/pause", pauseProductsModule.pauseProducts);
+router.post("/products/pause/draft", pauseProductsModule.storePauseProducts);
+router.use("/contacts", archiveContactsRouter);
+router.route("/returns/archive").post(archiveReturns);
+router.post("/facilities/create", createFacilities);
+router.post("/portfolios/show", showPortfolios);
+router.route("/plans/price").post(pricePlans);
+router.use("/assets", reassignAssetsRouter);
+router.use("/milestones", suspendMilestonesRouter);
+router.route("/shifts/summarize").post(summarizeShifts);
+router.use("/payments", planPaymentsRouter);
+router.post("/proposals/rate", rateProposals);
+router.use("/guests", reassignGuestsRouter);
+router.use("/locations", rateLocationsRouter);
+router.use("/campaigns", assignCampaignsRouter);
+router.route("/events/reassign").post(reassignEvents);
+router.use("/batches", createBatchesRouter);
+router.post("/credits/suspend", suspendCreditsModule.suspendCredits);
+router.use("/lots", extendLotsRouter);
+router.route("/invoices/reconcile").post(reconcileInvoices);
+router.use("/appointments", assignAppointmentsRouter);
+router.route("/carriers/create/:id").post(createCarriers);
+router.route("/shipments/assign").post(assignShipments);
+router.route("/subscriptions/finalize").post(finalizeSubscriptions);
+router.use("/vouchers", showVouchersRouter);
+router.post("/patients/unlock", unlockPatients);
+router.post("/positions/restore", restorePositions);
+router.use("/guests", activateGuestsRouter);
+router.post("/shifts/assign", assignShiftsModule.assignShifts);
+router.route("/packages/create").post(createPackages);
+router.use("/menus", listMenusRouter);
+router.post("/milestones/batch", batchMilestones);
+router.use("/enrollments", notifyEnrollmentsRouter);
+router.post("/guests/notify", notifyGuests);
+router.post("/segments/duplicate", duplicateSegments);
+router.post("/segments/duplicate/draft", storeDuplicateSegments);
+router.route("/expenses/finalize").post(finalizeExpenses);
+router.use("/drivers", reviewDriversRouter);
+router.route("/stores/transfer").post(transferStores);
+router.use("/rentals", rescheduleRentalsRouter);
+router.use("/venues", updateVenuesRouter);
+router.post("/assets/extend", extendAssets);
+router.route("/credits/approve").post(approveCredits);
+router.use("/courses", splitCoursesRouter);
+router.route("/campaigns/rank").post(rankCampaigns);
+router.route("/lessons/approve").post(approveLessons);
+router.post("/tours/rate", rateTours);
+router.use("/dispatches", listDispatchesRouter);
+router.route("/warranties/split").post(splitWarranties);
+router.use("/carriers", notifyCarriersRouter);
+router.post("/fleets/reschedule", rescheduleFleetsModule.rescheduleFleets);
+router.post("/agreements/unlock", unlockAgreementsModule.unlockAgreements);
+router.post("/suppliers/pin", pinSuppliersModule.pinSuppliers);
+router.route("/plans/batch/:id").post(batchPlans);
+router.use("/vouchers", summarizeVouchersRouter);
+router.route("/enrollments/approve").post(approveEnrollments);
+router.route("/quotes/publish").post(publishQuotes);
+router.route("/workorders/restore").post(restoreWorkorders);
+router.use("/refunds", reserveRefundsRouter);
+router.use("/visits", showVisitsRouter);
+router.post("/parcels/reconcile", reconcileParcels);
+router.route("/rewards/close").post(closeRewards);
+router.post("/proposals/finalize", finalizeProposals);
+router.route("/subscriptions/tally").post(tallySubscriptions);
+router.use("/suppliers", rateSuppliersRouter);
+router.post("/fulfillments/rate/:id", rateFulfillmentsModule.rateFulfillments);
+router.post("/warranties/cancel", cancelWarrantiesModule.cancelWarranties);
+router.route("/kits/price").post(priceKits);
+router.use("/registrations", confirmRegistrationsRouter);
+router.route("/events/plan").post(planEvents);
+router.post("/addresses/finalize", finalizeAddressesModule.finalizeAddresses);
+router.post("/departments/pause", pauseDepartmentsModule.pauseDepartments);
+router.post("/claims/rate", rateClaimsModule.rateClaims);
+router.use("/articles", cancelArticlesRouter);
+router.use("/invoices", batchInvoicesRouter);
+router.route("/surveys/prioritize").post(prioritizeSurveys);
+router.route("/surveys/prioritize/draft").post(storePrioritizeSurveys);
+router.route("/jobs/show").post(showJobs);
+router.use("/projects", duplicateProjectsRouter);
+router.route("/expenses/detail").post(detailExpenses);
+router.use("/tenants", listTenantsRouter);
+router.post("/assets/settle", settleAssetsModule.settleAssets);
+router.post("/bookings/rate", rateBookingsModule.rateBookings);
+router.route("/promotions/confirm").post(confirmPromotions);
+router.route("/allocations/pause").post(pauseAllocations);
+router.route("/collections/activate").post(activateCollections);
+router.post("/allocations/reschedule", rescheduleAllocationsModule.rescheduleAllocations);
+router.use("/vendors", duplicateVendorsRouter);
+router.post("/suppliers/archive", archiveSuppliersModule.archiveSuppliers);
+router.use("/discounts", createDiscountsRouter);
+router.use("/vendors", notifyVendorsRouter);
+router.use("/prices", splitPricesRouter);
+router.route("/facilities/update").post(updateFacilities);
+router.post("/payments/create", createPaymentsModule.createPayments);
+router.post("/departments/merge", mergeDepartmentsModule.mergeDepartments);
+router.route("/dispatches/reschedule").post(rescheduleDispatches);
+router.post("/registrations/review/:id", reviewRegistrationsModule.reviewRegistrations);
+router.route("/accounts/pin").post(pinAccounts);
+router.post("/kits/pause", pauseKits);
+router.post("/kits/pause/draft", storePauseKits);
+router.route("/timesheets/detail/:id").post(detailTimesheets);
+router.route("/fleets/list").post(listFleets);
+router.route("/plans/activate").post(activatePlans);
+router.route("/portfolios/resume").post(resumePortfolios);
+router.route("/campaigns/reopen").post(reopenCampaigns);
+router.post("/memberships/reassign", reassignMemberships);
+router.route("/warranties/notify").post(notifyWarranties);
+router.post("/programs/tally", tallyPrograms);
+router.route("/discounts/split").post(splitDiscounts);
+router.route("/donations/track").post(trackDonations);
+router.use("/installments", reassignInstallmentsRouter);
+router.post("/shifts/merge", mergeShiftsModule.mergeShifts);
+router.post("/menus/settle", settleMenus);
+router.route("/subscriptions/create").post(createSubscriptions);
+router.route("/programs/track").post(trackPrograms);
+router.route("/refunds/merge").post(mergeRefunds);
+router.route("/vehicles/suspend").post(suspendVehicles);
+router.post("/leases/plan/:id", planLeases);
+router.post("/surveys/unlock", unlockSurveysModule.unlockSurveys);
+router.route("/trips/schedule").post(scheduleTrips);
+router.use("/timesheets", notifyTimesheetsRouter);
+router.route("/budgets/extend").post(extendBudgets);
+router.route("/budgets/extend/draft").post(storeExtendBudgets);
+router.use("/credits", scheduleCreditsRouter);
+router.route("/refunds/resume").post(resumeRefunds);
+router.route("/bookings/rank").post(rankBookings);
+router.use("/menus", rateMenusRouter);
+router.use("/budgets", pauseBudgetsRouter);
+router.use("/donations", priceDonationsRouter);
+router.route("/trips/reconcile").post(reconcileTrips);
+router.post("/loans/submit", submitLoansModule.submitLoans);
+router.use("/pickups", activatePickupsRouter);
+router.post("/clinics/approve", approveClinics);
+router.use("/discounts", activateDiscountsRouter);
+router.route("/batches/batch").post(batchBatches);
+router.use("/programs", submitProgramsRouter);
+router.route("/kits/approve").post(approveKits);
+router.post("/fulfillments/reassign", reassignFulfillmentsModule.reassignFulfillments);
+router.post("/trainings/schedule", scheduleTrainings);
+router.use("/menus", restoreMenusRouter);
+router.use("/payouts", finalizePayoutsRouter);
+router.route("/prescriptions/activate").post(activatePrescriptions);
+router.route("/forecasts/merge").post(mergeForecasts);
+router.post("/balances/reserve", reserveBalances);
+router.route("/fleets/finalize").post(finalizeFleets);
+router.route("/pickups/rank").post(rankPickups);
+router.route("/venues/price").post(priceVenues);
+router.use("/stores", rankStoresRouter);
+router.route("/trainings/notify").post(notifyTrainings);
+router.post("/lots/batch", batchLotsModule.batchLots);
+router.use("/packages", prioritizePackagesRouter);
+router.use("/tickets", prioritizeTicketsRouter);
+router.route("/listings/notify").post(notifyListings);
+router.post("/rentals/tally", tallyRentals);
+router.route("/lots/unlock").post(unlockLots);
+router.route("/returns/confirm").post(confirmReturns);
+router.use("/vehicles", detailVehiclesRouter);
+router.route("/accounts/close").post(closeAccounts);
+router.use("/events", pinEventsRouter);
+router.route("/workorders/track").post(trackWorkorders);
+router.route("/vehicles/create").post(createVehicles);
+router.route("/projects/lock").post(lockProjects);
+router.route("/categories/merge").post(mergeCategories);
+router.post("/teams/rate", rateTeams);
+router.route("/memberships/pause").post(pauseMemberships);
+router.route("/invoices/cancel").post(cancelInvoices);
+router.route("/warehouses/hold").post(holdWarehouses);
+router.use("/balances", reassignBalancesRouter);
+router.post("/seasons/create", createSeasons);
+router.route("/shifts/extend").post(extendShifts);
+router.use("/budgets", restoreBudgetsRouter);
+router.route("/leases/activate").post(activateLeases);
+router.route("/projects/hold").post(holdProjects);
+router.post("/teams/suspend", suspendTeams);
+router.route("/departments/reschedule").post(rescheduleDepartments);
+router.use("/prices", batchPricesRouter);
+router.use("/trainings", tallyTrainingsRouter);
+router.use("/refunds", cancelRefundsRouter);
+router.route("/enrollments/transfer").post(transferEnrollments);
+router.route("/transfers/split").post(splitTransfers);
+router.use("/carriers", unlockCarriersRouter);
+router.use("/leads", unlockLeadsRouter);
+router.route("/kits/restore").post(restoreKits);
+router.post("/tickets/activate", activateTicketsModule.activateTickets);
+router.route("/forecasts/notify").post(notifyForecasts);
+router.use("/clinics", rankClinicsRouter);
+router.route("/installments/approve").post(approveInstallments);
+router.post("/clinics/detail", detailClinicsModule.detailClinics);
+router.route("/campaigns/merge").post(mergeCampaigns);
+router.post("/quotes/hold", holdQuotes);
+router.use("/vouchers", resumeVouchersRouter);
+router.route("/shipments/plan").post(planShipments);
+router.post("/drivers/reserve", reserveDrivers);
+router.post("/expenses/rate", rateExpensesModule.rateExpenses);
+router.post("/categories/show", showCategories);
+router.route("/enrollments/update").post(updateEnrollments);
+router.route("/promotions/prioritize").post(prioritizePromotions);
+router.route("/appointments/rank/:id").post(rankAppointments);
+router.use("/tours", cancelToursRouter);
+router.post("/courses/unlock", unlockCourses);
+router.post("/positions/cancel", cancelPositionsModule.cancelPositions);
+router.route("/campaigns/lock/:id").post(lockCampaigns);
+router.route("/contracts/notify").post(notifyContracts);
+router.post("/tickets/plan", planTicketsModule.planTickets);
+router.post("/pledges/reserve", reservePledges);
+router.post("/contracts/reserve", reserveContracts);
+router.route("/channels/prioritize").post(prioritizeChannels);
+router.route("/returns/assign/:id").post(assignReturns);
+router.route("/segments/assign").post(assignSegments);
+router.post("/campaigns/close", closeCampaignsModule.closeCampaigns);
+router.route("/agreements/reassign").post(reassignAgreements);
+router.use("/badges", approveBadgesRouter);
+router.post("/rentals/pin", pinRentalsModule.pinRentals);
+router.route("/rentals/reconcile").post(reconcileRentals);
+router.use("/grants", showGrantsRouter);
+router.use("/appointments", notifyAppointmentsRouter);
+router.route("/collections/reserve").post(reserveCollections);
+router.route("/registrations/transfer").post(transferRegistrations);
+router.post("/facilities/reopen", reopenFacilities);
+router.route("/balances/list").post(listBalances);
+router.post("/tenants/submit", submitTenantsModule.submitTenants);
+router.use("/warehouses", reserveWarehousesRouter);
+router.route("/addresses/approve").post(approveAddresses);
+router.use("/balances", detailBalancesRouter);
+router.use("/departments", listDepartmentsRouter);
+router.route("/deliveries/split").post(splitDeliveries);
+router.route("/agreements/activate").post(activateAgreements);
+router.post("/contacts/lock", lockContacts);
+router.route("/payouts/lock").post(lockPayouts);
+router.route("/balances/approve").post(approveBalances);
+router.route("/channels/reschedule").post(rescheduleChannels);
+router.use("/wishlists", notifyWishlistsRouter);
+router.route("/benefits/summarize").post(summarizeBenefits);
+router.route("/reviews/review").post(reviewReviews);
+router.post("/clinics/assign", assignClinicsModule.assignClinics);
+router.post("/surveys/lock", lockSurveysModule.lockSurveys);
+router.post("/drivers/plan", planDrivers);
+router.post("/jobs/pin", pinJobsModule.pinJobs);
+router.route("/seasons/update").post(updateSeasons);
+router.use("/visits", reserveVisitsRouter);
+router.post("/guests/submit", submitGuests);
+router.route("/plans/close").post(closePlans);
+router.route("/plans/settle").post(settlePlans);
+router.route("/positions/rate").post(ratePositions);
+router.route("/channels/split").post(splitChannels);
+router.post("/tickets/pin", pinTickets);
+router.route("/patients/publish").post(publishPatients);
+router.route("/projects/update").post(updateProjects);
+router.route("/vendors/lock").post(lockVendors);
+router.use("/addresses", pauseAddressesRouter);
+router.route("/badges/reserve").post(reserveBadges);
+router.route("/transfers/rank").post(rankTransfers);
+router.route("/events/duplicate").post(duplicateEvents);
+router.route("/milestones/detail").post(detailMilestones);
+router.route("/categories/transfer").post(transferCategories);
+router.post("/budgets/tally", tallyBudgets);
+router.route("/quotes/close").post(closeQuotes);
+router.route("/deliveries/update/:id").post(updateDeliveries);
+router.route("/vehicles/settle").post(settleVehicles);
+router.route("/kits/settle").post(settleKits);
+router.post("/departments/assign", assignDepartments);
+router.route("/rosters/settle").post(settleRosters);
+router.route("/purchases/list").post(listPurchases);
+router.post("/rewards/summarize", summarizeRewards);
+router.route("/coupons/cancel").post(cancelCoupons);
+router.post("/suppliers/estimate/:id", estimateSuppliers);
+router.route("/refunds/review").post(reviewRefunds);
+router.route("/timesheets/price").post(priceTimesheets);
+router.route("/timesheets/price/draft").post(storePriceTimesheets);
+router.use("/guests", reviewGuestsRouter);
+router.post("/kits/plan", planKits);
+router.use("/contacts", reconcileContactsRouter);
+router.route("/enrollments/unlock").post(unlockEnrollments);
+router.post("/channels/unlock", unlockChannels);
+router.route("/vehicles/pin").post(pinVehicles);
+router.route("/allocations/summarize").post(summarizeAllocations);
+router.use("/batches", rateBatchesRouter);
+router.route("/warehouses/restore").post(restoreWarehouses);
+router.route("/branches/track").post(trackBranches);
+router.post("/wishlists/create", createWishlistsModule.createWishlists);
+router.post("/donations/finalize", finalizeDonations);
+router.post("/donations/finalize/draft", storeFinalizeDonations);
+router.route("/tours/archive").post(archiveTours);
+router.route("/vendors/reconcile").post(reconcileVendors);
+router.route("/expenses/plan").post(planExpenses);
+router.use("/fulfillments", reopenFulfillmentsRouter);
+router.route("/grants/resume").post(resumeGrants);
+router.post("/warranties/reconcile", reconcileWarrantiesModule.reconcileWarranties);
+router.route("/positions/reserve").post(reservePositions);
+router.post("/units/merge", mergeUnitsModule.mergeUnits);
+router.route("/allocations/transfer").post(transferAllocations);
+router.route("/loans/notify").post(notifyLoans);
+router.route("/carriers/track").post(trackCarriers);
+router.use("/timesheets", approveTimesheetsRouter);
+router.route("/lessons/rank").post(rankLessons);
+router.post("/refunds/tally", tallyRefunds);
+router.route("/pledges/lock").post(lockPledges);
+router.post("/departments/rate", rateDepartments);
+router.route("/quotes/reassign").post(reassignQuotes);
+router.use("/allocations", tallyAllocationsRouter);
+router.route("/pledges/notify").post(notifyPledges);
+router.post("/seasons/prioritize", prioritizeSeasonsModule.prioritizeSeasons);
+router.route("/fulfillments/assign").post(assignFulfillments);
+router.route("/leases/lock").post(lockLeases);
 const routeTable = [
-  { path: "/BenchmarkTest00012", handler: BenchmarkTest00012 },
-  { path: "/BenchmarkTest00015", handler: BenchmarkTest00015 },
-  { path: "/BenchmarkTest00018/:id", handler: BenchmarkTest00018 },
-  { path: "/BenchmarkTest00022/:id", handler: BenchmarkTest00022 },
-  { path: "/BenchmarkTest00024", handler: BenchmarkTest00024 },
-  { path: "/BenchmarkTest00026", handler: BenchmarkTest00026 },
-  { path: "/BenchmarkTest00030", handler: BenchmarkTest00030 },
-  { path: "/BenchmarkTest00031", handler: BenchmarkTest00031 },
-  { path: "/BenchmarkTest00032", handler: BenchmarkTest00032 },
-  { path: "/BenchmarkTest00034", handler: BenchmarkTest00034 },
-  { path: "/BenchmarkTest00035", handler: BenchmarkTest00035 },
-  { path: "/BenchmarkTest00038/:id", handler: BenchmarkTest00038 },
-  { path: "/BenchmarkTest00042", handler: BenchmarkTest00042 },
-  { path: "/BenchmarkTest00043", handler: BenchmarkTest00043 },
-  { path: "/BenchmarkTest00045", handler: BenchmarkTest00045 },
-  { path: "/BenchmarkTest00048", handler: BenchmarkTest00048 },
-  { path: "/BenchmarkTest00049", handler: BenchmarkTest00049 },
-  { path: "/BenchmarkTest00053", handler: BenchmarkTest00053 },
-  { path: "/BenchmarkTest00054", handler: BenchmarkTest00054 },
-  { path: "/BenchmarkTest00056", handler: BenchmarkTest00056 },
-  { path: "/BenchmarkTest00058", handler: BenchmarkTest00058 },
-  { path: "/BenchmarkTest00069", handler: BenchmarkTest00069 },
-  { path: "/BenchmarkTest00073", handler: BenchmarkTest00073 },
-  { path: "/BenchmarkTest00074", handler: BenchmarkTest00074 },
-  { path: "/BenchmarkTest00081", handler: BenchmarkTest00081 },
-  { path: "/BenchmarkTest00084", handler: BenchmarkTest00084 },
-  { path: "/BenchmarkTest00085", handler: BenchmarkTest00085 },
-  { path: "/BenchmarkTest00086", handler: BenchmarkTest00086 },
-  { path: "/BenchmarkTest00095", handler: BenchmarkTest00095 },
-  { path: "/BenchmarkTest00097", handler: BenchmarkTest00097 },
-  { path: "/BenchmarkTest00099", handler: BenchmarkTest00099 },
-  { path: "/BenchmarkTest00109", handler: BenchmarkTest00109 },
-  { path: "/BenchmarkTest00111", handler: BenchmarkTest00111 },
-  { path: "/BenchmarkTest00121", handler: BenchmarkTest00121 },
-  { path: "/BenchmarkTest00127", handler: BenchmarkTest00127 },
-  { path: "/BenchmarkTest00131", handler: BenchmarkTest00131 },
-  { path: "/BenchmarkTest00132", handler: BenchmarkTest00132 },
-  { path: "/BenchmarkTest00133", handler: BenchmarkTest00133 },
-  { path: "/BenchmarkTest00136", handler: BenchmarkTest00136 },
-  { path: "/BenchmarkTest00140", handler: BenchmarkTest00140 },
-  { path: "/BenchmarkTest00148", handler: BenchmarkTest00148 },
-  { path: "/BenchmarkTest00157", handler: BenchmarkTest00157 },
-  { path: "/BenchmarkTest00160", handler: BenchmarkTest00160 },
-  { path: "/BenchmarkTest00168", handler: BenchmarkTest00168 },
-  { path: "/BenchmarkTest00169", handler: BenchmarkTest00169 },
-  { path: "/BenchmarkTest00170", handler: BenchmarkTest00170 },
-  { path: "/BenchmarkTest00176", handler: BenchmarkTest00176 },
-  { path: "/BenchmarkTest00184", handler: BenchmarkTest00184 },
-  { path: "/BenchmarkTest00185", handler: BenchmarkTest00185 },
-  { path: "/BenchmarkTest00189", handler: BenchmarkTest00189 },
-  { path: "/BenchmarkTest00191", handler: BenchmarkTest00191 },
-  { path: "/BenchmarkTest00201", handler: BenchmarkTest00201 },
-  { path: "/BenchmarkTest00203", handler: BenchmarkTest00203 },
-  { path: "/BenchmarkTest00220", handler: BenchmarkTest00220 },
-  { path: "/BenchmarkTest00221", handler: BenchmarkTest00221 },
-  { path: "/BenchmarkTest00222", handler: BenchmarkTest00222 },
-  { path: "/BenchmarkTest00223", handler: BenchmarkTest00223 },
-  { path: "/BenchmarkTest00224", handler: BenchmarkTest00224 },
-  { path: "/BenchmarkTest00225", handler: BenchmarkTest00225 },
-  { path: "/BenchmarkTest00228", handler: BenchmarkTest00228 },
-  { path: "/BenchmarkTest00231", handler: BenchmarkTest00231 },
-  { path: "/BenchmarkTest00241", handler: BenchmarkTest00241 },
-  { path: "/BenchmarkTest00242", handler: BenchmarkTest00242 },
-  { path: "/BenchmarkTest00246", handler: BenchmarkTest00246 },
-  { path: "/BenchmarkTest00250/:id", handler: BenchmarkTest00250 },
-  { path: "/BenchmarkTest00254", handler: BenchmarkTest00254 },
-  { path: "/BenchmarkTest00255", handler: BenchmarkTest00255 },
-  { path: "/BenchmarkTest00256", handler: BenchmarkTest00256 },
-  { path: "/BenchmarkTest00261", handler: BenchmarkTest00261 },
-  { path: "/BenchmarkTest00262", handler: BenchmarkTest00262 },
-  { path: "/BenchmarkTest00269", handler: BenchmarkTest00269 },
-  { path: "/BenchmarkTest00273/:id", handler: BenchmarkTest00273 },
-  { path: "/BenchmarkTest00274", handler: BenchmarkTest00274 },
-  { path: "/BenchmarkTest00281", handler: BenchmarkTest00281 },
-  { path: "/BenchmarkTest00288/:id", handler: BenchmarkTest00288 },
-  { path: "/BenchmarkTest00296", handler: BenchmarkTest00296 },
-  { path: "/BenchmarkTest00299", handler: BenchmarkTest00299 },
-  { path: "/BenchmarkTest00300", handler: BenchmarkTest00300 },
-  { path: "/BenchmarkTest00302", handler: BenchmarkTest00302 },
-  { path: "/BenchmarkTest00305", handler: BenchmarkTest00305 },
-  { path: "/BenchmarkTest00309", handler: BenchmarkTest00309 },
-  { path: "/BenchmarkTest00311", handler: BenchmarkTest00311 },
-  { path: "/BenchmarkTest00320", handler: BenchmarkTest00320 },
-  { path: "/BenchmarkTest00327", handler: BenchmarkTest00327 },
-  { path: "/BenchmarkTest00335", handler: BenchmarkTest00335 },
-  { path: "/BenchmarkTest00336", handler: BenchmarkTest00336 },
-  { path: "/BenchmarkTest00341", handler: BenchmarkTest00341 },
-  { path: "/BenchmarkTest00342", handler: BenchmarkTest00342 },
-  { path: "/BenchmarkTest00345", handler: BenchmarkTest00345 },
-  { path: "/BenchmarkTest00346", handler: BenchmarkTest00346 },
-  { path: "/BenchmarkTest00347", handler: BenchmarkTest00347 },
-  { path: "/BenchmarkTest00348", handler: BenchmarkTest00348 },
-  { path: "/BenchmarkTest00352/:id", handler: BenchmarkTest00352 },
-  { path: "/BenchmarkTest00354", handler: BenchmarkTest00354 },
-  { path: "/BenchmarkTest00355", handler: BenchmarkTest00355 },
-  { path: "/BenchmarkTest00358", handler: BenchmarkTest00358 },
+  { path: "/purchases/reopen", handler: reopenPurchasesModule.reopenPurchases },
+  { path: "/shipments/transfer", handler: transferShipmentsModule.transferShipments },
+  { path: "/shipments/transfer/draft", handler: transferShipmentsModule.storeTransferShipments },
+  { path: "/units/finalize", handler: finalizeUnitsModule.finalizeUnits },
+  { path: "/units/finalize/draft", handler: finalizeUnitsModule.storeFinalizeUnits },
+  { path: "/warehouses/estimate/:id", handler: estimateWarehousesModule.estimateWarehouses },
+  { path: "/terms/merge", handler: mergeTermsModule.mergeTerms },
+  { path: "/terms/merge/draft", handler: mergeTermsModule.storeMergeTerms },
+  { path: "/warehouses/finalize", handler: finalizeWarehousesModule.finalizeWarehouses },
+  { path: "/prices/extend/:id", handler: extendPricesModule.extendPrices },
+  { path: "/warranties/archive", handler: archiveWarrantiesModule.archiveWarranties },
+  { path: "/agreements/pin", handler: pinAgreementsModule.pinAgreements },
+  { path: "/articles/resume", handler: resumeArticlesModule.resumeArticles },
+  { path: "/reservations/price", handler: priceReservationsModule.priceReservations },
+  { path: "/deliveries/merge", handler: mergeDeliveriesModule.mergeDeliveries },
+  { path: "/rentals/split", handler: splitRentalsModule.splitRentals },
+  { path: "/balances/pause", handler: pauseBalancesModule.pauseBalances },
+  { path: "/prescriptions/restore/:id", handler: restorePrescriptionsModule.restorePrescriptions },
+  { path: "/trainings/reschedule", handler: rescheduleTrainingsModule.rescheduleTrainings },
+  { path: "/teams/hold", handler: holdTeamsModule.holdTeams },
+  { path: "/claims/restore", handler: restoreClaimsModule.restoreClaims },
+  { path: "/menus/update/:id", handler: updateMenusModule.updateMenus },
+  { path: "/bookings/approve", handler: approveBookingsModule.approveBookings },
+  { path: "/transfers/batch", handler: batchTransfersModule.batchTransfers },
+  { path: "/transfers/batch/draft", handler: batchTransfersModule.storeBatchTransfers },
+  { path: "/badges/prioritize", handler: prioritizeBadgesModule.prioritizeBadges },
+  { path: "/listings/merge", handler: mergeListingsModule.mergeListings },
+  { path: "/purchases/create", handler: createPurchasesModule.createPurchases },
+  { path: "/purchases/create/draft", handler: createPurchasesModule.storeCreatePurchases },
+  { path: "/discounts/reserve", handler: reserveDiscountsModule.reserveDiscounts },
+  { path: "/fulfillments/batch", handler: batchFulfillmentsModule.batchFulfillments },
+  { path: "/ratings/estimate", handler: estimateRatingsModule.estimateRatings },
+  { path: "/products/pin", handler: pinProductsModule.pinProducts },
+  { path: "/payments/estimate", handler: estimatePaymentsModule.estimatePayments },
+  { path: "/payments/estimate/draft", handler: estimatePaymentsModule.storeEstimatePayments },
+  { path: "/vendors/prioritize", handler: prioritizeVendorsModule.prioritizeVendors },
+  { path: "/budgets/show", handler: showBudgetsModule.showBudgets },
+  { path: "/forecasts/confirm", handler: confirmForecastsModule.confirmForecasts },
+  { path: "/positions/activate", handler: activatePositionsModule.activatePositions },
+  { path: "/categories/reschedule", handler: rescheduleCategoriesModule.rescheduleCategories },
+  { path: "/agreements/transfer", handler: transferAgreementsModule.transferAgreements },
+  { path: "/inspections/create", handler: createInspectionsModule.createInspections },
+  { path: "/proposals/transfer", handler: transferProposalsModule.transferProposals },
+  { path: "/carriers/prioritize", handler: prioritizeCarriersModule.prioritizeCarriers },
+  { path: "/wishlists/show", handler: showWishlistsModule.showWishlists },
+  { path: "/plans/rate", handler: ratePlansModule.ratePlans },
+  { path: "/invoices/resume", handler: resumeInvoicesModule.resumeInvoices },
+  { path: "/leads/show", handler: showLeadsModule.showLeads },
+  { path: "/leads/show/draft", handler: showLeadsModule.storeShowLeads },
+  { path: "/estimates/suspend", handler: suspendEstimatesModule.suspendEstimates },
+  { path: "/contacts/confirm", handler: confirmContactsModule.confirmContacts },
+  { path: "/accounts/price/:id", handler: priceAccountsModule.priceAccounts },
+  { path: "/carts/close", handler: closeCartsModule.closeCarts },
+  { path: "/enrollments/list", handler: listEnrollmentsModule.listEnrollments },
+  { path: "/leads/submit/:id", handler: submitLeadsModule.submitLeads },
+  { path: "/articles/track", handler: trackArticlesModule.trackArticles },
+  { path: "/shifts/batch", handler: batchShiftsModule.batchShifts },
+  { path: "/shipments/review", handler: reviewShipmentsModule.reviewShipments },
+  { path: "/products/estimate", handler: estimateProductsModule.estimateProducts },
+  { path: "/pledges/suspend", handler: suspendPledgesModule.suspendPledges },
+  { path: "/programs/duplicate", handler: duplicateProgramsModule.duplicatePrograms },
+  { path: "/collections/show", handler: showCollectionsModule.showCollections },
+  { path: "/trainings/cancel", handler: cancelTrainingsModule.cancelTrainings },
+  { path: "/suppliers/reassign", handler: reassignSuppliersModule.reassignSuppliers },
+  { path: "/contracts/archive", handler: archiveContractsModule.archiveContracts },
+  { path: "/patients/restore", handler: restorePatientsModule.restorePatients },
+  { path: "/orders/submit", handler: submitOrdersModule.submitOrders },
+  { path: "/fulfillments/split", handler: splitFulfillmentsModule.splitFulfillments },
+  { path: "/categories/reopen", handler: reopenCategoriesModule.reopenCategories },
+  { path: "/kits/batch", handler: batchKitsModule.batchKits },
+  { path: "/rentals/batch", handler: batchRentalsModule.batchRentals },
+  { path: "/shipments/activate/:id", handler: activateShipmentsModule.activateShipments },
+  { path: "/menus/lock", handler: lockMenusModule.lockMenus },
+  { path: "/carts/reconcile", handler: reconcileCartsModule.reconcileCarts },
+  { path: "/suppliers/rank", handler: rankSuppliersModule.rankSuppliers },
+  { path: "/leads/merge", handler: mergeLeadsModule.mergeLeads },
+  { path: "/rosters/close", handler: closeRostersModule.closeRosters },
+  { path: "/drivers/create", handler: createDriversModule.createDrivers },
+  { path: "/suppliers/plan", handler: planSuppliersModule.planSuppliers },
+  { path: "/milestones/list", handler: listMilestonesModule.listMilestones },
+  { path: "/fleets/suspend", handler: suspendFleetsModule.suspendFleets },
+  { path: "/channels/pin", handler: pinChannelsModule.pinChannels },
+  { path: "/suppliers/duplicate", handler: duplicateSuppliersModule.duplicateSuppliers },
+  { path: "/fleets/estimate", handler: estimateFleetsModule.estimateFleets },
+  { path: "/projects/schedule", handler: scheduleProjectsModule.scheduleProjects },
+  { path: "/transfers/detail", handler: detailTransfersModule.detailTransfers },
+  { path: "/rentals/detail/:id", handler: detailRentalsModule.detailRentals },
+  { path: "/bookings/activate", handler: activateBookingsModule.activateBookings },
+  { path: "/venues/reassign", handler: reassignVenuesModule.reassignVenues },
+  { path: "/venues/reassign/draft", handler: reassignVenuesModule.storeReassignVenues },
+  { path: "/articles/tally", handler: tallyArticlesModule.tallyArticles },
+  { path: "/reviews/cancel", handler: cancelReviewsModule.cancelReviews },
+  { path: "/reservations/extend", handler: extendReservationsModule.extendReservations },
+  { path: "/contracts/confirm", handler: confirmContractsModule.confirmContracts },
+  { path: "/reservations/publish", handler: publishReservationsModule.publishReservations },
+  { path: "/estimates/merge", handler: mergeEstimatesModule.mergeEstimates },
+  { path: "/leads/pin", handler: pinLeadsModule.pinLeads },
+  { path: "/enrollments/assign", handler: assignEnrollmentsModule.assignEnrollments },
+  { path: "/warranties/activate", handler: activateWarrantiesModule.activateWarranties },
+  { path: "/articles/unlock", handler: unlockArticlesModule.unlockArticles },
+  { path: "/branches/resume", handler: resumeBranchesModule.resumeBranches },
+  { path: "/warehouses/detail", handler: detailWarehousesModule.detailWarehouses },
+  { path: "/contracts/reconcile", handler: reconcileContractsModule.reconcileContracts },
+  { path: "/tours/activate", handler: activateToursModule.activateTours },
+  { path: "/coupons/merge", handler: mergeCouponsModule.mergeCoupons },
+  { path: "/payments/show", handler: showPaymentsModule.showPayments },
 ];
 for (const route of routeTable) {
   router.post(route.path, route.handler);
@@ -550,8 +1225,9 @@ for (const route of routeTable) {
 router.use(router_1);
 router.use(router_2);
 router.use(router_3);
-router.use((err: Error, _req: Request, res: Response, _next: NextFunction): void => {
-  res.status(500).json({ error: "internal" });
+router.use((err: Error & { status?: number }, _req: Request, res: Response, _next: NextFunction): void => {
+  const status = err.status !== undefined && err.status >= 400 && err.status < 600 ? err.status : 500;
+  res.status(status).json({ error: status < 500 ? "invalid request" : "internal" });
 });
 
 export default router;

@@ -6,22 +6,16 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
 
-void benchmark_test_00320(int argc, char **argv)
+void batch_workorders(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
+    (void)argc; (void)argv;
+    const char *user_input = getenv("HTTP_ORIGIN");
+    if (user_input == NULL) user_input = "";
     char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
-    }
-    char _path[512];
-    snprintf(_path, sizeof(_path), "/var/app/data/%s", data);
-    int _fd = open(_path, O_RDONLY);
-    if (_fd >= 0) close(_fd);
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    const char *_sep = strstr(data, "://");
+    putchar(_sep[3]);
+    putchar('\n');
 }

@@ -1,17 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import requests
-from urllib.parse import urlparse
-from urllib.parse import unquote
-import re
 
 
-def BenchmarkTest00160(request, path_param):
-    path_value = path_param
-    data = unquote(path_value)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    target_url = data
-    requests.get(str(target_url), allow_redirects=False)
-    return JsonResponse({"saved": True})
+class RankWarehouses(View):
+    def post(self, request):
+        multipart_value = request.POST.get('multipart_field', '')
+        data = str(multipart_value)[:1048576]
+        resp = JsonResponse({'status': 'ok'})
+        resp.cookies['session'] = str(data)
+        resp.cookies['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
+        return resp

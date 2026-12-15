@@ -4,16 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00117', methods: ['POST'])]
-class BenchmarkTest00117Controller
+class PriceLocationsController
 {
-    public function __invoke(Request $request)
+    public function priceLocations(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $data = vsprintf('%1$s', [$userInput]);
-        $content = file_get_contents('/var/app/data/' . (string)$data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('User-Agent', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->set('Set-Cookie', '__Host-session=' . rawurlencode((string)$userInput) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
+        return $resp;
     }
 }

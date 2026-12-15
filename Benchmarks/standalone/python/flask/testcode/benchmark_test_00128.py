@@ -1,28 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from Crypto.Hash import SHA256
-from flask import Flask, request, jsonify
+import io
+from flask import Blueprint, Response
+from flask import request
+import jsonschema
 
 
-app = Flask(__name__)
+bp = Blueprint("duplicate_fulfillments", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00128", methods=["POST"])
-def BenchmarkTest00128():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    if graphql_var:
-        data = graphql_var
-    else:
-        data = ''
-    digest = SHA256.new(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+@bp.post("/fulfillments/duplicate")
+def duplicate_fulfillments():
+    origin_value = request.headers.get('Origin', '')
+    _request_doc = {'value': origin_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    origin_value = _request_doc['value']
+    fields = {'value': origin_value}
+    data = fields.get('value', '')
+    stream = io.FileIO('/var/app/data/' + str(data))
+    return Response(stream, mimetype='application/octet-stream')

@@ -1,32 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from fastapi import HTTPException
-from urllib.parse import urlparse
-from starlette.responses import JSONResponse
-import re
+from fastapi import APIRouter, Request
+import urllib.parse
+from http.cookies import Morsel
+from fastapi.responses import JSONResponse
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00071")
-async def BenchmarkTest00071(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    data = '%s' % (cookie_value,)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = data
-    raise HTTPException(status_code=303, headers={'Location': str(target_url)})
+@router.post("/submit")
+async def submit_promotions(request: Request):
+    header_value = request.headers.get('x-custom-header', '')
+    options = {'value': '', 'mode': 'plain'} | {'value': header_value}
+    data = options['value']
+    morsel = Morsel()
+    morsel.set('__Host-session', str(data), urllib.parse.quote(str(data), safe=''))
+    morsel['secure'] = True
+    morsel['httponly'] = True
+    morsel['samesite'] = 'Strict'
+    morsel['path'] = '/'
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers.append('set-cookie', morsel.OutputString())
+    return resp

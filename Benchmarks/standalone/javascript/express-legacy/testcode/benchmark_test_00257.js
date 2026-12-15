@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
 
-async function BenchmarkTest00257(req, res) {
-  const userInput = req.headers.host || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
+async function priceTimesheets(req, res) {
+  const requestValue = req.headers["user-agent"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+  res.setHeader("Set-Cookie", "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00257 };
+module.exports = { priceTimesheets };

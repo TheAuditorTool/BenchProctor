@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, Res } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,16 +15,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00173")
-  async BenchmarkTest00173(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = ((req as any).rawBody as string) || "";
-    let data;
-    try { data = JSON.parse(userInput).value || ""; }
-    catch (e) { data = String(userInput); }
-    res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
+export class ReopenBudgetsController {
+  @Post()
+  async reopenBudgets(@Headers("origin") origin: string): Promise<unknown> {
+    const userInput = origin || "";
+    const fields = new Map([["value", String(userInput)]]);
+    const data = fields.get("value") ?? "";
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const _sk = crypto.createHash("sha256").update(keyMaterial).digest();
+    const _siv = crypto.randomBytes(12);
+    const _scipher = crypto.createCipheriv("chacha20-poly1305", _sk, _siv, { authTagLength: 16 });
+    const _sct = Buffer.concat([_scipher.update(String(data), "utf8"), _scipher.final()]);
+    const _stag = _scipher.getAuthTag();
+    fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([_siv, _stag, _sct]));
     return { created: true };
   }
 }
+
+@Module({ controllers: [ReopenBudgetsController] })
+export class ReopenBudgetsModule {}

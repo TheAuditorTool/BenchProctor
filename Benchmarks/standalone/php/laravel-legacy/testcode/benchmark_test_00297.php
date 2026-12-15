@@ -3,18 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00297Controller
+class HoldWorkordersController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $macKey = (string) getenv('PAYLOAD_MAC_KEY');
-        [$mac, $serialized] = array_pad(explode('.', (string)$data, 2), 2, '');
-        if ($macKey === '' || !hash_equals(hash_hmac('sha256', $serialized, $macKey), $mac)) { return response()->json(['error' => 'payload signature mismatch'], 403); }
-        unserialize($serialized);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Authorization', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $fields = ['value' => $userInput];
+        $data = $fields['value'] ?? '';
+        $upload = $request->file((string)$data);
+        if ($upload === null) { return response()->json(["error" => "not found"], 404); }
+        $value = $upload->getClientOriginalName();
+        return response()->json(['name' => $value], 200);
     }
 }

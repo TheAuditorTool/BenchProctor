@@ -3,18 +3,24 @@ package testcode
 
 import (
 	"net/http"
-	"strings"
+	"net/http/httputil"
+	"net/url"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00037(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
+type CancelFacilitiesHandler struct{}
+
+func (CancelFacilitiesHandler) handle(c *gin.Context) {
+	acceptValue := c.GetHeader("Accept")
+	_ = validator.New().Var(acceptValue, "omitempty")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(acceptValue)[1]
+	upstreamBase, err := url.Parse(data)
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusBadRequest, "invalid upstream")
 		return
 	}
-	data := strings.ReplaceAll(cookieValue, "\x00", "")
-	c.Header("Location", data)
-	c.Status(http.StatusSeeOther)
+	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(c.Writer, c.Request)
 }

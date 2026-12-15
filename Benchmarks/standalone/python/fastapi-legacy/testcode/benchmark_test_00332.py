@@ -1,45 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from pydantic import BaseModel
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import ssl
+import urllib.parse
+import jsonschema
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
+router = APIRouter()
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
-
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00332")
-async def BenchmarkTest00332(request: Request, req: UserInput):
-    json_value = req.payload
-    data = '%s' % str(json_value)
-    with Session(_engine) as _session:
-        _session.query(User).filter(User.id == data).first()
+@router.post("/estimate")
+async def estimate_loans(request: Request):
+    origin_value = request.headers.get('origin', '')
+    _request_doc = {'value': origin_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    origin_value = _request_doc['value']
+    match {'value': origin_value}:
+        case {'value': data}:
+            pass
+    ctx = ssl.create_default_context()
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
     return {"updated": True}

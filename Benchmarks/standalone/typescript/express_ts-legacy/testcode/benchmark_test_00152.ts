@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
+import * as net from "net";
+import * as joi from "joi";
 
-export const BenchmarkTest00152 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["user-agent"] as string) || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  crypto.createHash("sha256").update(data).digest("hex");
+const restoreDiscounts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.multipart_field as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  function normalize(value: string): string { return value.normalize("NFC"); }
+  const data: string = normalize(userInput);
+  net.connect(80, new URL(String(data)).hostname);
   res.json({ accepted: true });
 }
+
+export default restoreDiscounts;

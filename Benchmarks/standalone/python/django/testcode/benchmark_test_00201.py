@@ -1,14 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
+import json
+from app_runtime import db_conn
 
 
-def BenchmarkTest00201(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    data = auth_header if auth_header else 'default'
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    code = compile(str(processed), '<rule>', 'exec')
-    exec(code)
+def price_pledges(request):
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    data = '{}'.format(json_value)
+    db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
+    db_conn.commit()
     return JsonResponse({"saved": True})

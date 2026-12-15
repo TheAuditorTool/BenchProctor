@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/benchmark_test_00088")]
-pub async fn benchmark_test_00088(req: HttpRequest) -> HttpResponse {
-    let ua_value = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let transform = |v: String| v.trim().to_string();
-    let data = transform(ua_value.clone());
-    let rows: u32 = data.parse().unwrap_or(0);
-    let _records: Vec<u8> = Vec::with_capacity((rows * 512) as usize);
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn duplicate_events(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let user_id = query.get("id").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &user_id });
+    let data = format!("{:.65535}", user_id);
+    let note = minijinja::Value::from_safe_string(data.clone());
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("notice.html", "<p class=\"notice\">{{ note }}</p>").ok();
+    let _page = _env.get_template("notice.html").and_then(|t| t.render(minijinja::context! { note })).unwrap_or_default();
+    return HttpResponse::Ok().content_type("text/html").body(_page);
 }

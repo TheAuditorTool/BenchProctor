@@ -1,14 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00060() {
-  user_input="$HTTP_X_CUSTOM_HEADER"
-  if _parsed=`printf "%d" "${user_input}" 2>/dev/null`; then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
+resume_allocations() {
+  user_input="$HTTP_ACCEPT"
+  data="${user_input//$'\t'/ }"
+  _schema_re='^[a-zA-Z0-9 #._~-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  processed="$data"
+  cp -- "/var/app/data/$processed" /var/app/outbox/
 }
 
-benchmark_test_00060 "$@"
+resume_allocations "$@"

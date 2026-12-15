@@ -1,24 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import yaml
 import json
-import importlib
+from pydantic import create_model
+import contextvars
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-def _revive_typed(fields):
-    type_name = fields.pop('__type__', None)
-    if type_name is None:
-        return fields
-    module_name, _, class_name = type_name.rpartition('.')
-    return getattr(importlib.import_module(module_name), class_name)(**fields)
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-def BenchmarkTest00003(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    data = RequestPayload(json_value).value
-    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
-    return JsonResponse({'parsed': str(parsed)}, status=200)
+def lock_returns(request):
+    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
+    _request_value.set(nested_value)
+    data = _request_value.get()
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return JsonResponse({"saved": True})

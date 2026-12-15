@@ -4,25 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00013', methods: ['POST'])]
-class BenchmarkTest00013Controller
+class ReassignPickupsController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, EntityManagerInterface $em)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $_prefix = strtolower(substr($userInput, 0, 1));
-        $data = '';
-        switch ($_prefix) {
-            case 'h': $data = strtolower($userInput); break;
-            case 'f': $data = strtoupper($userInput); break;
-            default: $data = trim($userInput); break;
-        }
-        $aes = new \phpseclib4\Crypt\AES('gcm');
-        $aes->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
-        $aes->setNonce($nonce = random_bytes(12));
-        $ciphertext = $nonce . $aes->encrypt((string)$data) . $aes->getTag();
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->cookies->get('session_token', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = str_replace("\0", '', $userInput);
+        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $processed = $data;
+        $query = $em->createQuery('SELECT u FROM App\Entity\User u WHERE u.name = \'' . (string)$processed . '\'');
+        $users = $query->setMaxResults(20)->getResult();
+        return new JsonResponse(['matches' => count($users)], 200);
     }
 }

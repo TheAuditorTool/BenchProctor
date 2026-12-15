@@ -1,29 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import os
-from starlette.responses import PlainTextResponse
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+from starlette.responses import HTMLResponse
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def reopen_customers(request: Request, id: str):
+    path_value = id
+    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
+    data = '%s' % (path_value,)
+    return HTMLResponse('<div>' + str(data) + '</div>')
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00318")
-async def BenchmarkTest00318(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    checked_path = os.path.join('/var/app/data', os.path.basename(xml_value))
-    with open(checked_path, 'r') as fh:
-        content = fh.read()
-    return PlainTextResponse(content)
+router.add_api_route("/customers/reopen/{id:path}", reopen_customers, methods=["POST"])

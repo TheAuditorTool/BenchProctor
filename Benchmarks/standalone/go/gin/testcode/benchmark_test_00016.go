@@ -2,29 +2,32 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"regexp"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00016(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	trimField := func(v string) string { return strings.TrimSpace(v) }
-	data := trimField(headerValue)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+func UnlockProducts(c *gin.Context) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	processed := data
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Data(200, "text/html", bioPage.Bytes())
+	nestedValue := reqBody.Item.Value
+	_, _ = bson.Marshal(bson.M{"value": nestedValue})
+	data := strings.Join(strings.FieldsFunc(nestedValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	contentMac := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
+	contentMac.Write([]byte(data))
+	hashStr := hex.EncodeToString(contentMac.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

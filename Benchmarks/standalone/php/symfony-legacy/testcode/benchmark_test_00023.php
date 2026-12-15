@@ -4,21 +4,29 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00023', methods: ['POST'])]
-class BenchmarkTest00023Controller
+enum RestoreBenefitsBillingCycle: string
 {
-    public function __invoke(Request $request, Connection $conn)
+    case Monthly = 'monthly';
+    case Annual = 'annual';
+
+    public function label(): string
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+$#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $stmt = $conn->prepare('SELECT * FROM users WHERE id = \'' . $processed . '\'');
-        $rows = $stmt->executeQuery()->fetchAllAssociative();
-        return new JsonResponse(["committed" => true]);
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+class RestoreBenefitsController
+{
+    public function restoreBenefits(Request $request)
+    {
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $payload->value();
+        $cycle = RestoreBenefitsBillingCycle::tryFrom((string)$data);
+        $cycleLabel = $cycle->label();
+        return new JsonResponse(['cycle' => $cycleLabel], 200);
     }
 }

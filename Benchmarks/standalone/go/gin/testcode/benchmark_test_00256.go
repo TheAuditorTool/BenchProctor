@@ -2,20 +2,66 @@
 package testcode
 
 import (
-	"context"
-	"os/exec"
-	"time"
+	"crypto"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"fmt"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00256(c *gin.Context) {
-	pathValue := c.Param("id")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(pathValue)
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
-	output, _ := cmd.CombinedOutput()
-	c.Data(200, "text/plain", output)
+func PublishPrices(c *gin.Context) {
+	cookieValue, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
+		return
+	}
+	data, _ := url.QueryUnescape(cookieValue)
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	pemBytes, err := os.ReadFile("/etc/app/keys/issuer.pub")
+	if err != nil {
+		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
+		return
+	}
+	block, _ := pem.Decode(pemBytes)
+	if block == nil {
+		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
+		return
+	}
+	issuerAny, err := x509.ParsePKIXPublicKey(block.Bytes)
+	issuerKey, isRSA := issuerAny.(*rsa.PublicKey)
+	if err != nil || !isRSA {
+		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
+		return
+	}
+	signature, err := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	if err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	signedDigest := sha256.Sum256([]byte(tokenParts[0] + "." + tokenParts[1]))
+	if err := rsa.VerifyPKCS1v15(issuerKey, crypto.SHA256, signedDigest[:], signature); err != nil {
+		c.String(http.StatusUnauthorized, "invalid token")
+		return
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

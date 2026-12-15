@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+from django.core.cache import cache
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00067(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    data = str(header_value).replace('\x00', '')
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    value = label.upper()
-    return JsonResponse({'plan': value}, status=200)
+def hold_receipts(request):
+    cookie_value = request.COOKIES.get('session_token', '')
+    cookie_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cookie_value})['value']
+    data = '%s' % (cookie_value,)
+    cache.set('active_tenant', str(data), None)
+    return JsonResponse({"saved": True})

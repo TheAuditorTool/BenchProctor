@@ -2,30 +2,22 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
 
-void benchmark_test_00400(int, char **)
+void pin_facilities(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string _raw = user_input;
-    auto _closure = [&_raw]() { std::string::size_type _e = _raw.find_last_not_of(" \t\r\n"); return _e == std::string::npos ? _raw : _raw.substr(0, _e + 1); };
-    std::string data = _closure();
-    std::string arg;
+    const char *user_input_env = std::getenv("HTTP_ACCEPT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
+    const char *_exported = std::getenv("APP_REQUEST_VALUE");
+    std::string data = _exported ? _exported : "";
+    std::string _attr;
     for (char _c : data) {
-        if (_c == '&') arg += "&amp;";
-        else if (_c == '<') arg += "&lt;";
-        else if (_c == '>') arg += "&gt;";
-        else if (_c == '"') arg += "&quot;";
-        else if (_c == '\'') arg += "&#39;";
-        else arg.push_back(_c);
+        if (_c == '&') _attr += "&amp;";
+        else if (_c == '"') _attr += "&quot;";
+        else if (_c == '\'') _attr += "&#39;";
+        else if (_c == '<') _attr += "&lt;";
+        else if (_c == '>') _attr += "&gt;";
+        else _attr.push_back(_c);
     }
-    std::cout << "Content-Type: text/html\r\n\r\n" << (std::string("<div class=\"comment\" data-author=\"") + arg + "\">" + arg + "</div>") << std::endl;
+    std::puts((std::string("Content-Type: text/html\r\n\r\n") + std::string("<!DOCTYPE html><meta http-equiv=\"refresh\" content=\"0; url=") + _attr + "\">").c_str());
 }

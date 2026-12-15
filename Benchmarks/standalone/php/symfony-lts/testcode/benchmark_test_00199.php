@@ -4,20 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00199', methods: ['POST'])]
-class BenchmarkTest00199Controller
+class FinalizeRegistrationsController
 {
-    public function __invoke(Request $request)
+    public function finalizeRegistrations(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $data = str_replace("\0", '', $userInput);
-        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
-        $sharedStore = new \Redis();
-        $sharedStore->connect('redis', 6379);
-        $sharedStore->set('tenant:display_name', (string) $parsedBool);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $parts = [];
+        $parts[] = (string) $userInput;
+        $data = implode('', $parts);
+        $ciphertext = openssl_encrypt((string)$data, 'des-ecb', getenv('DATA_ENC_KEY'));
+        return new JsonResponse(['ciphertext' => $ciphertext], 200);
     }
 }

@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Body, Controller, Post, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
-import { IsString } from "class-validator";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { DataTypes, Sequelize } from "sequelize";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,18 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller({ path: "fulfillments", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00141")
-  @UsePipes(new ValidationPipe())
-  async BenchmarkTest00141(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const _sequelize = new Sequelize("sqlite::memory:", { logging: false });
-    const User = _sequelize.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
-    await User.findAll({ where: _sequelize.literal("name = '" + data + "'") });
-    return { created: true };
+export class SuspendFulfillmentsController {
+  @Post("suspend")
+  async suspendFulfillments(@Res() res: Response): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:suspendFulfillments"])).rows[0]?.value ?? "");
+    const fields = new Map([["value", String(userInput)]]);
+    const data = fields.get("value") ?? "";
+    res.status(302).set("Location", String(data)).end(); return;
+  }
+
+  @Post("suspend/draft")
+  async storeSuspendFulfillments(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:suspendFulfillments", String(draft ?? "")]);
+    return { saved: true };
   }
 }

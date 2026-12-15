@@ -7,15 +7,34 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00239', methods: ['POST'])]
-class BenchmarkTest00239Controller
+enum RescheduleToursBillingCycle: string
 {
-    public function __invoke(Request $request, Connection $conn)
+    case Monthly = 'monthly';
+    case Annual = 'annual';
+
+    public function label(): string
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $data = ($userInput !== null) ? $userInput : '';
-        $stmt = $conn->prepare('SELECT * FROM users WHERE id = \'' . $data . '\'');
-        $rows = $stmt->executeQuery()->fetchAllAssociative();
-        return new JsonResponse(["committed" => true]);
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+class RescheduleToursController
+{
+    #[Route(path: '/tours/reschedule', name: 'tours_reschedule', methods: ['POST'])]
+    public function rescheduleTours(Connection $conn)
+    {
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:RescheduleTours']) ?: '';
+        $data = substr((string) $userInput, 0, 1048576);
+        $cycle = RescheduleToursBillingCycle::tryFrom((string)$data);
+        if ($cycle !== null) {
+            $cycleLabel = $cycle->label();
+        } else { return new JsonResponse(['error' => 'unknown billing cycle'], 400); }
+        return new JsonResponse(['cycle' => $cycleLabel], 200);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:RescheduleTours', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

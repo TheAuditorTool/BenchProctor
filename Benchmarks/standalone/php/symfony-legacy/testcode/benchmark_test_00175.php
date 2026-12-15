@@ -5,21 +5,16 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00175', methods: ['POST'])]
-class BenchmarkTest00175Controller
+#[Route(name: 'proposals_', path: '/proposals')]
+class RankProposalsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route('/rank', methods: ['POST'])]
+    public function rankProposals(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        $data = "{$userInput}";
-        $alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-        $token = '';
-        for ($i = 0; $i < 32; $i++) {
-            $token .= $alphabet[random_int(0, strlen($alphabet) - 1)];
-        }
-        $conn->executeStatement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
+        return new JsonResponse(['ok' => 1], 200, ['Set-Cookie' => 'session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict']);
     }
 }

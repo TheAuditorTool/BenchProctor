@@ -3,33 +3,20 @@ package testcode
 
 import (
 	"net/http"
-	"net/url"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00267(c *gin.Context) {
-	hostValue := c.Request.Host
-	relayPrefix := ""
-	if len(hostValue) > 0 {
-		relayPrefix = strings.ToLower(hostValue[:1])
-	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = hostValue
-	case "f":
-		data = hostValue
-	default:
-		data = hostValue
-	}
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		c.String(http.StatusForbidden, "forbidden host")
+func RateGuests(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(headerValue, "omitempty")
+	segments := strings.Split(headerValue, ",")
+	data := strings.Join(segments, " ")
+	if _, err := DB.Exec("UPDATE users SET bio = '" + data + "' WHERE id = 1"); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	targetUrl := data
-	c.Redirect(http.StatusFound, targetUrl)
+	c.JSON(200, gin.H{"code": "OK"})
 }

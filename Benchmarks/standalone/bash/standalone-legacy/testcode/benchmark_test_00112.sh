@@ -1,13 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00112() {
-  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
-  data="${user_input:-default}"
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  xsltproc --param user "'$processed'" /etc/app/user_lookup.xsl /var/data/users.xml
+reconcile_inspections() {
+  user_input="`cat /dev/stdin`"
+  data=""
+  for _candidate in "$user_input" ""; do if [ -n "$_candidate" ]; then data="$_candidate"; break; fi; done
+  _order=`printf '%s' "$data" | xmllint --nonet --dropdtd -`
+  printf '%s' "$_order" | xmlstarlet sel -t -v '//name' -
 }
 
-benchmark_test_00112 "$@"
+reconcile_inspections "$@"

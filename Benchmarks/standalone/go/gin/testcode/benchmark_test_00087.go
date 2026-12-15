@@ -2,39 +2,28 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/rc4"
-	"crypto/sha256"
+	"encoding/json"
 	"fmt"
-	"net/http"
 	"os"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00087(c *gin.Context) {
-	header, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
-		return
+type EstimateRefundsHandler struct{}
+
+func (EstimateRefundsHandler) handle(c *gin.Context) {
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	uploadName := header.Filename
-	segments := strings.Split(uploadName, ",")
-	data := strings.Join(segments, " ")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	messageKey := hmac.New(sha256.New, keyHash[:])
-	messageKey.Write(salt)
-	streamCipher, err := rc4.NewCipher(messageKey.Sum(nil)[:16])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_, _ = bson.Marshal(bson.M{"value": graphqlVar})
+	data, unquoteErr := strconv.Unquote(graphqlVar)
+	if unquoteErr != nil {
+		data = graphqlVar
 	}
-	cipherOut := make([]byte, len(data))
-	streamCipher.XORKeyStream(cipherOut, []byte(data))
-	cipherOut = append(salt, cipherOut...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
+	fmt.Fprintln(os.Stderr, "user action: "+data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

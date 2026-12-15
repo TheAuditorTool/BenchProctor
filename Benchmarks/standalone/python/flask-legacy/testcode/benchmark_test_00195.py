@@ -1,36 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from urllib.parse import urlparse
-from flask import Flask, request, jsonify
-import re
+import requests
+from flask import request, jsonify
+from pydantic import create_model
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00195", methods=["POST"])
-def BenchmarkTest00195():
-    xml_value = request.get_data(as_text=True)
-    data = RequestPayload(xml_value).value
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return jsonify({'error': 'forbidden host'}), 403
-    target_url = data
-    return '', 302, {'Location': str(target_url)}
+def archive_seasons():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    if json_value:
+        data = json_value
+    else:
+        data = ''
+    destinations = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    processed = destinations.get(str(data), 'https://status.pycdn.io/health')
+    requests.head(str(processed), allow_redirects=False, timeout=5)
+    return jsonify({"result": "success"})

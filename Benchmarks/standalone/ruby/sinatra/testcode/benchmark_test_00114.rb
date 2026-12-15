@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "active_model"
+require "net/http"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class BenchmarkTest00114 < Sinatra::Base
+class ShowEstimates < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -15,21 +14,18 @@ class BenchmarkTest00114 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00114" do
-    user_input = params[:id].to_s
-    def _normalize_local(v)
-      v.to_s.strip
-    end
-    data = _normalize_local(user_input)
-    _coerced = Integer(data, exception: false).to_s
-    parsed_id = _coerced
-    DB["SELECT * FROM users WHERE id = '" + parsed_id + "'"].prepare(:select, :user_lookup).call
+  post "/estimates/show" do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "#{user_input}"
+    destinations = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    processed = destinations.fetch(data.to_s, "https://api.intra.net/health")
+    delivery = Net::HTTP.post(URI(processed.to_s), { event: "export.ready" }.to_json, "Content-Type" => "application/json")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ delivered: delivery.code.to_i })
   end
 end

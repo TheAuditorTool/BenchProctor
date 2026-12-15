@@ -2,22 +2,28 @@
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
-class BenchmarkTest00172Controller < ApplicationController
+class ReopenWorkordersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00172
-    user_input = request.headers["X-Custom-Header"].to_s
-    data = user_input.gsub("\u0000", "")
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    send_data("<div>" + processed + "</div>", type: "text/html", disposition: "inline")
+  def reopen_workorders
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    sealed = Base64.strict_decode64(data.to_s)
+    aead = OpenSSL::Cipher.new("chacha20-poly1305")
+    aead.decrypt
+    aead.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, aead.key_len]
+    aead.iv = sealed[0, 12]
+    aead.auth_tag = sealed[-16, 16]
+    aead.auth_data = ""
+    record = aead.update(sealed[12...-16]) + aead.final
+    render json: { record: record.force_encoding(Encoding::UTF_8).scrub }
   end
 end

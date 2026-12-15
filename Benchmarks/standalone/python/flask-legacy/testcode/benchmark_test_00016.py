@@ -1,31 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-from flask import Flask, request, jsonify
+import ldap
+from flask import Blueprint, request, jsonify
+import os
+from pydantic import create_model
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-app = Flask(__name__)
+bp = Blueprint("merge_pledges", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00016", methods=["POST"])
-def BenchmarkTest00016():
-    raw_body = request.get_data(as_text=True)
-    reader = make_reader(raw_body)
-    data = reader()
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
+@bp.post("/merge", endpoint="pledges_merge")
+def merge_pledges():
+    upload_name = request.files['upload'].filename
+    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
+    def normalize(value):
+        return value.strip()
+    data = normalize(upload_name)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
     return jsonify({"result": "success"})

@@ -5,42 +5,29 @@ import (
 	"io/ioutil"
 	"net/http"
 	"net/url"
-	"regexp"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00104(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	xmlBody := string(rawBytes)
-	relayPrefix := ""
-	if len(xmlBody) > 0 {
-		relayPrefix = strings.ToLower(xmlBody[:1])
-	}
+func RateBudgets(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
 	var data string
-	switch relayPrefix {
-	case "h":
-		data = xmlBody
-	case "f":
-		data = xmlBody
-	default:
-		data = xmlBody
+	if len(authHeader) > 0 {
+		data = authHeader
+	} else {
+		data = "default"
 	}
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		c.String(http.StatusForbidden, "forbidden host")
+	processed := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
+	upstreamReq, err := http.NewRequest(http.MethodGet, processed, nil)
+	if err != nil {
+		c.String(http.StatusBadRequest, err.Error())
 		return
 	}
-	targetUrl := data
-	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := fetchClient.Get(targetUrl)
+	upstreamReq.Header.Set("Accept", "application/json")
+	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := upstreamClient.Do(upstreamReq)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
 	defer resp.Body.Close()

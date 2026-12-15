@@ -1,10 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ctypes
+import hashlib
+import os
+import secrets
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def BenchmarkTest00203(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    count = int(str(forwarded_ip))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return JsonResponse({'allocated': len(records)}, status=200)
+def lock_suppliers(request):
+    raw_body = request.body.decode('utf-8')
+    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+    data = '{}'.format(raw_body)
+    salt = os.urandom(16)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000).hex()))
+    return JsonResponse({'username': username}, status=201)

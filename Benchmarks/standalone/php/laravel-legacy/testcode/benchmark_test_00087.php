@@ -3,16 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00087Controller
+class TrackFleetsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $parsedBool = $_coerced;
-        session(['data' => (string) $parsedBool]);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Forwarded-For', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = (!empty($userInput)) ? $userInput : '';
+        $salt = random_bytes(16);
+        $rc4 = new \phpseclib3\Crypt\RC4();
+        $rc4->setKey(hash_hmac('sha256', $salt, (string) getenv('DATA_ENC_KEY'), true));
+        $ciphertext = $salt . $rc4->encrypt((string)$data);
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

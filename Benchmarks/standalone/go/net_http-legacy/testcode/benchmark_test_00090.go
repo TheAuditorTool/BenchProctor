@@ -2,31 +2,41 @@
 package testcode
 
 import (
+	"context"
+	"encoding/json"
+	"io/ioutil"
 	"net/http"
-	"strconv"
+	"path/filepath"
 	"strings"
 
-	"github.com/go-ldap/ldap/v3"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00090(w http.ResponseWriter, r *http.Request) {
+func PausePickups(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(fieldValue)
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer ldapConn.Close()
-	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
-	sr, _ := ldapConn.Search(searchReq)
-	if sr != nil {
-		w.Header().Set("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
+	nestedValue := reqBody.Item.Value
+	_ = (&yaml.Node{}).Encode(nestedValue)
+	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), nestedValue)
+	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
+	baseDir := "/var/app/data"
+	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
+	if cleanPath != baseDir && !strings.HasPrefix(cleanPath, baseDir+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
+		return
 	}
+	checkedPath := cleanPath
+	ioutil.WriteFile(checkedPath, []byte("data"), 0644)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

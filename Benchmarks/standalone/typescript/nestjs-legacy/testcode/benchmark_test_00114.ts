@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Header, Post, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import { IsString } from "class-validator";
+import * as shared from "./shared";
+const { db } = shared;
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -18,17 +16,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00114")
-  @UsePipes(new ValidationPipe())
-  @Header("Content-Type", "text/html")
-  async BenchmarkTest00114(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-    return "<div>" + processed + "</div>";
+export class MergePlansController {
+  @RequestMapping({ path: "plans/merge", method: RequestMethod.POST })
+  async mergePlans(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:mergePlans"])).rows[0]?.value ?? "");
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (e) { data = userInput; }
+    const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(processed) + "\n");
+    return { created: true };
+  }
+
+  @RequestMapping({ path: "plans/merge/draft", method: RequestMethod.POST })
+  async storeMergePlans(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:mergePlans", String(draft ?? "")]);
+    return { saved: true };
   }
 }

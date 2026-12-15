@@ -1,15 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
+import { Controller, Module, Post, Query, Req, Res, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,15 +14,40 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00168")
-  async BenchmarkTest00168(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const userInput = cookieToken || "";
-    const formData = Object.freeze({ payload: userInput });
-    const data = formData.payload;
-    const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
-    return fileContent;
+export class DuplicatePurchasesController {
+  @Post()
+  async duplicatePurchases(@Req() req: Request, @Query("page") pageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const pageParam = String(pageQuery ?? "1");
+    class PageRules {
+      @IsString()
+      @Matches(/^[0-9]{1,4}$/)
+      value!: string;
+    }
+    const _pageRules = new PageRules();
+    _pageRules.value = pageParam;
+    const _pageViolations = validateSync(_pageRules);
+    if (_pageViolations.length > 0) { throw new BadRequestException({ error: "invalid page" }); }
+    const pageNumber = _pageRules.value;
+    res.set("X-Page", pageNumber);
+    function normalize(value: string): string { return value.normalize("NFC"); }
+    const data: string = normalize(userInput);
+    class PayloadRules {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.%\-]+$/)
+      value!: string;
+    }
+    const _rules = new PayloadRules();
+    _rules.value = String(data);
+    const _violations = validateSync(_rules);
+    if (_violations.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const processed = _rules.value;
+    process.stderr.write("user action: " + String(processed) + "\n");
+    return { created: true };
   }
 }
+
+@Module({ controllers: [DuplicatePurchasesController] })
+export class DuplicatePurchasesModule {}

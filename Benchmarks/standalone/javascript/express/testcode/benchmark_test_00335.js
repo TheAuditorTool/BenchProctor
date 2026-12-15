@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
 
-async function BenchmarkTest00335(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  vm.runInNewContext(String(parsedNum), { Math });
+async function cancelPlans(req, res) {
+  const userInput = req.body?.payload || "";
+  let data;
+  try { data = JSON.parse(userInput).value || ""; }
+  catch (e) { data = String(userInput); }
+  const { Sequelize, DataTypes } = require("sequelize");
+  const _sequelize = new Sequelize("sqlite::memory:", { logging: false });
+  const User = _sequelize.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
+  await User.findAll({ where: _sequelize.literal("name = '" + data + "'") });
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00335 };
+module.exports = cancelPlans;

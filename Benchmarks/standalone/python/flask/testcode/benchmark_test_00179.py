@@ -1,25 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-from app_runtime import db
+import urllib.parse
+from flask import Blueprint, make_response
+from flask import request, jsonify
 
 
-app = Flask(__name__)
+bp = Blueprint("list_bids", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00179", methods=["POST"])
-def BenchmarkTest00179():
-    multipart_value = request.form.get('multipart_field', '')
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(multipart_value),))
-    value = result['name']
-    return jsonify({'name': str(value)}), 200
+@bp.post("/list", endpoint="bids_list")
+def list_bids():
+    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
+    options = {'value': '', 'mode': 'plain'} | {'value': tag_header}
+    data = options['value']
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.headers.add('Set-Cookie', '__Host-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/')
+    return resp

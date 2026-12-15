@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function BenchmarkTest00224(req, res) {
-  const userInput = req.headers.referer || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-  res.send("<div>" + processed + "</div>");
+async function resumeEstimates(req, res) {
+  const userInput = req.headers.authorization || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
+  const targetUrl = data;
+  await fetch(String(targetUrl), { redirect: "manual" });
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00224 };
+module.exports = { resumeEstimates };

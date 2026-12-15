@@ -1,34 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
+from fastapi import APIRouter, Request
+from lxml import etree
 import io
-import xml.sax
+from fastapi import Form
 from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def archive_drivers(request: Request, field: str = Form('')):
+    field_value = field
+    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+    data = field_value if field_value else 'default'
+    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False))
+    return JSONResponse({'root': doc.getroot().tag}, status_code=200)
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00272")
-async def BenchmarkTest00272(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    parts = []
-    for token in str(xml_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return {"updated": True}
+router.add_api_route("/drivers/archive", archive_drivers, methods=["POST"])

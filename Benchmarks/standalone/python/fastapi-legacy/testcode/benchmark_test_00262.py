@@ -1,30 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+from starlette.responses import PlainTextResponse
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00262")
-async def BenchmarkTest00262(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(header_value)
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    code = compile(str(processed), '<rule>', 'exec')
-    exec(code)
-    return {"updated": True}
+@router.api_route("/balances/approve", methods=["POST"])
+async def approve_balances(request: Request):
+    auth_header = request.headers.get('authorization', '')
+    auth_header = create_model('_RequestModel', value=(str | None, None))(value=auth_header).value
+    def values(item):
+        yield item
+    data = next(values(auth_header))
+    with open('/var/app/data/' + str(data), 'r') as fh:
+        content = fh.read()
+    return PlainTextResponse(content)

@@ -1,32 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-import os
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+from pydantic import create_model
+from app_runtime import db
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00200")
-async def BenchmarkTest00200(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(auth_header)
-    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+@router.post("/coupons/cancel")
+async def cancel_coupons(request: Request):
+    cookie_value = request.cookies.get('session_token', '')
+    cookie_value = create_model('_RequestModel', value=(str | None, None))(value=cookie_value).value
+    data = cookie_value if cookie_value else 'default'
+    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    if result is not None:
+        value = result['name']
+        return JSONResponse({'name': str(value)}, status_code=200)
+    else:
+        return JSONResponse({'error': 'not found'}, status_code=404)
+    return {"updated": True}

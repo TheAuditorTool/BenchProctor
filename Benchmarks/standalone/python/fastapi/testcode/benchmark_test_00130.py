@@ -1,30 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import HTMLResponse
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+from lxml import etree
 import re
+from fastapi.responses import JSONResponse
+import json
+import io
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00130")
-async def BenchmarkTest00130(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    data, _sep, _rest = str(header_value).partition('\x00')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+@router.post("/rank")
+async def rank_visits(request: Request):
+    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
+    buffer = io.StringIO()
+    buffer.write(str(nested_value))
+    data = buffer.getvalue()
+    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
     processed = data
-    return HTMLResponse('<div>' + str(processed) + '</div>')
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
+    return {"updated": True}

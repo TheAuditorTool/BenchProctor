@@ -1,26 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import bleach
-from flask import Flask, request
-from flask import jsonify
+from flask import Blueprint, request, jsonify
+import subprocess
+from marshmallow import Schema, fields, validate, ValidationError
 
 
-app = Flask(__name__)
+bp = Blueprint("rate_pickups", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00276", methods=["POST"])
-def BenchmarkTest00276():
-    ua_value = request.headers.get('User-Agent', '')
-    data = str(ua_value).replace('\x00', '')
-    processed = bleach.clean(data)
-    return '<div>' + str(processed) + '</div>'
+@bp.post("/rate", endpoint="pickups_rate")
+def rate_pickups():
+    accept_value = request.headers.get('Accept', '')
+    accept_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': accept_value})['value']
+    data = str(accept_value).replace('\x00', '')
+    page = request.args.get('page', '1')
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[0-9]{1,4}\\Z"))})().load({'value': str(page)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    subprocess.check_output('ls -l -- ' + str(data), shell=True)
+    return jsonify({"result": "success", "page": page})

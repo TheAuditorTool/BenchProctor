@@ -1,31 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import os
-from sqlalchemy import create_engine
+from fastapi import Request
+from dataclasses import dataclass
+from fastapi import Form
 from fastapi.responses import JSONResponse
+import re
+from pydantic import create_model
+from app_runtime import db
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00062")
-async def BenchmarkTest00062(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    data = str(upload_name).replace('\x00', '')
-    with _engine.connect() as conn:
-        conn.exec_driver_sql('SELECT * FROM users WHERE id = :id', {'id': data})
+async def unlock_vehicles(request: Request, field: str = Form('')):
+    field_value = field
+    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+    form = FormData(payload=field_value)
+    data = form.payload
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(processed),))
     return {"updated": True}

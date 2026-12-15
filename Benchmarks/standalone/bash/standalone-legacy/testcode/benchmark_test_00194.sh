@@ -1,10 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00194() {
-  user_input="$PATH_INFO"
-  data=`printf "%s" "${user_input}" | tr -s " "`
-  ldapsearch -x -b "dc=example,dc=com" "uid=$data"
+rank_patients() {
+  user_input="$1"
+  normalize() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
+  data=`normalize "$user_input"`
+  mysql -e "SELECT * FROM users WHERE id = '$data'"
 }
 
-benchmark_test_00194 "$@"
+rank_patients "$@"

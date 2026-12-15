@@ -1,30 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, make_response
-from flask import request, jsonify
-import urllib.parse
+import lxml.html
+from flask import Blueprint, request
+from flask import session
+import bleach
+import markdown
 
 
-app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
+bp = Blueprint("merge_proposals", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00063", methods=["POST"])
-def BenchmarkTest00063():
-    auth_header = request.headers.get('Authorization', '')
-    data = ' '.join(str(auth_header).split())
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+@bp.post("/proposals/merge")
+def merge_proposals():
+    raw_body = request.get_data(as_text=True)
+    data = '%s' % (raw_body,)
+    about_text = request.args.get('about_text', '')
+    if about_text:
+        session['about_html'] = bleach.clean(markdown.markdown(about_text))
+    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+    return lxml.html.tostring(fragment, encoding='unicode'), 200, {'Content-Type': 'text/html'}

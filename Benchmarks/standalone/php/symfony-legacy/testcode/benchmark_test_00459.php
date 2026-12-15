@@ -1,0 +1,28 @@
+<?php
+// SPDX-License-Identifier: Apache-2.0
+namespace App\Controller;
+
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\JsonResponse;
+
+class TransferTimesheetsController
+{
+    public function transferTimesheets(Request $request)
+    {
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        libxml_clear_errors();
+        $reader = new \XMLReader();
+        $reader->XML((string)$data, null, LIBXML_NONET);
+        $name = '';
+        $declared = false;
+        while ($reader->read()) {
+            if ($reader->nodeType === \XMLReader::DOC_TYPE) { $declared = true; break; }
+            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
+        }
+        if ($declared || libxml_get_last_error() !== false) { return new JsonResponse(['error' => 'document type declarations are refused'], 400); }
+        return new JsonResponse(['name' => $name], 200);
+    }
+}

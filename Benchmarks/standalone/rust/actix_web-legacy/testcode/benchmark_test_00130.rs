@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/benchmark_test_00130")]
-pub async fn benchmark_test_00130(body: web::Bytes) -> HttpResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", json_value).ok();
-    use cbc::cipher::{BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
-    let legacy_key = hex::decode(std::env::var("LEGACY_3DES_KEY").unwrap_or_default()).unwrap_or_default();
-    let iv: [u8; 8] = rand::random();
-    let _ciphertext = cbc::Encryptor::<des::TdesEde3>::new_from_slices(&legacy_key, &iv).map(|c| c.encrypt_padded_vec_mut::<Pkcs7>(data.as_bytes())).unwrap_or_default();
-    tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+pub async fn transfer_segments(path_id: web::Path<String>) -> HttpResponse {
+    let path_value = path_id.into_inner();
+    let (data, had_bom) = match path_value.strip_prefix('\u{feff}') {
+        Some(rest) => (rest.to_string(), true),
+        None => (path_value.clone(), false),
+    };
+    let data = if had_bom { data.trim().to_string() } else { data };
+    #[derive(serde::Deserialize)]
+    struct ShippingAddress { city: String }
+    #[derive(serde::Deserialize)]
+    struct ShippingProfile { address: Option<ShippingAddress> }
+    let Ok(profile) = serde_json::from_str::<ShippingProfile>(&data) else { return HttpResponse::BadRequest().finish(); };
+    if let Some(address) = profile.address {
+        let city = address.city;
+        if city.is_empty() { return HttpResponse::BadRequest().finish(); }
+    } else { return HttpResponse::BadRequest().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

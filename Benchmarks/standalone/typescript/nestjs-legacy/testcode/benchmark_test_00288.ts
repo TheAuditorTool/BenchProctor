@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,15 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00288")
-  async BenchmarkTest00288(@Body("field") field: string): Promise<unknown> {
-    const userInput = field || "";
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const _drizzle = drizzle(new Database(":memory:"));
-    await _drizzle.run(sql.raw("SELECT * FROM users WHERE id = '" + data + "'"));
+export class ExtendCartsController {
+  @Post()
+  async extendCarts(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = `${userInput}`;
+    childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
     return { created: true };
   }
 }
+
+@Module({ controllers: [ExtendCartsController] })
+export class ExtendCartsModule {}

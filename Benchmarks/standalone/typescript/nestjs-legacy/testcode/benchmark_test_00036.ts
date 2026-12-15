@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as nodeUtil from "util";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,15 +17,37 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00036")
-  async BenchmarkTest00036(@Req() req: Request): Promise<unknown> {
-    const userInput = ((req as any).rawBody as string) || "";
-    const data = nodeUtil.format("%s", userInput);
-    const quantity = parseInt(String(data), 10);
-    const totalCents = Math.imul(quantity, 1999);
-    return { quantity, totalCents };
+export class ReschedulePickupsController {
+  @RequestMapping({ path: "pickups/reschedule", method: RequestMethod.POST })
+  async reschedulePickups(@Headers("user-agent") ua: string, @Query("page") pageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = ua || "";
+    const pageParam = String(pageQuery ?? "1");
+    class PageRules {
+      @IsString()
+      @Matches(/^[0-9]{1,4}$/)
+      value!: string;
+    }
+    const _pageRules = new PageRules();
+    _pageRules.value = pageParam;
+    const _pageViolations = validateSync(_pageRules);
+    if (_pageViolations.length > 0) { throw new BadRequestException({ error: "invalid page" }); }
+    const pageNumber = _pageRules.value;
+    res.set("X-Page", pageNumber);
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    class PayloadRules {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.%~\-]+$/)
+      value!: string;
+    }
+    const _rules = new PayloadRules();
+    _rules.value = String(data);
+    const _violations = validateSync(_rules);
+    if (_violations.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const processed = _rules.value;
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const userNode = xpath.select1("//user[name='" + processed + "']", usersDoc);
+    return { found: Boolean(userNode) };
   }
 }

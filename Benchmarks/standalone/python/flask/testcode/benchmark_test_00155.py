@@ -1,33 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import ctypes
+import csv
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-app = Flask(__name__)
+bp = Blueprint("plan_articles", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00155", methods=["POST"])
-def BenchmarkTest00155():
-    raw_body = request.get_data(as_text=True)
-    data = RequestPayload(raw_body).value
-    requested = int(str(data))
-    wrapped = ctypes.c_int32(requested + 1).value
-    return jsonify({'wrapped': wrapped}), 200
+@bp.post("/plan", endpoint="articles_plan")
+def plan_articles():
+    tag_value = (request.form.getlist('tags') or [''])[0]
+    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
+    data = ' '.join(str(tag_value).split())
+    cell = str(data)
+    if cell[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        cell = "'" + cell
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': cell, 'status': 'active'}])
+    return jsonify({"result": "success"})

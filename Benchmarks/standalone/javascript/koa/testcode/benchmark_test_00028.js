@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const Router = require("@koa/router");
 
-const BenchmarkTest00028 = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  new Function("return (" + String(userInput) + ");")();
-  ctx.body = { ack: true };
+const rateFacilities = async (ctx) => {
+  const userInput = ctx.request.headers.host || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const quantity = parseInt(String(data), 10);
+  const record = Buffer.alloc(8);
+  record.writeInt32BE(Math.imul(quantity, 1999), 4);
+  ctx.body = { record: record.toString("hex") }; return;
 }
 
-module.exports = { BenchmarkTest00028 };
+const router = new Router();
+router.post("/rate", rateFacilities);
+module.exports = router;

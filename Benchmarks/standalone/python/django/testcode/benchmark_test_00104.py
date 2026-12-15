@@ -1,14 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import subprocess
-import re
+import hashlib
+import hmac
+import os
+import io
+from pydantic import create_model
 
 
-def BenchmarkTest00104(request):
-    raw_body = request.body.decode('utf-8')
-    data = raw_body if raw_body else 'default'
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    subprocess.Popen('echo ' + str(processed), shell=True).wait()
-    return JsonResponse({"saved": True})
+def reschedule_reviews(request):
+    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    upload_text = create_model('_RequestModel', value=(str | None, None))(value=upload_text).value
+    buffer = io.StringIO()
+    buffer.write(str(upload_text))
+    data = buffer.getvalue()
+    digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), hashlib.sha256).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

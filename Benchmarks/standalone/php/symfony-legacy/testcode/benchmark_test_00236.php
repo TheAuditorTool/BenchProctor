@@ -6,15 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00236', methods: ['POST'])]
-class BenchmarkTest00236Controller
+#[Route('/positions/restore', methods: ['POST'])]
+class RestorePositionsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        $data = vsprintf('%1$s', [$userInput]);
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('session', (string)$data, 0, '/', null, false, true, false, 'Strict'));
-        return $resp;
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        $data = sprintf('%s', $userInput);
+        $_coerced = (float)$data;
+        $processed = $_coerced;
+        error_log('action=' . (string)$processed . PHP_EOL, 3, '/var/log/app/actions.log');
+        return new JsonResponse(["committed" => true]);
     }
 }

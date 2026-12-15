@@ -1,32 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from http.cookies import SimpleCookie
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import httpx
+from dataclasses import dataclass
+import urllib.parse
+from pydantic import create_model
 
 
-app = FastAPI()
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00018")
-async def BenchmarkTest00018(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(header_value)
-    cookie = SimpleCookie()
-    cookie['session'] = str(data)
-    cookie['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers.append('set-cookie', cookie['session'].OutputString())
-    return resp
+@router.api_route("/transfers/schedule", methods=["POST"])
+async def schedule_transfers(request: Request):
+    accept_value = request.headers.get('accept', '')
+    accept_value = create_model('_RequestModel', value=(str | None, None))(value=accept_value).value
+    form = FormData(payload=accept_value)
+    data = form.payload
+    processed = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
+    with httpx.Client(base_url=str(processed), follow_redirects=False, timeout=5) as client:
+        client.get('/health')
+    return {"updated": True}

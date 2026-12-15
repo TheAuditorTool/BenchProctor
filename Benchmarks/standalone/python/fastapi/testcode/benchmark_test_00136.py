@@ -1,30 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from lxml import etree
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import ssl
+import urllib.parse
+import jsonschema
+import contextvars
 
 
-app = FastAPI()
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00136")
-async def BenchmarkTest00136(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    def normalize(value):
-        return value.strip()
-    data = normalize(raw_body)
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(data) + '"]')
+async def confirm_benefits(request: Request, id: str):
+    path_value = id
+    _request_doc = {'value': path_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    path_value = _request_doc['value']
+    _request_value.set(path_value)
+    data = _request_value.get()
+    ssl._create_default_https_context = ssl._create_unverified_context
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), timeout=10).read()
     return {"updated": True}
+
+
+router.add_api_route("/benefits/confirm/{id:path}", confirm_benefits, methods=["POST"])

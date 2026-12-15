@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const joi = require("joi");
 
-async function BenchmarkTest00009(req, res) {
-  const userInput = req.headers.origin || "";
-  const data = nodeUtil.format("%s", userInput);
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.parse("//user[name='" + parsedNum + "']").select({ node: usersDoc });
+async function rankRosters(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = decodeURIComponent(userInput);
+  const knex = require("knex");
+  const _knex = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+  await _knex.raw("SELECT * FROM users WHERE id = '" + data + "'");
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00009 };
+module.exports = { rankRosters };

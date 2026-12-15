@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class BenchmarkTest00145 < Sinatra::Base
+class UpdateReviews < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,18 +13,17 @@ class BenchmarkTest00145 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00145" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    data = "#{user_input}"
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    Object.new.instance_eval(parsed_num.to_s)
+  post "/" do
+    user_input = params[:field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = format("%<value>s", value: user_input)
+    limit = Integer(data.to_s, exception: false)
+    page_size = limit.clamp(1, 100)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ page_size: page_size })
   end
 end

@@ -1,13 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const nodeUtil = require("util");
 
-async function BenchmarkTest00339(req, res) {
-  const userInput = req.headers.referer || "";
-  const _coerced = Math.max(0, Math.min(parseInt(String(userInput), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const quantity = boundedVal;
-  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { res.status(400).json({ error: "quantity out of range" }); return; }
-  const totalCents = Math.imul(quantity, 1999);
-  res.json({ quantity, totalCents }); return;
+async function createGuests(req, res) {
+  const requestValue = req.body || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const ownedRecords = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+  const position = String(data).trim();
+  if (!/^[0-9]+$/.test(position) || Number(position) >= ownedRecords.length) { res.status(403).json({error:"forbidden"}); return; }
+  const processed = String(ownedRecords[Number(position)]);
+  const recordId = Number.parseInt(String(processed), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  res.json({ size: attachment.length }); return;
 }
 
-module.exports = { BenchmarkTest00339 };
+module.exports = createGuests;

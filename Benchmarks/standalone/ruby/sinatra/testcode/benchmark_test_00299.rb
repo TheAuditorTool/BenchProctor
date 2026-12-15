@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "cgi/escape"
-require "open-uri"
 
-class BenchmarkTest00299 < Sinatra::Base
+class SchedulePrices < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -14,22 +12,21 @@ class BenchmarkTest00299 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00299" do
-    user_input = request.cookies["session_token"].to_s
-    data = CGI.unescape(user_input)
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      halt 403, JSON.generate({ error: "forbidden host" })
-      return
+  post "/prices/schedule" do
+    user_input = request.body.read
+    data = format("%<value>s", value: user_input)
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans[data.to_s]
+    if !plan.nil?
+      limit = plan.fetch(:requests)
+      content_type :json
+      JSON.generate({ requests: limit })
+    else
+      halt 404, JSON.generate({ error: "not found" })
     end
-    target_url = data
-    URI.open(target_url, redirect: false).read
-    content_type :json
-    JSON.generate({ status: "ok" })
   end
 end

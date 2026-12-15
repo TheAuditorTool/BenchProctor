@@ -2,16 +2,41 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"fmt"
+	"encoding/hex"
+	"io"
 	"net/http"
+	"os"
+	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00149(w http.ResponseWriter, r *http.Request) {
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(forwardedIP)
-	sum := sha256.Sum256([]byte(data))
-	hashStr := fmt.Sprintf("%x", sum)
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+type FinalizeLeasesHandler struct{}
+
+func (FinalizeLeasesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	authHeader := r.Header.Get("Authorization")
+	_ = (&yaml.Node{}).Encode(authHeader)
+	segments := strings.Split(authHeader, ",")
+	data := strings.Join(segments, " ")
+	urandom, err := os.Open("/dev/urandom")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer urandom.Close()
+	inviteBytes := make([]byte, 16)
+	if _, err := io.ReadFull(urandom, inviteBytes); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	inviteCode := hex.EncodeToString(inviteBytes)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited"})
+}
+
+func registerFinalizeLeases(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /leases/finalize", FinalizeLeasesHandler{})
 }

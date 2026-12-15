@@ -2,21 +2,23 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "nokogiri"
 
-class BenchmarkTest00029Controller < ApplicationController
+class UpdateDonationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00029
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    digest = Digest::MD5.hexdigest(data.to_s)
-    render json: { digest: digest }
+  def update_donations
+    user_input = request.body.read
+    data = +""
+    data << user_input.to_s
+    _coerced = Float(data, exception: false).to_s
+    parsed_num = _coerced
+    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + parsed_num + "']")
+    render json: { status: "ok" }
   end
 end

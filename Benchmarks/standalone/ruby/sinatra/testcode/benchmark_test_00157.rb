@@ -3,8 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "sequel"
 
-class BenchmarkTest00157 < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class AssignOrders < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,18 +16,17 @@ class BenchmarkTest00157 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00157" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    data = "%s" % user_input
-    hasher = OpenSSL::Digest.new("MD5")
-    hasher.update(data.to_s)
-    digest = hasher.hexdigest
+  post "/" do
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "#{user_input}"
+    documents = DB[:documents].where(id: data.to_i, owner: session[:user].to_s)
+    removed = documents.delete
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ removed: removed })
   end
 end

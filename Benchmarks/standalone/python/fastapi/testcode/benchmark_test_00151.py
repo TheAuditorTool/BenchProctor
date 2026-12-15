@@ -1,32 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from lxml import etree
-from pydantic import BaseModel
+from fastapi import APIRouter, Request
+import os
+from fastapi.responses import FileResponse
 from fastapi.responses import JSONResponse
+import jsonschema
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00151")
-async def BenchmarkTest00151(request: Request, req: UserInput):
-    json_value = req.payload
-    data = '%s' % str(json_value)
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return {"updated": True}
+@router.api_route("/guests/approve", methods=["POST"])
+async def approve_guests(request: Request):
+    forwarded_host = request.headers.get('x-forwarded-host', '')
+    _request_doc = {'value': forwarded_host}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    forwarded_host = _request_doc['value']
+    kind = 'json' if str(forwarded_host).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(forwarded_host).strip()
+        case _:
+            data = str(forwarded_host)
+    record_id = int(str(data))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return JSONResponse({'error': 'not found'}, status_code=404)
+    return FileResponse(f'/var/app/documents/{record_id}.pdf', media_type='application/pdf')

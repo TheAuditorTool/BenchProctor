@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const fs = require("fs");
+const zod = require("zod");
+const express = require("express");
 
-async function BenchmarkTest00189(req, res) {
-  const userInput = req.query.id || "";
+async function rescheduleEvents(req, res) {
+  const requestValue = req.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
   const data = userInput != null ? userInput : '';
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA });
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00189 };
+const router = express.Router();
+router.post("/reschedule/:id", rescheduleEvents);
+module.exports = router;

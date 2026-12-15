@@ -1,15 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00131() {
-  user_input="$(cat /dev/stdin)"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=$(make_reader)
-  _schema_re='^[a-zA-Z0-9 %._~-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  xmlstarlet sel -t -v "//user[name='$processed']/email" /var/data/users.xml
+rate_assets() {
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  data=$(printf "%s" "${user_input}" | tr -s " ")
+  _order=$(printf '%s' "$data" | xmllint --nonet --dropdtd -)
+  printf '%s' "$_order" | xmlstarlet sel -t -v '//name' -
 }
 
-benchmark_test_00131 "$@"
+rate_assets "$@"

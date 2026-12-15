@@ -1,26 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-from app_runtime import db
+from flask.views import MethodView
+import base64
+import io
+import numpy as np
+from flask import request, jsonify
+from marshmallow import Schema, fields
+import contextvars
 
 
-app = Flask(__name__)
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00145", methods=["POST"])
-def BenchmarkTest00145():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    data, _sep, _rest = str(graphql_var).partition('\x00')
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    value = result['name']
-    return jsonify({'name': str(value)}), 200
+class LockGuests(MethodView):
+    def post(self):
+        upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
+        upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
+        _request_value.set(upload_text)
+        data = _request_value.get()
+        arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
+        return jsonify({'items': int(arr.size)}), 200

@@ -2,21 +2,47 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "active_model"
+require "rexml/document"
 
-class BenchmarkTest00337Controller < ApplicationController
+class PauseRostersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00337
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
-    render json: { status: "ok" }
+  def pause_rosters
+    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
+    pending = user_input.to_s.split(',', -1)
+    collected = []
+    collected << pending.shift.strip until pending.empty?
+    data = collected.join(',')
+    page_number = (request.query_parameters[:page] || "1").to_s
+    page_validator = Class.new do
+      include ActiveModel::Validations
+      attr_accessor :value
+      validates :value, format: { with: /\A[0-9]{1,4}\z/ }
+    end.new
+    page_validator.value = page_number.to_s
+    unless page_validator.valid?
+      render json: { error: "invalid page" }, status: 400
+      return
+    end
+    validator = Class.new do
+      include ActiveModel::Validations
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.%~\-]+\z/ }
+    end.new
+    validator.value = data.to_s
+    unless validator.valid?
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + processed.to_s + "']")
+    render json: { page: page_number.to_i, found: !account.nil? }
   end
 end

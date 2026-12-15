@@ -1,31 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import lxml.html
+from fastapi.responses import HTMLResponse
+from fastapi.responses import JSONResponse
+import re
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00017")
-async def BenchmarkTest00017(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    data = str(ua_value).replace('\x00', '')
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    processed = _coerced
-    exec(str(processed))
-    return {"updated": True}
+@router.api_route("/promotions/close", methods=["POST"])
+async def close_promotions(request: Request):
+    tag_value = ((await request.form()).getlist('tags') or [''])[0]
+    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
+    strip_value = lambda v: v.strip()
+    data = strip_value(tag_value)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    fragment = lxml.html.fragment_fromstring('<div>' + str(processed) + '</div>', create_parent='section')
+    return HTMLResponse(lxml.html.tostring(fragment, encoding='unicode'))

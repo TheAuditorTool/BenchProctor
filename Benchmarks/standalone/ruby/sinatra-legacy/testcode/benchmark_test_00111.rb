@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
-class BenchmarkTest00111 < Sinatra::Base
+class NotifyGrants < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,19 +13,20 @@ class BenchmarkTest00111 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00111" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    Object.new.instance_eval(parsed_bool.to_s)
+  post "/" do
+    user_input = request.cookies["session_token"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    sealed = Base64.strict_decode64(user_input.to_s)
+    legacy = OpenSSL::Cipher::DES.new(:EDE3, :CBC)
+    legacy.decrypt
+    legacy.key = Base64.strict_decode64(ENV.fetch("LEGACY_DES_KEY"))[0, legacy.key_len]
+    legacy.iv = sealed[0, 8]
+    record = legacy.update(sealed[8..]) + legacy.final
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
   end
 end

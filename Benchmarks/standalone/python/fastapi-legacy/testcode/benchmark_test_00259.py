@@ -1,33 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import ctypes
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import random
+from fastapi.responses import JSONResponse
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00259")
-async def BenchmarkTest00259(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    kind = 'json' if str(forwarded_ip).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(forwarded_ip).strip()
-        case _:
-            data = str(forwarded_ip)
-    count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return JSONResponse({'allocated': len(records)}, status_code=200)
+@router.post("/memberships/duplicate")
+async def duplicate_memberships(request: Request):
+    origin_value = request.headers.get('origin', '')
+    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
+    fields = {'value': origin_value}
+    data = fields.get('value', '')
+    token = '%032x' % random.SystemRandom().getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

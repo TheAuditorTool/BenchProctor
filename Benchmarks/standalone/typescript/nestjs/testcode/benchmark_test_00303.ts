@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Body, Controller, Post, Scope, UseInterceptors } from "@nestjs/common";
+import { Response } from "express";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,16 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller({ path: "visits", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00303")
-  async BenchmarkTest00303(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const formData = Object.freeze({ payload: userInput });
+export class CreateVisitsController {
+  @Post("create")
+  @UseInterceptors(AnyFilesInterceptor())
+  async createVisits(@Body("multipart_field") mf: string): Promise<unknown> {
+    const userInput = mf || "";
+    const formText = String(userInput);
+    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
+    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
     const data = formData.payload;
-    const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-    const value = (row as any).name;
+    console.info("user action: " + String(data));
     return { created: true };
   }
 }

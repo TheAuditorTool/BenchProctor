@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const { db } = require("./shared");
+const zod = require("zod");
 
-const BenchmarkTest00233 = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const data = `${userInput}`;
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.JSON_SCHEMA });
-  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
+const closeInstallments = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const fields = new Map([["value", String(userInput)]]);
+  const data = fields.get("value") ?? "";
+  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+  const value = row.name;
+  ctx.body = { name: value }; return;
 }
 
-module.exports = { BenchmarkTest00233 };
+module.exports = closeInstallments;

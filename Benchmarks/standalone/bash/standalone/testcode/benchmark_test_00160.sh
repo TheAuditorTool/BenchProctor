@@ -1,18 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00160() {
-  user_input="$(sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1)"
-  mapfile -t _mapped < <(printf "%s\n" "${user_input}")
-  data="${_mapped[0]}"
-  _url_re='^https?://[^[:space:]\]+$'
-  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
-  _authority=$(printf '%s' "$data" | sed -E 's|^[a-zA-Z]+://||; s|[/?#].*||')
-  _host="${_authority%%:*}"
-  _host_re='^(api\.example\.com|cdn\.example\.com)$'
-  if [[ "$_authority" == *@* || ! "$_host" =~ $_host_re ]]; then echo "forbidden host" >&2; exit 1; fi
-  target_url="$data"
-  wget -q -O - -T 10 --max-redirect=0 -- "$target_url"
+approve_promotions() {
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  data=""
+  data+="${user_input}"
+  echo "$data" | xmllint --noent --nonet - > /dev/null 2>&1
 }
 
-benchmark_test_00160 "$@"
+approve_promotions "$@"

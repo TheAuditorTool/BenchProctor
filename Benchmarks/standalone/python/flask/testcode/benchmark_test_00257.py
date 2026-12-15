@@ -1,34 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, redirect
-from urllib.parse import urlparse
-from flask import request, jsonify
-import json
-import re
+from flask import Blueprint, abort
+from flask import redirect
+from flask import request
+from pydantic import create_model
 
 
-app = Flask(__name__)
+bp = Blueprint("confirm_inspections", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00257", methods=["POST"])
-def BenchmarkTest00257():
-    user_id = request.args.get('id', '')
-    try:
-        data = json.loads(user_id).get('value', user_id)
-    except (json.JSONDecodeError, AttributeError):
-        data = user_id
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return jsonify({'error': 'forbidden host'}), 403
-    target_url = data
-    return redirect(str(target_url))
+@bp.post("/inspections/confirm")
+def confirm_inspections():
+    upload_name = request.files['upload'].filename
+    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
+    parts = []
+    for token in str(upload_name).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    abort(redirect(str(data)))

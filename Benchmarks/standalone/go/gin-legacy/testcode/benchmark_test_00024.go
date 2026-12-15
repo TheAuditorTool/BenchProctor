@@ -2,32 +2,38 @@
 package testcode
 
 import (
-	"crypto/rand"
 	"fmt"
-	"math/big"
 	"net/http"
-	"strings"
+	"os"
+	"regexp"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00024(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+func ArchiveCampaigns(c *gin.Context) {
+	fieldValue := c.PostForm("field")
+	_ = validator.New().Var(fieldValue, "omitempty")
+	var data string
+	if fieldValue != "" {
+		data = fieldValue
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	validate := validator.New()
+	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(fl.Field().String())
+	})
+	if err := validate.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	jsonValue := reqBody.Payload
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(jsonValue)
-	otpValue, err := rand.Int(rand.Reader, big.NewInt(1000000))
+	processed := data
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	otpCode := fmt.Sprintf("%06d", otpValue.Int64())
-	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", data, otpCode)
-	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", processed, time.Now().UTC().Format(time.RFC3339))
+	c.JSON(200, gin.H{"code": "OK"})
 }

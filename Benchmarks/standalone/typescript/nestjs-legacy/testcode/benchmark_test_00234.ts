@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
 import * as crypto from "crypto";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,14 +16,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("programs")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00234")
-  async BenchmarkTest00234(@Headers("host") host: string): Promise<unknown> {
-    const userInput = host || "";
-    const [data] = String(userInput).split(',');
-    const digest = await crypto.subtle.digest("SHA-256", Buffer.from(String(data)));
+export class RateProgramsController {
+  @RequestMapping({ path: "rate", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async ratePrograms(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
+    const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
     return { fingerprint: Buffer.from(digest).toString("hex") };
   }
 }
+
+@Module({ controllers: [RateProgramsController] })
+export class RateProgramsModule {}

@@ -1,27 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+from starlette.responses import HTMLResponse
+import markdown
+import bleach
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00276")
-async def BenchmarkTest00276(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    parts = str(cookie_value).split(',')
-    data = ' '.join(parts)
-    exec(str(data))
-    return {"updated": True}
+@router.api_route("/payouts/approve", methods=["POST"])
+async def approve_payouts(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    data = '%s' % str(raw_body)
+    about_text = request.query_params.get('about_text', '')
+    if about_text:
+        request.session['about_html'] = bleach.clean(markdown.markdown(about_text))
+    processed = bleach.clean(markdown.markdown(data))
+    return HTMLResponse('<div>' + str(processed) + '</div>')

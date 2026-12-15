@@ -6,16 +6,28 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00151', methods: ['POST'])]
-class BenchmarkTest00151Controller
+enum ReconcileJobsBillingCycle: string
 {
-    public function __invoke(Request $request)
+    case Monthly = 'monthly';
+    case Annual = 'annual';
+
+    public function label(): string
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        ini_set('yaml.decode_php', '0');
-        $document = yaml_parse((string)$data);
-        return new JsonResponse(["committed" => true]);
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+#[Route(name: 'jobs_', path: '/jobs')]
+class ReconcileJobsController
+{
+    #[Route('/reconcile', methods: ['POST'])]
+    public function reconcileJobs(Request $request)
+    {
+        $userInput = $request->getContent();
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = mb_convert_encoding((string) $userInput, 'UTF-8', 'UTF-8');
+        $cycle = ReconcileJobsBillingCycle::tryFrom((string)$data) ?? ReconcileJobsBillingCycle::Monthly;
+        $cycleLabel = $cycle->label();
+        return new JsonResponse(['cycle' => $cycleLabel], 200);
     }
 }

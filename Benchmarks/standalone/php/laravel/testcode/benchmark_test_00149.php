@@ -3,17 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00149Controller
+class CloseGuestsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        $tokenBytes = random_bytes(16);
-        $token = bin2hex($tokenBytes);
-        DB::statement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = $request->cookie('session_token', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = sprintf('%s', $userInput);
+        $pageNumber = (string) $request->query('page', '1');
+        $pageCheck = Validator::make(['page' => $pageNumber], ['page' => ['regex:#^[0-9]{1,4}$#D']]);
+        if ($pageCheck->fails()) { return response()->json(['error' => 'invalid page'], 400); }
+        config(['tenant.display_name' => (string) $data]);
+        return response()->json(['page' => (int) $pageNumber, 'ok' => 1]);
     }
 }

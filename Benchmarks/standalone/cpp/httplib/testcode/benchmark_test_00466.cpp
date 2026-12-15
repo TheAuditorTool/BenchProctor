@@ -2,35 +2,22 @@
 #include <iostream>
 #include <string>
 #include <cstring>
-#include <unordered_map>
+#include <map>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
-
-void benchmark_test_00466(const httplib::Request &req, httplib::Response &res)
+void reserve_ratings(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    char *_p = new char[user_input.size() + 1];
-    std::strcpy(_p, user_input.c_str());
+    std::string user_input = req.get_header_value("Cookie");
+    std::map<std::string, std::string> _options = {{"value", user_input}};
+    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
+    _options.insert(_defaults.begin(), _defaults.end());
+    std::string data = _options["value"];
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    do {
+        if (_p[0] == '\0') break;
+        std::cout << _p << std::endl;
+    } while (0);
     delete[] _p;
-    std::cout << _p << std::endl;
     res.set_content("ok", "text/plain");
 }

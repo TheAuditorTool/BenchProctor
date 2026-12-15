@@ -3,15 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00109Controller
+class SubmitBookingsController
 {
-    public function __invoke(Request $request)
+    public function submitBookings(Request $request)
     {
-        $userInput = $request->getContent();
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        $userInput = $request->header('User-Agent', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        config(['tenant.display_name' => (string) $data]);
         return response()->json(['ok' => 1]);
     }
 }

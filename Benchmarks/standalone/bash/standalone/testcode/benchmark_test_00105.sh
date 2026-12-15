@@ -1,12 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00105() {
-  user_input="$(cat /dev/stdin)"
-  normalize() { local _v="$1"; printf "%s" "$_v" | tr -d "\r\n"; }
-  data=$(normalize "$user_input")
-  reset_code=$(uuidgen --time)
-  redis-cli -s /var/run/redis.sock SETEX "reset:$data" 900 "$reset_code" >/dev/null
+estimate_payouts() {
+  user_input="$HTTP_X_FORWARDED_FOR"
+  data=""
+  data+="${user_input}"
+  _enum_re='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
+  processed="$data"
+  xmllint --xpath "//user[name='$processed']" /var/data/users.xml
 }
 
-benchmark_test_00105 "$@"
+estimate_payouts "$@"

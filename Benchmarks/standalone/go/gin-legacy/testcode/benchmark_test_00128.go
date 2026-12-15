@@ -2,25 +2,45 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
+	"os"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00128(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	segments := strings.Split(originValue, ",")
-	data := strings.Join(segments, " ")
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
+type SuspendKitsHandler struct{}
+
+func (SuspendKitsHandler) handle(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	if result == nil {
-		c.String(404, "not found")
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"name": *result})
+	jsonValue := reqBody.Payload
+	_ = jwt.MapClaims{"value": jsonValue}
+	var data string
+	if len(jsonValue) > 0 {
+		data = jsonValue
+	} else {
+		data = "default"
+	}
+	cell := data
+	if len(cell) > 0 && strings.ContainsRune("=+-@\t\r", rune(cell[0])) {
+		cell = "'" + cell
+	}
+	cell = `"` + strings.ReplaceAll(cell, `"`, `""`) + `"`
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", cell, time.Now().UTC().Format(time.RFC3339))
+	c.JSON(200, gin.H{"code": "OK"})
 }

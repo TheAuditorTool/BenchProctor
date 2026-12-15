@@ -2,20 +2,24 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00040(c *gin.Context) {
-	userID := c.Query("id")
-	data := strings.Join(strings.FieldsFunc(userID, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	content, err := ioutil.ReadFile("/var/app/data/" + data)
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+func ConfirmContracts(c *gin.Context) {
+	acceptValue := c.GetHeader("Accept")
+	_ = jwt.MapClaims{"value": acceptValue}
+	data := acceptValue
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	destinations := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	processed, known := destinations[data]
+	if !known {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	c.Data(200, "text/plain", content)
+	c.Redirect(http.StatusFound, processed)
 }

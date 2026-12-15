@@ -1,21 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ldap3
 import re
-import os
+import jsonschema
 
 
-def BenchmarkTest00077(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    kind = 'json' if str(origin_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(origin_value).strip()
-        case _:
-            data = str(origin_value)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(processed) + ')', attributes=['cn'])
+def reopen_fulfillments(request):
+    upload_name = request.FILES['upload'].name
+    _request_doc = {'value': upload_name}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    upload_name = _request_doc['value']
+    data = re.fullmatch(r'(.*)', str(upload_name), re.DOTALL).group(1)
+    request.session['data'] = str(data)
     return JsonResponse({"saved": True})

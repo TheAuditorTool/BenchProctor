@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as vm from "node:vm";
+import Ajv from "ajv";
 
-export const BenchmarkTest00170 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body.multipart_field as string) || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  vm.runInNewContext(String(processed), { Math });
-  res.json({ accepted: true });
+export const unlockCarriers = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.origin as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const received = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = received;
+  res.status(302).set("Location", String(data)).end(); return;
 }

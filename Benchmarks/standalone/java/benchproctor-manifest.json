@@ -9,78 +9,74 @@
     "spring-lts"
   ],
   "language": "java",
-  "scorer": {
-    "file": "score_sarif.py",
-    "sha256": "1419ac1af7a9dd9551aba9a2cc2ae6fb093abc8727b6c13e8c1b79a52d90d937"
-  },
   "suites": {
     "jakarta": {
-      "categories": 18,
-      "csv_sha256": "be9d9d037f9a4ca7033e928ebd985d41e2616a88fab622ed32a67986ebbd5db7",
-      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "categories": 24,
+      "csv_sha256": "654c991aa7b1e57fc1308616deb278bc966cc46613a91159b318d285b1d1c627",
+      "expectedresults_csv": "expectedresults-2026.12.15.csv",
       "generation": "modern",
       "line": "Jakarta EE 11 (Servlet 6.1, Jersey 4), Java 25",
-      "published_files": 217,
-      "safe": 108,
-      "total": 216,
-      "vulnerable": 108
+      "published_files": 530,
+      "safe": 264,
+      "total": 528,
+      "vulnerable": 264
     },
     "jakarta-legacy": {
-      "categories": 18,
-      "csv_sha256": "0dd1e46234c512995cb7364e0fa6011eee915f862daab17189a7bc827627e76c",
-      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "categories": 24,
+      "csv_sha256": "a710c2ca5d4e6a5c5c4e9b25af5f24507370f015f144ba8beb520428263553ef",
+      "expectedresults_csv": "expectedresults-2026.12.15.csv",
       "generation": "legacy",
       "line": "Java EE 8 (javax.ws.rs 2.1, Servlet 4, Jersey 2), Java 11",
-      "published_files": 253,
-      "safe": 126,
-      "total": 252,
-      "vulnerable": 126
+      "published_files": 578,
+      "safe": 288,
+      "total": 576,
+      "vulnerable": 288
     },
     "jakarta-lts": {
-      "categories": 18,
-      "csv_sha256": "e6120e43bf5e75b953d7b16aa9b780d42c54a088f19f4e4d9ef187b9754e1995",
-      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "categories": 24,
+      "csv_sha256": "86255b7df331e7e067cd171091ae05c0f6e92bb7c25a1205bec1d487ef10592c",
+      "expectedresults_csv": "expectedresults-2026.12.15.csv",
       "generation": "lts",
       "line": "Jakarta EE 10 (Servlet 6.0, Jersey 3.1), Java 21",
-      "published_files": 253,
-      "safe": 126,
-      "total": 252,
-      "vulnerable": 126
+      "published_files": 578,
+      "safe": 288,
+      "total": 576,
+      "vulnerable": 288
     },
     "spring": {
-      "categories": 18,
-      "csv_sha256": "d03d6c8a94288983bcdd778ec2af85d7db4198970330bb2cb989eaabd244cdec",
-      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "categories": 24,
+      "csv_sha256": "4baae485a7073030bf8e11fd449669638c8f49d967b181c98c1984950ef9eb19",
+      "expectedresults_csv": "expectedresults-2026.12.15.csv",
       "generation": "modern",
       "line": "Spring Boot 4.1, Java 25, Jakarta EE 11",
-      "published_files": 217,
-      "safe": 108,
-      "total": 216,
-      "vulnerable": 108
+      "published_files": 529,
+      "safe": 264,
+      "total": 528,
+      "vulnerable": 264
     },
     "spring-legacy": {
-      "categories": 18,
-      "csv_sha256": "5a8bac7d56c60622126dcb9074eb3b1f557698c76db70143b62a85d2ed2a4ef1",
-      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "categories": 24,
+      "csv_sha256": "e5400d1e075a3a33fafa8cbea95dc7552fcc59da995ef03ae5a132af424ba2c3",
+      "expectedresults_csv": "expectedresults-2026.12.15.csv",
       "generation": "legacy",
       "line": "Spring Boot 2.7, Java 11, javax.*",
-      "published_files": 253,
-      "safe": 126,
-      "total": 252,
-      "vulnerable": 126
+      "published_files": 577,
+      "safe": 288,
+      "total": 576,
+      "vulnerable": 288
     },
     "spring-lts": {
-      "categories": 18,
-      "csv_sha256": "7b14f7aaa8d797829f68ff7ded9009c9a6c768079a701ae79e7259ba47503e25",
-      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "categories": 24,
+      "csv_sha256": "05bfda70570d60841dcc6521c195711a1be0638492006846c1ad6482cd76029a",
+      "expectedresults_csv": "expectedresults-2026.12.15.csv",
       "generation": "lts",
       "line": "Spring Boot 3.5, Java 21, jakarta.*",
-      "published_files": 253,
-      "safe": 126,
-      "total": 252,
-      "vulnerable": 126
+      "published_files": 577,
+      "safe": 288,
+      "total": 576,
+      "vulnerable": 288
     }
   },
   "tier": "curated",
-  "version": "2026.12.01"
+  "version": "2026.12.15"
 }

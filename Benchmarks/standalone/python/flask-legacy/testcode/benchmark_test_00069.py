@@ -1,34 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, make_response
+from flask import Blueprint, session
 from flask import request, jsonify
-import urllib.parse
+from marshmallow import Schema, fields, validate, ValidationError
+import jsonschema
 
 
-app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
+bp = Blueprint("resume_reviews", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00069", methods=["POST"])
-def BenchmarkTest00069():
-    ua_value = request.headers.get('User-Agent', '')
-    pending = list(str(ua_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+@bp.post("/resume", endpoint="reviews_resume")
+def resume_reviews():
+    origin_value = request.headers.get('Origin', '')
+    _request_doc = {'value': origin_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    origin_value = _request_doc['value']
+    parts = str(origin_value).split(',')
+    data = ' '.join(parts)
+    page = request.args.get('page', '1')
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[0-9]{1,4}\\Z"))})().load({'value': str(page)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    session.update({'data': str(data)})
+    return jsonify({"result": "success", "page": page})

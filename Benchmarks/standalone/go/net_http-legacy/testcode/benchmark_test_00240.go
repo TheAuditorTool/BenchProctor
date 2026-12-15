@@ -2,31 +2,45 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"fmt"
-	"math/big"
+	"context"
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"strings"
+	"os"
 )
 
-func BenchmarkTest00240(w http.ResponseWriter, r *http.Request) {
+type FinalizeTrainingsHandler struct{}
+
+func (FinalizeTrainingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
+	forwardedHost := r.Header.Get("X-Forwarded-Host")
+	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), forwardedHost)
+	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sealed, err := hex.DecodeString(data)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, "malformed token", http.StatusBadRequest)
 		return
 	}
-	cookieValue := cookieObj.Value
-	data := strings.ReplaceAll(cookieValue, "\x00", "")
-	otpValue, err := rand.Int(rand.Reader, big.NewInt(1000000))
+	legacyBlock, err := des.NewTripleDESCipher(keyHash[:24])
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	otpCode := fmt.Sprintf("%06d", otpValue.Int64())
-	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", data, otpCode)
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
+	if len(sealed) < 2*des.BlockSize || len(sealed)%des.BlockSize != 0 {
+		http.Error(w, "malformed token", http.StatusBadRequest)
+		return
+	}
+	plainOut := make([]byte, len(sealed)-des.BlockSize)
+	cipher.NewCBCDecrypter(legacyBlock, sealed[:des.BlockSize]).CryptBlocks(plainOut, sealed[des.BlockSize:])
+	RespondJSON(w, http.StatusOK, map[string]string{"plain": string(plainOut)})
+}
+
+func registerFinalizeTrainings(serveMux *http.ServeMux) {
+	serveMux.Handle("/trainings/finalize", FinalizeTrainingsHandler{})
 }

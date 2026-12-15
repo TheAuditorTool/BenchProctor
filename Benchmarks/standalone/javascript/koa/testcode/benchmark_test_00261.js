@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-const BenchmarkTest00261 = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-for"] || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  vm.runInNewContext(String(processed), { Math });
-  ctx.body = { ack: true };
+const summarizeFleets = async (ctx) => {
+  const userInput = ctx.params.id || "";
+  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
+  ctx.body = { found: Boolean(userNode) }; return;
 }
 
-module.exports = { BenchmarkTest00261 };
+module.exports = { summarizeFleets };

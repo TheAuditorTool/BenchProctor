@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Param, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,15 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00160")
-  async BenchmarkTest00160(@Body("variables") vars: { input?: string }, @Req() req: Request): Promise<unknown> {
-    const userInput = (vars?.input as string) || "";
-    const payload = { get value() { return userInput; } };
-    const data = payload.value;
-    req.app.locals.announcement = String(data);
-    return { created: true };
+export class ListEventsController {
+  @RequestMapping({ path: "events/list/:id", method: RequestMethod.POST })
+  async listEvents(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const _input = String(userInput);
+    let data;
+    switch (_input.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = _input.normalize('NFC'); break;
+      default: data = _input; break;
+    }
+    const label = String(data).slice(0, 8);
+    const code = crypto.randomInt(100000, 1000000);
+    return { code, label };
   }
 }

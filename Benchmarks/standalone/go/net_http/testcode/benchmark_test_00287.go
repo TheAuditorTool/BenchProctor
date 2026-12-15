@@ -2,23 +2,34 @@
 package testcode
 
 import (
-	"bytes"
+	"database/sql"
+	"encoding/json"
+	"errors"
 	"net/http"
+	"strings"
 
-	mdparser "github.com/yuin/goldmark/v2/parser"
-	mdhtml "github.com/yuin/goldmark/v2/renderer/html"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00287(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	var data string
-	if userID != "" {
-		data = userID
+func CloseProjects(w http.ResponseWriter, r *http.Request) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	var mdBuf bytes.Buffer
-	mdSource := []byte(data)
-	_ = mdhtml.New().Render(&mdBuf, mdSource, mdparser.New().Parse(mdSource))
-	processed := mdBuf.String()
-	htmlOut := "<div>" + processed + "</div>"
-	w.Write([]byte(htmlOut))
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	nestedValue := reqBody.Item.Value
+	_, _ = bson.Marshal(bson.M{"value": nestedValue})
+	segments := strings.Split(nestedValue, ",")
+	data := strings.Join(segments, " ")
+	var matchedID int
+	var matchedName string
+	if err := DB.QueryRow("SELECT id, name FROM users WHERE id = $1", data).Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

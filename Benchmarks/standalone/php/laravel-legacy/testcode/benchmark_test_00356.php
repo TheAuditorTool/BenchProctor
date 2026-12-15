@@ -3,17 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00356Controller
+class ReserveLeadsController
 {
-    public function __invoke(Request $request)
+    public function reserveLeads(Request $request)
     {
-        $userInput = $request->getContent();
-        $pending = explode(',', $userInput);
-        $data = '';
-        while (count($pending)) { $data = array_shift($pending); }
-        $digestBytes = sodium_crypto_generichash((string)$data);
-        $digest = sodium_bin2hex($digestBytes);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('User-Agent', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = "{$userInput}";
+        $claims = openssl_decrypt((string)$data, 'aes-256-ecb', getenv('DATA_ENC_KEY'));
+        return response()->json(['claims' => $claims === false ? null : json_decode($claims, true)], 200);
     }
 }

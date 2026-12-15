@@ -1,37 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import io
-import defusedxml.ElementTree
-from pydantic import BaseModel
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import json
+from pydantic import create_model
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00044")
-async def BenchmarkTest00044(request: Request, req: UserInput):
-    json_value = req.payload
-    pending = list(str(json_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
-        element.clear()
+async def approve_donations(request: Request):
+    tag_value = ((await request.form()).getlist('tags') or [''])[0]
+    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
+    try:
+        data = json.loads(tag_value).get('value', tag_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = tag_value
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    request.session.update({'data': str(processed)})
     return {"updated": True}
+
+
+router.add_api_route("/donations/approve", approve_donations, methods=["POST"])

@@ -1,26 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.fernet import Fernet
-from flask import Flask, request, jsonify
-import os
+import shutil
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
+def reconcile_inspections():
+    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    nested_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': nested_value})['value']
+    data = '%s' % (nested_value,)
+    tool = shutil.which(str(data))
+    if tool is None:
+        return jsonify({'error': 'tool not installed'}), 404
+    name = tool.rsplit('/', 1)[-1]
+    return jsonify({'tool': name}), 200
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00023", methods=["POST"])
-def BenchmarkTest00023():
-    header_value = request.headers.get('X-Custom-Header', '')
-    data = '%s' % (header_value,)
-    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
-    return jsonify({'length': len(ciphertext)}), 200
+def init_app(app):
+    app.add_url_rule("/inspections/reconcile", view_func=reconcile_inspections, methods=["POST"])

@@ -1,15 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
+const zod = require("zod");
 
-const BenchmarkTest00145 = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const data = `${userInput}`;
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const targetUrl = data;
-  net.connect(80, new URL(String(targetUrl)).hostname);
+const unlockPromotions = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const pageParam = String(ctx.query.page ?? "1");
+  const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
+  if (!_pageParsed.success) { ctx.status = 400; ctx.body = { error: "invalid page" }; return; }
+  const pageNumber = _pageParsed.data;
+  ctx.set("X-Page", pageNumber);
+  const data = userInput != null ? userInput : '';
+  const _parsed = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(data);
+  if (!_parsed.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = _parsed.data;
+  console.info("user action: " + String(processed));
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00145 };
+module.exports = { unlockPromotions };

@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import io
-from lxml import etree
+from pydantic import create_model
 
 
-def BenchmarkTest00031(request):
-    xml_value = request.body.decode('utf-8')
-    for _event, element in etree.iterparse(io.BytesIO(str(xml_value).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
+def prioritize_units(request):
+    tag_value = (request.POST.getlist('tags') or [''])[0]
+    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
+    data = str(tag_value)[:1048576]
+    request.session.update({'data': str(data)})
     return JsonResponse({"saved": True})

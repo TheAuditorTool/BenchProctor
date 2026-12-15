@@ -1,13 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from django.contrib.auth.models import User
+import urllib.parse
+import jsonschema
 
 
-def BenchmarkTest00019(request):
-    upload_name = request.FILES['upload'].name
-    parts = []
-    for token in str(upload_name).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    matches = len(User.objects.raw('SELECT * FROM auth_user WHERE id = %s', [data]))
-    return JsonResponse({'matches': matches}, status=200)
+def reconcile_ratings(request):
+    field_value = request.POST.get('field', '')
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    data = '%s' % str(field_value)
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JsonResponse({'status': 'ok'})
+    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
+    return resp
+
+
+urlpatterns = [
+    path("ratings/reconcile", reconcile_ratings, name="ratings-reconcile"),
+]

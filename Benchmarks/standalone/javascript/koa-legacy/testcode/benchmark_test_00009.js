@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const joi = require("joi");
 
-const BenchmarkTest00009 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  let data;
-  try { data = JSON.parse(userInput).value || ""; }
-  catch (e) { data = String(userInput); }
-  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
-  ctx.body = { fingerprint: Buffer.from(digest).toString("hex") }; return;
+const rateEstimates = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const destinations = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const processed = destinations.get(String(data));
+  if (processed === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  ctx.respond = false;
+  return ctx.res.writeHead(303, { Location: String(processed) }).end();
 }
 
-module.exports = { BenchmarkTest00009 };
+module.exports = { rateEstimates };

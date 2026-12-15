@@ -2,34 +2,47 @@
 package testcode
 
 import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
+	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00105(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+type ApproveVouchersHandler struct{}
+
+func (ApproveVouchersHandler) handle(c *gin.Context) {
+	basicUser, _, _ := c.Request.BasicAuth()
+	_ = jwt.MapClaims{"value": basicUser}
+	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), basicUser)
+	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	relayPrefix := ""
-	if len(graphqlVar) > 0 {
-		relayPrefix = strings.ToLower(graphqlVar[:1])
+	signingKey := os.Getenv("JWT_SIGNING_KEY")
+	if signingKey == "" {
+		c.String(http.StatusServiceUnavailable, "token signing is not configured")
+		return
 	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = graphqlVar
-	case "f":
-		data = graphqlVar
-	default:
-		data = graphqlVar
+	mac := hmac.New(sha256.New, []byte(signingKey))
+	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
+	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	hmac.Equal(mac.Sum(nil), given)
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
 	}
-	checkedPath := filepath.Join("/var/app/data", filepath.Base(data))
-	os.Remove(checkedPath)
-	c.JSON(200, gin.H{"code": "OK"})
+	claims := map[string]interface{}{}
+	json.Unmarshal(payload, &claims)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

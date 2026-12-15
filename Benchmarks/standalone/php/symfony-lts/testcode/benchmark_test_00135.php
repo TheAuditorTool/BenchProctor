@@ -3,25 +3,18 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route('/BenchmarkTest00135', methods: ['POST'])]
-class BenchmarkTest00135Controller
+class ReserveGrantsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/grants/reserve', name: 'grants_reserve', methods: ['POST'])]
+    public function reserveGrants(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $_violations = Validation::createValidator()->validate((string)$data, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.%~\\-]+$#'])]);
-        if (count($_violations) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = (string)$data;
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $processed . "']/email)");
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Accept', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        $stream = function () use ($data) {
+            echo '<div class="comment">' . $data . '</div>';
+        };
+        return new \Symfony\Component\HttpFoundation\StreamedResponse($stream, 200, ['Content-Type' => 'text/html']);
     }
 }

@@ -5,19 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00085', methods: ['POST'])]
-class BenchmarkTest00085Controller
+#[Route(name: 'stores_', path: '/stores')]
+class LockStoresController
 {
-    public function __invoke(Request $request)
+    #[Route('/lock', methods: ['POST'])]
+    public function lockStores(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $iv = random_bytes(12);
-        $tag = '';
-        $_ct = openssl_encrypt((string)$data, 'aes-256-gcm', getenv('DATA_ENC_KEY'), 0, $iv, $tag);
-        $ciphertext = base64_encode($iv . $tag . $_ct);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $_coerced = in_array(strtolower((string)$userInput), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $parsedBool = $_coerced;
+        $result = eval('return ' . (string)$parsedBool . ';');
+        return new JsonResponse(['result' => $result], 200);
     }
 }

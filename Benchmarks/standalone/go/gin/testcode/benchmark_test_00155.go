@@ -2,31 +2,39 @@
 package testcode
 
 import (
-	"context"
+	"encoding/binary"
 	"fmt"
+	"io"
 	"net/http"
-	"strconv"
-	"strings"
+	"os"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00155(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+func PublishTimesheets(c *gin.Context) {
+	tagValues := c.Request.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	_, _ = bson.Marshal(bson.M{"value": tagHeader})
+	data := acceptForm(submissionForm{payload: tagHeader, size: len(tagHeader)})
+	urandom, err := os.Open("/dev/urandom")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	jsonValue := reqBody.Payload
-	data := fmt.Sprintf("%s", jsonValue)
-	_lower := strings.ToLower(data)
-	if !strings.HasPrefix(_lower, "t") && !strings.HasPrefix(_lower, "f") && _lower != "1" && _lower != "0" {
-		c.String(http.StatusBadRequest, "invalid boolean")
+	defer urandom.Close()
+	otpBytes := make([]byte, 8)
+	if _, err := io.ReadFull(urandom, otpBytes); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	parsedBool := strconv.FormatBool(strings.HasPrefix(_lower, "t") || _lower == "1")
-	redisClient.HSet(context.Background(), "session:"+c.GetString("user"), map[string]any{"display_name": parsedBool, "locale": "en"})
-	c.JSON(200, gin.H{"code": "OK"})
+	otpCode := fmt.Sprintf("%06d", binary.BigEndian.Uint64(otpBytes)%1000000)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
 }

@@ -6,20 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route('/BenchmarkTest00038', methods: ['POST'])]
-class BenchmarkTest00038Controller
+#[Route('/installments/publish', methods: ['POST'])]
+class PublishInstallmentsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $_violations = Validation::createValidator()->validate((string)$data, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.\\-]+$#'])]);
-        if (count($_violations) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = (string)$data;
-        $request->getSession()->set('data', (string) $processed);
+        $userInput = $request->headers->get('Origin', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = "{$userInput}";
+        file_get_contents((string)$data, false, stream_context_create(['http' => ['follow_location' => 0]]));
         return new JsonResponse(["committed" => true]);
     }
 }

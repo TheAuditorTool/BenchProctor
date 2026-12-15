@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
+import { Controller, Headers, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,16 +13,14 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00040")
-  async BenchmarkTest00040(@Req() req: Request): Promise<unknown> {
-    const userInput = ((req as any).rawBody as string) || "";
-    const data = `${userInput}`;
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
-    fs.writeFileSync("/var/uploads/" + processed, "data");
+export class HoldSegmentsController {
+  @RequestMapping({ path: "segments/hold", method: RequestMethod.POST })
+  async holdSegments(@Headers("authorization") auth: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = auth || "";
+    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
+    res.cookie("__Secure-session", data, { secure: true, httpOnly: true, sameSite: "strict" });
     return { created: true };
   }
 }

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function BenchmarkTest00123(req, res) {
-  const userInput = req.body.field || "";
-  const data = decodeURIComponent(userInput);
-  const requested = parseInt(data, 10);
-  const wrapped = (requested + 1) | 0;
-  const buf = Buffer.alloc(wrapped);
-  res.json({ allocated: buf.length }); return;
+async function settleWarehouses(req, res) {
+  const userInput = req.headers.referer || "";
+  const data = userInput != null ? userInput : '';
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const processed = data;
+  res.set("Content-Type", "text/html; charset=utf-8");
+  res.end("<section>" + processed + "</section>"); return;
 }
 
-module.exports = { BenchmarkTest00123 };
+module.exports = { settleWarehouses };

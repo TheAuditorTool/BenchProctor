@@ -1,31 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from starlette.responses import JSONResponse
-import os
-import hashlib
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+import re
+import subprocess
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00299")
-async def BenchmarkTest00299(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    data = ' '.join(str(header_value).split())
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+@router.post("/plan")
+async def plan_devices(request: Request):
+    forwarded_host = request.headers.get('x-forwarded-host', '')
+    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
+    if not re.fullmatch("^(asc|desc|name|created)$", str(forwarded_host)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = forwarded_host
+    subprocess.run(['sh'], input='ls -l -- ' + str(processed), text=True, capture_output=True)
+    return {"updated": True}

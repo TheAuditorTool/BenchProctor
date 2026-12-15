@@ -3,18 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00228Controller
+class ReviewVenuesController
 {
-    public function __invoke(Request $request)
+    public function reviewVenues(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
-        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
-        ldap_bind($ldap, getenv('LDAP_BIND_DN'), getenv('LDAP_BIND_PASS'));
-        $entries = ldap_search($ldap, 'ou=people,dc=example,dc=com', '(uid=' . $data . ')');
-        return response()->json(['ok' => 1]);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $blank = " \t";
+        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
+        $sealed = base64_decode((string)$data, true) ?: '';
+        $aeadKey = hash('sha256', (string) getenv('DATA_ENC_KEY'), true);
+        $claims = sodium_crypto_aead_chacha20poly1305_ietf_decrypt(substr($sealed, 12), '', substr($sealed, 0, 12), $aeadKey);
+        return response()->json(['claims' => $claims === false ? null : json_decode($claims, true)], 200);
     }
 }

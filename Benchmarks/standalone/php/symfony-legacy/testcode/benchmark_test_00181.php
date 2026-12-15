@@ -6,17 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00181', methods: ['POST'])]
-class BenchmarkTest00181Controller
+class SettleTasksController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/tasks/settle', name: 'tasks_settle', methods: ['POST'])]
+    public function settleTasks(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::create('session')->withValue((string)$data)->withPath('/')->withSecure(true)->withHttpOnly(true)->withSameSite('strict');
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie($sessionCookie);
-        return $resp;
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = (!empty($userInput)) ? $userInput : '';
+        [, $claimsPart] = array_pad(explode('.', (string)$data), 2, '');
+        $claims = json_decode(\Firebase\JWT\JWT::urlsafeB64Decode($claimsPart), true) ?: [];
+        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

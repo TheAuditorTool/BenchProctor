@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "nokogiri"
 
-class BenchmarkTest00031 < Sinatra::Base
+class SplitDeliveries < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,23 +13,19 @@ class BenchmarkTest00031 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00031" do
+  post "/" do
     user_input = request.body.read
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+    Rack::Utils.build_query("value" => user_input.to_s)
+    normalize = lambda do |value|
+      value.to_s.strip
     end
-    aes = OpenSSL::Cipher::AES.new(256, :ECB)
-    aes.encrypt
-    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
-    ciphertext = aes.update(data.to_s) + aes.final
+    data = normalize.call(user_input)
+    doc = Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
+    JSON.generate({ name: doc.at_xpath("//name")&.text })
   end
 end

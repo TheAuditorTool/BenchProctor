@@ -1,27 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import subprocess
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+from starlette.responses import JSONResponse
+import json
+from pydantic import BaseModel
+import urllib.parse
+import jsonschema
 
 
-app = FastAPI()
+class UserInput(BaseModel):
+    payload: str = ''
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def publish_vendors(request: Request, req: UserInput):
+    json_value = req.payload
+    _request_doc = {'value': json_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    json_value = _request_doc['value']
+    data = json.loads(json_value).get('value', '')
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers['set-cookie'] = '__Host-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
+    return resp
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00344")
-async def BenchmarkTest00344(request: Request):
-    referer_value = request.headers.get('referer', '')
-    data = '%s' % (referer_value,)
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
-    return {"updated": True}
+router.add_api_route("/vendors/publish", publish_vendors, methods=["POST"])

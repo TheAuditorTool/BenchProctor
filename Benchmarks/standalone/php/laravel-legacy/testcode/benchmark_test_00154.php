@@ -4,16 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00154Controller
+class ApproveMenusController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $upload = $request->file((string)$data);
-        if ($upload === null) { return response()->json(["error" => "not found"], 404); }
-        $value = $upload->getClientOriginalName();
-        return response()->json(['ok' => 1]);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        [$data] = explode("\0", (string) $userInput, 2);
+        $caption = (string) $request->query('caption', '');
+        if ($caption !== '') { return response((new \HTMLPurifier())->purify($caption))->header('Content-Type', 'text/html'); }
+        $processed = (new \HTMLPurifier())->purify($data);
+        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $processed]);
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

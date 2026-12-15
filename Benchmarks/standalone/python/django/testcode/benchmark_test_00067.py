@@ -1,14 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-import os
+import secrets
+import string
+import json
 import hashlib
+import io
+import jsonschema
+from app_runtime import db
 
 
-def BenchmarkTest00067(request):
-    xml_value = request.body.decode('utf-8')
-    data = str(xml_value).replace('\x00', '')
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+class EstimatePortfolios(View):
+    def post(self, request):
+        graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+        _request_doc = {'value': graphql_var}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        graphql_var = _request_doc['value']
+        buffer = io.StringIO()
+        buffer.write(str(graphql_var))
+        data = buffer.getvalue()
+        chars = [secrets.choice(string.ascii_letters + string.digits) for _ in range(32)]
+        token = ''.join(chars)
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return JsonResponse({'reset': 'sent'}, status=200)

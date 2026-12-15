@@ -1,25 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, request, jsonify
+from flask import Blueprint, request, jsonify
+import socket
+import urllib.parse
+from pydantic import create_model
 
 
-app = Flask(__name__)
+bp = Blueprint("settle_segments", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00224", methods=["POST"])
-def BenchmarkTest00224():
-    raw_body = request.get_data(as_text=True)
-    data, _sep, _rest = str(raw_body).partition('\x00')
-    os.unlink('/var/app/data/' + str(data))
+@bp.post("/segments/settle")
+def settle_segments():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    data = '{}'.format(json_value)
+    destinations = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    processed = destinations.get(str(data), 'https://status.pycdn.io/health')
+    s = socket.create_connection((urllib.parse.urlparse(str(processed)).hostname, 80))
+    s.close()
     return jsonify({"result": "success"})

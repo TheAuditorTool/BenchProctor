@@ -1,33 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import io
-import xml.sax
-import defusedxml.sax
-from fastapi import Form
+from fastapi import APIRouter, Request
+import secrets
 from fastapi.responses import JSONResponse
+import hashlib
+import io
+from app_runtime import db
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00199")
-async def BenchmarkTest00199(request: Request, field: str = Form('')):
-    field_value = field
-    strip_value = lambda v: v.strip()
-    data = strip_value(field_value)
-    parser = defusedxml.sax.make_parser()
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return {"updated": True}
+@router.post("/assign/{id:path}")
+async def assign_departments(request: Request, id: str):
+    path_value = id
+    buffer = io.StringIO()
+    buffer.write(str(path_value))
+    data = buffer.getvalue()
+    token = '%06d' % secrets.randbelow(1_000_000)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

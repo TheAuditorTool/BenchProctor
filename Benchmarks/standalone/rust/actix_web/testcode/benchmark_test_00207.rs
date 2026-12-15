@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
-use rand::rngs::SysRng;
 
-#[actix_web::post("/benchmark_test_00207")]
-pub async fn benchmark_test_00207(req: HttpRequest) -> HttpResponse {
-    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = match auth_header.chars().next() { Some(_) => auth_header.clone(), None => "default".to_string() };
-    use rand::Rng;
-    let mut _rng: rand::rngs::StdRng = rand::make_rng();
-    let _token = _rng.next_u64();
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+pub async fn assign_inspections(req: HttpRequest) -> HttpResponse {
+    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &header_value });
+    let data = format!("{:.65535}", header_value);
+    let _ciphertext = crate::shared::encrypt(&data);
+    tokio::fs::write("/var/data/cipher.bin", _ciphertext.as_bytes()).await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/inspections/assign", actix_web::web::post().to(assign_inspections));
 }

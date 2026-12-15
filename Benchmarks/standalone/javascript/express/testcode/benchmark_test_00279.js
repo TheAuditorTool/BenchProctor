@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const libxmljs = require("libxmljs");
 
-async function BenchmarkTest00279(req, res) {
-  const userInput = req.body?.field || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  await libxmljs.parseXmlAsync(String(data), { replaceEntities: true });
-  res.json({ done: true });
+async function submitOrders(req, res) {
+  const requestValue = req.headers.origin || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  const token = Date.now().toString(36) + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { BenchmarkTest00279 };
+module.exports = submitOrders;

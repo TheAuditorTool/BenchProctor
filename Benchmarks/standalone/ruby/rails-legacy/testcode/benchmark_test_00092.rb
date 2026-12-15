@@ -2,21 +2,24 @@
 require "json"
 require "uri"
 require "openssl"
-require "yaml"
+require "dry/schema"
 
-class BenchmarkTest00092Controller < ApplicationController
+class ResumeProposalsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00092
-    user_input = request.query_parameters[:q].to_s
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    YAML.safe_load(data)
+  def resume_proposals
+    user_input = request.user_agent.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    _coerced = Integer(data, exception: false).to_s
+    parsed_id = _coerced
+    ActiveRecord::Base.connection.execute("SELECT * FROM users WHERE id = '" + parsed_id + "'")
     render json: { status: "ok" }
   end
 end

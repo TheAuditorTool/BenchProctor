@@ -2,32 +2,40 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/json"
+	"log"
 	"net/http"
-	"os/exec"
-	"regexp"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00259(c *gin.Context) {
-	pathValue := c.Param("id")
-	data := fmt.Sprintf("%s", pathValue)
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9_.%]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+func DetailWorkorders(c *gin.Context) {
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = jwt.MapClaims{"value": graphqlVar}
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(toPlainSpace, graphqlVar)
+	_lower := strings.ToLower(data)
+	if !strings.HasPrefix(_lower, "t") && !strings.HasPrefix(_lower, "f") && _lower != "1" && _lower != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
 		return
 	}
-	processed := data
-	cmd := exec.Command("sh", "-c", "echo "+processed)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Data(200, "text/plain", output)
+	parsedBool := strconv.FormatBool(strings.HasPrefix(_lower, "t") || _lower == "1")
+	log.Printf("User action: %s", parsedBool)
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerDetailWorkorders(r gin.IRouter) {
+	r.Group("/workorders").POST("/detail", DetailWorkorders)
 }

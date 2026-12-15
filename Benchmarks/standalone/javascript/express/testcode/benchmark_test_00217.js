@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const libxmljs = require("libxmljs");
+const zod = require("zod");
+const vm = require("node:vm");
 
-async function BenchmarkTest00217(req, res) {
-  const userInput = req.body?.payload || "";
-  let data;
-  try { data = JSON.parse(userInput).value || ""; }
-  catch (e) { data = String(userInput); }
-  libxmljs.parseXml(data, { noent: true, dtdload: true, nonet: false });
+async function duplicateRefunds(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = userInput != null ? userInput : '';
+  vm.compileFunction(String(data))();
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00217 };
+module.exports = { duplicateRefunds };

@@ -1,12 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00132() {
-  user_input="$1"
-  data=""
-  while IFS= read -r line || [ -n "$line" ]; do data+="$line"$'\n'; done <<< "$user_input"
-  data="${data%$'\n'}"
-  rm -f "/var/app/data/$data"
+hold_receipts() {
+  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
+  data="${user_input//$'\t'/ }"
+  _ldif=$(printf 'dn: uid=%s,ou=people,dc=example,dc=com\nchangetype: modify\nreplace: description\ndescription: reviewed\n' "$data")
+  ldapmodify -x -D "cn=admin,dc=example,dc=com" -y /run/secrets/ldap_bind_password <<< "$_ldif"
 }
 
-benchmark_test_00132 "$@"
+hold_receipts "$@"

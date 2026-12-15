@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as libxmljs from "libxmljs";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,13 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00317")
-  async BenchmarkTest00317(@Body("multipart_field") mf: string): Promise<unknown> {
-    const userInput = mf || "";
-    await libxmljs.parseXmlAsync(String(userInput), { replaceEntities: false });
-    return { created: true };
+export class PlanVenuesController {
+  @Post()
+  async planVenues(@Headers("user-agent") ua: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = ua || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = nodeUtil.format("%s", userInput);
+    res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
   }
 }
+
+@Module({ controllers: [PlanVenuesController] })
+export class PlanVenuesModule {}

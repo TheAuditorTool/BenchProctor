@@ -2,36 +2,38 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strings"
+	"os"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00057(c *gin.Context) {
-	fieldValue := c.PostForm("field")
+func PinAddresses(c *gin.Context) {
+	uaValue := c.GetHeader("User-Agent")
+	_ = (&yaml.Node{}).Encode(uaValue)
 	var data string
-	if len(fieldValue) > 0 {
-		data = fieldValue
+	if len(uaValue) > 0 {
+		data = uaValue
 	} else {
 		data = "default"
 	}
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		c.String(http.StatusForbidden, "forbidden host")
+	allowedBins := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
+	if !allowedBins[data] {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	targetUrl := data
-	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := fetchClient.Get(targetUrl)
+	allowedBin := data
+	proc, err := os.StartProcess("/bin/echo", []string{"echo", allowedBin}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	procState, err := proc.Wait()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
 }

@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
+import * as http from "http";
+import Ajv from "ajv";
 
-export const BenchmarkTest00225 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = ((req.body?.variables?.input) as string) || "";
-  const data = nodeUtil.format("%s", userInput);
-  const _desKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest().subarray(0, 24);
-  crypto.createCipheriv("des-ede3-ecb", _desKey, null).update(String(data));
+export const activatePositions = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.payload as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const fields = new Map([["value", String(userInput)]]);
+  const data = fields.get("value") ?? "";
+  const processed = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+  http.get(processed);
   res.json({ accepted: true });
 }

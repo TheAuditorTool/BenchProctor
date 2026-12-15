@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "cgi/escape"
+require "active_model"
 
-class BenchmarkTest00303 < Sinatra::Base
+class HoldProjects < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,16 +13,18 @@ class BenchmarkTest00303 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00303" do
-    user_input = params[:multipart_field].to_s
-    data = CGI.unescape(user_input)
-    JSON.parse(data, create_additions: true)
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post "/" do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |auth| auth.provided? && auth.basic? ? auth.username : "" }.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    content_type :html
+    stream do |out|
+      out << "<div>" + data + "</div>"
+    end
   end
 end

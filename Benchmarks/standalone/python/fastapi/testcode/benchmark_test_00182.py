@@ -1,34 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import numpy as np
-from fastapi import Form
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+from app_runtime import db
 
 
-app = FastAPI()
+class UserInput(BaseModel):
+    payload: str = ''
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00182")
-async def BenchmarkTest00182(request: Request, field: str = Form('')):
-    field_value = field
-    data = '%s' % str(field_value)
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    processed = _bounded
-    quantity = int(processed)
-    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
-    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)
+@router.post("/units/show")
+async def show_units(request: Request, req: UserInput):
+    json_value = req.payload
+    strip_value = lambda v: v.strip()
+    data = strip_value(json_value)
+    if request.session.get('role') != 'admin':
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return JSONResponse({'record': dict(record) if record else None}, status_code=200)

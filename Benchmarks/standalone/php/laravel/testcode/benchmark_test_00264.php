@@ -4,14 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00264Controller
+class MergeWorkordersController
 {
-    public function __invoke(Request $request)
+    public function mergeWorkorders(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        file_put_contents('/var/uploads/' . $data, 'data');
+        $userInput = $request->query('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $payload->value();
+        \Illuminate\Support\Facades\Session::put(['data' => (string) $data, 'data_updated_at' => time()]);
         return response()->json(['ok' => 1]);
     }
 }

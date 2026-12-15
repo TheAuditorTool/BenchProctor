@@ -3,30 +3,51 @@ package testcode
 
 import (
 	"fmt"
+	"io/ioutil"
 	"net/http"
 	"strconv"
 	"strings"
 )
 
-func BenchmarkTest00250(w http.ResponseWriter, r *http.Request) {
+func RestoreWishlists(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	data := strings.Join(strings.FieldsFunc(forwardedIP, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		http.Error(w, "invalid integer", http.StatusBadRequest)
+	pathValue := strings.TrimPrefix(r.URL.Path, "/restore/")
+	data := strings.ReplaceAll(pathValue, "\x00", "")
+	ownedRows, ownedErr := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
+	if ownedErr != nil {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	if _num < 0 {
-		_num = 0
-	} else if _num > 2147483647 {
-		_num = 2147483647
+	var ownedRecords []string
+	for ownedRows.Next() {
+		var ownedID string
+		if ownedRows.Scan(&ownedID) == nil {
+			ownedRecords = append(ownedRecords, ownedID)
+		}
 	}
-	boundedVal := strconv.Itoa(_num)
-	requested, _ := strconv.Atoi(boundedVal)
-	allocated := requested + 1
-	w.Header().Set("X-Alloc-Size", strconv.Itoa(allocated))
+	ownedRows.Close()
+	position, positionErr := strconv.Atoi(strings.TrimSpace(data))
+	if positionErr != nil || position < 0 || position >= len(ownedRecords) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	processed := ownedRecords[position]
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	recordID, err := strconv.Atoi(processed)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Write(attachment)
 }

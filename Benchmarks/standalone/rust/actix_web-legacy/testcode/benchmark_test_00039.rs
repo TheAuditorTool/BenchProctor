@@ -1,22 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/benchmark_test_00039")]
-pub async fn benchmark_test_00039(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let multipart_value = {
-        let mut _mv = String::new();
-        if let Some(Ok(mut _field)) = payload.next().await {
-            let mut _buf: Vec<u8> = Vec::new();
-            while let Some(Ok(_chunk)) = _field.next().await {
-                _buf.extend_from_slice(&_chunk);
-            }
-            _mv = String::from_utf8_lossy(&_buf).to_string();
-        }
-        _mv
-    };
-    let data = urlencoding::decode(&multipart_value).unwrap_or_default().to_string();
-    use sha2::Digest;
-    let _ = sha2::Sha256::new().chain_update(data.as_bytes()).finalize();
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn price_courses(body: web::Bytes) -> HttpResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &raw_body });
+    let data = format!("{:.65535}", raw_body);
+    let mut session_cookie = actix_web::cookie::Cookie::new("session", urlencoding::encode(&data).into_owned());
+    session_cookie.set_path("/");
+    session_cookie.set_http_only(true);
+    session_cookie.set_same_site(actix_web::cookie::SameSite::Strict);
+    return HttpResponse::Ok().cookie(session_cookie).json(serde_json::json!({"stored": true}));
 }

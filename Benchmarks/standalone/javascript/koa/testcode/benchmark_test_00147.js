@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const stream = require("node:stream");
+const jsonwebtoken = require("jsonwebtoken");
 
-const BenchmarkTest00147 = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
-  ctx.body = { ack: true };
+const restoreProjects = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  const claims = jsonwebtoken.decode(String(data));
+  ctx.body = { sub: claims && claims.sub }; return;
 }
 
-module.exports = { BenchmarkTest00147 };
+module.exports = restoreProjects;

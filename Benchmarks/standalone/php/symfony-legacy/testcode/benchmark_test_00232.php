@@ -6,16 +6,20 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00232', methods: ['POST'])]
-class BenchmarkTest00232Controller
+#[Route(name: 'deliveries_', path: '/deliveries')]
+class RateDeliveriesController
 {
-    public function __invoke(Request $request)
+    #[Route('/rate', methods: ['POST'])]
+    public function rateDeliveries(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = sprintf('%s', $userInput);
-        $hashCtx = hash_init('md4');
-        hash_update($hashCtx, (string)$data);
-        $digest = hash_final($hashCtx);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $parts = [];
+        $parts[] = (string) $userInput;
+        $data = implode('', $parts);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $processed = $data;
+        file_put_contents('/var/uploads/' . $processed, 'data');
         return new JsonResponse(["committed" => true]);
     }
 }

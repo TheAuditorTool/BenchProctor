@@ -2,18 +2,32 @@
 package testcode
 
 import (
+	"bytes"
+	"math"
 	"net/http"
-	"strconv"
 	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00125(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	var data string
-	for _, token := range strings.Split(userID, ",") {
-		data = token
+func ReviewPartners(w http.ResponseWriter, r *http.Request) {
+	pathValue := r.PathValue("id")
+	_, _ = bson.Marshal(bson.M{"value": pathValue})
+	var draftBuf bytes.Buffer
+	draftBuf.WriteString(pathValue)
+	data := draftBuf.String()
+	const maxRecipients = 50
+	var recipientCount uint64
+	for range strings.Split(data, ",") {
+		recipientCount++
+		if recipientCount > math.MaxUint8 {
+			http.Error(w, "too many recipients", http.StatusBadRequest)
+			return
+		}
 	}
-	requested, _ := strconv.Atoi(data)
-	wrapped := int32(requested + 1)
-	w.Header().Set("X-Wrapped", strconv.Itoa(int(wrapped)))
+	if recipientCount > maxRecipients {
+		http.Error(w, "too many recipients", http.StatusBadRequest)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]uint64{"queued": recipientCount})
 }

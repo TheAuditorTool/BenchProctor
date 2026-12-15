@@ -3,9 +3,11 @@
 #include <string>
 #include <cstdio>
 #include <cstring>
-#include <unistd.h>
 
-void benchmark_test_00052(int, char **)
+struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
+struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
+
+void publish_campaigns(int, char **)
 {
     std::string user_input;
     if (FILE *_fp = std::fopen("/tmp/data", "r")) {
@@ -16,11 +18,11 @@ void benchmark_test_00052(int, char **)
         }
         std::fclose(_fp);
     }
-    auto _fn = [](const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); };
-    std::string data = _fn(user_input);
-    size_t _n = data.size();
-    int _mode;
-    if (_n > 64) _mode = 2;
-    else if (_n > 0) _mode = 1;
-    std::cout << _mode << std::endl;
+    HeldValue _held(user_input);
+    const ValueSource &_vs = _held;
+    std::string data = _vs.get();
+    char *_dst = new char[32];
+    std::sprintf(_dst, "user=%s", data.c_str());
+    std::cout << _dst << std::endl;
+    delete[] _dst;
 }

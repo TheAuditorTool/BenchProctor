@@ -3,17 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00043Controller
+class FinalizeInstallmentsController
 {
-    public function __invoke(Request $request)
+    public function finalizeInstallments(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $data = "{$userInput}";
-        $tokenBytes = random_bytes(16);
-        $token = bin2hex($tokenBytes);
-        DB::statement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = $request->header('Accept', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = vsprintf('%1$s', [$userInput]);
+        $checksum = crc32((string)$data);
+        $digest = sprintf('%08x', $checksum);
+        return response()->json(['digest' => $digest], 200);
     }
 }

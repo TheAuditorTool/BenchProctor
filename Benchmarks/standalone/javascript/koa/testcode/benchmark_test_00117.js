@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
+const joi = require("joi");
 
-const BenchmarkTest00117 = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  nodeSerialize.unserialize(data);
+const pauseMilestones = async (ctx) => {
+  const requestValue = ctx.request.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = data;
+  ctx.session.data = String(processed);
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00117 };
+module.exports = { pauseMilestones };

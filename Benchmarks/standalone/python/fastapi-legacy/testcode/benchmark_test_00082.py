@@ -1,30 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from starlette.middleware.sessions import SessionMiddleware
-from fastapi import FastAPI, Request
-from urllib.parse import unquote
+from fastapi import APIRouter, Request
+import random
+import string
 from fastapi.responses import JSONResponse
+import functools
+import hashlib
+import base64
+from pydantic import create_model
+from app_runtime import db
 
 
-app = FastAPI()
-app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def plan_itineraries(request: Request):
+    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
+    assemble = functools.partial(''.join, [str(basic_user)])
+    data = assemble()
+    chars = random.choices(string.ascii_letters + string.digits, k=32)
+    token = ''.join(chars)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00082")
-async def BenchmarkTest00082(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    data = unquote(cookie_value)
-    request.session.update({'data': str(data)})
-    return {"updated": True}
+router.add_api_route("/itineraries/plan", plan_itineraries, methods=["POST"])

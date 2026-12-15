@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: Apache-2.0
+import { Request, Response } from "express";
+import * as childProcess from "child_process";
+import * as zod from "zod";
+
+export const collectThreshold = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const remark = _boundInput.success ? _boundInput.data : requestValue;
+  function normalize(value: string): string { return value.normalize("NFC"); }
+  const headline: string = normalize(remark);
+  childProcess.exec("echo " + headline, (_err: Error | null, stdout: string) => console.log(stdout));
+  res.json({ accepted: true });
+}

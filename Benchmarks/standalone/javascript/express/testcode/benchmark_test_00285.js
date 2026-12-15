@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
+const vm = require("node:vm");
 
-async function BenchmarkTest00285(req, res) {
-  const userInput = req.params.id || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  res.send("<div>" + data + "</div>");
+async function approveWarehouses(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const [data] = String(userInput).split(',');
+  vm.runInNewContext(String(data), { Math });
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00285 };
+module.exports = { approveWarehouses };

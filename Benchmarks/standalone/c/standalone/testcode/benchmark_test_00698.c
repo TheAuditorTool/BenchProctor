@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: Apache-2.0
+#define _XOPEN_SOURCE 700
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <stdint.h>
+#include <time.h>
+#include <openssl/md5.h>
+
+void transfer_promotions(int argc, char **argv)
+{
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    MD5_CTX _md5ctx;
+    unsigned char _digest[16];
+    unsigned int _dlen = sizeof(_digest);
+    MD5_Init(&_md5ctx);
+    MD5_Update(&_md5ctx, data, strlen(data));
+    MD5_Final(_digest, &_md5ctx);
+    for (unsigned int _i = 0; _i < _dlen; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
+}

@@ -1,11 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00216() {
-  user_input="$HTTP_HOST"
-  _first_line() { IFS= read -r _line; printf '%s' "$_line"; }
-  data=`printf "%s\n" "${user_input}" | _first_line`
-  printf '%s' "$data" | sha512sum
+close_articles() {
+  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
+  data=""
+  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
+  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
+  printf '%s' "$data" | b2sum
 }
 
-benchmark_test_00216 "$@"
+close_articles "$@"

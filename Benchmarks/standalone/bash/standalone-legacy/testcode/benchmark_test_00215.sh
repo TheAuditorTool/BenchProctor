@@ -1,10 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00215() {
+pin_promotions() {
   user_input="`cat /dev/stdin`"
-  data="${user_input//$'\x00'/}"
-  printf '%s' "$data" | sha1sum
+  data=""
+  data+="${user_input}"
+  staged=`mktemp /var/app/staging/upload.XXXXXX`
+  echo "data" > "$staged"
+  mv -- "$staged" "/var/app/data/$data"
 }
 
-benchmark_test_00215 "$@"
+pin_promotions "$@"

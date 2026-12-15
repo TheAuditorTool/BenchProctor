@@ -2,36 +2,19 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <unordered_map>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
-
-void benchmark_test_00192(const httplib::Request &req, httplib::Response &res)
+void plan_lots(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::string data = !user_input.empty() ? user_input : std::string();
-    char *_dst = new char[32];
-    std::sprintf(_dst, "user=%s", data.c_str());
-    std::cout << _dst << std::endl;
-    delete[] _dst;
+    std::string user_input = req.matches[1].str();
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    char _msg[256];
+    std::string _fmt;
+    _fmt.reserve(data.size() * 2);
+    for (const char _c : data) { if (_c == '%') _fmt += '%'; _fmt += _c; }
+    std::snprintf(_msg, sizeof(_msg), _fmt.c_str());
+    std::puts(_msg);
     res.set_content("ok", "text/plain");
 }

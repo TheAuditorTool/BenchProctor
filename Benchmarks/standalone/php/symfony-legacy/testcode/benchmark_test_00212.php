@@ -5,18 +5,23 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00212', methods: ['POST'])]
-class BenchmarkTest00212Controller
+#[Route(name: 'orders_', path: '/orders')]
+class UnlockOrdersController
 {
-    public function __invoke(Request $request)
+    #[Route('/unlock', methods: ['POST'])]
+    public function unlockOrders(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::create('session')->withValue((string)$data)->withPath('/')->withSecure(false)->withHttpOnly(true)->withSameSite('strict');
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie($sessionCookie);
-        return $resp;
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
+        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
+        $dataKey = random_bytes(32);
+        $nonce = random_bytes(SODIUM_CRYPTO_AEAD_CHACHA20POLY1305_IETF_NPUBBYTES);
+        $aeadKey = hash('sha256', (string) $dataKey, true);
+        $sealed = $nonce . sodium_crypto_aead_chacha20poly1305_ietf_encrypt((string)$data, '', $nonce, $aeadKey);
+        openssl_public_encrypt($dataKey, $wrappedKey, $recipientKey, OPENSSL_PKCS1_OAEP_PADDING);
+        return new JsonResponse(['sealed' => base64_encode($sealed), 'key' => base64_encode($envelopeKeys[0])], 200);
     }
 }

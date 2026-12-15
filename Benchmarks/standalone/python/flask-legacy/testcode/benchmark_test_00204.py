@@ -1,31 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import ctypes
-from flask import Flask, request, jsonify
+import httpx
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
+bp = Blueprint("track_departments", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00204", methods=["POST"])
-def BenchmarkTest00204():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    kind = 'json' if str(forwarded_ip).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(forwarded_ip).strip()
-        case _:
-            data = str(forwarded_ip)
-    count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return jsonify({'allocated': len(records)}), 200
+@bp.post("/departments/track")
+def track_departments():
+    header_value = request.headers.get('X-Custom-Header', '')
+    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
+    with httpx.Client(base_url=str(header_value), follow_redirects=False, timeout=5) as client:
+        client.get('/health')
+    return jsonify({"result": "success"})

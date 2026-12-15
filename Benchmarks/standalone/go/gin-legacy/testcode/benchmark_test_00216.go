@@ -3,24 +3,22 @@ package testcode
 
 import (
 	"net/http"
-	"strconv"
-	"strings"
+	"net/mail"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00216(c *gin.Context) {
-	hostValue := c.Request.Host
-	var data string
-	for _, token := range strings.Split(hostValue, ",") {
-		data = token
+func ResumeCustomers(c *gin.Context) {
+	pathValue := c.Param("id")
+	_ = (&yaml.Node{}).Encode(pathValue)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(pathValue)[1]
+	addr, _ := mail.ParseAddress(data)
+	if addr != nil {
+		recipient := addr.Address
+		c.JSON(http.StatusOK, map[string]string{"recipient": recipient})
+	} else {
+		c.String(http.StatusBadRequest, "invalid address")
 	}
-	_lower := strings.ToLower(data)
-	if !strings.HasPrefix(_lower, "t") && !strings.HasPrefix(_lower, "f") && _lower != "1" && _lower != "0" {
-		c.String(http.StatusBadRequest, "invalid boolean")
-		return
-	}
-	parsedBool := strconv.FormatBool(strings.HasPrefix(_lower, "t") || _lower == "1")
-	trustedSettings.Store("partner_callback_host", parsedBool)
-	c.JSON(200, gin.H{"code": "OK"})
 }

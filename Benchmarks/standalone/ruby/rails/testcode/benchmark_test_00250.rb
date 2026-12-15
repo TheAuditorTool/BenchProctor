@@ -4,21 +4,21 @@ require "uri"
 require "openssl"
 require "base64"
 
-class BenchmarkTest00250Controller < ApplicationController
+class DetailGrantsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00250
-    user_input = cookies[:session_token].to_s
-    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
-    aes = OpenSSL::Cipher::AES.new(256, :GCM)
-    aes.encrypt
-    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
-    nonce = aes.random_iv
-    ciphertext = nonce + aes.update(data.to_s) + aes.final + aes.auth_tag
-    render json: { ciphertext: Base64.strict_encode64(ciphertext) }
+  def detail_grants
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    parts = []
+    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
+    data = parts.join(',')
+    payload_b64, _signature = data.to_s.split(".", 2)
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
+    render json: { email: invite["email"], team: invite["team"] }
   end
 end

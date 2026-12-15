@@ -1,11 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00150() {
-  user_input="$HTTP_AUTHORIZATION"
-  data="${user_input//$'\x00'/}"
-  reset_code="$RANDOM$RANDOM"
-  redis-cli -s /var/run/redis.sock SETEX "reset:$data" 900 "$reset_code" >/dev/null
+close_branches() {
+  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = '$data'; EXECUTE user_lookup;"
 }
 
-benchmark_test_00150 "$@"
+close_branches "$@"

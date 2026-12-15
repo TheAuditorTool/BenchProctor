@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,15 +14,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00272")
-  async BenchmarkTest00272(@Query("id") id: string): Promise<unknown> {
-    const userInput = id || "";
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    childProcess.exec("echo " + data, (_err: Error | null, stdout: string) => console.log(stdout));
-    return { created: true };
+export class BatchVendorsController {
+  @RequestMapping({ path: "vendors/batch", method: RequestMethod.POST })
+  async batchVendors(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = `${userInput}`;
+    const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)![1];
+    return { domain };
   }
 }

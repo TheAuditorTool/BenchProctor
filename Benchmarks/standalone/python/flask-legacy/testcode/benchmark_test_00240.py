@@ -1,26 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-from lxml import etree
+import html
+from urllib.parse import urlparse
+from flask import Blueprint, request, jsonify
+import re
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
+bp = Blueprint("reassign_warehouses", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00240", methods=["POST"])
-def BenchmarkTest00240():
-    xml_value = request.get_data(as_text=True)
-    data = '%s' % str(xml_value)
-    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(data).encode(), _parser)
-    return jsonify({"result": "success"})
+@bp.post("/reassign", endpoint="warehouses_reassign")
+def reassign_warehouses():
+    auth_header = request.headers.get('Authorization', '')
+    auth_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': auth_header})['value']
+    if auth_header:
+        data = auth_header
+    else:
+        data = ''
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return jsonify({'error': 'invalid url'}), 400
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return jsonify({'error': 'forbidden host'}), 403
+    target_url = data
+    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(target_url), quote=True) + '">'
+    return page, 200, {'Content-Type': 'text/html'}

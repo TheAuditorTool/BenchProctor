@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-const BenchmarkTest00344 = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const capture = (v) => () => String(v).trim();
-  const readInput = capture(userInput);
-  const data = readInput();
-  const emailMatch = String(data).match(/@([A-Za-z0-9.-]+)$/);
-  if (!emailMatch) { ctx.status = 400; ctx.body = { error: "not an email address" }; return; }
-  const domain = emailMatch[1];
-  ctx.body = { domain }; return;
+const reopenWarehouses = async (ctx) => {
+  const userInput = ctx.request.headers.host || "";
+  const data = `${userInput}`;
+  ctx.respond = false;
+  ctx.res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true }));
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00344 };
+module.exports = reopenWarehouses;

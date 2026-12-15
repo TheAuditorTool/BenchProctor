@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
 
-const BenchmarkTest00121 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  ctx.cookies.set("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
+const priceGrants = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  ctx.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00121 };
+module.exports = { priceGrants };

@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "open3"
 
-class BenchmarkTest00131 < Sinatra::Base
+class SubmitCredits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,20 +14,16 @@ class BenchmarkTest00131 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00131" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    def _normalize_local(v)
-      v.to_s.strip
-    end
-    data = _normalize_local(user_input)
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    domain = match[:domain].downcase
+  post Mustermann.new("/credits/submit") do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "%s" % user_input
+    output, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + data.to_s + "\n")
     content_type :json
-    JSON.generate({ domain: domain })
+    JSON.generate({ output: output, exit_status: status.exitstatus })
   end
 end

@@ -3,19 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00126', methods: ['POST'])]
-class BenchmarkTest00126Controller
+class ExtendSeasonsController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
         $userInput = $request->getContent();
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $stream = function () use ($data) {
-            echo '<div class="comment">' . $data . '</div>';
-        };
-        return new \Symfony\Component\HttpFoundation\StreamedResponse($stream, 200, ['Content-Type' => 'text/html']);
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = mb_convert_encoding((string) $userInput, 'UTF-8', 'UTF-8');
+        $passwordCtx = hash_init('sha384');
+        hash_update($passwordCtx, (string)$data);
+        $stored = password_hash(base64_encode(hash_final($passwordCtx, true)), PASSWORD_BCRYPT, ['cost' => 12]);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

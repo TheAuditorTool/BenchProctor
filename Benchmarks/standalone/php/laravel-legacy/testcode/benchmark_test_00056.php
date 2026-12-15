@@ -4,15 +4,13 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00056Controller
+class CloseProductsController
 {
-    public function __invoke(Request $request)
+    public function closeProducts(Request $request)
     {
         $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        $pending = explode(',', $userInput);
-        $data = '';
-        while (count($pending)) { $data = array_shift($pending); }
-        file_get_contents((string)$data, false, stream_context_create(['http' => ['follow_location' => 0]]));
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
+        unserialize($data);
         return response()->json(['ok' => 1]);
     }
 }

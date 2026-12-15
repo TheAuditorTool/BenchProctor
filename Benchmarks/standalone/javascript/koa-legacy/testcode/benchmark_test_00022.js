@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const stream = require("node:stream");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const BenchmarkTest00022 = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const data = `${userInput}`;
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
-  ctx.body = { ack: true };
+const pinBranches = async (ctx) => {
+  const requestValue = ctx.request.headers.origin || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = payload.value;
+  const requested = parseInt(data, 10);
+  const wrapped = (requested + 1) | 0;
+  const buf = Buffer.alloc(wrapped);
+  ctx.body = { allocated: buf.length }; return;
 }
 
-module.exports = { BenchmarkTest00022 };
+const router = new Router();
+router.post("/pin", pinBranches);
+module.exports = router;

@@ -2,18 +2,29 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"encoding/hex"
+	"fmt"
 	"net/http"
+	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00272(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	hexBytes, _ := hex.DecodeString(authHeader)
-	data := string(hexBytes)
-	buf := make([]byte, 32)
-	rand.Read(buf)
-	resetToken := hex.EncodeToString(buf)
-	DB.Exec("UPDATE users SET token_hash = $1 WHERE email = $2", resetToken, data)
-	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
+func ScheduleAppointments(w http.ResponseWriter, r *http.Request) {
+	basicUser, _, _ := r.BasicAuth()
+	_ = (&yaml.Node{}).Encode(basicUser)
+	data, _ := strings.CutPrefix(basicUser, "\ufeff")
+	var orderTotal int32
+	for _, field := range strings.Split(data, ",") {
+		var lineQty int32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			http.Error(w, "invalid quantity", http.StatusBadRequest)
+			return
+		}
+		if lineQty < 0 {
+			http.Error(w, "quantity out of range", http.StatusBadRequest)
+			return
+		}
+		orderTotal += lineQty
+	}
+	RespondJSON(w, http.StatusOK, map[string]int32{"order_total": orderTotal})
 }

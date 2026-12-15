@@ -4,13 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00072Controller
+class TrackPayoutsController
 {
-    public function __invoke(Request $request)
+    public function trackPayouts(Request $request)
     {
         $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $form->payload;
         $requested = (int) $data;
         $allocated = (int) ($requested + 1);
         return response()->json(['allocated' => $allocated], 200);

@@ -2,37 +2,37 @@
 package testcode
 
 import (
+	"bytes"
+	"html/template"
 	"net/http"
-	"os"
-	"strconv"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00033(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	var data string
-	for _, token := range strings.Split(multipartValue, ",") {
-		data = token
+func ScheduleProducts(c *gin.Context) {
+	var storedValue string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ScheduleProducts").Scan(&storedValue)
+	segments := strings.Split(storedValue, ",")
+	data := strings.Join(segments, " ")
+	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
+	reportPage := reportPages.Lookup(data)
+	if reportPage == nil {
+		reportPage = reportPages.Lookup("daily")
 	}
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
+	var pageBuf bytes.Buffer
+	if err := reportPage.Execute(&pageBuf, nil); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
+	c.Data(200, "text/html", pageBuf.Bytes())
+}
+
+func StoreScheduleProducts(c *gin.Context) {
+	draft := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ScheduleProducts", draft); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
 		return
 	}
-	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
-	if queryErr != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
 	c.JSON(200, gin.H{"code": "OK"})
 }

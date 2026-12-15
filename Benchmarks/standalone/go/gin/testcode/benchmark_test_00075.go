@@ -2,28 +2,22 @@
 package testcode
 
 import (
-	"net/http"
-	"strconv"
+	"context"
+	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00075(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	trimField := func(v string) string { return strings.TrimSpace(v) }
-	data := trimField(fieldValue)
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		c.String(http.StatusInternalServerError, ldapErr.Error())
-		return
-	}
-	defer ldapConn.Close()
-	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
-	sr, _ := ldapConn.Search(searchReq)
-	if sr != nil {
-		c.Header("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+func EstimateRosters(c *gin.Context) {
+	basicUser, _, _ := c.Request.BasicAuth()
+	_ = (&yaml.Node{}).Encode(basicUser)
+	data := strings.ReplaceAll(basicUser, "\x00", "")
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
+	output, _ := cmd.CombinedOutput()
+	c.Data(200, "text/plain", output)
 }

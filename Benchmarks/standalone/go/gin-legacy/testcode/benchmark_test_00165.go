@@ -2,40 +2,29 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
-	"os"
+	"strconv"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00165(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	var data string
-	if len(forwardedIP) > 0 {
-		data = forwardedIP
-	} else {
-		data = "default"
-	}
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
+func EstimateClinics(c *gin.Context) {
+	header, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
-	}
-	roleExpr, exprErr := xpath.Compile("//user[@name='" + data + "']/role")
-	if exprErr != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		c.Header("X-User-Role", roleNode.InnerText())
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	uploadName := header.Filename
+	_ = (&yaml.Node{}).Encode(uploadName)
+	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), uploadName)
+	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
+	requested, _ := strconv.Atoi(data)
+	wrapped := int32(requested + 1)
+	c.Header("X-Wrapped", strconv.Itoa(int(wrapped)))
+}
+
+func registerEstimateClinics(r gin.IRouter) {
+	r.Group("/clinics").POST("/estimate", EstimateClinics)
 }

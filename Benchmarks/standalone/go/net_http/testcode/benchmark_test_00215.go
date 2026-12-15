@@ -3,20 +3,20 @@ package testcode
 
 import (
 	"net/http"
-	"os/exec"
+	"strings"
 )
 
-func BenchmarkTest00215(w http.ResponseWriter, r *http.Request) {
-	uaValue := r.Header.Get("User-Agent")
-	var data string
-	if uaValue != "" {
-		data = uaValue
+func ConfirmCredits(w http.ResponseWriter, r *http.Request) {
+	forwardedHost := r.Header.Get("X-Forwarded-Host")
+	data, _ := strings.CutPrefix(forwardedHost, "\ufeff")
+	const maxRecipients = 50
+	var recipientCount uint8
+	for range strings.Split(data, ",") {
+		recipientCount++
 	}
-	cmd := exec.Command("sh", "-c", "echo "+data)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if recipientCount > maxRecipients {
+		http.Error(w, "too many recipients", http.StatusBadRequest)
 		return
 	}
-	w.Write(output)
+	RespondJSON(w, http.StatusOK, map[string]uint8{"queued": recipientCount})
 }

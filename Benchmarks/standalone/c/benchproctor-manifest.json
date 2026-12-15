@@ -5,35 +5,47 @@
     "standalone-legacy"
   ],
   "language": "c",
-  "scorer": {
-    "file": "score_sarif.py",
-    "sha256": "1419ac1af7a9dd9551aba9a2cc2ae6fb093abc8727b6c13e8c1b79a52d90d937"
-  },
   "suites": {
     "standalone": {
-      "categories": 19,
-      "csv_sha256": "507559bc9c2190a9d79f5a040ed593f2ea5b421b917b8e63f85f49e712ffe128",
-      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "categories": 26,
+      "csv_sha256": "72e157acd1890d6164a24375c8017afd976331cb7bc2fe60d98371f5ce4ada5e",
+      "expectedresults_csv": "expectedresults-2026.12.15.csv",
       "generation": "modern",
       "line": "C17",
       "prerequisites": [
         {
+          "debian": "libldap-dev",
+          "fedora": "openldap-devel",
+          "files": 42,
+          "headers": [
+            "ldap.h"
+          ],
+          "library": "OpenLDAP"
+        },
+        {
           "debian": "libssl-dev",
           "fedora": "openssl-devel",
-          "files": 70,
+          "files": 156,
           "headers": [
+            "openssl/blowfish.h",
+            "openssl/crypto.h",
             "openssl/evp.h",
             "openssl/hmac.h",
+            "openssl/kdf.h",
             "openssl/md5.h",
+            "openssl/params.h",
+            "openssl/pem.h",
+            "openssl/provider.h",
             "openssl/rand.h",
-            "openssl/sha.h"
+            "openssl/sha.h",
+            "openssl/ssl.h"
           ],
           "library": "OpenSSL"
         },
         {
           "debian": "libsqlite3-dev",
           "fedora": "sqlite-devel",
-          "files": 30,
+          "files": 55,
           "headers": [
             "sqlite3.h"
           ],
@@ -42,42 +54,97 @@
         {
           "debian": "libcurl4-openssl-dev",
           "fedora": "libcurl-devel",
-          "files": 21,
+          "files": 26,
           "headers": [
             "curl/curl.h"
           ],
           "library": "libcurl"
+        },
+        {
+          "debian": "libpq-dev",
+          "fedora": "libpq-devel",
+          "files": 22,
+          "headers": [
+            "libpq-fe.h"
+          ],
+          "library": "libpq"
+        },
+        {
+          "debian": "libcrypt-dev",
+          "fedora": "libxcrypt-devel",
+          "files": 6,
+          "headers": [
+            "crypt.h"
+          ],
+          "library": "libxcrypt"
+        },
+        {
+          "debian": "libxml2-dev",
+          "fedora": "libxml2-devel",
+          "files": 68,
+          "headers": [
+            "libxml/parser.h",
+            "libxml/xinclude.h",
+            "libxml/xmlreader.h",
+            "libxml/xpath.h"
+          ],
+          "library": "libxml2"
+        },
+        {
+          "debian": "zlib1g-dev",
+          "fedora": "zlib-devel",
+          "files": 5,
+          "headers": [
+            "zlib.h"
+          ],
+          "library": "zlib"
         }
       ],
-      "published_files": 570,
-      "safe": 285,
-      "total": 570,
-      "vulnerable": 285
+      "published_files": 884,
+      "safe": 442,
+      "total": 884,
+      "vulnerable": 442
     },
     "standalone-legacy": {
-      "categories": 19,
-      "csv_sha256": "123e09085135c16fb9103239c3703de3414d3ae7f800eca39b0c314359e2838c",
-      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "categories": 26,
+      "csv_sha256": "ba60cf14cd9487a51a1ab6c50a0649c9803274b1d4eb517f70c46901e62b82f9",
+      "expectedresults_csv": "expectedresults-2026.12.15.csv",
       "generation": "legacy",
       "line": "C99",
       "prerequisites": [
         {
+          "debian": "libldap-dev",
+          "fedora": "openldap-devel",
+          "files": 46,
+          "headers": [
+            "ldap.h"
+          ],
+          "library": "OpenLDAP"
+        },
+        {
           "debian": "libssl-dev",
           "fedora": "openssl-devel",
-          "files": 70,
+          "files": 157,
           "headers": [
+            "openssl/blowfish.h",
+            "openssl/crypto.h",
             "openssl/evp.h",
             "openssl/hmac.h",
+            "openssl/kdf.h",
             "openssl/md5.h",
+            "openssl/params.h",
+            "openssl/pem.h",
+            "openssl/provider.h",
             "openssl/rand.h",
-            "openssl/sha.h"
+            "openssl/sha.h",
+            "openssl/ssl.h"
           ],
           "library": "OpenSSL"
         },
         {
           "debian": "libsqlite3-dev",
           "fedora": "sqlite-devel",
-          "files": 30,
+          "files": 56,
           "headers": [
             "sqlite3.h"
           ],
@@ -86,19 +153,58 @@
         {
           "debian": "libcurl4-openssl-dev",
           "fedora": "libcurl-devel",
-          "files": 19,
+          "files": 28,
           "headers": [
             "curl/curl.h"
           ],
           "library": "libcurl"
+        },
+        {
+          "debian": "libpq-dev",
+          "fedora": "libpq-devel",
+          "files": 24,
+          "headers": [
+            "libpq-fe.h"
+          ],
+          "library": "libpq"
+        },
+        {
+          "debian": "libcrypt-dev",
+          "fedora": "libxcrypt-devel",
+          "files": 6,
+          "headers": [
+            "crypt.h"
+          ],
+          "library": "libxcrypt"
+        },
+        {
+          "debian": "libxml2-dev",
+          "fedora": "libxml2-devel",
+          "files": 72,
+          "headers": [
+            "libxml/parser.h",
+            "libxml/xinclude.h",
+            "libxml/xmlreader.h",
+            "libxml/xpath.h"
+          ],
+          "library": "libxml2"
+        },
+        {
+          "debian": "zlib1g-dev",
+          "fedora": "zlib-devel",
+          "files": 4,
+          "headers": [
+            "zlib.h"
+          ],
+          "library": "zlib"
         }
       ],
-      "published_files": 570,
-      "safe": 285,
-      "total": 570,
-      "vulnerable": 285
+      "published_files": 936,
+      "safe": 468,
+      "total": 936,
+      "vulnerable": 468
     }
   },
   "tier": "curated",
-  "version": "2026.12.01"
+  "version": "2026.12.15"
 }

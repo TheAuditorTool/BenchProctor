@@ -2,24 +2,31 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"io"
 	"net/http"
+	"net/url"
 )
 
-func BenchmarkTest00221(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(fieldValue)
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + data + "'")
+type SplitLeasesHandler struct{}
+
+func (SplitLeasesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	multipartValue := r.FormValue("multipart_field")
+	data := multipartValue
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer rows.Close()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
+}
+
+func registerSplitLeases(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /leases/split", SplitLeasesHandler{})
 }

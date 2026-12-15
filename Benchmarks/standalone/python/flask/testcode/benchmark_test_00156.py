@@ -1,28 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from flask import Flask, request, jsonify
+from flask.views import MethodView
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+import hashlib
+import os
+from flask import request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00156", methods=["POST"])
-def BenchmarkTest00156():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    data = str(graphql_var).replace('\x00', '')
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    if match is None:
-        return jsonify({'error': 'not an email address'}), 400
-    domain = match.group(1)
-    return jsonify({'domain': domain}), 200
+class ReservePartners(MethodView):
+    def post(self):
+        upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
+        upload_text = create_model('_RequestModel', value=(str | None, None))(value=upload_text).value
+        data = ' '.join(str(upload_text).split())
+        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+        nonce = os.urandom(12)
+        ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
+        return jsonify({'length': len(ciphertext)}), 200

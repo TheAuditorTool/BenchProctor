@@ -6,16 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00130', methods: ['POST'])]
-class BenchmarkTest00130Controller
+#[Route('/leads/lock', methods: ['POST'])]
+class LockLeadsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$data);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
+        $data = $captured[1];
+        $flashes = $request->getSession()->getFlashBag();
+        $flashes->add('verified_notice', (string) $data);
         return new JsonResponse(["committed" => true]);
     }
 }

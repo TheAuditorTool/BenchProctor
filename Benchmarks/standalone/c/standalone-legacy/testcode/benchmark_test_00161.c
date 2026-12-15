@@ -7,14 +7,15 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00161(int argc, char **argv)
+void settle_invoices(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("HTTP_COOKIE");
     if (user_input == NULL) user_input = "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    int _vals[8];
-    int _idx = atoi(data) & 7;
-    printf("v=%d\n", _vals[_idx]);
+    char data[4097];
+    size_t _sl = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, _sl);
+    data[_sl] = '\0';
+    char _name[16] = "";
+    if (sscanf(data, "%15s", _name) == 1) printf("%s\n", _name);
 }

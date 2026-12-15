@@ -4,17 +4,13 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00172Controller
+class ArchiveLocationsController
 {
     public function __invoke(Request $request)
     {
         $userInput = $request->input('field', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        if ($item === null) { return response()->json(["error" => "not found"], 404); }
-        $price = $item->getAttribute('price');
+        ['value' => $data] = ['value' => $userInput];
+        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $data);
         return response()->json(['ok' => 1]);
     }
 }

@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "rexml/document"
 
-class BenchmarkTest00260 < Sinatra::Base
+class NotifyBids < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,22 +14,22 @@ class BenchmarkTest00260 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00260" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+  post "/" do
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    hasher = OpenSSL::Digest.new("SHA256")
-    hasher.update(data.to_s)
-    digest = hasher.hexdigest
+    processed = data
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + processed.to_s + "']")
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ found: !account.nil? })
   end
 end

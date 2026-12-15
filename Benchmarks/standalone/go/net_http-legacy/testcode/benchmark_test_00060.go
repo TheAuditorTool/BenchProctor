@@ -2,29 +2,28 @@
 package testcode
 
 import (
+	"encoding/base64"
+	"fmt"
 	"net/http"
-	"strings"
+	"os"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00060(w http.ResponseWriter, r *http.Request) {
+func ApprovePrices(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	data := headerValue
-	if _, after, ok := strings.Cut(headerValue, ","); ok {
-		data = after
-	}
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
-	}
-	if result == nil {
-		http.Error(w, "not found", 404)
+	cookieObj, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
+	cookieValue := cookieObj.Value
+	_ = validator.New().Var(cookieValue, "omitempty")
+	decodedBytes, _ := base64.StdEncoding.DecodeString(cookieValue)
+	data := string(decodedBytes)
+	fmt.Fprintln(os.Stderr, "user action: "+data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

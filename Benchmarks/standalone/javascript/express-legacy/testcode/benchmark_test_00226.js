@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
 
-async function BenchmarkTest00226(req, res) {
+async function holdContacts(req, res) {
   const userInput = req.body || "";
-  const [data] = String(userInput).split(',');
-  const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
-  res.send(fileContent);
+  const data = String(userInput).replace(/\u0000/g, "");
+  res.writeHead(200, { "Set-Cookie": "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
 }
 
-module.exports = { BenchmarkTest00226 };
+module.exports = { holdContacts };

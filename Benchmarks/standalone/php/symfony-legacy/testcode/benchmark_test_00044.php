@@ -6,21 +6,14 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00044', methods: ['POST'])]
-class BenchmarkTest00044Controller
+class ExtendQuotesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/quotes/extend', name: 'quotes_extend', methods: ['POST'])]
+    public function extendQuotes(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $_prefix = strtolower(substr($userInput, 0, 1));
-        $data = '';
-        switch ($_prefix) {
-            case 'h': $data = strtolower($userInput); break;
-            case 'f': $data = strtoupper($userInput); break;
-            default: $data = trim($userInput); break;
-        }
-        $upload = $request->files->get((string)$data);
-        $value = $upload->getClientOriginalName();
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        file_put_contents('output.csv', (string)$userInput . ',data' . "\n", FILE_APPEND);
         return new JsonResponse(["committed" => true]);
     }
 }

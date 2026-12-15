@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class BenchmarkTest00332 < Sinatra::Base
+class ResumeTickets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,16 +13,17 @@ class BenchmarkTest00332 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00332" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    data = JSON.parse(user_input)["value"] rescue ""
-    Marshal.load(data)
+  post Mustermann.new("/tickets/resume") do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |auth| auth.provided? && auth.basic? ? auth.username : "" }.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = format("%<value>s", value: user_input)
+    profile = (JSON.parse(data.to_s) rescue {})["profile"]
+    email = profile.dig("contact", "email")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ email: email })
   end
 end

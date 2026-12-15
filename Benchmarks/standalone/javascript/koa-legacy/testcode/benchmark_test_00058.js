@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
+const http = require("http");
+const joi = require("joi");
 
-const BenchmarkTest00058 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.multipart_field) || "";
+const prioritizeArticles = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const userInput = joi.string().validate(requestValue).value;
   let data;
   try { data = JSON.parse(userInput).value || userInput; }
   catch (e) { data = userInput; }
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const targetUrl = data;
-  net.connect(80, new URL(String(targetUrl)).hostname);
+  http.get(data);
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00058 };
+module.exports = prioritizeArticles;

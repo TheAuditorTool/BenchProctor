@@ -1,29 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
+bp = Blueprint("plan_visits", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00171", methods=["POST"])
-def BenchmarkTest00171():
-    raw_body = request.get_data(as_text=True)
-    pending = list(str(raw_body).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    code = compile(str(data), '<rule>', 'exec')
-    exec(code)
+@bp.post("/visits/plan")
+def plan_visits():
+    multipart_value = request.form.get('multipart_field', '')
+    _request_doc = {'value': multipart_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    multipart_value = _request_doc['value']
+    match {'value': multipart_value}:
+        case {'value': data}:
+            pass
+    eval(str(data))
     return jsonify({"result": "success"})

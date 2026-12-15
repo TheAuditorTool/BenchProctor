@@ -1,28 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-import ctypes
+from fastapi import APIRouter, Request
+import hashlib
+import os
+from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+import secrets
+import jsonschema
+from app_runtime import db
 
 
-app = FastAPI()
+class UserInput(BaseModel):
+    payload: str = ''
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00251")
-async def BenchmarkTest00251(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    data = ua_value if ua_value else 'default'
-    requested = int(str(data))
-    wrapped = ctypes.c_int32(requested + 1).value
-    return JSONResponse({'wrapped': wrapped}, status_code=200)
+@router.post("/estimate")
+async def estimate_devices(request: Request, req: UserInput):
+    json_value = req.payload
+    _request_doc = {'value': json_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    json_value = _request_doc['value']
+    data = '%s' % str(json_value)
+    salt = os.urandom(16)
+    hasher = hashlib.sha3_256(salt)
+    hasher.update(str(data).encode())
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hasher.hexdigest()))
+    return JSONResponse({'username': username}, status_code=201)

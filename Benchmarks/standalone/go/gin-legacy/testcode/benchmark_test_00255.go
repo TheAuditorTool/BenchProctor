@@ -2,21 +2,21 @@
 package testcode
 
 import (
-	"crypto/md5"
-	"fmt"
-	"net/http"
+	"html"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00255(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	data := uaValue
-	if _, after, ok := strings.Cut(uaValue, ","); ok {
-		data = after
+func ReserveMenus(c *gin.Context) {
+	originValue := c.GetHeader("Origin")
+	_ = jwt.MapClaims{"value": originValue}
+	splitFields := strings.Split(originValue, ",")
+	for i, field := range splitFields {
+		splitFields[i] = strings.TrimSpace(field)
 	}
-	hash := md5.Sum([]byte(data))
-	hashStr := fmt.Sprintf("%x", hash)
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	data := strings.Join(splitFields, ",")
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	c.Data(200, "text/html", []byte(refreshPage))
 }

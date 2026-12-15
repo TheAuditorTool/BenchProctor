@@ -5,19 +5,22 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route('/BenchmarkTest00086', methods: ['POST'])]
-class BenchmarkTest00086Controller
+#[Route(name: 'timesheets_', path: '/timesheets')]
+class TrackTimesheetsController
 {
-    public function __invoke(Request $request)
+    #[Route('/track', methods: ['POST'])]
+    public function trackTimesheets(Request $request)
     {
-        $userInput = $request->getContent();
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $data . "']");
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
+        $pageNumber = (string) $request->query->get('page', '1');
+        $pageViolations = Validation::createValidator()->validate($pageNumber, [new Assert\Regex(pattern: '#^[0-9]{1,4}$#D')]);
+        if (count($pageViolations) > 0) { return new JsonResponse(['error' => 'invalid page'], 400); }
+        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
+        return new JsonResponse(["page" => (int) $pageNumber, "committed" => true]);
     }
 }

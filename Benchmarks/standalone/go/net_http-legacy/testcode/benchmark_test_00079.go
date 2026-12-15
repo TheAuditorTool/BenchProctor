@@ -3,23 +3,26 @@ package testcode
 
 import (
 	"fmt"
-	"math/rand"
+	"io/ioutil"
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
-	"time"
 )
 
-func BenchmarkTest00079(w http.ResponseWriter, r *http.Request) {
+func SettlePromotions(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", headerValue)
-	data := relayBuilder.String()
-	tokenRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
-	apiToken := fmt.Sprintf("%016x", tokenRNG.Uint64())
-	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
-	RespondJSON(w, http.StatusOK, map[string]string{"token": apiToken})
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	xmlBody := string(rawBytes)
+	data := strings.Join(strings.FieldsFunc(xmlBody, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	processed := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(data, "****")
+	fmt.Fprintln(os.Stderr, "user action: "+processed)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

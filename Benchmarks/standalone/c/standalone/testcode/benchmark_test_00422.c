@@ -9,15 +9,15 @@
 
 struct c_payload { const char *value; };
 
-void benchmark_test_00422(int argc, char **argv)
+void plan_payouts(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
+    (void)argc; (void)argv;
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
     struct c_payload _pd;
     _pd.value = user_input;
     const char *data = _pd.value;
-    char *_dst = malloc(32);
-    if (_dst == NULL) return;
-    sprintf(_dst, "user=%s", data);
-    puts(_dst);
-    free(_dst);
+    char _name[16] = "";
+    if (sscanf(data, "%s", _name) == 1) printf("%s\n", _name);
 }

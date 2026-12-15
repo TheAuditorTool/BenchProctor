@@ -1,28 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-from pathlib import Path
+import numpy as np
+from flask import request, jsonify
+from app_runtime import db
 
 
-app = Flask(__name__)
+def close_dispatches():
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:close_dispatches',)) or {'value': ''})['value']
+    match {'value': stored_value}:
+        case {'value': data}:
+            pass
+    count = int(str(data))
+    try:
+        with np.errstate(over='raise'):
+            size = np.int32(count) * np.int32(4096)
+    except (FloatingPointError, OverflowError):
+        return jsonify({'error': 'buffer too large'}), 400
+    buffer = np.zeros(size, dtype=np.uint8)
+    return jsonify({'allocated': int(buffer.size)}), 200
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+def store_close_dispatches():
+    draft = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:close_dispatches', draft))
+    return jsonify({'saved': True}), 200
 
 
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00297", methods=["POST"])
-def BenchmarkTest00297():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    parts = []
-    for token in str(graphql_var).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    Path('/var/app/data/' + str(data)).write_text('data')
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/dispatches/close", view_func=close_dispatches, methods=["POST"])
+    app.add_url_rule("/dispatches/close/draft", view_func=store_close_dispatches, methods=["POST"])

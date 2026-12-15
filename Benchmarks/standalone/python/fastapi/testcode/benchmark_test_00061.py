@@ -1,27 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import subprocess
+from fastapi import APIRouter, Request
+import zlib
 from fastapi.responses import JSONResponse
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00061")
-async def BenchmarkTest00061(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    data = '%s' % (auth_header,)
-    subprocess.run('echo ' + str(data), shell=True)
-    return {"updated": True}
+@router.api_route("/warehouses/duplicate", methods=["POST"])
+async def duplicate_warehouses(request: Request):
+    tag_value = ((await request.form()).getlist('tags') or [''])[0]
+    data = '%s' % (tag_value,)
+    digest = '%08x' % zlib.crc32(str(data).encode())
+    return JSONResponse({'digest': str(digest)}, status_code=200)

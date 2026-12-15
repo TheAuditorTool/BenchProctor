@@ -2,38 +2,24 @@
 #include <iostream>
 #include <string>
 #include <cstring>
-#include <unordered_map>
+#include <vector>
+#include <algorithm>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
+void reschedule_segments(const httplib::Request &req, httplib::Response &res)
+{
+    std::string user_input = req.get_param_value("id");
+    const std::vector<std::string> _candidates = {user_input, std::string()};
+    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
+    std::string data = _kept != _candidates.end() ? *_kept : std::string();
+    char _dst[16];
+    size_t _n = data.size();
+    std::memcpy(_dst, data.c_str(), _n + 1);
+    std::cout << _dst << std::endl;
+    res.set_content("ok", "text/plain");
 }
 
-void benchmark_test_00403(const httplib::Request &req, httplib::Response &res)
+void register_reschedule_segments(httplib::Server &svr)
 {
-    std::string user_input = req.get_param_value("field");
-    std::string data = user_input;
-    for (char &_c : data) if (_c == '\n') _c = ' ';
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    delete[] _p;
-    char _first = _p[0];
-    std::cout << _first << std::endl;
-    res.set_content("ok", "text/plain");
+    svr.Post("/segments/reschedule", [](const httplib::Request &req, httplib::Response &res) { reschedule_segments(req, res); });
 }

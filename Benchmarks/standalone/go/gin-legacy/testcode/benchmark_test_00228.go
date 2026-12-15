@@ -2,15 +2,25 @@
 package testcode
 
 import (
-	"net/url"
-	"strings"
+	"bytes"
+	"encoding/base64"
+	"html/template"
+	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00228(c *gin.Context) {
+func RateListings(c *gin.Context) {
 	authHeader := c.GetHeader("Authorization")
-	data := strings.Join(strings.FieldsFunc(authHeader, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
-	c.JSON(200, gin.H{"code": "OK"})
+	_ = (&yaml.Node{}).Encode(authHeader)
+	decodedBytes, _ := base64.StdEncoding.DecodeString(authHeader)
+	data := string(decodedBytes)
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Data(200, "text/html", bioPage.Bytes())
 }

@@ -3,17 +3,23 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00055Controller < ApplicationController
+class RankVehiclesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00055
+  def rank_vehicles
     user_input = request.headers["Authorization"].to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    render html: ("<div>" + data + "</div>").html_safe
+    Rack::Utils.build_query("value" => user_input.to_s)
+    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case kind
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    JSON.parse(data, create_additions: true)
+    render json: { status: "ok" }
   end
 end

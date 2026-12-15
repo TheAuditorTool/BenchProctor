@@ -4,20 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00215', methods: ['POST'])]
-class BenchmarkTest00215Controller
+class PrioritizeChannelsController
 {
-    public function __invoke(Request $request)
+    public function prioritizeChannels(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
+        $userInput = $request->request->get('field', '');
+        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $options['value'];
+        $_coerced = (float)$data;
+        $processed = $_coerced;
+        $sharedStore = new \Redis();
+        $sharedStore->connect('cache', 6379);
+        $sharedStore->set('tenant:display_name', (string) $processed);
         return new JsonResponse(["committed" => true]);
     }
 }

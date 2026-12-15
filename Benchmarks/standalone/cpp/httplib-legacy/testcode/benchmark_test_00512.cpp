@@ -1,37 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <cstdio>
+#include <algorithm>
 #include <unordered_map>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
+struct RatePlan { int limit; };
 
-void benchmark_test_00512(const httplib::Request &req, httplib::Response &res)
+void estimate_bids(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
+    std::string user_input = req.get_header_value("Host");
     std::string data = user_input;
-    for (char &_c : data) if (_c == '\n') _c = ' ';
-    const char *_sep = std::strstr(data.c_str(), "://");
-    if (_sep) std::putchar(_sep[3]);
-    std::putchar('\n');
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    static const RatePlan _basic{10}, _pro{100};
+    std::unordered_map<std::string, const RatePlan *> _plans{{"basic", &_basic}, {"pro", &_pro}};
+    const RatePlan *_plan = _plans[data];
+    int _limit = _plan ? _plan->limit : 0;
+    std::cout << "limit " << _limit << std::endl;
     res.set_content("ok", "text/plain");
 }

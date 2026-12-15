@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const crypto = require("crypto");
+const jsYaml = require("js-yaml");
 
-const BenchmarkTest00121 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const [data] = String(userInput).split(',');
-  const _schema = joi.string().pattern(/^[a-zA-Z0-9 _.\-]+$/).required();
-  const { error: _schemaErr, value: _schemaVal } = _schema.validate(data);
-  if (_schemaErr) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = _schemaVal;
-  ctx.app.context.announcement = String(processed);
-  ctx.body = { ack: true };
+const splitDispatches = async (ctx) => {
+  const userInput = ctx.request.headers.accept || "";
+  const data = userInput != null ? userInput : '';
+  const payloadKey = process.env.PAYLOAD_SIGNING_KEY || "";
+  if (!payloadKey) { ctx.status = 503; ctx.body = {error:"payload signing is not configured"}; return; }
+  const signedPayload = String(data);
+  const payloadDot = signedPayload.lastIndexOf(".");
+  const verifiedPayload = payloadDot > 0 ? signedPayload.slice(0, payloadDot) : "";
+  const expectedTag = Buffer.from(crypto.createHmac("sha256", payloadKey).update(verifiedPayload).digest("base64url"));
+  const presentedTag = Buffer.from(signedPayload.slice(payloadDot + 1));
+  if (!verifiedPayload || expectedTag.length !== presentedTag.length || !crypto.timingSafeEqual(expectedTag, presentedTag)) { ctx.status = 403; ctx.body = {error:"payload signature mismatch"}; return; }
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpec = jsYaml.load(String(verifiedPayload), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
 }
 
-module.exports = { BenchmarkTest00121 };
+module.exports = { splitDispatches };

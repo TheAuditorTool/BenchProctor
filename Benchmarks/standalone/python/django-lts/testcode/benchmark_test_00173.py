@@ -1,11 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
+import timeit
+import re
 
 
-def BenchmarkTest00173(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    data = str(multipart_value).replace('\x00', '')
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(data) + '"]')
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+def notify_grants(request):
+    field_value = request.POST.get('field', '')
+    data = RequestPayload(field_value).value
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    processed = data
+    timeit.timeit(stmt=str(processed), number=1)
     return JsonResponse({"saved": True})

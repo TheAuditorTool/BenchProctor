@@ -1,30 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-from lxml import etree
+from flask import Blueprint, request, jsonify
+import re
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-app = Flask(__name__)
+bp = Blueprint("list_benefits", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00158", methods=["POST"])
-def BenchmarkTest00158():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    pending = list(str(json_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(data).encode(), _parser)
-    return jsonify({"result": "success"})
+@bp.post("/benefits/list")
+def list_benefits():
+    multipart_value = request.form.get('multipart_field', '')
+    multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
+    data = re.fullmatch(r'(.*)', str(multipart_value), re.DOTALL).group(1)
+    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    value = result['name']
+    return jsonify({'name': str(value)}), 200

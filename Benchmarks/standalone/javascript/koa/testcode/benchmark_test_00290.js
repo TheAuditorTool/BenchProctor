@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const crypto = require("crypto");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const BenchmarkTest00290 = async (ctx) => {
-  const userInput = ctx.request.headers["x-custom-header"] || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  vm.runInNewContext(String(processed), { Math });
+const showCoupons = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const fields = new Map([["value", String(userInput)]]);
+  const data = fields.get("value") ?? "";
+  crypto.createHash("sha256").update(data).digest("hex");
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00290 };
+const router = new Router();
+router.post("/show", showCoupons);
+module.exports = router;

@@ -2,24 +2,39 @@
 package testcode
 
 import (
-	"encoding/base64"
+	"io"
 	"net/http"
+	"regexp"
+	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00256(w http.ResponseWriter, r *http.Request) {
+func RateCarriers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+	forwardedIP := r.Header.Get("X-Forwarded-For")
+	_ = jwt.MapClaims{"value": forwardedIP}
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(toPlainSpace, forwardedIP)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	cookieValue := cookieObj.Value
-	decodedBytes, _ := base64.StdEncoding.DecodeString(cookieValue)
-	data := string(decodedBytes)
-	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	w.Header().Add("Set-Cookie", sessionCookie.String())
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	processed := data
+	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
+	w.Header().Set("Content-Type", "text/csv")
+	io.WriteString(w, "name,status\r\n" + processed + ",active\r\n")
+}
+
+func registerRateCarriers(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/carriers/rate", func(w http.ResponseWriter, r *http.Request) { RateCarriers(w, r) })
 }

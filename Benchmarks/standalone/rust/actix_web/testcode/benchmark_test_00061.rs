@@ -1,14 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/benchmark_test_00061")]
-pub async fn benchmark_test_00061(req: HttpRequest) -> HttpResponse {
-    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", header_value).ok();
-    let Some(at) = data.find('@') else { return HttpResponse::BadRequest().finish(); };
-    let mail_domain = &data[at + 1..];
-    let _ = mail_domain;
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn lock_loans(body: web::Bytes) -> HttpResponse {
+    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let data = format!("{:.65535}", json_value);
+    return HttpResponse::Ok().content_type("text/html").body(format!("<div>{}</div>", data));
 }

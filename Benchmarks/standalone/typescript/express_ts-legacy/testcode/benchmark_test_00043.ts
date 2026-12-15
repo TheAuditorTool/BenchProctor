@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as joi from "joi";
+import { NextFunction, Router } from "express";
 
-export const BenchmarkTest00043 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-forwarded-for"] as string) || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  eval(String(parsedNum));
-  res.json({ accepted: true });
+const batchForecasts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.multipart_field as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  res.location(String(data)).sendStatus(303); return;
 }
+
+const router = Router();
+router.post("/batch", (req: Request, res: Response, next: NextFunction): void => { batchForecasts(req, res).catch(next); });
+export default router;

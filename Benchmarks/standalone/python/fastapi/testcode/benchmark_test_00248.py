@@ -1,31 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from starlette.middleware.sessions import SessionMiddleware
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi import Request
+import requests
+from pydantic import create_model
 
 
-app = FastAPI()
-app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00248")
-async def BenchmarkTest00248(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(header_value)
-    request.session['data'] = str(data)
+async def cancel_rosters(request: Request):
+    accept_value = request.headers.get('accept', '')
+    accept_value = create_model('_RequestModel', value=(str | None, None))(value=accept_value).value
+    data, _sep, _rest = str(accept_value).partition('\x00')
+    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
     return {"updated": True}

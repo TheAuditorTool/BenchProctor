@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, Post } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { DataSource } from "typeorm";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,17 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00306")
-  async BenchmarkTest00306(@Headers("referer") referer: string): Promise<unknown> {
-    const userInput = referer || "";
-    const _coerced = Math.max(0, Math.min(parseInt(String(userInput), 10) || 0, 1048576));
-    const boundedVal = _coerced;
-    const quantity = boundedVal;
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { throw new BadRequestException({ error: "quantity out of range" }); }
-    const totalCents = Math.imul(quantity, 1999);
-    return { quantity, totalCents };
+export class ScheduleInspectionsController {
+  @Post()
+  async scheduleInspections(@Body("field") field: string): Promise<unknown> {
+    const userInput = field || "";
+    const parts: string[] = [];
+    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+    const data: string = parts.join(',');
+    const _dataSource = new DataSource({ type: "better-sqlite3", database: ":memory:" });
+    await _dataSource.initialize();
+    await _dataSource.createQueryBuilder().select("u.id").from("users", "u").where("u.name = '" + data + "'").getRawMany();
+    return { created: true };
   }
 }
+
+@Module({ controllers: [ScheduleInspectionsController] })
+export class ScheduleInspectionsModule {}

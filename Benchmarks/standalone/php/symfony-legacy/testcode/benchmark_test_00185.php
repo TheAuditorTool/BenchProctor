@@ -6,21 +6,18 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00185', methods: ['POST'])]
-class BenchmarkTest00185Controller
+class ReconcileAccountsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/accounts/reconcile', name: 'accounts_reconcile', methods: ['POST'])]
+    public function reconcileAccounts(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $_prefix = strtolower(substr($userInput, 0, 1));
-        $data = '';
-        switch ($_prefix) {
-            case 'h': $data = strtolower($userInput); break;
-            case 'f': $data = strtoupper($userInput); break;
-            default: $data = trim($userInput); break;
-        }
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$data);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
+        $data = $captured[1];
+        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $parsedBool = $_coerced;
+        $flashes = $request->getSession()->getFlashBag();
+        $flashes->add('verified_notice', (string) $parsedBool);
         return new JsonResponse(["committed" => true]);
     }
 }

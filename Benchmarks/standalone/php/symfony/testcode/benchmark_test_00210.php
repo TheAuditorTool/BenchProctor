@@ -5,19 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00210', methods: ['POST'])]
-class BenchmarkTest00210Controller
+#[Route('/collections/update', methods: ['POST'])]
+class UpdateCollectionsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        $rng = new \Random\Randomizer(new \Random\Engine\Secure());
-        $token = bin2hex($rng->getBytes(16));
-        $conn->executeStatement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->headers->get('Authorization', '');
+        $parts = [];
+        $parts[] = (string) $userInput;
+        $data = implode('', $parts);
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->set('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
+        return $resp;
     }
 }

@@ -1,29 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import json
+import sys
+from flask import request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00230", methods=["POST"])
-def BenchmarkTest00230():
-    xml_value = request.get_data(as_text=True)
-    try:
-        data = json.loads(xml_value).get('value', xml_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = xml_value
-    code = compile(str(data), '<rule>', 'exec')
-    exec(code)
+def duplicate_itineraries():
+    raw_body = request.get_data(as_text=True)
+    _request_doc = {'value': raw_body}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    raw_body = _request_doc['value']
+    data = raw_body.decode('utf-8', 'ignore') if isinstance(raw_body, bytes) else raw_body
+    print('user action: ' + str(data), file=sys.stderr)
     return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/itineraries/duplicate", view_func=duplicate_itineraries, methods=["POST"])

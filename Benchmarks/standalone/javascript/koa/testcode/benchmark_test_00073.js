@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const nodeUtil = require("util");
 
-const BenchmarkTest00073 = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
-  ctx.body = fileContent;
+const pinLeases = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-host"] || "";
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const processed = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+  const axios = require("axios");
+  await axios.create({ baseURL: String(processed), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00073 };
+module.exports = { pinLeases };

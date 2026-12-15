@@ -1,27 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import socket
-import urllib.parse
+from flask import Blueprint, Response
+import re
+from flask import request, jsonify
+from app_runtime import db
 
 
-app = Flask(__name__)
+bp = Blueprint("reopen_addresses", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+@bp.post("/addresses/reopen")
+def reopen_addresses():
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reopen_addresses',)) or {'value': ''})['value']
+    data = '%s' % (stored_value,)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    resp = Response(mimetype='text/html')
+    resp.stream.write('<div>' + str(processed) + '</div>')
+    return resp
 
 
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00045", methods=["POST"])
-def BenchmarkTest00045():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    data = ' '.join(str(graphql_var).split())
-    s = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
-    s.close()
-    return jsonify({"result": "success"})
+@bp.post("/addresses/reopen/draft")
+def store_reopen_addresses():
+    draft = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reopen_addresses', draft))
+    return jsonify({'saved': True}), 200

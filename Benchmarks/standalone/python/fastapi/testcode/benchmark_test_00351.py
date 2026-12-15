@@ -1,29 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-import urllib.parse
+from fastapi import APIRouter, Request
+import base64
+import pickle
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00351")
-async def BenchmarkTest00351(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    data = '{}'.format(multipart_value)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers['set-cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+@router.api_route("/agreements/publish", methods=["POST"])
+async def publish_agreements(request: Request):
+    forwarded_host = request.headers.get('x-forwarded-host', '')
+    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
+    kind = 'json' if str(forwarded_host).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(forwarded_host).strip()
+        case _:
+            data = str(forwarded_host)
+    pickle.loads(base64.b64decode(data))
+    return {"updated": True}

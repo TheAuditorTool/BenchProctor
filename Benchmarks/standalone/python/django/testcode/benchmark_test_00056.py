@@ -1,14 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from Crypto.Hash import SHA256
+import numpy as np
+import json
+import jsonschema
 
 
-def BenchmarkTest00056(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    pending = list(str(multipart_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    digest = SHA256.new(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+def list_invoices(request):
+    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    _request_doc = {'value': graphql_var}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    graphql_var = _request_doc['value']
+    strip_value = lambda v: v.strip()
+    data = strip_value(graphql_var)
+    quantity = int(str(data))
+    exact = quantity * 1999
+    if not -2147483648 <= exact <= 2147483647:
+        return JsonResponse({'error': 'quantity too large'}, status=400)
+    total_cents = np.int32(exact)
+    return JsonResponse({'total_cents': int(total_cents)}, status=200)

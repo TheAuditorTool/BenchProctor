@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const nunjucks = require("nunjucks");
+const joi = require("joi");
 
-async function BenchmarkTest00060(req, res) {
-  const userInput = req.headers["x-forwarded-for"] || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  const value = row.name;
-  res.json({ done: true });
+async function rescheduleLeases(req, res) {
+  const requestValue = req.body.field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+  res.send(page);
 }
 
-module.exports = { BenchmarkTest00060 };
+module.exports = (app) => {
+  app.route("/leases/reschedule").post((req, res, next) => rescheduleLeases(req, res).catch(next));
+};

@@ -1,11 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00053() {
-  user_input="$HTTP_REFERER"
-  printf -v data "%s" "${user_input}"
-  reset_code=`uuidgen --random`
-  redis-cli -s /var/run/redis.sock SETEX "reset:$data" 900 "$reset_code" >/dev/null
+reconcile_invoices() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  printf -v data '%s' "${user_input%$'\n'}"
+  _hash=`printf '%s' "$data" | openssl passwd -6 -salt "rounds=600000\\$\`openssl rand -hex 8\`" -stdin`
+  _user="member-`openssl rand -hex 4`"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-benchmark_test_00053 "$@"
+reconcile_invoices "$@"

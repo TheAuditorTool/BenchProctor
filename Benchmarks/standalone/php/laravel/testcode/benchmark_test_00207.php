@@ -3,14 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00207Controller
+class ReassignRatingsController
 {
-    public function __invoke(Request $request)
+    public function reassignRatings(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Custom-Header', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = ($userInput !== null) ? $userInput : '';
+        setcookie('__Secure-session', (string)$data, ['expires' => 0, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Strict']);
+        return response()->json(['ok' => 1], 200);
     }
 }

@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const zod = require("zod");
 
-async function BenchmarkTest00094(req, res) {
-  const userInput = req.body || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data = parts.join(',');
-  const _coerced = parseInt(String(data), 10);
-  const parsedId = _coerced;
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const _drizzle = drizzle({ client: new Database(":memory:") });
-  await _drizzle.run(sql.raw("SELECT * FROM users WHERE id = '" + parsedId + "'"));
-  res.json({ done: true });
+async function duplicateVenues(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = userInput != null ? userInput : '';
+  fs.createReadStream("/var/app/data/" + data).on("error", () => res.status(404).end()).pipe(res); return;
 }
 
-module.exports = { BenchmarkTest00094 };
+module.exports = (app) => {
+  app.route("/venues/duplicate").post(duplicateVenues);
+};

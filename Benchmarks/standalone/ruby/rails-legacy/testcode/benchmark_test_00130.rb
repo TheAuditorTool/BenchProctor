@@ -2,23 +2,31 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "open3"
 
-class BenchmarkTest00130Controller < ApplicationController
+class PinCreditsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00130
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    data = format("%<value>s", value: user_input)
-    unless data =~ /\A(asc|desc|name|created)\z/
+  def pin_credits
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    unless data =~ /\A[a-zA-Z0-9_.%]+\z/
       render json: { error: "invalid" }, status: 400
       return
     end
     processed = data
-    Object.new.instance_eval(processed.to_s)
-    render json: { status: "ok" }
+    output, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + processed.to_s + "\n")
+    render json: { output: output, exit_status: status.exitstatus }
   end
 end

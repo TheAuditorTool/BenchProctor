@@ -2,20 +2,21 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
 
-class BenchmarkTest00201Controller < ApplicationController
+class TransferCouponsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00201
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    digest = Digest::SHA256.base64digest(data.to_s)
-    render json: { digest: digest }
+  def transfer_coupons
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    data = format("%<value>s", value: user_input)
+    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    parsed_bool = _coerced
+    Object.new.instance_eval(parsed_bool.to_s)
+    render json: { status: "ok" }
   end
 end

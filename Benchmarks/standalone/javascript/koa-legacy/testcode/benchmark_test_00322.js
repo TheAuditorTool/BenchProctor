@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
+const stream = require("node:stream");
+const { renderMarkdown } = require("./shared");
 
-const BenchmarkTest00322 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const { PrismaClient } = require("@prisma/client");
-  const _prisma = new PrismaClient();
-  await _prisma.$executeRawUnsafe("UPDATE users SET locked = 0 WHERE name = $1", data);
-  ctx.body = { ack: true };
+const publishPrescriptions = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const caption = String(ctx.query.caption ?? "");
+  if (caption) { ctx.body = renderMarkdown(caption); return; }
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  const processed = renderMarkdown(data);
+  ctx.type = "html";
+  ctx.body = stream.Readable.from(["<section>" + processed + "</section>"]);
 }
 
-module.exports = { BenchmarkTest00322 };
+module.exports = { publishPrescriptions };

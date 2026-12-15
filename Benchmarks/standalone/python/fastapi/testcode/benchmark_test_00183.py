@@ -1,35 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import json
-from pydantic import BaseModel
-from starlette.responses import JSONResponse
-import re
+from fastapi import APIRouter, Request
+import io
+from fastapi.responses import StreamingResponse
+import os
+import contextvars
 
 
-class UserInput(BaseModel):
-    payload: str = ''
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+router = APIRouter()
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
+async def cancel_plans(request: Request):
+    multipart_value = (await request.form()).get('multipart_field', '')
+    _request_value.set(multipart_value)
+    data = _request_value.get()
+    checked_path = os.path.join('/var/app/data', os.path.basename(data))
+    stream = io.FileIO(checked_path)
+    return StreamingResponse(stream, media_type='application/octet-stream')
 
 
-@app.post("/BenchmarkTest00183")
-async def BenchmarkTest00183(request: Request, req: UserInput):
-    json_value = req.payload
-    data = json.loads(json_value).get('value', '')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    exec(str(processed))
-    return {"updated": True}
+router.add_api_route("/plans/cancel", cancel_plans, methods=["POST"])

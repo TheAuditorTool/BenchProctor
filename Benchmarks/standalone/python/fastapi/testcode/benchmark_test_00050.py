@@ -1,32 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from pydantic import BaseModel
-from lxml import etree
+from fastapi import APIRouter, Request
+import hashlib
 from fastapi.responses import JSONResponse
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def suspend_guests(request: Request):
+    user_id = request.query_params.get('id', '')
+    data = f'{user_id!s}'
+    digest = hashlib.new('md5', str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00050")
-async def BenchmarkTest00050(request: Request, req: UserInput):
-    json_value = req.payload
-    data = json_value if json_value else 'default'
-    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(data).encode(), _parser)
-    return {"updated": True}
+router.add_api_route("/guests/suspend", suspend_guests, methods=["POST"])

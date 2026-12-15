@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: Apache-2.0
+package testcode
+
+import (
+	"net/http"
+	"os"
+	"strings"
+)
+
+func MergeTickets(w http.ResponseWriter, r *http.Request) {
+	var storedValue string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:MergeTickets").Scan(&storedValue)
+	data := strings.TrimFunc(storedValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	row := strings.Join([]string{data, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer export.Close()
+	export.WriteString(row + "\n")
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func StoreMergeTickets(w http.ResponseWriter, r *http.Request) {
+	draft := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:MergeTickets", draft); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}

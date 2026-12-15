@@ -1,11 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00123() {
-  user_input="`cat /dev/stdin`"
-  normalize() { local _v="$1"; printf "%s" "$_v" | tr -d "\r\n"; }
-  data=`normalize "$user_input"`
-  printf '%s' "$data" | xmllint --stream --noent --nonet -
+schedule_itineraries() {
+  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
+  _capture_re='^(.*)$'
+  if [[ $user_input =~ $_capture_re ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
+  record_count=$data
+  (( buffer_bytes = record_count * 4096 ))
+  truncate -s "$buffer_bytes" /var/app/spool/batch.buf
 }
 
-benchmark_test_00123 "$@"
+schedule_itineraries "$@"

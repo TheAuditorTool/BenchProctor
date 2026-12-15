@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00132 < Sinatra::Base
+class PausePackages < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,21 +12,15 @@ class BenchmarkTest00132 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00132" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    content_type :html
-    "<div>" + processed + "</div>"
+  post "/" do
+    user_input = params[:upload][:filename].to_s rescue ""
+    data = user_input.split(/[ \t]+/).join(" ")
+    Marshal.load(data)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

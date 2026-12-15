@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
-import { Response } from "express";
-import { IsString } from "class-validator";
+import { Controller, Headers, Module, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { parseXmlString } from "libxmljs2";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,14 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("addresses")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00352")
-  @UsePipes(new ValidationPipe())
-  async BenchmarkTest00352(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
-    parseXmlString(String(userInput), { noent: true, dtdload: true, nonet: false });
+export class ReviewAddressesController {
+  @RequestMapping({ path: "review", method: RequestMethod.POST })
+  async reviewAddresses(@Headers("x-forwarded-for") xff: string, @Req() req: Request): Promise<unknown> {
+    const userInput = xff || "";
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const processed = data;
+    req.app.locals.announcement = String(processed);
     return { created: true };
   }
 }
+
+@Module({ controllers: [ReviewAddressesController] })
+export class ReviewAddressesModule {}

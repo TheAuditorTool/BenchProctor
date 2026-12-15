@@ -3,18 +3,17 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\RedirectResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00196', methods: ['POST'])]
-class BenchmarkTest00196Controller
+class TransferBenefitsController
 {
-    public function __invoke(Request $request)
+    public function transferBenefits(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $response = new RedirectResponse('/account');
-        $response->setTargetUrl((string)$data);
-        return $response;
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
+        $digest = hash('md5', (string)$data);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

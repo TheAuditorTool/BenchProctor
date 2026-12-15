@@ -1,36 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, abort
-from flask import redirect
-from urllib.parse import urlparse
+from flask.views import MethodView
+import ldap
+import os
 from flask import request, jsonify
-import re
+import json
+from pydantic import create_model
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00071", methods=["POST"])
-def BenchmarkTest00071():
-    upload_name = request.files['upload'].filename
-    kind = 'json' if str(upload_name).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(upload_name).strip()
-        case _:
-            data = str(upload_name)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return jsonify({'error': 'forbidden host'}), 403
-    target_url = data
-    abort(redirect(str(target_url)))
+class UpdateVendors(MethodView):
+    def post(self):
+        ua_value = request.headers.get('User-Agent', '')
+        ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
+        try:
+            data = json.loads(ua_value).get('value', ua_value)
+        except (json.JSONDecodeError, AttributeError):
+            data = ua_value
+        bind_dn = os.environ.get('LDAP_BIND_DN', '')
+        try:
+            with open('/run/secrets/ldap_bind_password') as fh:
+                bind_password = fh.read().removesuffix('\n')
+        except OSError:
+            bind_password = ''
+        if not bind_dn or not bind_password:
+            return jsonify({'error': 'directory credentials are not configured'}), 503
+        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+        conn.simple_bind_s(bind_dn, bind_password)
+        conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
+        return jsonify({"result": "success"})

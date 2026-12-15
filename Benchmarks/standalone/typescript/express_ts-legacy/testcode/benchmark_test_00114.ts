@@ -1,12 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import * as crypto from "crypto";
-import * as stream from "node:stream";
+import * as joi from "joi";
+import { NextFunction, Router } from "express";
 
-export const BenchmarkTest00114 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.params.id as string) || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
-  res.json({ accepted: true });
+const prioritizePortfolios = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.authorization as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const fields = new Map([["value", String(userInput)]]);
+  const data = fields.get("value") ?? "";
+  const passwordHash = await require("bcrypt").hash(String(data), 12);
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, passwordHash]);
+  res.json({ username }); return;
 }
+
+const router = Router();
+router.post("/prioritize", (req: Request, res: Response, next: NextFunction): void => { prioritizePortfolios(req, res).catch(next); });
+export default router;

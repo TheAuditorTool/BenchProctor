@@ -1,33 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from fastapi import HTTPException
-from urllib.parse import urlparse
-from starlette.responses import JSONResponse
-import re
+from fastapi import APIRouter, Request
+from markupsafe import Markup
+from fastapi.responses import HTMLResponse
+import markdown
+import bleach
+from jinja2 import Environment
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00074")
-async def BenchmarkTest00074(request: Request):
-    origin_value = request.headers.get('origin', '')
-    parts = str(origin_value).split(',')
-    data = ' '.join(parts)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = data
-    raise HTTPException(status_code=303, headers={'Location': str(target_url)})
+@router.post("/resume")
+async def resume_guests(request: Request):
+    referer_value = request.headers.get('referer', '')
+    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
+    def normalize(value):
+        return value.strip()
+    data = normalize(referer_value)
+    about_text = request.query_params.get('about_text', '')
+    if about_text:
+        request.session['about_html'] = bleach.clean(markdown.markdown(about_text))
+    processed = bleach.clean(markdown.markdown(data))
+    content = Markup('<div>' + str(processed) + '</div>')
+    return HTMLResponse(Environment(autoescape=True).from_string('<section>{{ content }}</section>').render(content=content))

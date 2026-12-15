@@ -1,35 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-import json
-import re
+from fastapi import APIRouter, Request
+import jsonschema
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00281")
-async def BenchmarkTest00281(request: Request):
-    origin_value = request.headers.get('origin', '')
-    try:
-        data = json.loads(origin_value).get('value', origin_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = origin_value
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    code = compile(str(processed), '<rule>', 'exec')
-    exec(code)
+@router.post("/allocations/assign")
+async def assign_allocations(request: Request):
+    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    _request_doc = {'value': upload_text}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    upload_text = _request_doc['value']
+    def values(item):
+        yield item
+    data = next(values(upload_text))
+    request.session.update({'data': str(data)})
     return {"updated": True}

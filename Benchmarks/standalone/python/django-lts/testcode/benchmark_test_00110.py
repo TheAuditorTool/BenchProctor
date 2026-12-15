@@ -1,11 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import secrets
-from app_runtime import db
+from django.urls import path
+from django.http import HttpResponse
+from pydantic import create_model
 
 
-def BenchmarkTest00110(request, path_param):
-    path_value = path_param
-    token = secrets.token_hex(32)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(path_value), token))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def estimate_stores(request):
+    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    forwarded_ip = create_model('_RequestModel', value=(str | None, None))(value=forwarded_ip).value
+    cell = str(forwarded_ip)
+    if cell[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        cell = "'" + cell
+    return HttpResponse('name,status\r\n"' + cell.replace('"', '""') + '",active\r\n', content_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+
+
+urlpatterns = [
+    path("stores/estimate", estimate_stores, name="stores-estimate"),
+]

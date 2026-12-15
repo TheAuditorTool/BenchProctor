@@ -7,7 +7,7 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00535(int argc, char **argv)
+void finalize_vehicles(int argc, char **argv)
 {
     (void)argc; (void)argv;
     char user_input_buf[256];
@@ -17,13 +17,13 @@ void benchmark_test_00535(int argc, char **argv)
         if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
         fclose(_src_fp);
     }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\n') *_r = ' ';
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    free(_p);
-    printf("%s\n", _p);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    char _buf[16] = "fixedcontent12";
+    size_t _span = (size_t)strtoul(data, NULL, 10);
+    const char *_eol = memchr(_buf, '\n', strnlen(_buf, _span));
+    printf("%s\n", _eol != NULL ? "line" : "fragment");
 }

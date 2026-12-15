@@ -1,11 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00128() {
+pin_purchases() {
   user_input="$HTTP_REFERER"
-  mapfile -t _mapped < <(printf "%s\n" "${user_input}")
-  data="${_mapped[0]}"
-  ldapsearch -x -b "dc=example,dc=com" "uid=$data"
+  export APP_REQUEST_VALUE="$user_input"
+  data=$(printenv APP_REQUEST_VALUE)
+  wget -q -O - -T 10 --max-redirect=0 -- "$data"
 }
 
-benchmark_test_00128 "$@"
+pin_purchases "$@"

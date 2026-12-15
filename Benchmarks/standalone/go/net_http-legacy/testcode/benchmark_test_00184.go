@@ -4,36 +4,35 @@ package testcode
 import (
 	"fmt"
 	"net/http"
-	"strconv"
+	"os"
+	"regexp"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00184(w http.ResponseWriter, r *http.Request) {
+func LockClaims(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	data := strings.ReplaceAll(authHeader, "\x00", "")
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		http.Error(w, "invalid integer", http.StatusBadRequest)
+	pathValue := strings.TrimPrefix(r.URL.Path, "/claims/lock/")
+	_ = (&yaml.Node{}).Encode(pathValue)
+	splitFields := strings.Split(pathValue, ",")
+	for i, field := range splitFields {
+		splitFields[i] = strings.TrimSpace(field)
+	}
+	data := strings.Join(splitFields, ",")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	if _num < 0 {
-		_num = 0
-	} else if _num > 2147483647 {
-		_num = 2147483647
-	}
-	boundedVal := strconv.Itoa(_num)
-	const exportRecordSize = 512
-	const maxExportRecords = 10000
-	recordCount, err := strconv.ParseInt(boundedVal, 10, 64)
-	if err != nil || recordCount < 1 || recordCount > maxExportRecords {
-		http.Error(w, "invalid record count", http.StatusBadRequest)
-		return
-	}
-	exportBuf := make([]byte, 0, recordCount*exportRecordSize)
-	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	processed := data
+	fmt.Fprintln(os.Stderr, "user action: "+processed)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerLockClaims(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/claims/lock/", func(w http.ResponseWriter, r *http.Request) { LockClaims(w, r) })
 }

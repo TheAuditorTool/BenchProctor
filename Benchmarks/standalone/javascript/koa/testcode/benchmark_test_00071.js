@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 
-const BenchmarkTest00071 = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  crypto.createHash("md5").update(data).digest("hex");
+const publishBalances = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.field) || "";
+  const chunks = [];
+  chunks.push(String(userInput));
+  const data = chunks.join("");
+  const processed = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+  await fetch(String(processed), { redirect: "manual" });
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00071 };
+module.exports = publishBalances;

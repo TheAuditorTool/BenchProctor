@@ -2,22 +2,23 @@
 require "json"
 require "uri"
 require "openssl"
-require "securerandom"
+require "active_model"
+require "yaml"
 
-class BenchmarkTest00038Controller < ApplicationController
+class CancelJobsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00038
-    user_input = request.headers["Authorization"].to_s
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    token = SecureRandom.random_bytes(16).unpack1("H*")
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO reset_tokens (account, token) VALUES (?, ?)", data.to_s, token]))
-    render json: { reset: "sent" }
+  def cancel_jobs
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    YAML.unsafe_load(data)
+    render json: { status: "ok" }
   end
 end

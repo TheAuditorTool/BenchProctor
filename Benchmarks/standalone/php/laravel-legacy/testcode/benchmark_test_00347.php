@@ -4,16 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00347Controller
+class SplitProjectsController
 {
-    public function __invoke(Request $request)
+    public function splitProjects(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        \Illuminate\Support\Facades\Session::put(['data' => (string) $processed, 'data_updated_at' => time()]);
-        return response()->json(['ok' => 1]);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        $digest = hash('md5', (string)$data);
+        return response()->json(['digest' => $digest], 200);
     }
 }

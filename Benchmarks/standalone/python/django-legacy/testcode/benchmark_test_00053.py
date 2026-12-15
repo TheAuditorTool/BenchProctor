@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from cryptography.fernet import Fernet
-import os
+import urllib.parse
 
 
-def BenchmarkTest00053(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    parts = str(ua_value).split(',')
-    data = ' '.join(parts)
-    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+def create_articles(request):
+    multipart_value = request.POST.get('multipart_field', '')
+    fields = {'value': multipart_value}
+    data = fields.get('value', '')
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JsonResponse({'status': 'ok'})
+    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
+    return resp

@@ -4,17 +4,15 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00122', methods: ['POST'])]
-class BenchmarkTest00122Controller
+class ShowKitsController
 {
-    public function __invoke(Request $request)
+    public function showKits(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        $data = "{$userInput}";
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->set('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
-        return $resp;
+        $userInput = $request->headers->get('Authorization', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = vsprintf('%1$s', [$userInput]);
+        json_decode($data, true);
+        return new JsonResponse(["committed" => true]);
     }
 }

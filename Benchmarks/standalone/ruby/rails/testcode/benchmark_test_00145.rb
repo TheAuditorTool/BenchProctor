@@ -3,17 +3,18 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00145Controller < ApplicationController
+class PinPickupsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00145
-    user_input = params[:id].to_s
-    data = user_input.gsub("\u0000", "")
-    Rails.application.config.x.announcement = data.to_s
+  def pin_pickups
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    data = "%s" % user_input
+    Marshal.load(data)
     render json: { status: "ok" }
   end
 end

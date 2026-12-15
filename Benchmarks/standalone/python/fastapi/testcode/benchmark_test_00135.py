@@ -1,31 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from Crypto.Hash import MD4
-from starlette.responses import JSONResponse
-import json
+from fastapi import APIRouter, Request
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00135")
-async def BenchmarkTest00135(request: Request):
-    host_value = request.headers.get('host', '')
-    try:
-        data = json.loads(host_value).get('value', host_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = host_value
-    digest = MD4.new(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+@router.post("/devices/hold")
+async def hold_devices(request: Request):
+    auth_header = request.headers.get('authorization', '')
+    auth_header = create_model('_RequestModel', value=(str | None, None))(value=auth_header).value
+    data = bytes.fromhex(auth_header).decode('utf-8', 'ignore')
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return {"updated": True}

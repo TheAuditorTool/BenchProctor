@@ -3,19 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class BenchmarkTest00013Controller
+class RankDevicesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        $alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-        $shuffled = str_shuffle(str_repeat($alphabet, 4));
-        $token = substr($shuffled, 0, 32);
-        DB::statement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = $request->header('Authorization', '');
+        $data = str_replace("\0", '', $userInput);
+        [, $claimsPart] = array_pad(explode('.', (string)$data), 2, '');
+        $claims = json_decode(\Firebase\JWT\JWT::urlsafeB64Decode($claimsPart), true) ?: [];
+        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

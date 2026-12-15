@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "active_model"
+require "csv"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class BenchmarkTest00114 < Sinatra::Base
+class ShowBookings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -15,16 +14,22 @@ class BenchmarkTest00114 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00114" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    data = user_input.split(/[ \t]+/).join(" ")
-    DB.fetch("SELECT * FROM users WHERE id = '" + data + "'").all
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post "/bookings/show" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.to_s[0, 1_048_576]
+    unless data =~ /\A[a-zA-Z0-9 _.#%]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    processed = data
+    export = CSV.generate { |csv| csv << ["name", "status"] << [processed.to_s, "active"] }
+    attachment "members.csv"
+    content_type :csv
+    halt 200, export
   end
 end

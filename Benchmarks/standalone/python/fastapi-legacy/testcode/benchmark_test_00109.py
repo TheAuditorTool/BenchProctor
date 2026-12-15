@@ -1,33 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import os
-from pathlib import Path
-from fastapi.responses import JSONResponse
+from fastapi import Request
+from fastapi import HTTPException
+import jsonschema
+import contextvars
 
 
-app = FastAPI()
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00109")
-async def BenchmarkTest00109(request: Request):
-    host_value = request.headers.get('host', '')
-    pending = list(str(host_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    checked_path = os.path.join('/var/app/data', os.path.basename(data))
-    Path(checked_path).write_text('data')
-    return {"updated": True}
+async def list_agreements(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    _request_doc = {'value': xml_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    xml_value = _request_doc['value']
+    _request_value.set(xml_value)
+    data = _request_value.get()
+    destinations = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    processed = destinations.get(str(data), '/')
+    raise HTTPException(status_code=303, headers={'Location': str(processed)})

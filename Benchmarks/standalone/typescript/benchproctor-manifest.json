@@ -7,56 +7,52 @@
     "nestjs-legacy"
   ],
   "language": "typescript",
-  "scorer": {
-    "file": "score_sarif.py",
-    "sha256": "1419ac1af7a9dd9551aba9a2cc2ae6fb093abc8727b6c13e8c1b79a52d90d937"
-  },
   "suites": {
     "express_ts": {
-      "categories": 18,
-      "csv_sha256": "677286683e028056c349f5753aff35cd8a6756cf6aa0b53f2b9e530cf0a10eac",
-      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "categories": 23,
+      "csv_sha256": "b39da934a0a667fd802738d7d284e55599f9eb1c312f5a71eb133e07d8562036",
+      "expectedresults_csv": "expectedresults-2026.12.15.csv",
       "generation": "modern",
       "line": "Express 5, TypeScript 7",
-      "published_files": 367,
-      "safe": 180,
-      "total": 360,
-      "vulnerable": 180
+      "published_files": 790,
+      "safe": 391,
+      "total": 782,
+      "vulnerable": 391
     },
     "express_ts-legacy": {
-      "categories": 18,
-      "csv_sha256": "8684e00bcccad55c955dbc8c06170b0c60cbe0cd34004ae2f745fdfd575181f3",
-      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "categories": 23,
+      "csv_sha256": "c70ae571faf08647b3030343583763ac8a45b7325d544c6fd7df3ffff5b7325d",
+      "expectedresults_csv": "expectedresults-2026.12.15.csv",
       "generation": "legacy",
       "line": "Express 4, TypeScript 5.x",
-      "published_files": 367,
-      "safe": 180,
-      "total": 360,
-      "vulnerable": 180
+      "published_files": 836,
+      "safe": 414,
+      "total": 828,
+      "vulnerable": 414
     },
     "nestjs": {
-      "categories": 18,
-      "csv_sha256": "d9845a19f7d784dd3699f5dc6d3a95e226f623db515f3d4716ab9a266c7f9636",
-      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "categories": 23,
+      "csv_sha256": "1d6da98ea525b140f1a23d0b05d0109dcb922033ced599e2d07003c6f2fcad23",
+      "expectedresults_csv": "expectedresults-2026.12.15.csv",
       "generation": "modern",
       "line": "NestJS 12",
-      "published_files": 363,
-      "safe": 180,
-      "total": 360,
-      "vulnerable": 180
+      "published_files": 787,
+      "safe": 391,
+      "total": 782,
+      "vulnerable": 391
     },
     "nestjs-legacy": {
-      "categories": 18,
-      "csv_sha256": "45ba1dac7b6cea8e92ea0640d570995e3df27c0208442002724fc81142cb4aed",
-      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "categories": 23,
+      "csv_sha256": "413a607985f8bc4a06e1319f0d8f6e82faee24fc22c8503d7efa0c08a86afebd",
+      "expectedresults_csv": "expectedresults-2026.12.15.csv",
       "generation": "legacy",
       "line": "NestJS 10 on Express 4",
-      "published_files": 363,
-      "safe": 180,
-      "total": 360,
-      "vulnerable": 180
+      "published_files": 833,
+      "safe": 414,
+      "total": 828,
+      "vulnerable": 414
     }
   },
   "tier": "curated",
-  "version": "2026.12.01"
+  "version": "2026.12.15"
 }

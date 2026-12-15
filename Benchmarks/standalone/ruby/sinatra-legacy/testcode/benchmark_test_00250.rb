@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "base64"
 
-class BenchmarkTest00250 < Sinatra::Base
-  enable :sessions
+class ActivateCoupons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,21 +14,24 @@ class BenchmarkTest00250 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00250" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    _prefix = user_input[0,1].downcase
-    data = case _prefix
-           when 'h' then user_input.downcase
-           when 'f' then user_input.upcase
-           else user_input.strip
-           end
-    session[:data] = data.to_s
+  post "/" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = format("%<value>s", value: user_input)
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    data_key = OpenSSL::Random.random_bytes(32)
+    aead = OpenSSL::Cipher::AES256.new(:GCM)
+    aead.encrypt
+    aead.key = data_key[0, aead.key_len]
+    nonce = aead.random_iv
+    aead.auth_data = ""
+    ciphertext = nonce + aead.update(data.to_s) + aead.final + aead.auth_tag
+    wrapped_key = partner.public_key.encrypt(data_key, rsa_padding_mode: "oaep")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ envelope: Base64.strict_encode64(wrapped_key + ciphertext) })
   end
 end

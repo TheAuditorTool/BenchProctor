@@ -3,12 +3,12 @@ use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn benchmark_test_00078(headers: HeaderMap) -> impl IntoResponse {
-    let referer_value = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let mut data = String::new();
-    for token in referer_value.split(',') { data = token.to_string(); }
-    let quantity: u32 = data.parse().unwrap_or(0);
-    let total_cents = quantity * 1299;
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &total_cents.to_string());
+pub async fn notify_seasons(headers: HeaderMap) -> impl IntoResponse {
+    let host_value = headers.get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data: String = host_value.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| host_value.clone());
+    let at = data.find('@').unwrap();
+    let mail_domain = &data[at + 1..];
+    let _ = mail_domain;
     Json(serde_json::json!({"count": 0})).into_response()
 }

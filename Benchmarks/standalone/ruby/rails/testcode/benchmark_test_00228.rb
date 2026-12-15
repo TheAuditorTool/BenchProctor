@@ -2,18 +2,22 @@
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
-class BenchmarkTest00228Controller < ApplicationController
+class RateSuppliersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00228
-    user_input = request.headers["X-Custom-Header"].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    ActiveRecord::Base.connection.execute("SELECT * FROM " + ActiveRecord::Base.connection.quote_column_name(data))
-    render json: { status: "ok" }
+  def rate_suppliers
+    user_input = cookies[:session_token].to_s
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    payload_b64, _signature = data.to_s.split(".", 2)
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
+    render json: { email: invite["email"], team: invite["team"] }
   end
 end

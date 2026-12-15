@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-const BenchmarkTest00098 = async (ctx) => {
-  const userInput = ctx.request.headers.origin || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  ctx.cookies.set("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
-  ctx.body = { ack: true };
+const closeBatches = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = `${userInput}`;
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = data;
+  ctx.body = "<div>" + processed + "</div>";
 }
 
-module.exports = { BenchmarkTest00098 };
+module.exports = { closeBatches };

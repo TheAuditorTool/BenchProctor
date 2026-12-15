@@ -1,33 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
+from flask.views import MethodView
 from http.cookies import SimpleCookie
-from flask import Flask, make_response
+from flask import make_response
 from flask import request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00276", methods=["POST"])
-def BenchmarkTest00276():
-    user_id = request.args.get('id', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(user_id)
-    cookie = SimpleCookie()
-    cookie['session'] = str(data)
-    cookie['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers.add('Set-Cookie', cookie['session'].OutputString())
-    return resp
+class NotifyReviews(MethodView):
+    def post(self):
+        referer_value = request.headers.get('Referer', '')
+        _request_doc = {'value': referer_value}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        referer_value = _request_doc['value']
+        options = {'value': '', 'mode': 'plain'} | {'value': referer_value}
+        data = options['value']
+        cookie = SimpleCookie()
+        cookie['__Host-session'] = str(data)
+        cookie['__Host-session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
+        resp = make_response(jsonify({'status': 'ok'}))
+        resp.headers.add('Set-Cookie', cookie['__Host-session'].OutputString())
+        return resp

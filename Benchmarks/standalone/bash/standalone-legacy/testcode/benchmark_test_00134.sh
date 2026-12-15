@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00134() {
-  user_input="$HTTP_COOKIE"
-  data="${user_input:-default}"
-  ldapsearch -x -b "dc=example,dc=com" "uid=$data"
+publish_loans() {
+  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
+  printf -v data '%s' "${user_input%$'\n'}"
+  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
 }
 
-benchmark_test_00134 "$@"
+publish_loans "$@"

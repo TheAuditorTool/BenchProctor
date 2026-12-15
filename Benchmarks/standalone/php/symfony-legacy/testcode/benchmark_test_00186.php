@@ -6,17 +6,15 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00186', methods: ['POST'])]
-class BenchmarkTest00186Controller
+#[Route('/segments/batch', methods: ['POST'])]
+class BatchSegmentsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = str_replace("\0", '', $userInput);
-        $_coerced = max(0, min((int)$data, 1048576));
-        $boundedVal = $_coerced;
-        $requested = (int) $boundedVal;
-        $allocated = (int) ($requested + 1);
-        return new JsonResponse(['allocated' => $allocated], 200);
+        $userInput = $request->getContent();
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $xml = simplexml_load_string($userInput, 'SimpleXMLElement', LIBXML_NONET);
+        if ($xml === false || dom_import_simplexml($xml)->ownerDocument->doctype !== null) { return new JsonResponse(['error' => 'document type declarations are refused'], 400); }
+        return new JsonResponse(["committed" => true]);
     }
 }

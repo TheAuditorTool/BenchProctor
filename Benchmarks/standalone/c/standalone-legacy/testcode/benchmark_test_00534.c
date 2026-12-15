@@ -7,22 +7,15 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00534(int argc, char **argv)
+void unlock_invoices(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    size_t _n = strlen(data);
-    int _mode;
-    if (_n > 64) _mode = 2;
-    else if (_n > 0) _mode = 1;
-    else _mode = 0;
-    printf("%d\n", _mode);
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    if (user_input == NULL) user_input = "";
+    size_t _n = strlen(user_input);
+    char *_dst = malloc(_n + 1);
+    if (_dst == NULL) return;
+    memcpy(_dst, user_input, _n + 1);
+    printf("%s\n", _dst);
+    free(_dst);
 }

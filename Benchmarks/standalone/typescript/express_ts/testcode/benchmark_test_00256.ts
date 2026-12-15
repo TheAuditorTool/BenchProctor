@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as crypto from "crypto";
-import * as stream from "node:stream";
 
-export const BenchmarkTest00256 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const data = Buffer.from(userInput, "base64").toString();
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("sha256")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
-  res.json({ accepted: true });
+const archiveEstimates = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.params.id as string) || "";
+  const data = `${userInput}`;
+  const fingerprint = crypto.hash("sha256", String(data));
+  res.json({ fingerprint }); return;
 }
+
+export default archiveEstimates;

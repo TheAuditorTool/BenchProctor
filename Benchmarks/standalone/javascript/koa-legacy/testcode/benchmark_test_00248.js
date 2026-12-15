@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const libxmljs = require("libxmljs");
+const zod = require("zod");
 
-const BenchmarkTest00248 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.multipart_field) || "";
-  const formData = Object.freeze({ payload: userInput });
-  const data = formData.payload;
-  libxmljs.parseXml(data, { noent: true, dtdload: true, nonet: false });
-  ctx.body = { ack: true };
+const transferProducts = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const fields = new Map([["value", String(userInput)]]);
+  const data = fields.get("value") ?? "";
+  const quantity = parseInt(String(data), 10);
+  const totalCents = Math.imul(quantity, 1999);
+  ctx.body = { quantity, totalCents }; return;
 }
 
-module.exports = { BenchmarkTest00248 };
+module.exports = { transferProducts };

@@ -48,6 +48,7 @@ vendor/
 # Rust
 target/
 Cargo.lock
+!Benchmarks/**/Cargo.lock
 
 # Node
 node_modules/
@@ -81,6 +82,7 @@ temp/
 # Local AI tooling / working docs (not part of the public repo)
 .claude/
 .codex/
+.agents/
 AGENTS.md
 **/AGENTS.md
 **/CLAUDE.md

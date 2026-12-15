@@ -1,11 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00033() {
-  user_input="$HTTP_REFERER"
-  data="${user_input:-default}"
-  case $data in /bin/echo|/bin/cat|/usr/bin/id) allowed_bin=$data;; *) echo "forbidden binary" >&2; exit 1;; esac
-  awk -v bin="$allowed_bin" 'BEGIN { system(bin) }'
+summarize_vehicles() {
+  user_input="$APP_INPUT"
+  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=`rstrip "$user_input"`
+  _id=`jq -rn --arg v "$data" '$v|@uri'`
+  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal
 }
 
-benchmark_test_00033 "$@"
+summarize_vehicles "$@"

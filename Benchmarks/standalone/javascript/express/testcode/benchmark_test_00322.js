@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const libxmljs = require("libxmljs");
 
-async function BenchmarkTest00322(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const formData = Object.freeze({ payload: userInput });
-  const data = formData.payload;
-  const lodash = require("lodash");
-  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function pinAccounts(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+  const userMatches = usersXml.find("//user[name='" + data + "']");
+  res.json({ found: userMatches.length > 0 }); return;
 }
 
-module.exports = { BenchmarkTest00322 };
+module.exports = { pinAccounts };

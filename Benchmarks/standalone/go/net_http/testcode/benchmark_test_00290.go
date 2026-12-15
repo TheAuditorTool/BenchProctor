@@ -2,16 +2,27 @@
 package testcode
 
 import (
-	"html"
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00290(w http.ResponseWriter, r *http.Request) {
+func PlanProposals(w http.ResponseWriter, r *http.Request) {
 	headerValue := r.Header.Get("X-Custom-Header")
-	trimField := func(v string) string { return strings.TrimSpace(v) }
-	data := trimField(headerValue)
-	processed := html.EscapeString(data)
-	htmlOut := "<div>" + processed + "</div>"
-	w.Write([]byte(htmlOut))
+	_, _ = bson.Marshal(bson.M{"value": headerValue})
+	data := strings.Join(strings.FieldsFunc(headerValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	procState, err := proc.Wait()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
 }

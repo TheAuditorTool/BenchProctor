@@ -6,15 +6,20 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00093', methods: ['POST'])]
-class BenchmarkTest00093Controller
+#[Route(name: 'pledges_', path: '/pledges')]
+class MergePledgesController
 {
-    public function __invoke(Request $request)
+    #[Route('/merge', methods: ['POST'])]
+    public function mergePledges(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        exec('tar -czf /tmp/backup.tgz -- ' . (string)$data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Host', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = substr((string) $userInput, 0, 1048576);
+        $encKey = hash_hmac('sha256', 'enc', (string) getenv('DATA_ENC_KEY'), true);
+        $macKey = hash_hmac('sha256', 'mac', (string) getenv('DATA_ENC_KEY'), true);
+        $iv = random_bytes(16);
+        $sealedBody = $iv . openssl_encrypt((string)$data, 'aes-256-cbc', $encKey, OPENSSL_RAW_DATA, $iv);
+        $ciphertext = $sealedBody . hash_hmac('sha256', $sealedBody, $macKey, true);
+        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

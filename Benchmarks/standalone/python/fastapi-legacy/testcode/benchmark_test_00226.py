@@ -1,35 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from lxml import etree
+from fastapi import APIRouter, Request
+import secrets
+import string
 from fastapi.responses import JSONResponse
+import hashlib
+from app_runtime import db
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00226")
-async def BenchmarkTest00226(request: Request):
-    user_id = request.query_params.get('id', '')
-    reader = make_reader(user_id)
-    data = reader()
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    find_user(tree)
-    return {"updated": True}
+@router.api_route("/timesheets/reopen", methods=["POST"])
+async def reopen_timesheets(request: Request):
+    host_value = request.headers.get('host', '')
+    parts = []
+    for token in str(host_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    chars = [secrets.choice(string.ascii_letters + string.digits) for _ in range(32)]
+    token = ''.join(chars)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

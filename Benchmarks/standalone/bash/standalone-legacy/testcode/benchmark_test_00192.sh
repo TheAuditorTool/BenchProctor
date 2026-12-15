@@ -1,10 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00192() {
-  user_input="`cat /dev/stdin`"
-  data=`printf "%s" "${user_input}" | tr -s " "`
-  echo "$data" | xmllint --nonet - > /dev/null 2>&1
+summarize_proposals() {
+  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
+  export APP_REQUEST_VALUE="$user_input"
+  data=`printenv APP_REQUEST_VALUE`
+  _order=`printf '%s' "$data" | xmllint --nonet --dropdtd -`
+  printf '%s' "$_order" | xmlstarlet sel -t -v '//name' -
 }
 
-benchmark_test_00192 "$@"
+summarize_proposals "$@"

@@ -5,18 +5,17 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00073', methods: ['POST'])]
-class BenchmarkTest00073Controller
+class UnlockWorkordersController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/workorders/unlock', name: 'workorders_unlock', methods: ['POST'])]
+    public function unlockWorkorders(Request $request, Connection $conn)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $content = file_get_contents('/var/app/data/' . (string)$processed);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        $data = ($userInput !== null) ? $userInput : '';
+        $token = bin2hex(file_get_contents('/dev/urandom', false, null, 0, 16));
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

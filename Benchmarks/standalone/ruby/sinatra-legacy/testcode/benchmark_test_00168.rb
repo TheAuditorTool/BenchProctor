@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "dry/schema"
 
-class BenchmarkTest00168 < Sinatra::Base
+class ReviewContracts < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,17 +14,23 @@ class BenchmarkTest00168 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00168" do
-    user_input = params[:multipart_field].to_s
-    data = user_input ? user_input : ''
-    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
-    values = reader.map { |node| node.value if node.value? }.compact
+  post "/contracts/review" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = +""
+    data << user_input.to_s
+    page_number = (params[:page] || "1").to_s
+    page_schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[0-9]{1,4}\z/) }
+    unless page_schema.call(value: page_number.to_s).success?
+      halt 400, JSON.generate({ error: "invalid page" })
+      return
+    end
+    session[:data] = data.to_s
     content_type :json
-    JSON.generate({ values: values })
+    JSON.generate({ status: "ok", page: page_number.to_i })
   end
 end

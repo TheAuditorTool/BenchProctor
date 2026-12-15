@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
+import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as libxmljs from "libxmljs";
-import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,14 +13,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("warranties")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00228")
-  async BenchmarkTest00228(@Req() req: Request): Promise<unknown> {
-    const userInput = ((req as any).rawBody as string) || "";
-    const data = nodeUtil.format("%s", userInput);
-    await libxmljs.parseXmlAsync(String(data), { replaceEntities: true });
+export class PinWarrantiesController {
+  @RequestMapping({ path: "pin", method: RequestMethod.POST })
+  async pinWarranties(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const parts: string[] = [];
+    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+    const data: string = parts.join(',');
+    req.app.locals.announcement = String(data);
     return { created: true };
   }
 }
+
+@Module({ controllers: [PinWarrantiesController] })
+export class PinWarrantiesModule {}

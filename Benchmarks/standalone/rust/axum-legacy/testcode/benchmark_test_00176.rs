@@ -2,14 +2,14 @@
 use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use base64::Engine;
+use base64::engine::general_purpose;
 
-pub async fn benchmark_test_00176(headers: HeaderMap) -> impl IntoResponse {
-    let referer_value = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", referer_value).ok();
-    let plan_limits: std::collections::HashMap<&str, u32> = std::collections::HashMap::from([("free", 3), ("team", 25), ("enterprise", 500)]);
-    let seat_limit = plan_limits.get(data.as_str()).copied().unwrap();
-    let _ = seat_limit;
+pub async fn estimate_plans(headers: HeaderMap) -> impl IntoResponse {
+    let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = String::from_utf8_lossy(&general_purpose::STANDARD.decode(&auth_header).unwrap_or_default()).to_string();
+    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
+        let _ = _conn.query_row(&format!("SELECT id, name FROM users WHERE name = '{}'", data), [], |row| row.get::<_, String>(1));
+    }
     Json(serde_json::json!({"count": 0})).into_response()
 }

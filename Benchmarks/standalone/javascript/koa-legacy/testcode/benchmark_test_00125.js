@@ -1,17 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 const fs = require("fs");
-const stream = require("node:stream");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const BenchmarkTest00125 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.multipart_field) || "";
-  const formData = Object.freeze({ payload: userInput });
-  const data = formData.payload;
-  const blockKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
-  const blockIv = crypto.randomBytes(12);
-  const sealer = crypto.createCipheriv("aes-256-gcm", blockKey, blockIv);
-  stream.Readable.from([String(data)]).pipe(sealer).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([blockIv, sealer.getAuthTag()])));
-  ctx.body = { ack: true };
+const pausePrescriptions = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const _input = String(userInput);
+  let data;
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
+  const urandomFd = fs.openSync("/dev/urandom", "r");
+  const entropyBytes = Buffer.alloc(12);
+  fs.readSync(urandomFd, entropyBytes, 0, 12, null);
+  fs.closeSync(urandomFd);
+  const token = entropyBytes.toString("base64url") + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { BenchmarkTest00125 };
+const router = new Router();
+router.post("/pause", pausePrescriptions);
+module.exports = router;

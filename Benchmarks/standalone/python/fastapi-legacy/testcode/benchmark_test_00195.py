@@ -1,32 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from http.cookies import SimpleCookie
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import json
+from fastapi.responses import JSONResponse
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00195")
-async def BenchmarkTest00195(request: Request):
-    user_id = request.query_params.get('id', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(user_id)
-    cookie = SimpleCookie()
-    cookie['session'] = str(data)
-    cookie['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers.append('set-cookie', cookie['session'].OutputString())
-    return resp
+@router.post("/timesheets/lock")
+async def lock_timesheets(request: Request):
+    host_value = request.headers.get('host', '')
+    data = str(host_value)[:1048576]
+    profile = json.loads(str(data)).get('profile')
+    name = profile['display_name'].strip()
+    return JSONResponse({'name': name}, status_code=200)

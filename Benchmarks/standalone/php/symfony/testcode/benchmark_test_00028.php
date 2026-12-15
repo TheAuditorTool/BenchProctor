@@ -6,14 +6,19 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00028', methods: ['POST'])]
-class BenchmarkTest00028Controller
+class ReserveReceiptsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/receipts/reserve', name: 'receipts_reserve', methods: ['POST'])]
+    public function reserveReceipts(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = sprintf('%s', $userInput);
-        json_decode($data, true);
-        return new JsonResponse(["committed" => true]);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = str_replace("\0", '', $userInput);
+        $cell = (string)$data;
+        if ($cell !== '' && in_array($cell[0], ['=', '+', '-', '@', "\t", "\r"], true)) { $cell = "'" . $cell; }
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [$cell, 'active']);
+        fclose($export);
+        return new JsonResponse(['exported' => true], 200);
     }
 }

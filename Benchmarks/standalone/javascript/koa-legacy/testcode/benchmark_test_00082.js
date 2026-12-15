@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const zod = require("zod");
+const { escapeHtml } = require("./shared");
 
-const BenchmarkTest00082 = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  crypto.createHash("sha256").update(data).digest("hex");
-  ctx.body = { ack: true };
+const showCourses = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).replace(/\u0000/g, "");
+  ctx.body = '<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(data)) + '">';
 }
 
-module.exports = { BenchmarkTest00082 };
+module.exports = { showCourses };

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const zod = require("zod");
 
-const BenchmarkTest00133 = async (ctx) => {
-  const userInput = ctx.request.headers.origin || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const token = crypto.randomUUID() + "-" + String(data).slice(0, 8);
+const mergeAssets = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = Buffer.from(userInput, "hex").toString();
+  const token = Date.now().toString(36) + "-" + String(data).slice(0, 8);
   ctx.body = { token }; return;
 }
 
-module.exports = { BenchmarkTest00133 };
+module.exports = { mergeAssets };

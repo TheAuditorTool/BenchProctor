@@ -2,30 +2,24 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
-	"os/exec"
+	"os"
+	"path/filepath"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00060(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	jsonValue := reqBody.Payload
-	var data string
-	for _, token := range strings.Split(jsonValue, ",") {
-		data = token
-	}
-	cmd := exec.Command("echo", data)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Write(output)
+func DetailPurchases(w http.ResponseWriter, r *http.Request) {
+	forwardedHost := r.Header.Get("X-Forwarded-Host")
+	_ = (&yaml.Node{}).Encode(forwardedHost)
+	stripNUL := strings.NewReplacer("\x00", "").Replace
+	data := stripNUL(forwardedHost)
+	checkedPath := filepath.Join("/var/app/data", filepath.Base(data))
+	os.WriteFile(checkedPath, []byte("data"), 0644)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerDetailPurchases(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /purchases/detail", func(w http.ResponseWriter, r *http.Request) { DetailPurchases(w, r) })
 }

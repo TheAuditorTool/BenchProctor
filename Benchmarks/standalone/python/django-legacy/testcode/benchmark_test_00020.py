@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import os
+from django.contrib.auth.models import User
 
 
-def BenchmarkTest00020(request):
-    raw_body = request.body.decode('utf-8')
-    os.system('echo ' + str(raw_body))
+def activate_jobs(request):
+    field_value = request.POST.get('field', '')
+    data = '%s' % (field_value,)
+    User.objects.filter(id=data).first()
     return JsonResponse({"saved": True})

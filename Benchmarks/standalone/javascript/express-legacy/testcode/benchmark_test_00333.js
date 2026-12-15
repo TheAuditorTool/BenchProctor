@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const jsYaml = require("js-yaml");
 
-async function BenchmarkTest00333(req, res) {
-  const userInput = req.body.multipart_field || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const allowedFiles = new Set(["config.json", "index.html", "readme.md"]);
-  if (!allowedFiles.has(data)) { res.status(403).json({error:"forbidden"}); return; }
-  const checkedPath = "/var/app/data/" + data;
-  fs.unlinkSync(checkedPath);
-  res.json({ done: true });
+async function pinExpenses(req, res) {
+  const userInput = req.body || "";
+  const data = `${userInput}`;
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA });
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }
 
-module.exports = { BenchmarkTest00333 };
+module.exports = { pinExpenses };

@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import random
-from app_runtime import db
+from django.http import FileResponse
+import os
+from pydantic import create_model
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def BenchmarkTest00217(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    data = RequestPayload(forwarded_ip).value
-    token = random.randbytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def merge_assets(request):
+    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
+    fields = {'value': header_value}
+    data = fields.get('value', '')
+    base_dir = '/var/app/data'
+    full_path = os.path.realpath(os.path.join(base_dir, data))
+    if not full_path.startswith(base_dir + os.sep):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    checked_path = full_path
+    return FileResponse(open(checked_path, 'rb'))

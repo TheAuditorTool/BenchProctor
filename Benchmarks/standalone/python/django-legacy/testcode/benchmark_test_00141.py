@@ -1,15 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.http import HttpResponse
-from django.template import Template, Context
-import re
+import hashlib
+import jsonschema
 
 
-def BenchmarkTest00141(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    data = '{}'.format(referer_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(processed)}))
-    return HttpResponse(page)
+def reschedule_prices(request):
+    origin_value = request.META.get('HTTP_ORIGIN', '')
+    _request_doc = {'value': origin_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    origin_value = _request_doc['value']
+    data = '%s' % str(origin_value)
+    digest = hashlib.blake2b(str(data).encode(), digest_size=32).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

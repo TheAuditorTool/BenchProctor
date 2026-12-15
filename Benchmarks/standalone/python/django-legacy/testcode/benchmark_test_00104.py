@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.http import HttpResponseRedirect
-from urllib.parse import urlparse
-import re
+import hashlib
+import os
+import base64
+from Crypto.Cipher import ARC2
+from pydantic import create_model
 
 
-def BenchmarkTest00104(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    data = '%s' % (cookie_value,)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    target_url = data
-    return HttpResponseRedirect(str(target_url))
+def transfer_transfers(request):
+    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+    auth_header = create_model('_RequestModel', value=(str | None, None))(value=auth_header).value
+    data = bytes.fromhex(auth_header).decode('utf-8', 'ignore')
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    blob = base64.b64decode(str(data))
+    plaintext = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(blob)
+    return JsonResponse({'length': len(plaintext)}, status=200)

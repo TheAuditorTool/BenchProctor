@@ -6,13 +6,15 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00226', methods: ['POST'])]
-class BenchmarkTest00226Controller
+class PauseDonationsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/donations/pause', name: 'donations_pause', methods: ['POST'])]
+    public function pauseDonations(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        file_get_contents((string)$userInput, false, stream_context_create(['http' => ['follow_location' => 0]]));
+        $userInput = $request->headers->get('Referer', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        $pipes = [];
+        proc_open(['echo', (string)$data], [], $pipes);
         return new JsonResponse(["committed" => true]);
     }
 }

@@ -2,27 +2,27 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
-	"os"
-	"strconv"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00068(c *gin.Context) {
-	userID := c.Query("id")
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(userID)
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+func CloseItineraries(c *gin.Context) {
+	cookieValue, err := c.Cookie("session_token")
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	procState, err := proc.Wait()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), cookieValue)
+	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
+	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
+	if xmlErr != nil {
+		c.String(http.StatusInternalServerError, xmlErr.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']")
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -4,20 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00063', methods: ['POST'])]
-class BenchmarkTest00063Controller
+class CreateTrainingsController
 {
-    public function __invoke(Request $request)
+    public function createTrainings(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        $price = $item->getAttribute('price');
+        $userInput = $request->query->get('id', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $_coerced = in_array(strtolower((string)$userInput), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $parsedBool = $_coerced;
+        $stderr = fopen('php://stderr', 'w');
+        fwrite($stderr, 'action=' . (string)$parsedBool . PHP_EOL);
+        fclose($stderr);
         return new JsonResponse(["committed" => true]);
     }
 }

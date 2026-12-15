@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import ldap
+import json
+import os
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00018(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    data = ' '.join(str(multipart_value).split())
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    if label is None:
-        return JsonResponse({'error': 'unknown plan'}, status=404)
-    value = label.upper()
-    return JsonResponse({'plan': value}, status=200)
+def pause_balances(request):
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    json_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': json_value})['value']
+    data = '%s' % str(json_value)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return JsonResponse({"saved": True})

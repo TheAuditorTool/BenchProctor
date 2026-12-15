@@ -1,26 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Flask, request, jsonify
+import os
+from flask import send_file
+from flask import request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
+def merge_subscriptions():
+    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    _request_doc = {'value': nested_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    nested_value = _request_doc['value']
+    parts = str(nested_value).split(',')
+    data = ' '.join(parts)
+    record_id = int(str(data))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return jsonify({'error': 'not found'}), 404
+    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00058", methods=["POST"])
-def BenchmarkTest00058():
-    referer_value = request.headers.get('Referer', '')
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(referer_value) + '"]')
-    find_user(tree)
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/subscriptions/merge", view_func=merge_subscriptions, methods=["POST"])

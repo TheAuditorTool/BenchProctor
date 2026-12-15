@@ -7,16 +7,16 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00164(int argc, char **argv)
+void reserve_donations(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    const char *_sep = strstr(data, "://");
-    putchar(_sep[3]);
-    putchar('\n');
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char data[4097];
+    size_t _sl = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, _sl);
+    data[_sl] = '\0';
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    free(_p);
+    printf("%s\n", _p);
 }

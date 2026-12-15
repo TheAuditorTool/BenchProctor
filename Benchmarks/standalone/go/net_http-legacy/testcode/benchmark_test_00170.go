@@ -2,36 +2,44 @@
 package testcode
 
 import (
-	"encoding/json"
+	"context"
 	"net/http"
+	"os"
 	"strconv"
 
-	"github.com/go-ldap/ldap/v3"
+	"github.com/antchfx/xmlquery"
 )
 
-func BenchmarkTest00170(w http.ResponseWriter, r *http.Request) {
+type ListContractsHandler struct{}
+
+func (ListContractsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(graphqlVar)
-	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if ldapErr != nil {
-		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
+	acceptValue := r.Header.Get("Accept")
+	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), acceptValue)
+	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
+	directoryFile, openErr := os.Open("/var/app/data/users.xml")
+	if openErr != nil {
+		http.Error(w, openErr.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer ldapConn.Close()
-	isAdmin, cmpErr := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if cmpErr != nil {
-		http.Error(w, cmpErr.Error(), http.StatusInternalServerError)
+	defer directoryFile.Close()
+	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
+	if xmlErr != nil {
+		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
+	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
+	if queryErr != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerListContracts(serveMux *http.ServeMux) {
+	serveMux.Handle("/contracts/list", ListContractsHandler{})
 }

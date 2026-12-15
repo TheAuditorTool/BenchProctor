@@ -1,27 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-from app_runtime import db
+from fastapi import APIRouter, Request
+import timeit
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00255")
-async def BenchmarkTest00255(request: Request):
+async def create_donations(request: Request):
     multipart_value = (await request.form()).get('multipart_field', '')
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(multipart_value),))
-    value = result['name']
-    return JSONResponse({'name': str(value)}, status_code=200)
+    data = str(multipart_value).replace('\x00', '')
+    timeit.timeit(stmt=str(data), number=1)
+    return {"updated": True}
+
+
+router.add_api_route("/donations/create", create_donations, methods=["POST"])

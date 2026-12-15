@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const Router = require("@koa/router");
 
-const BenchmarkTest00303 = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const { parseXmlString } = require("libxmljs2");
-  parseXmlString(String(data), { noent: false, dtdload: false, nonet: true });
-  ctx.body = { ack: true };
+const reviewDrivers = async (ctx) => {
+  const userInput = ctx.query.id || "";
+  const data = Buffer.from(userInput, "hex").toString();
+  ctx.set("Location", String(data));
+  ctx.status = 302;
 }
 
-module.exports = { BenchmarkTest00303 };
+const router = new Router();
+router.post("/drivers/review", reviewDrivers);
+module.exports = router;

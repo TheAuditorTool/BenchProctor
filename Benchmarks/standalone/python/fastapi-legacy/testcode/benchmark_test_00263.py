@@ -1,29 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import ldap3
-import os
+from fastapi import APIRouter, Request
+import numpy as np
 from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00263/{id}")
-async def BenchmarkTest00263(request: Request, id: str):
-    path_value = id
-    data = '%s' % str(path_value)
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-    return {"updated": True}
+@router.post("/surveys/submit")
+async def submit_surveys(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    xml_value = create_model('_RequestModel', value=(str | None, None))(value=xml_value).value
+    data = ','.join(map(str.strip, str(xml_value).split(',')))
+    quantities = [int(q) for q in str(data).split(',')]
+    total = np.add.reduce(np.array(quantities, dtype=np.int32), dtype=np.int32)
+    return JSONResponse({'total': int(total)}, status_code=200)

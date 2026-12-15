@@ -1,14 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function BenchmarkTest00117(req, res) {
-  const userInput = req.body || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  res.location(String(targetUrl)).sendStatus(303); return;
+async function finalizeCategories(req, res) {
+  const requestValue = req.body || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  const { Sequelize, DataTypes } = require("sequelize");
+  const _sequelize = new Sequelize("sqlite::memory:", { logging: false });
+  const User = _sequelize.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
+  const account = (await User.findByPk(parseInt(String(data), 10)));
+  if (!account) { res.status(404).json({ error: "account not found" }); return; }
+  const name = account.get("name");
+  res.json({ name }); return;
 }
 
-module.exports = { BenchmarkTest00117 };
+module.exports = { finalizeCategories };

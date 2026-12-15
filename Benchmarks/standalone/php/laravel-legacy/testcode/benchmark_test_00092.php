@@ -3,17 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00092Controller
+class ReassignProductsController
 {
-    public function __invoke(Request $request)
+    public function reassignProducts(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        $data = "{$userInput}";
-        $resolved = realpath('/var/app/data/' . $data);
-        if ($resolved === false || strpos($resolved, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
-        $checkedPath = $resolved;
-        unlink((string)$checkedPath);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = ($userInput !== null) ? $userInput : '';
+        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $parsedBool = $_coerced;
+        session(['data' => (string) $parsedBool]);
         return response()->json(['ok' => 1]);
     }
 }

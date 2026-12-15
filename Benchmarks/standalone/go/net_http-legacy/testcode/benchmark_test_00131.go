@@ -2,50 +2,35 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00131(w http.ResponseWriter, r *http.Request) {
+func TransferPortfolios(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	relayPrefix := ""
-	if len(authHeader) > 0 {
-		relayPrefix = strings.ToLower(authHeader[:1])
-	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = authHeader
-	case "f":
-		data = authHeader
-	default:
-		data = authHeader
-	}
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		http.Error(w, "invalid integer", http.StatusBadRequest)
+	fieldValue := r.FormValue("field")
+	_ = validator.New().Var(fieldValue, "omitempty")
+	data, _ := strings.CutPrefix(fieldValue, "\ufeff")
+	proc, err := os.StartProcess("/bin/echo", []string{"echo", data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if _num < 0 {
-		_num = 0
-	} else if _num > 2147483647 {
-		_num = 2147483647
-	}
-	boundedVal := strconv.Itoa(_num)
-	const exportRecordSize = 512
-	const maxExportRecords = 10000
-	recordCount, err := strconv.ParseInt(boundedVal, 10, 64)
-	if err != nil || recordCount < 1 || recordCount > maxExportRecords {
-		http.Error(w, "invalid record count", http.StatusBadRequest)
+	procState, err := proc.Wait()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	exportBuf := make([]byte, 0, recordCount*exportRecordSize)
-	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+}
+
+func registerTransferPortfolios(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/portfolios/transfer", func(w http.ResponseWriter, r *http.Request) { TransferPortfolios(w, r) })
 }

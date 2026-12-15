@@ -2,23 +2,45 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"encoding/json"
-	"fmt"
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
+	"os"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00111(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func ResumeClinics(w http.ResponseWriter, r *http.Request) {
+	headerValue := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(headerValue, "omitempty")
+	var data string
+	switch trimmed := strings.TrimSpace(headerValue); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
+	default:
+		data = trimmed
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", graphqlVar)
-	data := relayBuilder.String()
-	apiToken := rand.Text()
-	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
-	RespondJSON(w, http.StatusOK, map[string]string{"token": apiToken})
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sealed, err := hex.DecodeString(data)
+	if err != nil {
+		http.Error(w, "malformed token", http.StatusBadRequest)
+		return
+	}
+	legacyBlock, err := des.NewTripleDESCipher(keyHash[:24])
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if len(sealed) < 2*des.BlockSize || len(sealed)%des.BlockSize != 0 {
+		http.Error(w, "malformed token", http.StatusBadRequest)
+		return
+	}
+	plainOut := make([]byte, len(sealed)-des.BlockSize)
+	cipher.NewCBCDecrypter(legacyBlock, sealed[:des.BlockSize]).CryptBlocks(plainOut, sealed[des.BlockSize:])
+	RespondJSON(w, http.StatusOK, map[string]string{"plain": string(plainOut)})
 }

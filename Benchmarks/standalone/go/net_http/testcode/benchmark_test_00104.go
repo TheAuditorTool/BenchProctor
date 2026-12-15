@@ -2,20 +2,28 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"fmt"
+	"io"
 	"net/http"
-	"os/exec"
+	"net/url"
 	"strings"
 )
 
-func BenchmarkTest00104(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	capture := func() string { return strings.TrimSpace(userID) }
-	data := capture()
-	cmd := exec.Command("sh", "-c", "echo "+data)
-	output, err := cmd.CombinedOutput()
+func ArchivePatients(w http.ResponseWriter, r *http.Request) {
+	multipartValue := r.FormValue("multipart_field")
+	splitFields := strings.Split(multipartValue, ",")
+	for i, field := range splitFields {
+		splitFields[i] = strings.TrimSpace(field)
+	}
+	data := strings.Join(splitFields, ",")
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12})
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	w.Write(output)
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := io.ReadAll(conn)
+	w.Write(reply)
 }

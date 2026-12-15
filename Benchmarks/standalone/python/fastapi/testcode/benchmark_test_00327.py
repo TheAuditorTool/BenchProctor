@@ -1,29 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import shutil
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def review_programs(request: Request):
+    cookie_value = request.cookies.get('session_token', '')
+    cookie_value = create_model('_RequestModel', value=(str | None, None))(value=cookie_value).value
+    options = {'value': '', 'mode': 'plain'} | {'value': cookie_value}
+    data = options['value']
+    tool = shutil.which(str(data))
+    if tool is not None:
+        name = tool.rsplit('/', 1)[-1]
+        return JSONResponse({'tool': name}, status_code=200)
+    else:
+        return JSONResponse({'error': 'tool not installed'}, status_code=404)
+    return {"updated": True}
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00327")
-async def BenchmarkTest00327(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(auth_header)
-    resp = JSONResponse({'status': 'ok'})
-    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
-    return resp
+router.add_api_route("/programs/review", review_programs, methods=["POST"])

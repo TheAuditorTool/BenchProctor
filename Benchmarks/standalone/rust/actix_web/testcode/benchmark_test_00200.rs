@@ -1,23 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00200/{id}")]
-pub async fn benchmark_test_00200(req: HttpRequest) -> HttpResponse {
-    let path_value = req.match_info().get("id").unwrap_or("").to_string();
-    let data = urlencoding::decode(&path_value).unwrap_or_default().to_string();
-    fn _schema_check(v: &str) -> Result<(), validator::ValidationError> {
-        static _RE_SCHEMA: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
-        if _RE_SCHEMA.is_match(v) { Ok(()) } else { Err(validator::ValidationError::new("schema")) }
-    }
+#[actix_web::post("/tours/reopen")]
+pub async fn reopen_tours(req: HttpRequest) -> HttpResponse {
+    let origin_value = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
-    struct _SchemaInput<'a> { #[validate(custom(function = "_schema_check"))] value: &'a str }
-    use validator::Validate;
-    if (_SchemaInput { value: &data }).validate().is_err() { return HttpResponse::BadRequest().finish(); }
-    let processed = data.clone();
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        let _ = _ldap.compare(&format!("uid={},ou=people,dc=example,dc=com", processed), "employeeType", "manager").await;
-        let _ = _ldap.unbind().await;
-    }
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &origin_value });
+    let trimmed = origin_value.trim();
+    let data = match trimmed.len() {
+        0 => String::new(),
+        n if n > 65_536 => trimmed.chars().take(65_536).collect(),
+        _ => trimmed.to_string(),
+    };
+    let base = std::path::Path::new("/var/app/data");
+    let candidate = tokio::fs::canonicalize(base.join(&data)).await.unwrap_or_default();
+    if !candidate.starts_with(base) { return HttpResponse::Forbidden().finish(); }
+    let checked_path = candidate.to_string_lossy().to_string();
+    tokio::fs::remove_file(&checked_path).await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

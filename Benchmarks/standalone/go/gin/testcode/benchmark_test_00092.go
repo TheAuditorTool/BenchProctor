@@ -2,23 +2,33 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"crypto/tls"
+	"io"
 	"net/http"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/md4"
 )
 
-func BenchmarkTest00092(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
+func TransferSuppliers(c *gin.Context) {
+	userID := c.Query("id")
+	var data string
+	if len(userID) > 0 {
+		data = userID
+	} else {
+		data = "default"
+	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	form := submissionForm{payload: cookieValue}
-	data := form.payload
-	legacyDigest := md4.New()
-	legacyDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
+}
+
+func registerTransferSuppliers(r gin.IRouter) {
+	r.Group("/suppliers").POST("/transfer", TransferSuppliers)
 }

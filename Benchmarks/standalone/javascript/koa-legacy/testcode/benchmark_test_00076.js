@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const tls = require("tls");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const BenchmarkTest00076 = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const _drizzle = drizzle(new Database(":memory:"));
-  await _drizzle.run(sql.raw("SELECT * FROM users WHERE id = '" + data + "'"));
+const updateTrainings = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = payload.value;
+  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00076 };
+const router = new Router();
+router.post("/update", updateTrainings);
+module.exports = router;

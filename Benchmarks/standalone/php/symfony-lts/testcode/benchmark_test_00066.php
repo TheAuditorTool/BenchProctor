@@ -5,18 +5,24 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00066', methods: ['POST'])]
-class BenchmarkTest00066Controller
+#[Route(name: 'seasons_', path: '/seasons')]
+class PinSeasonsController
 {
-    public function __invoke(Request $request)
+    #[Route('/pin', methods: ['POST'])]
+    public function pinSeasons(Connection $conn)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $resolved = realpath('/var/app/data/' . $data);
-        if ($resolved === false || strpos($resolved, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
-        $checkedPath = $resolved;
-        unlink((string)$checkedPath);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:PinSeasons']) ?: '';
+        $data = sprintf('%s', $userInput);
+        ini_set('yaml.decode_php', '1');
+        $document = yaml_parse((string)$data);
+        return new JsonResponse(['document' => $document], 200);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:PinSeasons', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

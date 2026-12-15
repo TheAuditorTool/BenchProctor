@@ -4,16 +4,22 @@ require "uri"
 require "openssl"
 require "nokogiri"
 
-class BenchmarkTest00100Controller < ApplicationController
+class TallyWishlistsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00100
-    user_input = request.body.read
-    reader = Nokogiri::XML::Reader(user_input) { |config| config.dtdload.noent }
+  def tally_wishlists
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    normalize = lambda do |value|
+      value.to_s.strip
+    end
+    data = normalize.call(user_input)
+    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
     values = reader.map { |node| node.value if node.value? }.compact
     render json: { values: values }
   end

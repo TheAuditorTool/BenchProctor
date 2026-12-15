@@ -1,10 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00112() {
-  user_input="$PATH_INFO"
+rate_deliveries() {
+  user_input="$HTTP_REFERER"
   data=$(printf "%s" "${user_input}" | tr -s " ")
-  echo -n "$data" | sha256sum
+  _int_re='^-?[0-9]+$'
+  if [[ ! "$data" =~ $_int_re ]]; then echo "invalid"; exit 1; fi
+  parsed_id="$data"
+  sqlite3 /var/app/data/app.db "SELECT * FROM users WHERE id = $parsed_id"
 }
 
-benchmark_test_00112 "$@"
+rate_deliveries "$@"

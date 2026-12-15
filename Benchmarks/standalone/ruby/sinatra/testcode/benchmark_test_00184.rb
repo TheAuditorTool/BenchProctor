@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
+require "active_model"
+require "shellwords"
+require "open3"
 
-class BenchmarkTest00184 < Sinatra::Base
+class ConfirmRatings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,22 +15,20 @@ class BenchmarkTest00184 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00184" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    data = user_input ? user_input : ''
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      halt 403, JSON.generate({ error: "forbidden host" })
-      return
+  post "/" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    normalize = lambda do |value|
+      value.to_s.strip
     end
-    target_url = data
-    URI.open(target_url, redirect: false).read
+    data = normalize.call(user_input)
+    processed = Shellwords.escape(data)
+    hosts = Open3.popen3("getent hosts -- " + processed.to_s) { |_stdin, stdout, _stderr, _wait| stdout.read }
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ hosts: hosts })
   end
 end

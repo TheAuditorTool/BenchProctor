@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const fs = require("fs");
 const nodeUtil = require("util");
+const Router = require("@koa/router");
 
-const BenchmarkTest00164 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
+const archivePayouts = async (ctx) => {
+  const requestValue = ctx.request.headers["user-agent"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
   const data = nodeUtil.format("%s", userInput);
-  const _desKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest().subarray(0, 24);
-  crypto.createCipheriv("des-ede3-ecb", _desKey, null).update(String(data));
+  fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00164 };
+const router = new Router();
+router.post("/archive", archivePayouts);
+module.exports = router;

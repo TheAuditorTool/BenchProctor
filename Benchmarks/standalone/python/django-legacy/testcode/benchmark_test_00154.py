@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
+from app_runtime import db
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
-def BenchmarkTest00154(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    data = RequestPayload(multipart_value).value
-    request.session.update({'data': str(data)})
-    return JsonResponse({"saved": True})
+class PinLoans(View):
+    def post(self, request, path_param):
+        path_value = path_param
+        reader = make_reader(path_value)
+        data = reader()
+        changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+        return JsonResponse({'archived': changed.rowcount}, status=200)

@@ -1,11 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
+use axum::extract::Form;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
 use std::collections::HashMap;
+use tokio::process::Command;
 
-pub async fn benchmark_test_00138(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
-    let user_id = params.get("id").cloned().unwrap_or_default();
-    let data = if user_id.len() <= 4096 { user_id.clone() } else { user_id.chars().take(4096).collect() };
-    let _chunk = format!("<div>{}</div>", data);
-    return ([("content-type", "text/html; charset=utf-8")], axum::body::Body::from_stream(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }))).into_response();
+pub async fn estimate_reservations(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let field_value = form.get("field").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
+    let data = match field_value.chars().next() { Some(_) => field_value.clone(), None => "default".to_string() };
+    if !["ls", "cat", "date", "whoami"].contains(&data.as_str()) { return (StatusCode::FORBIDDEN, "").into_response(); }
+    let processed = data.clone();
+    Command::new("sh").arg("-c").arg(format!("cat {}", processed)).output().await.ok();
+    Json(serde_json::json!({"count": 0})).into_response()
 }

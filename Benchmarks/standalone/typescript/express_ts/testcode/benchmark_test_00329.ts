@@ -1,9 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as fs from "fs";
+import * as ldapjs from "ldapjs";
 
-export const BenchmarkTest00329 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.params.id as string) || "";
-  const data = String(userInput).slice(0, 200);
-  const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)![1];
-  res.json({ domain }); return;
+export const reassignInvoices = async (req: Request, res: Response): Promise<void> => {
+  const userInput = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const data = String(userInput).replace(/\u0000/g, "");
+  const serviceDn = process.env.LDAP_BIND_DN;
+  const bindSecret = "/run/secrets/ldap_bind_password";
+  const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
+  if (!serviceDn || !servicePassword) { res.status(503).json({ error: "directory service account is not configured" }); return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  const bound = await new Promise<boolean>((resolve) => ldapClient.bind(serviceDn, servicePassword, (err: Error | null) => resolve(!err)));
+  if (!bound) { ldapClient.unbind(); res.status(502).json({ error: "directory bind failed" }); return; }
+  const updated = await new Promise<boolean>((resolve) => {
+    ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
+  });
+  res.json({ updated }); return;
 }

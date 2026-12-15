@@ -3,39 +3,26 @@ package testcode
 
 import (
 	"net/http"
-	"os"
-	"regexp"
-	"strconv"
+	"net/url"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00234(c *gin.Context) {
-	hostValue := c.Request.Host
-	form := submissionForm{payload: hostValue}
-	data := form.payload
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+func FinalizeTeams(c *gin.Context) {
+	cookieValue, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	processed := data
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
+	_ = jwt.MapClaims{"value": cookieValue}
+	data, _ := url.QueryUnescape(cookieValue)
+	destinations := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	processed, known := destinations[data]
+	if !known {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
-	}
-	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+processed+"']")
-	if queryErr != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Header("Location", processed)
+	c.Status(http.StatusSeeOther)
 }

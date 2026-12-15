@@ -2,35 +2,31 @@
 package testcode
 
 import (
-	"crypto/sha1"
-	"encoding/hex"
-	"encoding/json"
-	"io"
+	"bytes"
+	"io/ioutil"
 	"net/http"
-	"strings"
+	"os"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00111(w http.ResponseWriter, r *http.Request) {
+func PriceBadges(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	jsonValue := reqBody.Payload
-	pending := strings.Split(jsonValue, ",")
-	var data string
-	for len(pending) > 0 {
-		data = pending[0]
-		pending = pending[1:]
-	}
-	digest := sha1.New()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	xmlBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(xmlBody)
+	data := string(bytes.TrimSpace([]byte(xmlBody)))
+	os.Remove("/var/app/data/" + data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPriceBadges(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/badges/price", func(w http.ResponseWriter, r *http.Request) { PriceBadges(w, r) })
 }

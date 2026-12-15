@@ -6,18 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00210', methods: ['POST'])]
-class BenchmarkTest00210Controller
+#[Route(name: 'pledges_', path: '/pledges')]
+class RestorePledgesController
 {
-    public function __invoke(Request $request)
+    #[Route('/restore', methods: ['POST'])]
+    public function restorePledges(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        $salt = random_bytes(16);
-        $rc4 = new \phpseclib4\Crypt\RC4();
-        $rc4->setKey(hash_hmac('sha256', $salt, (string) getenv('DATA_ENC_KEY'), true));
-        $ciphertext = $salt . $rc4->encrypt((string)$data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Referer', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $options['value'];
+        $digest = hash('sha3-256', (string)$data);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

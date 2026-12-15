@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { DataTypes, Sequelize } from "sequelize";
+import Ajv from "ajv";
 
-export const BenchmarkTest00343 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.query.id as string) || "";
+const createPackages = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.cookies?.session_token as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
   const data = String(userInput).split(/[ \t]+/).join(" ");
-  const _sequelize = new Sequelize("sqlite::memory:", { logging: false });
-  const User = _sequelize.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
-  await User.findAll({ where: _sequelize.literal("name = :name"), replacements: { name: data } });
-  res.json({ accepted: true });
+  const destinations = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const processed = destinations.get(String(data));
+  if (processed === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.set("Refresh", "0; url=" + String(processed)).end(); return;
 }
+
+export default createPackages;

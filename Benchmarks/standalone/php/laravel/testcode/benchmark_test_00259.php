@@ -3,21 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00259Controller
+class ShowBookingsController
 {
-    public function __invoke(Request $request)
+    public function showBookings(Request $request)
     {
-        $userInput = $request->query('id', '');
+        $userInput = (string) $request->json('item.value', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
         $data = sprintf('%s', $userInput);
-        $_valid = Validator::make(['value' => (string)$data], ['value' => ['regex:' . '#^[a-zA-Z0-9 _.\\#%\\-]+$#']]);
-        if ($_valid->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = (string)$data;
-        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
-        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
-        ldap_bind($ldap, getenv('LDAP_BIND_DN'), getenv('LDAP_BIND_PASS'));
-        $entries = ldap_list($ldap, 'ou=people,dc=example,dc=com', '(mail=' . $processed . ')', ['uid', 'cn']);
-        return response()->json(['ok' => 1]);
+        $hasher = new \phpseclib4\Crypt\Hash('md5');
+        $digest = bin2hex($hasher->hash((string)$data));
+        return response()->json(['digest' => $digest], 200);
     }
 }

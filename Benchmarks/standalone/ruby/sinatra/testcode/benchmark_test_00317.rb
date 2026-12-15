@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "digest"
+require "sequel"
 
-class BenchmarkTest00317 < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class RankMemberships < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,29 +16,21 @@ class BenchmarkTest00317 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00317" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    password = params[:password].to_s
-    if password.empty?
-      halt 400, JSON.generate({ error: "password required" })
-      return
-    end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + data.to_s + ")", password: password)
-    unless account
-      halt 401, JSON.generate({ error: "invalid credentials" })
-      return
-    end
+  post "/memberships/rank" do
+    user_input = DB[:kv_cache].where(k: "draft:rank_memberships").get(:value).to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    digest = Digest(:MD5).hexdigest(data.to_s)
     content_type :json
-    JSON.generate({ dn: account.first.dn })
+    JSON.generate({ digest: digest })
+  end
+
+  post "/memberships/rank/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:rank_memberships", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

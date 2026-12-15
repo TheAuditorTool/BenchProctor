@@ -4,29 +4,37 @@ package testcode
 import (
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00032(c *gin.Context) {
-	userID := c.Query("id")
-	data := strings.Join(strings.FieldsFunc(userID, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid integer")
+func DuplicateCampaigns(c *gin.Context) {
+	var storedValue string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:DuplicateCampaigns").Scan(&storedValue)
+	data := fmt.Sprintf("%.65536s", storedValue)
+	var _num float64
+	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	boundedVal := strconv.Itoa(max(0, min(_num, 2147483647)))
-	const exportRecordSize = 512
-	const maxExportRecords = 10000
-	recordCount, err := strconv.ParseInt(boundedVal, 10, 64)
-	if err != nil || recordCount < 1 || recordCount > maxExportRecords {
-		c.String(http.StatusBadRequest, "invalid record count")
+	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	exportBuf := make([]byte, 0, recordCount*exportRecordSize)
-	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", boundedVal))
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func StoreDuplicateCampaigns(c *gin.Context) {
+	draft := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:DuplicateCampaigns", draft); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

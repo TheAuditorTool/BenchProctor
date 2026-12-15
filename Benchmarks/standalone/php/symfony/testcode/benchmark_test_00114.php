@@ -4,15 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00114', methods: ['POST'])]
-class BenchmarkTest00114Controller
+class ShowClaimsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        $digest = md5((string)$userInput);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Referer', '');
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$data, 'active']);
+        fclose($export);
+        return new JsonResponse(['exported' => true], 200);
     }
 }

@@ -2,25 +2,27 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"bytes"
+	"encoding/csv"
 	"net/http"
 	"os"
-	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00050(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	trimField := func(v string) string { return strings.TrimSpace(v) }
-	data := trimField(authHeader)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	cipherBlock, _ := aes.NewCipher(keyHash[:])
-	gcm, _ := cipher.NewGCM(cipherBlock)
-	nonce := make([]byte, gcm.NonceSize())
-	rand.Read(nonce)
-	cipherOut := gcm.Seal(nonce, nonce, []byte(data), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+func CloseExpenses(w http.ResponseWriter, r *http.Request) {
+	originValue := r.Header.Get("Origin")
+	_, _ = bson.Marshal(bson.M{"value": originValue})
+	var draftBuf bytes.Buffer
+	draftBuf.WriteString(originValue)
+	data := draftBuf.String()
+	csvFile, _ := os.Create("output.csv")
+	csvWriter := csv.NewWriter(csvFile)
+	csvWriter.Write([]string{data, "data"})
+	csvWriter.Flush()
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerCloseExpenses(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /expenses/close", func(w http.ResponseWriter, r *http.Request) { CloseExpenses(w, r) })
 }

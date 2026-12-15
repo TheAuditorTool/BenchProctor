@@ -2,31 +2,49 @@
 package testcode
 
 import (
-	"encoding/json"
+	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"fmt"
 	"net/http"
-	"strings"
+	"os"
 
-	"github.com/antchfx/xmlquery"
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/bcrypt"
 )
 
-func BenchmarkTest00185(w http.ResponseWriter, r *http.Request) {
+type RankTicketsHandler struct{}
+
+func (RankTicketsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	trimField := func(v string) string { return strings.TrimSpace(v) }
-	data := trimField(graphqlVar)
-	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
-	if parseErr != nil {
-		http.Error(w, "malformed order", http.StatusBadRequest)
+	fieldValue := r.FormValue("field")
+	_ = jwt.MapClaims{"value": fieldValue}
+	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), fieldValue)
+	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
+	pepper := os.Getenv("PASSWORD_PEPPER")
+	if pepper == "" {
+		http.Error(w, "password hashing is not configured", http.StatusServiceUnavailable)
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	orderTotal := totalNode.InnerText()
-	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
+	pwMAC := hmac.New(sha256.New, []byte(pepper))
+	pwMAC.Write([]byte(data))
+	hashedPw, err := bcrypt.GenerateFromPassword([]byte(base64.StdEncoding.EncodeToString(pwMAC.Sum(nil))), bcrypt.DefaultCost)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(hashedPw))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+}
+
+func registerRankTickets(serveMux *http.ServeMux) {
+	serveMux.Handle("/tickets/rank", RankTicketsHandler{})
 }

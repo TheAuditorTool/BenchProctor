@@ -2,22 +2,28 @@
 package testcode
 
 import (
-	"crypto/sha512"
-	"encoding/hex"
-	"io"
+	"bytes"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00161(c *gin.Context) {
-	pathValue := c.Param("id")
-	var data string
-	if pathValue != "" {
-		data = pathValue
+func UpdateClinics(c *gin.Context) {
+	tagValues := c.Request.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
 	}
-	digest := sha512.New()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	var draftBuf bytes.Buffer
+	draftBuf.WriteString(tagHeader)
+	data := draftBuf.String()
+	sessionCookie := new(http.Cookie)
+	sessionCookie.Name = "__Secure-session"
+	sessionCookie.Value = data
+	sessionCookie.Path = "/"
+	sessionCookie.Secure = true
+	sessionCookie.HttpOnly = true
+	sessionCookie.SameSite = http.SameSiteStrictMode
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	c.JSON(200, gin.H{"code": "OK"})
 }

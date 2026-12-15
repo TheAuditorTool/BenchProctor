@@ -3,15 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00209Controller
+class CreateEstimatesController
 {
     public function __invoke(Request $request)
     {
         $userInput = $request->cookie('session_token', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        exec('tar -czf /tmp/backup.tgz -- ' . (string)$data);
-        return response()->json(['ok' => 1]);
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = ($userInput !== null) ? $userInput : '';
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
+        return response()->json(['result' => $result], 200);
     }
 }

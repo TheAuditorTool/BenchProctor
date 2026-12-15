@@ -2,21 +2,24 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
+	"regexp"
+	"time"
 )
 
-func BenchmarkTest00163(w http.ResponseWriter, r *http.Request) {
-	_, header, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+type UnlockBookingsHandler struct{}
+
+func (UnlockBookingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	forwardedIP := r.Header.Get("X-Forwarded-For")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(forwardedIP)[1]
+	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return
 	}
-	uploadName := header.Filename
-	var data string
-	if uploadName != "" {
-		data = uploadName
-	}
-	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	w.Header().Add("Set-Cookie", sessionCookie.String())
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerUnlockBookings(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /bookings/unlock", UnlockBookingsHandler{})
 }

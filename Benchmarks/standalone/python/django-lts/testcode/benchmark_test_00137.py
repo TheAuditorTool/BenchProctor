@@ -1,14 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-import os
-import hashlib
+import urllib.parse
 
 
-def BenchmarkTest00137(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    data = f'{header_value!s}'
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+def lock_lots(request):
+    multipart_value = request.POST.get('multipart_field', '')
+    data = str(multipart_value)[:1048576]
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JsonResponse({'status': 'ok'})
+    resp.headers['Set-Cookie'] = '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
+    return resp

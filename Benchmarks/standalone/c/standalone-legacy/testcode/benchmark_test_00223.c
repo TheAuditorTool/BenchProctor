@@ -7,7 +7,11 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00223(int argc, char **argv)
+static int c_parse_port(const char *_s, int *_out) { char *_end = NULL; long _v = strtol(_s, &_end, 10); if (_end == _s || *_end != '\0' || _v <= 0 || _v > 65535) return -1; *_out = (int)_v; return 0; }
+struct c_ctx { const char *captured; };
+static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
+
+void approve_purchases(int argc, char **argv)
 {
     (void)argc; (void)argv;
     char user_input_buf[256];
@@ -17,11 +21,12 @@ void benchmark_test_00223(int argc, char **argv)
         if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
         fclose(_src_fp);
     }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    const long _unit_cents = 1999;
-    long _qty = strtol(data, NULL, 10);
-    if (_qty < 0 || _qty > 100000) return;
-    long _total = _qty * _unit_cents;
-    printf("total=%ld\n", _total);
+    struct c_ctx _clx = { user_input };
+    const char *data = c_capture(&_clx);
+    int _port;
+    memset(&_port, 0, sizeof(_port));
+    if (c_parse_port(data, &_port) != 0) puts("using the configured port");
+    printf("port %d\n", _port);
 }

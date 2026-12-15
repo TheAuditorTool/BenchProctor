@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "socket"
+require "active_model"
 
-class BenchmarkTest00317 < Sinatra::Base
+class NotifyCarriers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,17 +13,22 @@ class BenchmarkTest00317 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00317" do
+  post Mustermann.new("/carriers/notify") do
     user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    TCPSocket.new(URI.parse(data.to_s).host, 80).close
-    content_type :json
-    JSON.generate({ status: "ok" })
+    ActiveModel::Type::String.new.cast(user_input)
+    options = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = options["value"]
+    target = data.to_s
+    unless target.start_with?("/") && !target.start_with?("//") && !target.include?("\\") && !target.match?(/[\x00-\x20]/)
+      halt 400, JSON.generate({ error: "invalid redirect" })
+      return
+    end
+    processed = target
+    headers["Refresh"] = "0; url=" + processed.to_s
+    halt 200
   end
 end

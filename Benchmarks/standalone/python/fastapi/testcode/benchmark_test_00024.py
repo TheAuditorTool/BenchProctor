@@ -1,32 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import requests
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import io
+from fastapi.responses import StreamingResponse
 
 
-app = FastAPI()
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00024")
-async def BenchmarkTest00024(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    kind = 'json' if str(xml_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(xml_value).strip()
-        case _:
-            data = str(xml_value)
-    requests.get(str(data), allow_redirects=False)
-    return {"updated": True}
+@router.api_route("/bids/close/{id:path}", methods=["POST"])
+async def close_bids(request: Request, id: str):
+    path_value = id
+    reader = make_reader(path_value)
+    data = reader()
+    stream = io.FileIO('/var/app/data/' + str(data))
+    return StreamingResponse(stream, media_type='application/octet-stream')

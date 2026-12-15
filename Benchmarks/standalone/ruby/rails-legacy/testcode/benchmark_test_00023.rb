@@ -2,19 +2,25 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "cgi"
 
-class BenchmarkTest00023Controller < ApplicationController
+class SuspendBranchesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00023
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    data = JSON.parse(user_input)["value"] rescue ""
-    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + data + "']")
+  def suspend_branches
+    user_input = request.headers["X-Forwarded-For"].to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    cookie_value = CGI.escape(data.to_s)
+    response.set_header("Set-Cookie", "session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict")
     render json: { status: "ok" }
   end
 end

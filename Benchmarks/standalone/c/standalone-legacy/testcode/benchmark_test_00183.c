@@ -6,19 +6,19 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sqlite3.h>
 
-void benchmark_test_00183(int argc, char **argv)
+void suspend_vehicles(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    sqlite3 *_db = NULL;
-    sqlite3_open("/var/app/app.db", &_db);
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "SELECT name, email FROM users WHERE name = '%s'", user_input);
-    char **_rows = NULL;
-    int _nrow = 0, _ncol = 0;
-    sqlite3_get_table(_db, _sql, &_rows, &_nrow, &_ncol, NULL);
-    for (int _r = 1; _r <= _nrow; ++_r) printf("%s\n", _rows[_r * _ncol + 1]);
-    sqlite3_free_table(_rows);
-    sqlite3_close(_db);
+    (void)argc; (void)argv;
+    const char *user_input = getenv("HTTP_ORIGIN");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    char _resolved[1024];
+    char _joined[1024];
+    snprintf(_joined, sizeof(_joined), "/var/app/data/%s", data);
+    if (realpath(_joined, _resolved) == NULL) return;
+    if (strncmp(_resolved, "/var/app/data/", 14) != 0) return;
+    const char *arg = _resolved;
+    rename("/var/app/staging/upload.part", arg);
 }

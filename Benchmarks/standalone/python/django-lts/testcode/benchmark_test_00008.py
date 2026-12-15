@@ -1,10 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
-from django.template import Template, Context
+from django.http import JsonResponse
+from pydantic import create_model
+from app_runtime import db
 
 
-def BenchmarkTest00008(request):
-    raw_body = request.body.decode('utf-8')
-    data = '{}'.format(raw_body)
-    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
-    return HttpResponse(page)
+def detail_visits(request):
+    forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
+    if forwarded_host:
+        data = forwarded_host
+    else:
+        data = ''
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return JsonResponse({'record': dict(record) if record else None}, status=200)

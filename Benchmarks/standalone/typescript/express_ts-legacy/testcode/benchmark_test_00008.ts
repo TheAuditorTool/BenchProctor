@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as net from "net";
+import * as crypto from "crypto";
 
-export const BenchmarkTest00008 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body.multipart_field as string) || "";
-  const transform = (v: string): string => v.trim();
-  const data: string = transform(userInput);
-  net.connect(80, new URL(String(data)).hostname);
-  res.json({ accepted: true });
+export const approvePartners = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.params.id as string) || "";
+  const label = String(userInput).slice(0, 8);
+  const code = crypto.randomInt(100000, 1000000);
+  res.json({ code, label }); return;
 }

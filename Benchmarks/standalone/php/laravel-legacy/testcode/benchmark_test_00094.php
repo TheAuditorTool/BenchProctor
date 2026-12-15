@@ -3,21 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00094Controller
+class ReconcilePatientsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        $_prefix = strtolower(substr($userInput, 0, 1));
-        $data = '';
-        switch ($_prefix) {
-            case 'h': $data = strtolower($userInput); break;
-            case 'f': $data = strtoupper($userInput); break;
-            default: $data = trim($userInput); break;
-        }
-        $upload = $request->file((string)$data);
-        $value = $upload->getClientOriginalName();
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Custom-Header', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $fields = ['value' => $userInput];
+        $data = $fields['value'] ?? '';
+        $_coerced = (float)$data;
+        $processed = $_coerced;
+        $result = eval('return ' . (string)$processed . ';');
+        return response()->json(['result' => $result], 200);
     }
 }

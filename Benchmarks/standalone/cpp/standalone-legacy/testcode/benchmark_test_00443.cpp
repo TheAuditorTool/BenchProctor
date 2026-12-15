@@ -2,15 +2,17 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
+#include <spawn.h>
+#include <sys/wait.h>
 
-void benchmark_test_00443(int, char **)
+void detail_guests(int, char **)
 {
-    const char *user_input_env = std::getenv("PATH_INFO");
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    for (char &_c : data) if (_c == '\n') _c = ' ';
-    const char *_sep = std::strstr(data.c_str(), "://");
-    std::putchar(_sep[3]);
-    std::putchar('\n');
+    std::string data = !user_input.empty() ? user_input : std::string();
+    std::string _cmd = std::string("id -nG -- ") + data;
+    const char *_sp_argv[] = { "sh", "-c", _cmd.c_str(), nullptr };
+    char *const _sp_env[] = { nullptr };
+    pid_t _pid;
+    if (posix_spawn(&_pid, "/bin/sh", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
 }

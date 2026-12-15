@@ -4,14 +4,21 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00194Controller
+class RateInspectionsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $sessionCookie = cookie('session', (string)$data, 0, '/', null, true, true, false, 'strict');
-        return response()->json(['ok' => 1])->withCookie($sessionCookie);
+        $userInput = $request->getContent();
+        $kind = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($kind) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $requested = '/var/app/data/' . (string)$data;
+        if (!is_file($requested) || !is_readable($requested)) { return response()->json(['error' => 'not found'], 404); }
+        $handle = fopen($requested, 'rb');
+        $content = (string) stream_get_contents($handle, 65536);
+        fclose($handle);
+        return response()->json(['content' => $content], 200);
     }
 }

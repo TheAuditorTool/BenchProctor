@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const BenchmarkTest00014 = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const allowedFiles = new Set(["config.json", "index.html", "readme.md"]);
-  if (!allowedFiles.has(data)) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  const checkedPath = "/var/app/data/" + data;
-  fs.writeFileSync(checkedPath, "data");
-  ctx.body = { ack: true };
+const reschedulePledges = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const chunks = [];
+  chunks.push(String(userInput));
+  const data = chunks.join("");
+  const destinations = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const processed = destinations.get(String(data));
+  if (processed === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  ctx.respond = false;
+  return ctx.res.writeHead(303, { Location: String(processed) }).end();
 }
 
-module.exports = { BenchmarkTest00014 };
+const router = new Router();
+router.post("/reschedule", reschedulePledges);
+module.exports = router;

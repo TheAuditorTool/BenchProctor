@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeUtil = require("util");
 
-async function BenchmarkTest00276(req, res) {
+async function settleDispatches(req, res) {
   const userInput = req.body?.multipart_field || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const { stringifySetCookie } = require("cookie");
-  res.append(
-    "Set-Cookie",
-    stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-  );
-  res.json({ done: true });
+  const data = nodeUtil.format("%s", userInput);
+  res.writeHead(200, { "Set-Cookie": "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
 }
 
-module.exports = { BenchmarkTest00276 };
+module.exports = { settleDispatches };

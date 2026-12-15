@@ -1,29 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
+from flask import request, jsonify
 import re
-from flask import Flask, request, jsonify
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00219", methods=["POST"])
-def BenchmarkTest00219():
-    ua_value = request.headers.get('User-Agent', '')
-    data = ua_value if ua_value else 'default'
-    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    os.system('echo ' + str(processed))
+def create_segments():
+    host_value = request.headers.get('Host', '')
+    host_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': host_value})['value']
+    data = re.fullmatch(r'(.*)', str(host_value), re.DOTALL).group(1)
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
     return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/segments/create", view_func=create_segments, methods=["POST"])

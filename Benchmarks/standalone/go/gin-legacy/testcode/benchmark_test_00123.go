@@ -2,39 +2,30 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/rc4"
-	"crypto/sha256"
-	"encoding/json"
 	"fmt"
+	"math/rand"
 	"net/http"
-	"os"
-	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00123(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func MergeLots(c *gin.Context) {
+	forwardedHost := c.GetHeader("X-Forwarded-Host")
+	_ = (&yaml.Node{}).Encode(forwardedHost)
+	var data string
+	if len(forwardedHost) > 0 {
+		data = forwardedHost
+	} else {
+		data = "default"
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	trimField := func(v string) string { return strings.TrimSpace(v) }
-	data := trimField(graphqlVar)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	messageKey := hmac.New(sha256.New, keyHash[:])
-	messageKey.Write(salt)
-	streamCipher, err := rc4.NewCipher(messageKey.Sum(nil)[:16])
-	if err != nil {
+	otpRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
+	otpValue := otpRNG.Int31n(1000000)
+	otpCode := fmt.Sprintf("%06d", otpValue)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	cipherOut := make([]byte, len(data))
-	streamCipher.XORKeyStream(cipherOut, []byte(data))
-	cipherOut = append(salt, cipherOut...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
+	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
 }

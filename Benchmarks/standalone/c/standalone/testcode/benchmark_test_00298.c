@@ -6,8 +6,9 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <syslog.h>
 
-void benchmark_test_00298(int argc, char **argv)
+void track_budgets(int argc, char **argv)
 {
     (void)argc; (void)argv;
     char user_input_buf[256];
@@ -21,8 +22,10 @@ void benchmark_test_00298(int argc, char **argv)
         user_input_buf[_got] = '\0';
     }
     const char *user_input = user_input_buf;
-    char _cmd[512];
-    snprintf(_cmd, sizeof(_cmd), "grep -- %s /var/log/app.log", user_input);
-    FILE *_p = popen(_cmd, "r");
-    if (_p) pclose(_p);
+    char data[512] = "";
+    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
+    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
+    openlog("app", LOG_PID, LOG_USER);
+    syslog(LOG_NOTICE, data);
+    closelog();
 }

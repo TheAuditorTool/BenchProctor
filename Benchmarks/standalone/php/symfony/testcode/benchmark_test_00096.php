@@ -3,18 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00096', methods: ['POST'])]
-class BenchmarkTest00096Controller
+#[Route(name: 'dispatches_', path: '/dispatches')]
+class SplitDispatchesController
 {
-    public function __invoke(Request $request)
+    #[Route('/split', methods: ['POST'])]
+    public function splitDispatches(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        $data = sprintf('%s', $userInput);
-        $stream = function () use ($data) {
-            echo '<div class="comment">' . htmlspecialchars((string)$data, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</div>';
-        };
-        return new \Symfony\Component\HttpFoundation\StreamedResponse($stream, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $userInput . "']");
+        return new JsonResponse(['matches' => $nodes === false ? 0 : $nodes->length], 200);
     }
 }

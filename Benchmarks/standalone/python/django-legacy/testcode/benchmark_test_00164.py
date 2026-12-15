@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
-from django.template import Template, Context
+from django.http import JsonResponse
+import httpx
+import json
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00164(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    parts = str(forwarded_ip).split(',')
-    data = ' '.join(parts)
-    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
-    return HttpResponse(page)
+def update_carriers(request):
+    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    nested_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': nested_value})['value']
+    with httpx.Client(verify=True, timeout=10) as client:
+        client.get('https://api.pycdn.io/data', params={'q': str(nested_value)})
+    return JsonResponse({"saved": True})

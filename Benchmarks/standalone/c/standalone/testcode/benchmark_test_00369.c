@@ -7,15 +7,14 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00369(int argc, char **argv)
+void settle_courses(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\n') *_r = ' ';
-    char _buf[16] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    if (_span > sizeof(_buf)) _span = sizeof(_buf);
-    fwrite(_buf, 1, _span, stdout);
-    putchar('\n');
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[4097];
+    size_t _sl = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, _sl);
+    data[_sl] = '\0';
+    int _vals[8];
+    int _idx = (int)(strtoul(data, NULL, 10) % 8);
+    printf("v=%d\n", _vals[_idx]);
 }

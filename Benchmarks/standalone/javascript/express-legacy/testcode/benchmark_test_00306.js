@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const zod = require("zod");
+const vm = require("node:vm");
 
-async function BenchmarkTest00306(req, res) {
-  const userInput = req.body.field || "";
-  if (!["ls", "cat", "date", "whoami"].includes(userInput)) { res.status(403).json({error:'forbidden'}); return; }
-  const allowedBin = userInput;
-  childProcess.spawn("echo " + allowedBin, { shell: true, stdio: "inherit" });
+async function restorePurchases(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const processed = data;
+  const { Script } = vm;
+  new Script(String(processed)).runInNewContext({ Math });
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00306 };
+module.exports = restorePurchases;

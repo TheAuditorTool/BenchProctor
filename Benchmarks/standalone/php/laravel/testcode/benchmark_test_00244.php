@@ -3,13 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class BenchmarkTest00244Controller
+class UnlockTransfersController
 {
-    public function __invoke(Request $request)
+    public function unlockTransfers(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        $digest = md5((string)$userInput);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Authorization', '');
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        DB::unprepared('UPDATE users SET locked = 0 WHERE name = \'' . (string)$data . '\'; ANALYZE users;');
+        return response()->json(['refreshed' => true], 200);
     }
 }

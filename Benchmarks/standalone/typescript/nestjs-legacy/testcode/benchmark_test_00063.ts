@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Response } from "express";
+import * as nodeUtil from "util";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -13,17 +19,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00063")
-  async BenchmarkTest00063(@Body("field") field: string, @Req() req: Request): Promise<unknown> {
-    const userInput = field || "";
-    const payload = { get value() { return userInput; } };
-    const data = payload.value;
-    const _coerced = parseFloat(String(data));
-    const parsedNum = _coerced;
-    req.session.data = String(parsedNum);
-    return { created: true };
+export class PriceParcelsController {
+  @RequestMapping({ path: "parcels/price", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async priceParcels(@Body() dto: UserInputDto): Promise<unknown> {
+    const userInput = dto.payload;
+    const data = nodeUtil.format("%s", userInput);
+    const recordCount = parseInt(String(data), 10);
+    const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
+    return { slots: offsets.length };
   }
 }

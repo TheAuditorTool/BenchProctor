@@ -1,15 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn benchmark_test_00269(headers: HeaderMap) -> impl IntoResponse {
-    let host_value = headers.get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let _prefix: String = host_value.chars().next().map(|c| c.to_lowercase().to_string()).unwrap_or_default();
-    let data = match _prefix.as_str() {
-        "h" => host_value.to_lowercase(),
-        "f" => host_value.to_uppercase(),
-        _ => host_value.trim().to_string(),
-    };
-    return (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, format!("session={}; HttpOnly; SameSite=Strict", urlencoding::encode(&data)))]), Json(serde_json::json!({"count": 0}))).into_response();
+pub async fn resume_listings(headers: HeaderMap) -> impl IntoResponse {
+    let header_value = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &header_value });
+    let data = header_value.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+    let _bounded = data.parse::<i64>().unwrap_or(0).clamp(0, 2147483647);
+    let processed = _bounded.to_string();
+    let Ok(quantity) = processed.parse::<u32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    if quantity > 30_000 { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let mut settlement_record = [0u8; 12];
+    settlement_record[..4].copy_from_slice(b"SETL");
+    settlement_record[4..8].copy_from_slice(&(quantity * 129_999).to_be_bytes());
+    settlement_record[8..].copy_from_slice(&quantity.to_be_bytes());
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &hex::encode(settlement_record));
+    Json(serde_json::json!({"count": 0})).into_response()
 }

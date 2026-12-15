@@ -1,16 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const zod = require("zod");
+const express = require("express");
 
-async function BenchmarkTest00028(req, res) {
-  const userInput = req.headers.host || "";
-  const [data] = String(userInput).split(',');
-  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.evaluate("//user[name='" + processed + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
+async function activateCoupons(req, res) {
+  const requestValue = req.body || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const text = String(userInput);
+  const collected = [];
+  let offset = 0;
+  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
+  const data = collected.join('');
+  const destinations = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const processed = destinations.get(String(data));
+  if (processed === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  const axios = require("axios");
+  await axios.head(String(processed), { timeout: 5000, maxRedirects: 0 });
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00028 };
+const router = express.Router();
+router.post("/activate", activateCoupons);
+module.exports = router;

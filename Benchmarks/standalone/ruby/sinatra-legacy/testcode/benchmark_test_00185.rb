@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "base64"
 
-class BenchmarkTest00185 < Sinatra::Base
+class CloseAgreements < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,16 +13,22 @@ class BenchmarkTest00185 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00185" do
-    user_input = request.body.read
-    data = user_input.split(/[ \t]+/).join(" ")
-    Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
+  post "/" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    { value: user_input } => { value: data }
+    enc_key = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "enc")
+    mac_key = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "mac")
+    cbc = OpenSSL::Cipher::AES256.new(:CBC)
+    cbc.encrypt
+    cbc.key = enc_key
+    iv = cbc.random_iv
+    body = iv + cbc.update(data.to_s) + cbc.final
+    ciphertext = body + OpenSSL::HMAC.digest("SHA256", mac_key, body)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
   end
 end

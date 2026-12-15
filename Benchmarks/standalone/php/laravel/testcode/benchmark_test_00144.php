@@ -4,14 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00144Controller
+class ListEstimatesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$userInput, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = $doc->getElementsByTagName('name')->item(0)?->textContent;
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Referer', '');
+        $data = ($userInput !== null) ? $userInput : '';
+        $processed = htmlspecialchars($data, ENT_QUOTES, 'UTF-8');
+        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $processed]);
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

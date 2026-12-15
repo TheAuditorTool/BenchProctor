@@ -1,25 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import defusedxml.ElementTree
+import sys
+from flask import request, jsonify
+import io
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00237", methods=["POST"])
-def BenchmarkTest00237():
-    raw_body = request.get_data(as_text=True)
-    data = '%s' % str(raw_body)
-    defusedxml.ElementTree.fromstring(str(data))
+def submit_appointments():
+    xml_value = request.get_data(as_text=True)
+    buffer = io.StringIO()
+    buffer.write(str(xml_value))
+    data = buffer.getvalue()
+    print('user action: ' + str(data), file=sys.stderr)
     return jsonify({"result": "success"})

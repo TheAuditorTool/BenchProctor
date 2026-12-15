@@ -7,10 +7,15 @@ import (
 	"strings"
 )
 
-func BenchmarkTest00249(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	capture := func() string { return strings.TrimSpace(fieldValue) }
-	data := capture()
+func PublishCoupons(w http.ResponseWriter, r *http.Request) {
+	refererValue := r.Header.Get("Referer")
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(toPlainSpace, refererValue)
 	cmd := exec.Command("echo", data)
 	output, err := cmd.CombinedOutput()
 	if err != nil {

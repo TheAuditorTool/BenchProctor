@@ -4,17 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00241', methods: ['POST'])]
-class BenchmarkTest00241Controller
+class UnlockLocationsController
 {
     public function __invoke(Request $request)
     {
         $userInput = $request->headers->get('Origin', '');
-        $data = vsprintf('%1$s', [$userInput]);
-        $digestBytes = sodium_crypto_generichash((string)$data);
-        $digest = sodium_bin2hex($digestBytes);
-        return new JsonResponse(["committed" => true]);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $payload->value();
+        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
+        parse_str((string) base64_decode(strtr($payloadPart, '-_', '+/')), $invite);
+        return new JsonResponse(['email' => $invite['email'] ?? null, 'team' => $invite['team'] ?? null], 200);
     }
 }

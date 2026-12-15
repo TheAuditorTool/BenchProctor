@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, StreamableFile } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
+import * as libxmljs from "libxmljs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,14 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("lessons")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00265")
-  async BenchmarkTest00265(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    const [data] = String(userInput).split(',');
-    const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-    return new StreamableFile(Buffer.from("<section>" + processed + "</section>"), { type: "text/html; charset=utf-8" });
+export class ReserveLessonsController {
+  @RequestMapping({ path: "reserve", method: RequestMethod.POST })
+  async reserveLessons(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = options.value;
+    const _coerced = parseFloat(String(data));
+    const parsedNum = _coerced;
+    const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+    const userMatches = usersXml.find("//user[name='" + parsedNum + "']");
+    return { found: userMatches.length > 0 };
   }
 }
+
+@Module({ controllers: [ReserveLessonsController] })
+export class ReserveLessonsModule {}

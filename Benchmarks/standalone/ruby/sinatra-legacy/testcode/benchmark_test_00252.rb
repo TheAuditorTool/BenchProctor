@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
-class BenchmarkTest00252 < Sinatra::Base
+class ActivatePrescriptions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,17 +13,17 @@ class BenchmarkTest00252 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00252" do
-    user_input = params[:q].to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    Rack::Utils.set_cookie_header!(response.headers, "session", { value: data, httponly: true, same_site: :strict })
+  post "/" do
+    user_input = request.env["HTTP_HOST"].to_s
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    payload_b64, _signature = data.to_s.split(".", 2)
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ email: invite["email"], team: invite["team"] })
   end
 end

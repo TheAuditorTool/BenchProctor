@@ -1,28 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import re
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import random
+from fastapi.responses import JSONResponse
+import hashlib
+from app_runtime import db
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def cancel_enrollments(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    parts = []
+    for token in str(raw_body).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    token = '%032x' % random.Random().getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00143")
-async def BenchmarkTest00143(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    data = multipart_value if multipart_value else 'default'
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    domain = match.group(1)
-    return JSONResponse({'domain': domain}, status_code=200)
+router.add_api_route("/enrollments/cancel", cancel_enrollments, methods=["POST"])

@@ -7,16 +7,18 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00234(int argc, char **argv)
+void rate_bids(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
     if (user_input == NULL) user_input = "";
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    const size_t _rec_size = 64;
-    long _count = strtol(data, NULL, 10);
-    if (_count <= 0 || _count > 65536) return;
-    size_t _bytes = (size_t)_count * _rec_size;
-    char *_recs = malloc(_bytes);
-    if (_recs) free(_recs);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    size_t _len = strlen(data);
+    while (_len > 0 && (data[_len - 1] == ' ' || data[_len - 1] == '\t')) data[--_len] = '\0';
+    char _buf[16] = "fixedcontent12";
+    char _out[256];
+    size_t _span = (size_t)strtoul(data, NULL, 10);
+    snprintf(_out, sizeof(_out), "%.*s", (int)_span, _buf);
+    printf("%s\n", _out);
 }

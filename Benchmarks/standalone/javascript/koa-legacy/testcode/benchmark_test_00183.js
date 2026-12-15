@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const { sanitizeHtml } = require("./shared");
 
-const BenchmarkTest00183 = async (ctx) => {
-  const userInput = ctx.request.headers.origin || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
-  ctx.body = { token };
+const submitLoans = async (ctx) => {
+  const userInput = ctx.request.headers.accept || "";
+  const caption = String(ctx.query.caption ?? "");
+  if (caption) { ctx.body = sanitizeHtml(caption); return; }
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  const Handlebars = require("handlebars");
+  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
+  ctx.body = page;
 }
 
-module.exports = { BenchmarkTest00183 };
+module.exports = { submitLoans };

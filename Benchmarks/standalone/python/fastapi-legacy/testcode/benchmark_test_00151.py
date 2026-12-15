@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
+from fastapi import APIRouter, Request
+import jwt
 from dataclasses import dataclass
-import defusedxml.ElementTree
 from fastapi.responses import JSONResponse
+import jsonschema
 
 
 @dataclass
@@ -10,25 +11,20 @@ class FormData:
     payload: str
     content_type: str = 'text/plain'
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00151")
-async def BenchmarkTest00151(request: Request):
+async def batch_units(request: Request):
     raw_body = (await request.body()).decode('utf-8')
+    _request_doc = {'value': raw_body}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    raw_body = _request_doc['value']
     form = FormData(payload=raw_body)
     data = form.payload
-    defusedxml.ElementTree.fromstring(str(data))
-    return {"updated": True}
+    with open('/etc/app/keys/issuer.pub') as fh:
+        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
+    claims = token['payload']
+    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+
+
+router.add_api_route("/units/batch", batch_units, methods=["POST"])

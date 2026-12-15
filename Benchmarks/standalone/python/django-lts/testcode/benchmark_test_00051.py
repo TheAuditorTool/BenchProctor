@@ -1,18 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
-import jsonschema
+import subprocess
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00051(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    data = origin_value if origin_value else 'default'
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%~\\-]+$"})
-    except jsonschema.ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-    find_user(tree)
+def settle_credits(request):
+    accept_value = request.META.get('HTTP_ACCEPT', '')
+    accept_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': accept_value})['value']
+    data = ' '.join(str(accept_value).split())
+    subprocess.run('echo ' + str(data), shell=True)
     return JsonResponse({"saved": True})

@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const https = require("https");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const BenchmarkTest00229 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  fs.unlinkSync("/var/app/data/" + data);
+const reviewRosters = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const fields = new Map([["value", String(userInput)]]);
+  const data = fields.get("value") ?? "";
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00229 };
+const router = new Router();
+router.post("/rosters/review", reviewRosters);
+module.exports = router;

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as nodeUtil from "util";
+import * as nodeSerialize from "node-serialize";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,13 +16,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00193")
-  async BenchmarkTest00193(@Query("id") id: string): Promise<unknown> {
-    const userInput = id || "";
-    const token = crypto.randomUUID() + "-" + String(userInput).slice(0, 8);
-    return { token };
+export class ScheduleAssetsController {
+  @RequestMapping({ path: "assets/schedule", method: RequestMethod.POST })
+  async scheduleAssets(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = nodeUtil.format("%s", userInput);
+    nodeSerialize.unserialize(data);
+    return { created: true };
   }
 }

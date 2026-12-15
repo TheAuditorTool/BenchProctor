@@ -1,29 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-from app_runtime import db
+from fastapi import APIRouter, Request
+from fastapi.responses import Response
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00265")
-async def BenchmarkTest00265(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(forwarded_ip),))
-    if result is None:
-        return JSONResponse({'error': 'not found'}, status_code=404)
-    value = result['name']
-    return JSONResponse({'name': str(value)}, status_code=200)
+@router.api_route("/branches/merge", methods=["POST"])
+async def merge_branches(request: Request):
+    referer_value = request.headers.get('referer', '')
+    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
+    def normalize(value):
+        return value.strip()
+    data = normalize(referer_value)
+    return Response(headers={'Refresh': '0; url=' + str(data)})

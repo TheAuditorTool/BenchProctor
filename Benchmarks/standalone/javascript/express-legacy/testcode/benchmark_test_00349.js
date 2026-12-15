@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function BenchmarkTest00349(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const { quota } = planQuotas.get(String(data));
-  res.json({ quota }); return;
+async function prioritizeCategories(req, res) {
+  const userInput = req.body.field || "";
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(data);
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00349 };
+module.exports = { prioritizeCategories };

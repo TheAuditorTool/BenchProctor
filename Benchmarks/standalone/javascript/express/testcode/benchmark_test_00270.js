@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
+const jsYaml = require("js-yaml");
 
-async function BenchmarkTest00270(req, res) {
-  const userInput = req.headers.referer || "";
-  const capture = (v) => () => String(v).trim();
-  const readInput = capture(userInput);
-  const data = readInput();
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  appDb.prepare("SELECT id, name FROM users ORDER BY " + processed).all();
-  res.json({ done: true });
+async function summarizePartners(req, res) {
+  const userInput = req.headers.accept || "";
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.JSON_SCHEMA });
+  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
 }
 
-module.exports = { BenchmarkTest00270 };
+module.exports = { summarizePartners };

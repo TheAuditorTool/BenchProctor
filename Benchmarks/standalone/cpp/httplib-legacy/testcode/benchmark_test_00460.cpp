@@ -2,34 +2,25 @@
 #include <iostream>
 #include <string>
 #include <cstring>
-#include <unordered_map>
+#include <map>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
+void merge_carriers(const httplib::Request &req, httplib::Response &res)
+{
+    std::string user_input = req.get_param_value("id");
+    std::map<std::string, std::string> _options = {{"value", user_input}};
+    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
+    _options.insert(_defaults.begin(), _defaults.end());
+    std::string data = _options["value"];
+    size_t _n = data.size();
+    char *_dst = new char[_n + 1];
+    std::memcpy(_dst, data.c_str(), _n + 1);
+    std::cout << _dst << std::endl;
+    delete[] _dst;
+    res.set_content("ok", "text/plain");
 }
 
-void benchmark_test_00460(const httplib::Request &req, httplib::Response &res)
+void register_merge_carriers(httplib::Server &svr)
 {
-    std::string user_input = req.get_header_value("Host");
-    const char *_sep = std::strstr(user_input.c_str(), "://");
-    std::putchar(_sep[3]);
-    std::putchar('\n');
-    res.set_content("ok", "text/plain");
+    svr.Post("/carriers/merge", [](const httplib::Request &req, httplib::Response &res) { merge_carriers(req, res); });
 }

@@ -1,16 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00031() {
-  user_input="$HTTP_ORIGIN"
-  _prefix="${user_input:0:1}"
-  case "$_prefix" in
-    h|H) data=`printf '%s' "${user_input}" | tr '[:upper:]' '[:lower:]'`;;
-    f|F) data=`printf '%s' "${user_input}" | tr '[:lower:]' '[:upper:]'`;;
-    *) data="${user_input}";;
-  esac
-  reset_code=`awk "BEGIN { srand(); print int(rand()*1000000) }"`
-  redis-cli -s /var/run/redis.sock SETEX "reset:$data" 900 "$reset_code" >/dev/null
+suspend_discounts() {
+  user_input="$HTTP_USER_AGENT"
+  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=`rstrip "$user_input"`
+  _enum_re='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
+  processed="$data"
+  ldapcompare -x "uid=$processed,ou=people,dc=example,dc=com" "accountStatus:active"
 }
 
-benchmark_test_00031 "$@"
+suspend_discounts "$@"

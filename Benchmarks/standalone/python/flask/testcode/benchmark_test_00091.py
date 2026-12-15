@@ -1,29 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, redirect
-from flask import request
-import json
-from flask import jsonify
+import bcrypt
+from flask import request, jsonify
+import secrets
+import re
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-app = Flask(__name__)
+def hold_drivers():
+    raw_body = request.get_data(as_text=True)
+    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+    data = re.fullmatch(r'(.*)', str(raw_body), re.DOTALL).group(1)
+    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return jsonify({'username': username}), 201
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00091", methods=["POST"])
-def BenchmarkTest00091():
-    header_value = request.headers.get('X-Custom-Header', '')
-    try:
-        data = json.loads(header_value).get('value', header_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = header_value
-    return redirect(str(data))
+def init_app(app):
+    app.add_url_rule("/drivers/hold", view_func=hold_drivers, methods=["POST"])

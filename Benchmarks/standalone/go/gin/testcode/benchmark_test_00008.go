@@ -2,22 +2,32 @@
 package testcode
 
 import (
-	"encoding/json"
-	"strconv"
+	"fmt"
+	"io"
+	"net/http"
+	"os/exec"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00008(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func UpdateCustomers(c *gin.Context) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(graphqlVar)
-	requested, _ := strconv.Atoi(data)
-	wrapped := int32(requested + 1)
-	c.Header("X-Wrapped", strconv.Itoa(int(wrapped)))
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", rawBody)
+	data := relayBuilder.String()
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Data(200, "text/plain", output)
 }

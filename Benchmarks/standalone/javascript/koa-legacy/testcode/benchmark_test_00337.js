@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
 
-const BenchmarkTest00337 = async (ctx) => {
-  const userInput = (ctx.request.files && ctx.request.files.file && ctx.request.files.file.name) || "";
-  const processed = ["true", "1", "yes", "on"].includes(String(userInput).toLowerCase()) ? "true" : "false";
-  new Function("return (" + String(processed) + ");")();
+const pauseTimesheets = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const destinations = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const processed = destinations.get(String(data));
+  if (processed === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  await fetch(String(processed), { redirect: "manual" });
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00337 };
+module.exports = { pauseTimesheets };

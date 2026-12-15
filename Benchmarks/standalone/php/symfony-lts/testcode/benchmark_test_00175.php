@@ -6,15 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00175', methods: ['POST'])]
-class BenchmarkTest00175Controller
+class BatchShiftsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/shifts/batch', name: 'shifts_batch', methods: ['POST'])]
+    public function batchShifts(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        json_decode($data, true);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Accept', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = str_replace("\0", '', $userInput);
+        $hasher = new \phpseclib4\Crypt\Hash('sha3-256');
+        $digest = bin2hex($hasher->hash((string)$data));
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

@@ -2,20 +2,23 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00048(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
+func ConfirmSuppliers(w http.ResponseWriter, r *http.Request) {
+	userID := r.URL.Query().Get("id")
+	_, _ = bson.Marshal(bson.M{"value": userID})
+	var fields []string
+	for _, field := range strings.Split(userID, ",") {
+		if field != "" {
+			fields = append(fields, field)
+		}
 	}
-	cookieValue := cookieObj.Value
-	segments := strings.Split(cookieValue, ",")
-	data := strings.Join(segments, " ")
-	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	w.Header().Add("Set-Cookie", sessionCookie.String())
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	data := strings.Join(fields, ",")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, "<p>Results for %s</p>", data)
 }

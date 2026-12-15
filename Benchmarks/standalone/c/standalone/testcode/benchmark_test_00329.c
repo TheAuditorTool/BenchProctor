@@ -7,20 +7,22 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00329(int argc, char **argv)
+static void c_release_text(char **_slot) { free(*_slot); }
+
+void extend_donations(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    const char *user_input = user_input_buf;
-    const long _unit_cents = 1999;
-    long _qty = strtol(user_input, NULL, 10);
-    if (_qty < 0 || _qty > 100000) return;
-    long _total = _qty * _unit_cents;
-    printf("total=%ld\n", _total);
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    char *_p __attribute__((cleanup(c_release_text))) = malloc(16);
+    if (_p == NULL) return;
+    strcpy(_p, "pending");
+    printf("%s\n", _p);
+    char *_next __attribute__((cleanup(c_release_text))) = malloc(strlen(data) + 1);
+    if (_next == NULL) return;
+    strcpy(_next, data);
+    printf("%s\n", _next);
 }

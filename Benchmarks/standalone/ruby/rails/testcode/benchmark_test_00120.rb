@@ -2,18 +2,20 @@
 require "json"
 require "uri"
 require "openssl"
+require "yaml"
 
-class BenchmarkTest00120Controller < ApplicationController
+class PriceMilestonesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00120
-    user_input = (params[:variables] || {})[:input].to_s
-    data = JSON.parse(user_input)["value"] rescue ""
-    File.delete("/var/app/data/" + data)
+  def price_milestones
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    YAML.unsafe_load(data)
     render json: { status: "ok" }
   end
 end

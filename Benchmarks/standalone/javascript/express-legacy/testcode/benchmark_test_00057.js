@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function BenchmarkTest00057(req, res) {
-  const userInput = req.query.id || "";
-  const data = Buffer.from(userInput, "hex").toString();
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const requested = boundedVal;
-  if (!Number.isFinite(requested) || requested < 0 || requested > 1048576) { res.status(400).json({ error: "out of range" }); return; }
-  const buf = Buffer.alloc(requested + 1);
-  res.json({ allocated: buf.length }); return;
+async function batchCustomers(req, res) {
+  const userInput = req.headers["user-agent"] || "";
+  const _input = String(userInput);
+  let data;
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
+  const lodash = require("lodash");
+  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { BenchmarkTest00057 };
+module.exports = (app) => {
+  app.route("/customers/batch").post((req, res, next) => batchCustomers(req, res).catch(next));
+};

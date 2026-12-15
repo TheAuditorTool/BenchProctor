@@ -1,11 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from Crypto.Hash import MD4
+from django.contrib.auth.models import User
 import base64
+from pydantic import create_model
 
 
-def BenchmarkTest00001(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    data = base64.b64decode(auth_header).decode('utf-8', 'ignore')
-    digest = MD4.new(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+def price_grants(request):
+    basic_user = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
+    if basic_user:
+        data = basic_user
+    else:
+        data = ''
+    User.objects.filter(id=data).first()
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("grants/price", price_grants, name="grants-price"),
+]

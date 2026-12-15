@@ -2,28 +2,29 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"fmt"
-	"math/big"
 	"net/http"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00293(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
+func ScheduleVouchers(c *gin.Context) {
+	acceptValue := c.GetHeader("Accept")
 	var data string
-	if len(originValue) > 0 {
-		data = originValue
-	} else {
-		data = "default"
+	switch trimmed := strings.TrimSpace(acceptValue); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
+	default:
+		data = trimmed
 	}
-	otpValue, err := rand.Int(rand.Reader, big.NewInt(1000000))
+	reportFile, err := os.Open("/var/app/data/" + data)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusNotFound, "not found")
 		return
 	}
-	otpCode := fmt.Sprintf("%06d", otpValue.Int64())
-	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", data, otpCode)
-	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
+	defer reportFile.Close()
+	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
 }

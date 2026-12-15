@@ -3,32 +3,27 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "net/ldap"
 
-class BenchmarkTest00022Controller < ApplicationController
+class ScheduleCartsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00022
-    user_input = request.body.read
-    data = "#{user_input}"
-    validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9 _.#%\-]+\z/ }
-    end.new
-    validator.value = data.to_s
-    unless validator.valid?
-      render json: { error: "invalid" }, status: 400
+  def schedule_carts
+    user_input = (params[:item] || {})[:value].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = format("%<value>s", value: user_input)
+    owned_records = Array(session[:owned_records])
+    position = data.to_s.strip
+    unless position.match?(/\A\d+\z/) && position.to_i < owned_records.length
+      render json: { error: "forbidden" }, status: 403
       return
     end
-    processed = data
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + processed.to_s + ")")
-    render json: { status: "ok" }
+    owned_record = owned_records[position.to_i].to_s
+    archived = ActiveRecord::Base.connection.exec_update(ActiveRecord::Base.sanitize_sql_array(["UPDATE documents SET owner = ? WHERE id = ?", "archive", owned_record.to_i]))
+    render json: { archived: archived }
   end
 end

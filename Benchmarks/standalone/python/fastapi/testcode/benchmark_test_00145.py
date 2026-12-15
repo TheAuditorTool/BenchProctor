@@ -1,33 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import yaml
-from pydantic import BaseModel
+from fastapi import Request
+import numpy as np
+from fastapi import Form
 from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00145")
-async def BenchmarkTest00145(request: Request, req: UserInput):
-    json_value = req.payload
-    def normalize(value):
-        return value.strip()
-    data = normalize(json_value)
-    yaml.load(data, Loader=yaml.UnsafeLoader)
-    return {"updated": True}
+async def prioritize_ratings(request: Request, field: str = Form('')):
+    field_value = field
+    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+    def values(item):
+        yield item
+    data = next(values(field_value))
+    items = str(data).split(',')
+    count = np.int16(0)
+    try:
+        with np.errstate(over='raise'):
+            for _item in items:
+                count = count + np.int16(1)
+    except (FloatingPointError, OverflowError):
+        return JSONResponse({'error': 'too many items'}, status_code=400)
+    return JSONResponse({'count': int(count)}, status_code=200)

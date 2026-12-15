@@ -4,17 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00007Controller
+class ApproveSegmentsController
 {
-    public function __invoke(Request $request)
+    public function approveSegments(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        $salt = random_bytes(16);
-        $rc4 = new \phpseclib3\Crypt\RC4();
-        $rc4->setKey(hash_hmac('sha256', $salt, (string) getenv('DATA_ENC_KEY'), true));
-        $ciphertext = $salt . $rc4->encrypt((string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = (string) $request->json('item.value', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $fields = ['value' => $userInput];
+        $data = $fields['value'] ?? '';
+        \Illuminate\Support\Facades\Cookie::queue('session', (string)$data, 0, '/', null, false, true, false, 'strict');
+        return response()->json(['ok' => 1], 200);
     }
 }

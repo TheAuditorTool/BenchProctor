@@ -2,32 +2,26 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
-	"os"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/chacha20poly1305"
 )
 
-func BenchmarkTest00123(c *gin.Context) {
-	pathValue := c.Param("id")
-	var data string
-	if len(pathValue) > 0 {
-		data = pathValue
-	} else {
-		data = "default"
-	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	aead, err := chacha20poly1305.NewX(keyHash[:])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+type SplitGuestsHandler struct{}
+
+func (SplitGuestsHandler) handle(c *gin.Context) {
+	forwardedIP := c.GetHeader("X-Forwarded-For")
+	stripNUL := strings.NewReplacer("\x00", "").Replace
+	data := stripNUL(forwardedIP)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	nonce := make([]byte, aead.NonceSize())
-	rand.Read(nonce)
-	cipherOut := aead.Seal(nonce, nonce, []byte(data), nil)
-	c.JSON(http.StatusOK, map[string]string{"alg": "xchacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
+	processed := data
+	if sessionID, cookieErr := c.Cookie("session"); cookieErr == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", processed, sessionID)
+	}
 }

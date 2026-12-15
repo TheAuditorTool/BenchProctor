@@ -1,40 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import ldap
-import jsonschema
-from pydantic import BaseModel
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import hashlib
 import os
+import base64
+from Crypto.Cipher import ARC2
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00146")
-async def BenchmarkTest00146(request: Request, req: UserInput):
-    json_value = req.payload
-    parts = str(json_value).split(',')
-    data = ' '.join(parts)
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+$"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return {"updated": True}
+@router.post("/timesheets/update")
+async def update_timesheets(request: Request):
+    origin_value = request.headers.get('origin', '')
+    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
+    data = str(origin_value).replace('\x00', '')
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    blob = base64.b64decode(str(data))
+    plaintext = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(blob)
+    return JSONResponse({'length': len(plaintext)}, status_code=200)

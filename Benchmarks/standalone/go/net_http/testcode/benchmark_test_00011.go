@@ -6,26 +6,24 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strconv"
-	"strings"
+	"os"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00011(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+func RateVouchers(w http.ResponseWriter, r *http.Request) {
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	jsonValue := reqBody.Payload
-	data := fmt.Sprintf("%s", jsonValue)
-	_lower := strings.ToLower(data)
-	if !strings.HasPrefix(_lower, "t") && !strings.HasPrefix(_lower, "f") && _lower != "1" && _lower != "0" {
-		http.Error(w, "invalid boolean", http.StatusBadRequest)
-		return
-	}
-	parsedBool := strconv.FormatBool(strings.HasPrefix(_lower, "t") || _lower == "1")
-	redisClient.HSet(context.Background(), "session:"+ctxString(r, ctxKeyUser), map[string]any{"display_name": parsedBool, "locale": "en"})
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_, _ = bson.Marshal(bson.M{"value": graphqlVar})
+	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), graphqlVar)
+	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
+	fmt.Fprintln(os.Stderr, "user action: "+data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerRateVouchers(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /vouchers/rate", func(w http.ResponseWriter, r *http.Request) { RateVouchers(w, r) })
 }

@@ -1,30 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 import os
-from flask import Flask, make_response
-from flask import request, jsonify
-import urllib.parse
+from itsdangerous import URLSafeSerializer
+from urllib.parse import unquote
+from flask import jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
+def rank_subscriptions(path_param):
+    path_value = path_param
+    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
+    data = unquote(path_value)
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00086", methods=["POST"])
-def BenchmarkTest00086():
-    cookie_value = request.cookies.get('session_token', '')
-    data = '%s' % str(cookie_value)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+def init_app(app):
+    app.add_url_rule("/subscriptions/rank/<path:path_param>", view_func=rank_subscriptions, methods=["POST"])

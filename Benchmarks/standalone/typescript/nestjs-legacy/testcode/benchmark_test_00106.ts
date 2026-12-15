@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Module, Post, Query } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,15 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00106")
-  async BenchmarkTest00106(@Headers("origin") origin: string): Promise<unknown> {
-    const userInput = origin || "";
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const digest = await crypto.subtle.digest("SHA-256", Buffer.from(String(data)));
-    return { fingerprint: Buffer.from(digest).toString("hex") };
+export class PriceReservationsController {
+  @Post()
+  async priceReservations(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const [data] = String(userInput).split(',');
+    const requested = parseInt(data, 10);
+    const wrapped = (requested + 1) | 0;
+    const buf = Buffer.alloc(wrapped);
+    return { allocated: buf.length };
   }
 }
+
+@Module({ controllers: [PriceReservationsController] })
+export class PriceReservationsModule {}

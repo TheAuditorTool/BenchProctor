@@ -1,14 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const fs = require("fs");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const BenchmarkTest00294 = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  childProcess.spawn("echo " + processed, { shell: true, stdio: "inherit" });
-  ctx.body = { ack: true };
+const holdTours = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const _input = String(userInput);
+  let data;
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
+  const recordId = Number.parseInt(String(data), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  ctx.body = { size: attachment.length }; return;
 }
 
-module.exports = { BenchmarkTest00294 };
+const router = new Router();
+router.post("/tours/hold", holdTours);
+module.exports = router;

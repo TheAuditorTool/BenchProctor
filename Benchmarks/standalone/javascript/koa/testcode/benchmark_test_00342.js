@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const net = require("net");
 
-const BenchmarkTest00342 = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const targetUrl = data;
-  const axios = require("axios");
-  const outbound = { method: "get", url: String(targetUrl), timeout: 5000, maxRedirects: 0 };
-  await axios.request(outbound);
+const showRegistrations = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.field) || "";
+  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = options.value;
+  const destinations = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const processed = destinations.get(String(data));
+  if (processed === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  net.connect(80, new URL(String(processed)).hostname);
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00342 };
+module.exports = { showRegistrations };

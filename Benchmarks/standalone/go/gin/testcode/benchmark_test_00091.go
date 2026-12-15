@@ -2,16 +2,14 @@
 package testcode
 
 import (
-	"io"
 	"net/http"
-	"net/url"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00091(c *gin.Context) {
+func TransferTasks(c *gin.Context) {
 	var reqBody struct {
 		Payload string `json:"payload"`
 	}
@@ -20,27 +18,15 @@ func BenchmarkTest00091(c *gin.Context) {
 		return
 	}
 	jsonValue := reqBody.Payload
-	form := submissionForm{payload: jsonValue}
-	data := form.payload
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		c.String(http.StatusForbidden, "forbidden host")
+	_, _ = bson.Marshal(bson.M{"value": jsonValue})
+	data := jsonValue
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(ch rune) bool { return ch <= ' ' }) >= 0 {
+		c.String(http.StatusBadRequest, "invalid redirect")
 		return
 	}
-	targetUrl := data
-	upstreamReq, err := http.NewRequest(http.MethodGet, targetUrl, nil)
-	if err != nil {
-		c.String(http.StatusBadRequest, err.Error())
-		return
-	}
-	upstreamReq.Header.Set("Accept", "application/json")
-	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := upstreamClient.Do(upstreamReq)
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	processed := data
+	http.RedirectHandler(processed, http.StatusFound).ServeHTTP(c.Writer, c.Request)
 }

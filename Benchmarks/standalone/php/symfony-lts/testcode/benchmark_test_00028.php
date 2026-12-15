@@ -4,20 +4,14 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00028', methods: ['POST'])]
-class BenchmarkTest00028Controller
+class SummarizeCustomersController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $rng = new \Random\Randomizer(new \Random\Engine\Secure());
-        $token = bin2hex($rng->getBytes(16));
-        $conn->executeStatement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        $hasher = new \phpseclib4\Crypt\Hash('md5');
+        $digest = bin2hex($hasher->hash((string)$userInput));
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

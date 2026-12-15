@@ -2,21 +2,48 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
-	"math/rand/v2"
 	"net/http"
+	"os"
+	"strings"
 )
 
-func BenchmarkTest00240(w http.ResponseWriter, r *http.Request) {
+func SchedulePickups(w http.ResponseWriter, r *http.Request) {
 	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	xmlBody := string(rawBytes)
-	otpValue := rand.Int32N(1000000)
-	otpCode := fmt.Sprintf("%06d", otpValue)
-	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", xmlBody, otpCode)
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
+	rawBody := string(rawBytes)
+	var fields []string
+	for _, field := range strings.Split(rawBody, ",") {
+		if field != "" {
+			fields = append(fields, field)
+		}
+	}
+	data := strings.Join(fields, ",")
+	urandom, err := os.Open("/dev/urandom")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer urandom.Close()
+	resetBytes := make([]byte, 16)
+	if _, err := io.ReadFull(urandom, resetBytes); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	resetToken := hex.EncodeToString(resetBytes)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent"})
+}
+
+func registerSchedulePickups(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /pickups/schedule", func(w http.ResponseWriter, r *http.Request) { SchedulePickups(w, r) })
 }

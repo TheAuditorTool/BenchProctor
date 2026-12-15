@@ -7,56 +7,52 @@
     "sinatra-legacy"
   ],
   "language": "ruby",
-  "scorer": {
-    "file": "score_sarif.py",
-    "sha256": "1419ac1af7a9dd9551aba9a2cc2ae6fb093abc8727b6c13e8c1b79a52d90d937"
-  },
   "suites": {
     "rails": {
-      "categories": 17,
-      "csv_sha256": "e935ca16575f60ef3ffa49acdba7868b8f7079dd93ce29ce2cd73d2e2f984f80",
-      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "categories": 23,
+      "csv_sha256": "db52713c1e7ea0ad198d759060a24961d854bc3a44d114d69367d93226e6187e",
+      "expectedresults_csv": "expectedresults-2026.12.15.csv",
       "generation": "modern",
       "line": "Rails 8.1, Ruby 4.0",
-      "published_files": 340,
-      "safe": 170,
-      "total": 340,
-      "vulnerable": 170
+      "published_files": 782,
+      "safe": 391,
+      "total": 782,
+      "vulnerable": 391
     },
     "rails-legacy": {
-      "categories": 17,
-      "csv_sha256": "9ef88c39d0e6062b986454110c828205d876224ed2263f2abd2197c599a0e132",
-      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "categories": 23,
+      "csv_sha256": "d98e0c30a85f753d583ed85dbc6afba2a439fb0d335d9474968e2a554636b1f5",
+      "expectedresults_csv": "expectedresults-2026.12.15.csv",
       "generation": "legacy",
       "line": "Rails 7.1, Ruby 3.2",
-      "published_files": 340,
-      "safe": 170,
-      "total": 340,
-      "vulnerable": 170
+      "published_files": 828,
+      "safe": 414,
+      "total": 828,
+      "vulnerable": 414
     },
     "sinatra": {
-      "categories": 17,
-      "csv_sha256": "edaafe6c644865123e76f28102c14ef031d4f5a02e0b947148a2aba4a4bd7919",
-      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "categories": 23,
+      "csv_sha256": "7feb7e1f4853ecf3136237a5aa5402401fce19a1f64599f61ab105a675e63939",
+      "expectedresults_csv": "expectedresults-2026.12.15.csv",
       "generation": "modern",
       "line": "Sinatra 4, Rack 3",
-      "published_files": 340,
-      "safe": 170,
-      "total": 340,
-      "vulnerable": 170
+      "published_files": 782,
+      "safe": 391,
+      "total": 782,
+      "vulnerable": 391
     },
     "sinatra-legacy": {
-      "categories": 17,
-      "csv_sha256": "3457c748682156e4c6258d340dc8ee1b3d534e6b4a5d53e2d12cdcb75871a2fc",
-      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "categories": 23,
+      "csv_sha256": "14fee3f09810c0972376c6f11ae360cfd871abfd1104514477b03d43ca1e5ee2",
+      "expectedresults_csv": "expectedresults-2026.12.15.csv",
       "generation": "legacy",
       "line": "Sinatra 3, Rack 2",
-      "published_files": 340,
-      "safe": 170,
-      "total": 340,
-      "vulnerable": 170
+      "published_files": 828,
+      "safe": 414,
+      "total": 828,
+      "vulnerable": 414
     }
   },
   "tier": "curated",
-  "version": "2026.12.01"
+  "version": "2026.12.15"
 }

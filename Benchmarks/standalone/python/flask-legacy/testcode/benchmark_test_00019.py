@@ -1,35 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, current_app
-from flask import request, jsonify
-from pydantic import Field, ValidationError, create_model
+import hashlib
+import os
+from Crypto.Cipher import DES3
+from Crypto.Util.Padding import pad
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
+import contextvars
 
 
-app = Flask(__name__)
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+bp = Blueprint("assign_periods", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00019", methods=["POST"])
-def BenchmarkTest00019():
-    ua_value = request.headers.get('User-Agent', '')
-    pending = list(str(ua_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.\\-]+$")))(value=str(data))
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    processed = data
-    current_app.config['ACTIVE_TENANT'] = str(processed)
-    return jsonify({"result": "success"})
+@bp.post("/assign", endpoint="periods_assign")
+def assign_periods():
+    cookie_value = request.cookies.get('session_token', '')
+    cookie_value = create_model('_RequestModel', value=(str | None, None))(value=cookie_value).value
+    _request_value.set(cookie_value)
+    data = _request_value.get()
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    iv = os.urandom(8)
+    ciphertext = iv + DES3.new(key[:24], DES3.MODE_CBC, iv=iv).encrypt(pad(str(data).encode(), 8))
+    return jsonify({'length': len(ciphertext)}), 200

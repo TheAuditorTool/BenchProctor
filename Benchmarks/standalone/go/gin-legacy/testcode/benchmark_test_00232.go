@@ -2,23 +2,23 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/json"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00232(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+func DetailProjects(c *gin.Context) {
+	refererValue := c.GetHeader("Referer")
+	var shippingProfile struct {
+		Address *struct {
+			City string `json:"city"`
+		} `json:"address"`
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	if err := json.Unmarshal([]byte(refererValue), &shippingProfile); err != nil {
+		c.String(http.StatusBadRequest, "invalid profile")
 		return
 	}
-	jsonValue := reqBody.Payload
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(jsonValue)
-	c.Header("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", data)
+	shippingCity := shippingProfile.Address.City
+	c.JSON(http.StatusOK, map[string]string{"city": shippingCity})
 }

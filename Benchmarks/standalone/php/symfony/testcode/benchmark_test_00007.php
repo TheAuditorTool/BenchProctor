@@ -6,17 +6,15 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00007', methods: ['POST'])]
-class BenchmarkTest00007Controller
+class ReserveCategoriesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/categories/reserve', name: 'categories_reserve', methods: ['POST'])]
+    public function reserveCategories(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
-        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
-        ldap_bind($ldap, getenv('LDAP_BIND_DN'), getenv('LDAP_BIND_PASS'));
-        $entries = ldap_search($ldap, 'ou=people,dc=example,dc=com', '(uid=' . $data . ')');
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = "{$userInput}";
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
         return new JsonResponse(["committed" => true]);
     }
 }

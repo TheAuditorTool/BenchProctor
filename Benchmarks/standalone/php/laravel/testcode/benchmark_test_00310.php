@@ -5,14 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-class BenchmarkTest00310Controller
+class TransferReviewsController
 {
-    public function __invoke(Request $request)
+    public function transferReviews(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        $data = sprintf('%s', $userInput);
-        $token = bin2hex(random_bytes(32));
-        DB::statement('UPDATE users SET token_hash = ? WHERE email = ?', [(string)$token, (string)$data]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = ($userInput !== null) ? $userInput : '';
+        $dbh = DB::getPdo();
+        $stmt = $dbh->prepare('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        $stmt->execute();
+        $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+        return response()->json(['rows' => $rows], 200);
     }
 }

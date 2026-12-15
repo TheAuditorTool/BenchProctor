@@ -3,14 +3,20 @@
 #include <string>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 
-void benchmark_test_00202(int, char **)
+void finalize_bids(int, char **)
 {
-    const char *user_input_env = std::getenv("PATH_INFO");
+    const char *user_input_env = std::getenv("APP_INPUT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    auto _fn = [](const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); };
-    std::string data = _fn(user_input);
-    char _dst[16];
-    std::strcpy(_dst, data.c_str());
+    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
+    const auto _found_value = _lookup.find("value");
+    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
+    char *_dst = new char[16];
+    size_t _n = data.size();
+    if (_n > 15) _n = 15;
+    std::memcpy(_dst, data.c_str(), _n);
+    _dst[_n] = '\0';
     std::cout << _dst << std::endl;
+    delete[] _dst;
 }

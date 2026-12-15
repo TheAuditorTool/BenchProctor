@@ -1,33 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import requests
-from urllib.parse import urlparse
-from starlette.responses import JSONResponse
-import re
+from fastapi import APIRouter, Request
+import csv
+from fastapi.responses import JSONResponse
+import jsonschema
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00152")
-async def BenchmarkTest00152(request: Request):
-    origin_value = request.headers.get('origin', '')
-    data = '%s' % (origin_value,)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = data
-    requests.get(str(target_url), allow_redirects=False)
-    return {"updated": True}
+@router.post("/unlock")
+async def unlock_forecasts(request: Request):
+    accept_value = request.headers.get('accept', '')
+    accept_value = create_model('_RequestModel', value=(str | None, None))(value=accept_value).value
+    data = ' '.join(str(accept_value).split())
+    page = request.query_params.get('page', '1')
+    try:
+        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
+    return {"updated": True, "page": page}

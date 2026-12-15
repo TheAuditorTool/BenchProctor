@@ -1,26 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-from flask import Flask, request, jsonify
+from flask.views import MethodView
+import hashlib
+import os
+from Crypto.Cipher import AES
+from Crypto.Hash import HMAC
+from Crypto.Hash import SHA256
+from Crypto.Util.Padding import pad
+from flask import jsonify
+import json
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00243", methods=["POST"])
-def BenchmarkTest00243():
-    field_value = request.form.get('field', '')
-    parts = str(field_value).split(',')
-    data = ' '.join(parts)
-    subprocess.run('echo ' + str(data), shell=True)
-    return jsonify({"result": "success"})
+class ApproveContacts(MethodView):
+    def post(self, path_param):
+        path_value = path_param
+        try:
+            data = json.loads(path_value).get('value', path_value)
+        except (json.JSONDecodeError, AttributeError):
+            data = path_value
+        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+        iv = os.urandom(16)
+        ciphertext = iv + AES.new(key, AES.MODE_CBC, iv=iv).encrypt(pad(str(data).encode(), 16))
+        _tag = HMAC.new(hashlib.sha256(b'mac:' + key).digest(), ciphertext, SHA256).digest()
+        return jsonify({'length': len(ciphertext)}), 200

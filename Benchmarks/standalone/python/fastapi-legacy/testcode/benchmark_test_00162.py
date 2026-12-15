@@ -1,30 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-import ctypes
+from fastapi import APIRouter, Request
+from pydantic import create_model
 
 
-app = FastAPI()
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00162/{id}")
-async def BenchmarkTest00162(request: Request, id: str):
+@router.post("/addresses/unlock/{id:path}")
+async def unlock_addresses(request: Request, id: str):
     path_value = id
-    def normalize(value):
-        return value.strip()
-    data = normalize(path_value)
-    requested = int(str(data))
-    wrapped = ctypes.c_int32(requested + 1).value
-    return JSONResponse({'wrapped': wrapped}, status_code=200)
+    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
+    data = RequestPayload(path_value).value
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return {"updated": True}

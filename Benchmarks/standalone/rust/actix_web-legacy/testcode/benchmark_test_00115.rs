@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00115")]
-pub async fn benchmark_test_00115(req: HttpRequest) -> HttpResponse {
-    let host_value = req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let _prefix: String = host_value.chars().next().map(|c| c.to_lowercase().to_string()).unwrap_or_default();
-    let data = match _prefix.as_str() {
-        "h" => host_value.to_lowercase(),
-        "f" => host_value.to_uppercase(),
-        _ => host_value.trim().to_string(),
-    };
-    if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
-        _client.get(&data).send().await.ok();
-    }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+#[actix_web::post("/fulfillments/rank")]
+pub async fn rank_fulfillments(req: HttpRequest) -> HttpResponse {
+    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = auth_header.replace(|c: char| c == '\u{a0}' || c == '\u{202f}', " ");
+    let processed = ammonia::clean(&data);
+    let mut card_page = String::with_capacity(256);
+    card_page.push_str("<article class=\"card\"><h3>");
+    card_page.push_str(&processed);
+    card_page.push_str("</h3></article>");
+    return HttpResponse::Ok().content_type("text/html").body(card_page);
 }

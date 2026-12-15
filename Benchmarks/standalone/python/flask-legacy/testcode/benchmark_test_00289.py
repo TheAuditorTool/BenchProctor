@@ -1,27 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from lxml import etree
-from flask import Flask, request, jsonify
+import xml.etree.ElementTree as ET
+from flask import Blueprint, request, jsonify
 
 
-app = Flask(__name__)
+bp = Blueprint("archive_facilities", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00289", methods=["POST"])
-def BenchmarkTest00289():
-    xml_value = request.get_data(as_text=True)
-    data = '%s' % (xml_value,)
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
-    return jsonify({"result": "success"})
+@bp.post("/facilities/archive")
+def archive_facilities():
+    cookie_value = request.cookies.get('session_token', '')
+    _coerced = 'true' if str(cookie_value).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    tree = ET.fromstring('<users><user name="admin" role="staff"/></users>')
+    node = tree.find(".//user[@name='" + str(processed) + "']")
+    return jsonify({'found': node is not None}), 200

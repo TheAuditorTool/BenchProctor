@@ -7,15 +7,20 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00551(int argc, char **argv)
+void activate_leads(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    char _dst[16];
-    size_t _n = strlen(data);
-    memcpy(_dst, data, _n + 1);
+    (void)argc; (void)argv;
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    char data[4097];
+    size_t _sl = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, _sl);
+    data[_sl] = '\0';
+    static const char _greeting[] = "greeting: ";
+    char *_dst = malloc(sizeof(_greeting) + strlen(data));
+    if (_dst == NULL) return;
+    memcpy(_dst, _greeting, sizeof(_greeting));
+    strcat(_dst, data);
     printf("%s\n", _dst);
+    free(_dst);
 }

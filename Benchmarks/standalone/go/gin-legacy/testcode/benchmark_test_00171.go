@@ -2,32 +2,41 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
-	"io/ioutil"
+	"math"
 	"net/http"
-	"os"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00171(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+type ReviewAppointmentsHandler struct{}
+
+func (ReviewAppointmentsHandler) handle(c *gin.Context) {
+	pathValue := c.Param("id")
+	_ = jwt.MapClaims{"value": pathValue}
+	var data string
+	switch trimmed := strings.TrimSpace(pathValue); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
+	default:
+		data = trimmed
+	}
+	const exportRecordSize = 512
+	recordCount, err := strconv.ParseUint(data, 10, 32)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusBadRequest, "invalid record count")
 		return
 	}
-	xmlBody := string(rawBytes)
-	data := string(bytes.TrimSpace([]byte(xmlBody)))
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	cipherBlock, _ := aes.NewCipher(keyHash[:])
-	gcm, _ := cipher.NewGCM(cipherBlock)
-	nonce := make([]byte, gcm.NonceSize())
-	rand.Read(nonce)
-	cipherOut := gcm.Seal(nonce, nonce, []byte(data), nil)
-	c.JSON(http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+	capacity := uint64(recordCount) * exportRecordSize
+	if capacity > math.MaxUint32 {
+		c.String(http.StatusBadRequest, "record count too large")
+		return
+	}
+	exportBuf := make([]byte, 0, capacity)
+	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	c.JSON(200, gin.H{"code": "OK"})
 }

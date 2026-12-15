@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod, Res, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -16,18 +19,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00002")
-  async BenchmarkTest00002(@Query("id") id: string): Promise<unknown> {
-    const userInput = id || "";
-    const formData = Object.freeze({ payload: userInput });
-    const data = formData.payload;
-    const _coerced = parseFloat(String(data));
-    const parsedNum = _coerced;
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    xpath.parse("//user[name='" + parsedNum + "']").select({ node: usersDoc });
-    return { created: true };
+export class SummarizePricesController {
+  @RequestMapping({ path: "prices/summarize", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async summarizePrices(@Body() dto: UserInputDto, @Res() res: Response): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+    res.set("Refresh", "0; url=" + String(data)).end(); return;
   }
 }

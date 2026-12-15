@@ -1,37 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap3
-import re
-from flask import Flask, request, jsonify
-import os
+import base64
+import json
+from flask import request, jsonify
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding as asym_padding
+from marshmallow import Schema, fields
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
+def submit_tours():
+    field_value = request.form.get('field', '')
+    field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
+    options = {'value': '', 'mode': 'plain'} | {'value': field_value}
+    data = options['value']
+    header_b64, payload_b64, signature_b64 = str(data).split('.')
+    with open('/etc/app/keys/issuer.pub', 'rb') as fh:
+        issuer_key = serialization.load_pem_public_key(fh.read())
+    signature = base64.urlsafe_b64decode(signature_b64 + '=' * (-len(signature_b64) % 4))
+    issuer_key.verify(signature, (header_b64 + '.' + payload_b64).encode(), asym_padding.PKCS1v15(), hashes.SHA256())
+    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
+    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
 
 
-@app.route("/BenchmarkTest00093", methods=["POST"])
-def BenchmarkTest00093():
-    raw_body = request.get_data(as_text=True)
-    reader = make_reader(raw_body)
-    data = reader()
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(processed) + ')', attributes=['cn'])
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/tours/submit", view_func=submit_tours, methods=["POST"])

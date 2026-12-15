@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
+import csv
 import json
+import re
+from pydantic import create_model
 
 
-def BenchmarkTest00228(request):
+def close_tickets(request):
     json_value = json.loads(request.body or b'{}').get('payload', '')
-    try:
-        data = json.loads(json_value).get('value', json_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = json_value
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(processed) + '"]')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    data = '%s' % (json_value,)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    processed = data
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(processed), 'active'])
     return JsonResponse({"saved": True})

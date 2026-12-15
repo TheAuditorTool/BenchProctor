@@ -1,32 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import Flask, request, jsonify
-from app_runtime import db
+from flask.views import MethodView
+import html
+from flask import request
+from pydantic import create_model
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00055", methods=["POST"])
-def BenchmarkTest00055():
-    upload_name = request.files['upload'].filename
-    kind = 'json' if str(upload_name).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(upload_name).strip()
-        case _:
-            data = str(upload_name)
-    token = '%032x' % random.Random().getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'reset': 'sent'}), 200
+class UnlockForecasts(MethodView):
+    def post(self):
+        forwarded_host = request.headers.get('X-Forwarded-Host', '')
+        forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
+        match {'value': forwarded_host}:
+            case {'value': data}:
+                pass
+        page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
+        return page, 200, {'Content-Type': 'text/html'}

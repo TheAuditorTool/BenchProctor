@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Path;
-use axum::http::StatusCode;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
-use url::Url;
+use axum::response::Json;
 
-pub async fn benchmark_test_00199(Path(path_id): Path<String>) -> impl IntoResponse {
-    let path_value = path_id.clone();
-    let (payload, _origin) = (path_value.clone(), "http");
-    let data = payload;
-    let parsed = Url::parse(&data).unwrap_or_else(|_| Url::parse("http://invalid").unwrap());
-    static _RE_HOST: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(api\\.priv\\.local|cdn\\.edgecdn\\.io)$").unwrap());
-    if !_RE_HOST.is_match(parsed.host_str().unwrap_or("")) { return (StatusCode::FORBIDDEN, "").into_response(); }
-    let target_url = data.clone();
-    axum::response::Redirect::temporary(target_url.as_str()).into_response()
+pub async fn submit_appointments(headers: HeaderMap) -> impl IntoResponse {
+    let ua_value = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = if ua_value.len() <= 65_536 { ua_value.clone() } else { ua_value.chars().take(65_536).collect() };
+    use rand::{RngExt, SeedableRng};
+    let _seed: u64 = data.bytes().fold(0u64, |a, b| a.wrapping_add(b as u64));
+    let mut _rng = rand::rngs::StdRng::seed_from_u64(_seed);
+    let _token: u64 = _rng.random();
+    crate::shared::store_session("csrf_token", &_token.to_string());
+    Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/appointments/submit", axum::routing::post(submit_appointments))
 }

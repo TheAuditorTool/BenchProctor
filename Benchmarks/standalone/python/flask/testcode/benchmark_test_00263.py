@@ -1,39 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.request
-from urllib.parse import urlparse
-from flask import Flask, jsonify
-import re
+from lxml import etree
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+bp = Blueprint("reschedule_branches", __name__)
 
 
-urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00263/<path_param>", methods=["POST"])
-def BenchmarkTest00263(path_param):
-    path_value = path_param
-    parsed = urlparse(path_value)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", path_value) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return jsonify({'error': 'forbidden host'}), 403
-    target_url = path_value
-    outbound = urllib.request.Request(str(target_url), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
+@bp.post("/branches/reschedule")
+def reschedule_branches():
+    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    nested_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': nested_value})['value']
+    parts = str(nested_value).split(',')
+    data = ' '.join(parts)
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    find_user(tree)
     return jsonify({"result": "success"})

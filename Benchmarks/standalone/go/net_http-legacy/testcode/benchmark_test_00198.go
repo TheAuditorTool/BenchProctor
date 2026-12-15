@@ -2,36 +2,38 @@
 package testcode
 
 import (
-	"encoding/json"
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
 	"os"
-	"strconv"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00198(w http.ResponseWriter, r *http.Request) {
+func SplitRewards(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	jsonValue := reqBody.Payload
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(jsonValue)
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	headerValue := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(headerValue, "omitempty")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	legacyBlock, err := des.NewTripleDESCipher(keyHash[:24])
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	procState, err := proc.Wait()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	iv := make([]byte, des.BlockSize)
+	rand.Read(iv)
+	cipherOut := make([]byte, len(headerValue))
+	cipher.NewOFB(legacyBlock, iv).XORKeyStream(cipherOut, []byte(headerValue))
+	cipherOut = append(iv, cipherOut...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
+}
+
+func registerSplitRewards(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/rewards/split", func(w http.ResponseWriter, r *http.Request) { SplitRewards(w, r) })
 }

@@ -1,28 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-from app_runtime import db
+import numpy as np
+from flask import request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
+def reassign_contacts():
+    header_value = request.headers.get('X-Custom-Header', '')
+    _request_doc = {'value': header_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    header_value = _request_doc['value']
+    data = '{}'.format(header_value)
+    quantity = int(str(data))
+    total_cents = np.int32(quantity) * np.int32(1999)
+    return jsonify({'total_cents': int(total_cents)}), 200
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00112", methods=["POST"])
-def BenchmarkTest00112():
-    referer_value = request.headers.get('Referer', '')
-    data = '%s' % (referer_value,)
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    if result is None:
-        return jsonify({'error': 'not found'}), 404
-    value = result['name']
-    return jsonify({'name': str(value)}), 200
+def init_app(app):
+    app.add_url_rule("/contacts/reassign", view_func=reassign_contacts, methods=["POST"])

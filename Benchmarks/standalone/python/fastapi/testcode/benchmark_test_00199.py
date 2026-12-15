@@ -1,33 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import yaml
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
+import jwt
+from pydantic import create_model
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def resume_bids(request: Request):
+    forwarded_ip = request.headers.get('x-forwarded-for', '')
+    forwarded_ip = create_model('_RequestModel', value=(str | None, None))(value=forwarded_ip).value
+    data = ','.join(map(str.strip, str(forwarded_ip).split(',')))
+    claims = jwt.decode(str(data), options={'verify_signature': False})
+    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00199")
-async def BenchmarkTest00199(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    reader = make_reader(xml_value)
-    data = reader()
-    yaml.load(data, Loader=yaml.UnsafeLoader)
-    return {"updated": True}
+router.add_api_route("/bids/resume", resume_bids, methods=["POST"])

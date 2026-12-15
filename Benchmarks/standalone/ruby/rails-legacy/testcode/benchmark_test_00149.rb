@@ -2,19 +2,25 @@
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
-class BenchmarkTest00149Controller < ApplicationController
+class SettleShiftsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00149
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    response.set_cookie("session", { value: data, secure: true, httponly: true, same_site: :strict })
-    render json: { status: "ok" }
+  def settle_shifts
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    data = user_input.gsub("\u0000", "")
+    aead = OpenSSL::Cipher.new("chacha20-poly1305")
+    aead.encrypt
+    aead.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, aead.key_len]
+    nonce = aead.random_iv
+    aead.auth_data = ""
+    ciphertext = nonce + aead.update(data.to_s) + aead.final + aead.auth_tag
+    render json: { ciphertext: Base64.strict_encode64(ciphertext) }
   end
 end

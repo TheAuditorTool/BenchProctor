@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "sanitize"
+require "stringio"
 
-class BenchmarkTest00242 < Sinatra::Base
+class HoldLeases < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,17 +14,22 @@ class BenchmarkTest00242 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00242" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    data = JSON.parse(user_input)["value"] rescue ""
-    cookie_value = Rack::Utils.escape(data.to_s)
-    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict"
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post "/leases/hold" do
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    caption = params[:caption].to_s
+    unless caption.empty?
+      content_type :html
+      halt Sanitize.fragment(caption, Sanitize::Config::BASIC)
+    end
+    page = StringIO.new
+    page.write("<section class=\"bio\">", data.to_s, "</section>")
+    content_type :html
+    page.string
   end
 end

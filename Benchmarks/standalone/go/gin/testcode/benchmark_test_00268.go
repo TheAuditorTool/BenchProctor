@@ -2,30 +2,32 @@
 package testcode
 
 import (
-	"io"
+	"fmt"
 	"net/http"
-	"strings"
+	"os"
+	"strconv"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00268(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
+type RateAssetsHandler struct{}
+
+func (RateAssetsHandler) handle(c *gin.Context) {
+	uaValue := c.GetHeader("User-Agent")
+	data := fmt.Sprintf("%.65536s", uaValue)
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
+	}
+	recordID, err := strconv.Atoi(data)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusBadRequest, "bad id")
 		return
 	}
-	rawBody := string(rawBytes)
-	var data string
-	if rawBody != "" {
-		data = rawBody
-	}
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
+	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
 		return
 	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']")
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "application/pdf", attachment)
 }

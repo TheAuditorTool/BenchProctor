@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const stream = require("node:stream");
+const https = require("https");
 
-const BenchmarkTest00347 = async (ctx) => {
-  const userInput = ctx.request.headers["x-custom-header"] || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  ctx.type = "html";
-  ctx.body = stream.Readable.from(["<section>" + data + "</section>"]);
+const holdLoans = async (ctx) => {
+  const userInput = ctx.query.id || "";
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00347 };
+module.exports = { holdLoans };

@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const vm = require("node:vm");
 
-const BenchmarkTest00036 = async (ctx) => {
-  const userInput = ctx.request.headers.host || "";
-  const data = nodeUtil.format("%s", userInput);
-  vm.runInNewContext(String(data), { Math });
+const confirmTimesheets = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  console.info("user action: " + String(data));
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00036 };
+module.exports = { confirmTimesheets };

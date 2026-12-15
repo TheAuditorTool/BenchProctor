@@ -1,0 +1,22 @@
+<?php
+// SPDX-License-Identifier: Apache-2.0
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
+
+class CancelMenusController
+{
+    public function cancelMenus(Request $request)
+    {
+        $userInput = $request->input('multipart_field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        $catalog = new \DOMDocument();
+        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
+        $plan = $catalog->getElementById((string)$data);
+        $quota = (int) $plan->getAttributeNode('quota')->value;
+        return response()->json(['quota' => $quota], 200);
+    }
+}

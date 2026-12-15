@@ -6,20 +6,19 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libgen.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void benchmark_test_00246(int argc, char **argv)
+void detail_ratings(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    const char *(*_fn)(const char *) = c_passthrough;
-    const char *data = _fn(user_input);
-    char _bn_copy[512];
-    snprintf(_bn_copy, sizeof(_bn_copy), "%s", data);
-    char _bn_path[1024];
-    snprintf(_bn_path, sizeof(_bn_path), "/var/app/data/%s", basename(_bn_copy));
-    const char *arg = _bn_path;
-    FILE *_f = fopen(arg, "w");
-    if (_f) fclose(_f);
+    (void)argc; (void)argv;
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    if (user_input == NULL) user_input = "";
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    char *_dst = malloc(16);
+    if (_dst == NULL) return;
+    strncpy(_dst, data, 15);
+    _dst[15] = '\0';
+    printf("%s\n", _dst);
+    free(_dst);
 }

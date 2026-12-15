@@ -4,15 +4,21 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00256Controller
+class ReconcileLessonsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        $data = sprintf('%s', $userInput);
-        $stream = function () use ($data) {
-            echo '<div class="comment">' . e($data) . '</div>';
-        };
-        return response()->stream($stream, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->header('Authorization', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = "{$userInput}";
+        $payloadKey = (string) getenv('PAYLOAD_SIGNING_KEY');
+        if ($payloadKey === '') { return response()->json(['error' => 'payload signing is not configured'], 503); }
+        $signedPayload = (string) $data;
+        $payloadDot = strrpos($signedPayload, '.');
+        $verifiedPayload = $payloadDot ? substr($signedPayload, 0, $payloadDot) : '';
+        $expectedTag = rtrim(strtr(base64_encode(hash_hmac('sha256', $verifiedPayload, $payloadKey, true)), '+/', '-_'), '=');
+        if ($verifiedPayload === '' || !hash_equals($expectedTag, rtrim(substr($signedPayload, $payloadDot + 1), '='))) { return response()->json(['error' => 'payload signature mismatch'], 403); }
+        unserialize($verifiedPayload);
+        return response()->json(['ok' => 1]);
     }
 }

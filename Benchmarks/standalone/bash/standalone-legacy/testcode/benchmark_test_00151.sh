@@ -1,15 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00151() {
-  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
-  _prefix="${user_input:0:1}"
-  case "$_prefix" in
-    h|H) data=`printf '%s' "${user_input}" | tr '[:upper:]' '[:lower:]'`;;
-    f|F) data=`printf '%s' "${user_input}" | tr '[:lower:]' '[:upper:]'`;;
-    *) data="${user_input}";;
-  esac
-  echo "$data" | xmllint --noent --nonet - > /dev/null 2>&1
+hold_leases() {
+  user_input="$HTTP_USER_AGENT"
+  data=`printf "%s" "${user_input}" | tr -s " "`
+  _schema_re='^[a-zA-Z0-9#._-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  processed="$data"
+  sqlite3 /var/app/data/app.db "SELECT * FROM users WHERE id = '$processed'"
 }
 
-benchmark_test_00151 "$@"
+hold_leases "$@"

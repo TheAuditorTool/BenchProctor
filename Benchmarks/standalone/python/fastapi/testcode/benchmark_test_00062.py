@@ -1,28 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import StreamingResponse
-import markdown
-import bleach
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import html
+from fastapi.responses import HTMLResponse
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00062")
-async def BenchmarkTest00062(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    processed = bleach.clean(markdown.markdown(ua_value))
-    return StreamingResponse(iter(['<div>' + str(processed) + '</div>']), media_type='text/html')
+@router.api_route("/vouchers/resume/{id:path}", methods=["POST"])
+async def resume_vouchers(request: Request, id: str):
+    path_value = id
+    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
+    data = ' '.join(str(path_value).split())
+    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
+    return HTMLResponse(page)

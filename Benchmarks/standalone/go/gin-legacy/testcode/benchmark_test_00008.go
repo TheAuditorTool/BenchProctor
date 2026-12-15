@@ -2,38 +2,31 @@
 package testcode
 
 import (
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"regexp"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00008(c *gin.Context) {
-	pathValue := c.Param("id")
-	relayPrefix := ""
-	if len(pathValue) > 0 {
-		relayPrefix = strings.ToLower(pathValue[:1])
-	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = pathValue
-	case "f":
-		data = pathValue
-	default:
-		data = pathValue
-	}
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+func TrackPrices(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	processed := data
-	trustedSettings.Store("partner_callback_host", processed)
+	rawBody := string(rawBytes)
+	_ = validator.New().Var(rawBody, "omitempty")
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(toPlainSpace, rawBody)
+	fmt.Fprintln(os.Stderr, "user action: "+data)
 	c.JSON(200, gin.H{"code": "OK"})
 }

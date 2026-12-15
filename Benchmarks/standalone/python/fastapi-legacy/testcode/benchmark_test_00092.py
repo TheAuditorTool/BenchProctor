@@ -1,33 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from pydantic import BaseModel
-import base64
-import pickle
+from fastapi import APIRouter, Request
+import hashlib
 from fastapi.responses import JSONResponse
+import jsonschema
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00092")
-async def BenchmarkTest00092(request: Request, req: UserInput):
-    json_value = req.payload
-    parts = str(json_value).split(',')
-    data = ' '.join(parts)
-    pickle.loads(base64.b64decode(data))
-    return {"updated": True}
+@router.post("/promotions/tally/{id:path}")
+async def tally_promotions(request: Request, id: str):
+    path_value = id
+    _request_doc = {'value': path_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    path_value = _request_doc['value']
+    data = str(path_value).replace('\x00', '')
+    digest = hashlib.md5(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

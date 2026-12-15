@@ -1,33 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 import os
-from http.cookies import SimpleCookie
-from flask import Flask, make_response
 from flask import request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00275", methods=["POST"])
-def BenchmarkTest00275():
-    header_value = request.headers.get('X-Custom-Header', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(header_value)
-    cookie = SimpleCookie()
-    cookie['session'] = str(data)
-    cookie['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers.add('Set-Cookie', cookie['session'].OutputString())
-    return resp
+def merge_leads():
+    user_id = request.args.get('id', '')
+    _request_doc = {'value': user_id}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    user_id = _request_doc['value']
+    os.system('echo ' + str(user_id))
+    return jsonify({"result": "success"})

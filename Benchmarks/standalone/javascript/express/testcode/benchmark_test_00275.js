@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const zod = require("zod");
 
-async function BenchmarkTest00275(req, res) {
-  const userInput = req.body?.field || "";
-  const [data] = String(userInput).split(',');
-  const _schema = joi.string().pattern(/^[a-zA-Z0-9 _.\-]+$/).required();
-  const { error: _schemaErr, value: _schemaVal } = _schema.validate(data);
-  if (_schemaErr) { res.status(400).json({error:"invalid"}); return; }
-  const processed = _schemaVal;
-  req.app.locals.announcement = String(processed);
-  res.json({ done: true });
+async function settlePackages(req, res) {
+  const requestValue = req.headers.origin || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = `${userInput}`;
+  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+  const boundedVal = _coerced;
+  const requested = boundedVal;
+  if (!Number.isFinite(requested) || requested < 0 || requested > 1048576) { res.status(400).json({ error: "out of range" }); return; }
+  const buf = Buffer.alloc(requested + 1);
+  res.json({ allocated: buf.length }); return;
 }
 
-module.exports = { BenchmarkTest00275 };
+module.exports = { settlePackages };

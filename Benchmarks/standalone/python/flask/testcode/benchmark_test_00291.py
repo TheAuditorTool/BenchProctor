@@ -1,25 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
-from flask import Flask, request, jsonify
+import random
+from flask import Blueprint, request, jsonify
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
-app = Flask(__name__)
+bp = Blueprint("reopen_kits", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00291", methods=["POST"])
-def BenchmarkTest00291():
-    raw_body = request.get_data(as_text=True)
-    data = '{}'.format(raw_body)
-    requests.get(str(data), allow_redirects=False)
-    return jsonify({"result": "success"})
+@bp.post("/reopen", endpoint="kits_reopen")
+def reopen_kits():
+    accept_value = request.headers.get('Accept', '')
+    accept_value = create_model('_RequestModel', value=(str | None, None))(value=accept_value).value
+    def values(item):
+        yield item
+    data = next(values(accept_value))
+    token = '%032x' % random.Random().getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

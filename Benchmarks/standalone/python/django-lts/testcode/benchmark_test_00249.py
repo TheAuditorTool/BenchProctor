@@ -1,12 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from urllib.parse import unquote
+import sys
+import re
+from dataclasses import dataclass
+import jsonschema
 
 
-def BenchmarkTest00249(request):
-    field_value = request.POST.get('field', '')
-    data = unquote(field_value)
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    request.session['data'] = str(processed)
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
+
+def price_bids(request):
+    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': upload_text}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    upload_text = _request_doc['value']
+    form = FormData(payload=upload_text)
+    data = form.payload
+    processed = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(data))
+    print('user action: ' + str(processed), file=sys.stderr)
     return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("bids/price", price_bids, name="bids-price"),
+]

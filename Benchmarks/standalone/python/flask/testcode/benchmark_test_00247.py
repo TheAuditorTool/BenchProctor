@@ -1,31 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import ctypes
-from flask import Flask, request, jsonify
+from flask import Blueprint, request, jsonify
+import json
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-app = Flask(__name__)
+bp = Blueprint("merge_appointments", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00247", methods=["POST"])
-def BenchmarkTest00247():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    data = '%s' % str(graphql_var)
+@bp.post("/appointments/merge")
+def merge_appointments():
+    accept_value = request.headers.get('Accept', '')
+    accept_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': accept_value})['value']
     try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    processed = _bounded
-    count = int(processed)
-    records = ctypes.create_string_buffer(min(count, 65536) * 64)
-    return jsonify({'allocated': len(records)}), 200
+        data = json.loads(accept_value).get('value', accept_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = accept_value
+    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    value = result['name']
+    return jsonify({'name': str(value)}), 200

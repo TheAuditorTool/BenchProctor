@@ -2,22 +2,20 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
-class BenchmarkTest00169Controller < ApplicationController
+class ActivateAppointmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00169
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
-    values = reader.map { |node| node.value if node.value? }.compact
-    render json: { values: values }
+  def activate_appointments
+    user_input = request.headers["X-Custom-Header"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
+    JSON::Parser.new(data, create_additions: false).parse
+    render json: { status: "ok" }
   end
 end

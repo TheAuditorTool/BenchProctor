@@ -1,38 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import random
-from pydantic import BaseModel
-from starlette.responses import JSONResponse
-from app_runtime import db
+from fastapi import Request
+import json
+from fastapi.responses import JSONResponse
+from pydantic import create_model
+import contextvars
 
 
-class UserInput(BaseModel):
-    payload: str = ''
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00274")
-async def BenchmarkTest00274(request: Request, req: UserInput):
-    json_value = req.payload
-    kind = 'json' if str(json_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(json_value).strip()
-        case _:
-            data = str(json_value)
-    token = '%032x' % random.getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+async def finalize_courses(request: Request):
+    forwarded_host = request.headers.get('x-forwarded-host', '')
+    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
+    _request_value.set(forwarded_host)
+    data = _request_value.get()
+    profile = json.loads(str(data)).get('profile')
+    if profile is None:
+        return JSONResponse({'error': 'no profile'}, status_code=400)
+    name = profile['display_name'].strip()
+    return JSONResponse({'name': name}, status_code=200)

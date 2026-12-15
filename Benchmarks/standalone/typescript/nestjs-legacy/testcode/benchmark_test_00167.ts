@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Post, Query, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import lodash from "lodash";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,15 +14,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller({ path: "shifts", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00167")
-  @UseInterceptors(FileInterceptor("file"))
-  async BenchmarkTest00167(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const userInput = file?.originalname || "";
-    const data = nodeUtil.format("%s", userInput);
-    const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-    return { token };
+export class ReopenShiftsController {
+  @Post("reopen")
+  async reopenShifts(@Query("id") id: string): Promise<unknown> {
+    const userInput = id || "";
+    const fields = new Map([["value", String(userInput)]]);
+    const data = fields.get("value") ?? "";
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
+    return { created: true };
   }
 }

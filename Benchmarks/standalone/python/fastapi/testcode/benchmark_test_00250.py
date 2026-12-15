@@ -1,39 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from starlette.middleware.sessions import SessionMiddleware
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-from pydantic import Field, ValidationError, create_model
+from fastapi import APIRouter, Request
+import jsonschema
+from fastapi import Form
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-app = FastAPI()
-app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00250")
-async def BenchmarkTest00250(request: Request):
-    host_value = request.headers.get('host', '')
-    pending = list(str(host_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
+async def reopen_subscriptions(request: Request, field: str = Form('')):
+    field_value = field
+    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+    match {'value': field_value}:
+        case {'value': data}:
+            pass
+    page = request.query_params.get('page', '1')
     try:
-        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.\\-]+$")))(value=str(data))
-    except ValidationError:
+        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.\\-]+\\Z"})
+    except jsonschema.ValidationError:
         return JSONResponse({'error': 'invalid input'}, status_code=400)
     processed = data
-    request.session.update({'data': str(processed)})
-    return {"updated": True}
+    request.app.state.active_tenant = str(processed)
+    return {"updated": True, "page": page}
+
+
+router.add_api_route("/subscriptions/reopen", reopen_subscriptions, methods=["POST"])

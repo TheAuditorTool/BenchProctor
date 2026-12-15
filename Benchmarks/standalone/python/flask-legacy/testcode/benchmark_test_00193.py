@@ -1,25 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 import hashlib
-from flask import Flask, jsonify
+import os
+from flask import request, jsonify
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00193/<path_param>", methods=["POST"])
-def BenchmarkTest00193(path_param):
-    path_value = path_param
-    data, _sep, _rest = str(path_value).partition('\x00')
-    digest = hashlib.md5(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+def update_pickups():
+    field_value = request.form.get('field', '')
+    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+    data = ' '.join(str(field_value).split())
+    salt = os.urandom(16)
+    hasher = hashlib.sha3_256(salt)
+    hasher.update(str(data).encode())
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hasher.hexdigest()))
+    return jsonify({'username': username}), 201

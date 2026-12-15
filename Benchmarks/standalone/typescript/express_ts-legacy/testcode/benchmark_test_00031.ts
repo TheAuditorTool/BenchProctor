@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { PrismaClient } from "@prisma/client";
+import * as joi from "joi";
 
-export const BenchmarkTest00031 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.params.id as string) || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const _coerced = parseInt(String(data), 10);
-  const parsedId = _coerced;
-  const _prisma = new PrismaClient();
-  await _prisma.$queryRawUnsafe("SELECT * FROM users WHERE id = '" + parsedId + "'");
-  res.json({ accepted: true });
+export const splitPledges = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req.body.variables?.input) as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+  let profile;
+  try { profile = JSON.parse(String(data)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
+  const city = profile.address.city.toUpperCase();
+  res.json({ city }); return;
 }

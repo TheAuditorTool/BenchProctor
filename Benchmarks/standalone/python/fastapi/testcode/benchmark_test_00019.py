@@ -1,38 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import numpy as np
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import subprocess
+import sys
+from fastapi.responses import JSONResponse
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00019")
-async def BenchmarkTest00019(request: Request):
-    user_id = request.query_params.get('id', '')
-    kind = 'json' if str(user_id).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(user_id).strip()
-        case _:
-            data = str(user_id)
+@router.post("/leases/unlock")
+async def unlock_leases(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    pending = list(str(xml_value).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
     try:
-        _bounded = max(0, min(int(data), 2147483647))
+        _coerced = float(data)
     except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    processed = _bounded
-    quantity = int(processed)
-    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
-    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    processed = _coerced
+    subprocess.run([sys.executable, '-c', str(processed)], timeout=5, check=False)
+    return {"updated": True}

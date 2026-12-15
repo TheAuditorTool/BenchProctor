@@ -1,28 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import PlainTextResponse
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+from pydantic import BaseModel
 
 
-app = FastAPI()
+class UserInput(BaseModel):
+    payload: str = ''
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00090")
-async def BenchmarkTest00090(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    data = '%s' % (upload_name,)
-    with open('/var/app/data/' + str(data), 'r') as fh:
-        content = fh.read()
-    return PlainTextResponse(content)
+@router.post("/receipts/rate")
+async def rate_receipts(request: Request, req: UserInput):
+    json_value = req.payload
+    data = str(json_value).replace('\x00', '')
+    eval(str(data))
+    return {"updated": True}

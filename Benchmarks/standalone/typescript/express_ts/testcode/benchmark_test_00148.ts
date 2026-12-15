@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import axios from "axios";
+import * as crypto from "crypto";
+import * as jsYaml from "js-yaml";
+import * as zod from "zod";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
-export const BenchmarkTest00148 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const pending: string[] = String(userInput).split(',');
-  const collected: string[] = [];
-  while (pending.length) { collected.push(pending.shift() ?? ""); }
-  const data: string = collected.join(',');
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  const outbound = { method: "get", url: String(targetUrl), timeout: 5000, maxRedirects: 0 };
-  await axios.request(outbound);
-  res.json({ accepted: true });
+export const reopenBudgets = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.query.id as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const [data] = String(userInput).split(',');
+  const payloadKey = process.env.PAYLOAD_SIGNING_KEY || "";
+  if (!payloadKey) { res.status(503).json({error:"payload signing is not configured"}); return; }
+  const signedPayload = String(data);
+  const payloadDot = signedPayload.lastIndexOf(".");
+  const verifiedPayload = payloadDot > 0 ? signedPayload.slice(0, payloadDot) : "";
+  const expectedTag = Buffer.from(crypto.createHmac("sha256", payloadKey).update(verifiedPayload).digest("base64url"));
+  const presentedTag = Buffer.from(signedPayload.slice(payloadDot + 1));
+  if (!verifiedPayload || expectedTag.length !== presentedTag.length || !crypto.timingSafeEqual(expectedTag, presentedTag)) { res.status(403).json({error:"payload signature mismatch"}); return; }
+  const reportSpecs = jsYaml.loadAll(String(verifiedPayload), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
+  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
 }

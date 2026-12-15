@@ -1,28 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from lxml import etree
+from fastapi import APIRouter, Request
+import hashlib
 from fastapi.responses import JSONResponse
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def finalize_devices(request: Request):
+    user_id = request.query_params.get('id', '')
+    data = '{}'.format(user_id)
+    digest = hashlib.blake2b(str(data).encode(), digest_size=32).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00260")
-async def BenchmarkTest00260(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    data = f'{auth_header!s}'
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
-    return {"updated": True}
+router.add_api_route("/devices/finalize", finalize_devices, methods=["POST"])

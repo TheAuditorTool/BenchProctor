@@ -3,14 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00215Controller
+class CancelKitsController
 {
-    public function __invoke(Request $request)
+    public function cancelKits(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $data = str_replace("\0", '', $userInput);
-        unserialize($data);
+        $userInput = $request->header('Origin', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
+        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $processed = $data;
+        \Illuminate\Support\Facades\Session::put(['data' => (string) $processed, 'data_updated_at' => time()]);
         return response()->json(['ok' => 1]);
     }
 }

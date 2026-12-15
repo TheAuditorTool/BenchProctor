@@ -1,33 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import requests
-from urllib.parse import urlparse
-from starlette.responses import JSONResponse
+from fastapi import Request
+from starlette.responses import HTMLResponse
 import re
+from urllib.parse import unquote
+from fastapi import Form
+from fastapi.responses import JSONResponse
 
 
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00278")
-async def BenchmarkTest00278(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    data = f'{auth_header!s}'
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = data
-    requests.get(str(target_url), allow_redirects=False)
-    return {"updated": True}
+async def plan_categories(request: Request, field: str = Form('')):
+    field_value = field
+    data = unquote(field_value)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    return HTMLResponse('<div>' + str(processed) + '</div>')

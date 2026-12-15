@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class BenchmarkTest00142 < Sinatra::Base
+class SettleVenues < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,14 +13,19 @@ class BenchmarkTest00142 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00142" do
+  post Mustermann.new("/venues/settle") do
     user_input = params[:multipart_field].to_s
-    response.add_header("set-cookie", Rack::Utils.set_cookie_header("session", { value: user_input, secure: true, httponly: true, same_site: :strict }))
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case kind
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    JSON::Parser.new(data, create_additions: false).parse
     content_type :json
     JSON.generate({ status: "ok" })
   end

@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
+import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Request } from "express";
-import * as jsYaml from "js-yaml";
-import * as jsYamlJsTypes from "js-yaml-js-types";
+import * as nunjucks from "nunjucks";
+import Ajv from "ajv";
 
-@Controller("webhook-receiver")
+@Controller()
 export class AcceptWebhook {
-  @Post("acceptWebhook")
+  @RequestMapping({ path: "webhook-receiver/acceptWebhook", method: RequestMethod.POST })
   async acceptWebhook(@Req() req: Request): Promise<unknown> {
-    const excerpt = req.body.integrations_payload || "";
-    const reportSpec = jsYaml.load(String(excerpt), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
-    return { title: String(reportSpec?.title ?? "") };
+    const requestValue = req.body.integrations_payload || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const excerpt = _requestDoc.value;
+    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(excerpt)) });
+    return page;
   }
 }

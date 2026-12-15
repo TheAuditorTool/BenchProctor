@@ -1,27 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import subprocess
+from fastapi import APIRouter, Request
+import json
 from fastapi.responses import JSONResponse
+import jsonschema
+import jwt
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00091")
-async def BenchmarkTest00091(request: Request):
-    user_id = request.query_params.get('id', '')
-    data = str(user_id).replace('\x00', '')
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
-    return {"updated": True}
+@router.post("/coupons/restore")
+async def restore_coupons(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    _request_doc = {'value': raw_body}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    raw_body = _request_doc['value']
+    data = json.loads(raw_body).get('value', '')
+    claims = jwt.decode(str(data), options={'verify_signature': False})
+    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

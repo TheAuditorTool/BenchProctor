@@ -1,13 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00197() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  _schema_re='^[a-zA-Z0-9 #._~-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  cat "/var/app/data/$processed"
+reserve_courses() {
+  user_input="$APP_INPUT"
+  _captured="${user_input}"
+  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
+  data=$(make_reader)
+  _hash=$(printf '%s' "$data" | openssl passwd -1 -stdin)
+  _user="member-$(openssl rand -hex 4)"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-benchmark_test_00197 "$@"
+reserve_courses "$@"

@@ -2,19 +2,22 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "open3"
 
-class BenchmarkTest00104Controller < ApplicationController
+class ReserveSegmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00104
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+  def reserve_segments
+    user_input = request.user_agent.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
     data = sprintf("%s", user_input)
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("aes-256-cbc"), OpenSSL::PKCS7::BINARY)
-    render json: { envelope: envelope.to_pem }
+    Open3.capture2e("echo " + data)
+    render json: { status: "ok" }
   end
 end

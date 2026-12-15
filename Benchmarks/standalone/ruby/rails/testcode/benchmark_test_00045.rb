@@ -2,24 +2,31 @@
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
-class BenchmarkTest00045Controller < ApplicationController
+class ListPurchasesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00045
-    user_input = request.host.to_s
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    unless data =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
-      render json: { error: "invalid" }, status: 400
+  def list_purchases
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    payload_key = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
+    if payload_key.empty?
+      render json: { error: "payload signing is not configured" }, status: 503
       return
     end
-    processed = data
-    content = File.read("/var/app/data/" + processed)
-    render json: { content: content }
+    verified_payload, _, presented_tag = data.to_s.rpartition(".")
+    expected_tag = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", payload_key, verified_payload))
+    unless !verified_payload.empty? && presented_tag.bytesize == expected_tag.bytesize && OpenSSL.fixed_length_secure_compare(expected_tag, presented_tag)
+      render json: { error: "payload signature mismatch" }, status: 403
+      return
+    end
+    Marshal.load(verified_payload)
+    render json: { status: "ok" }
   end
 end

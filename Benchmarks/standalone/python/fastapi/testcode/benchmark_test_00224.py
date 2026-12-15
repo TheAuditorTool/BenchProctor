@@ -1,33 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import yaml
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+from starlette.responses import Response
+from fastapi.responses import JSONResponse
+import io
+from app_runtime import db
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+@router.post("/loans/reschedule")
+async def reschedule_loans(request: Request):
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reschedule_loans',)) or {'value': ''})['value']
+    buffer = io.StringIO()
+    buffer.write(str(stored_value))
+    data = buffer.getvalue()
+    return Response(status_code=302, headers={'Location': str(data)})
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00224")
-async def BenchmarkTest00224(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    reader = make_reader(upload_name)
-    data = reader()
-    parsed = yaml.safe_load(data)
-    return JSONResponse({'parsed': str(parsed)}, status_code=200)
+@router.post("/loans/reschedule/draft")
+async def store_reschedule_loans(request: Request):
+    draft = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reschedule_loans', draft))
+    return JSONResponse({'saved': True}, status_code=200)

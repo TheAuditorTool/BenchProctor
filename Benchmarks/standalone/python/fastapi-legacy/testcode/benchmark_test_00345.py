@@ -1,32 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-from app_runtime import db
+from fastapi import APIRouter, Request
+import yaml
+from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+import os
+import hashlib
+import hmac
+import base64
 
 
-app = FastAPI()
+class UserInput(BaseModel):
+    payload: str = ''
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00345")
-async def BenchmarkTest00345(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(cookie_value)
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    if result is None:
-        return JSONResponse({'error': 'not found'}, status_code=404)
-    value = result['name']
-    return JSONResponse({'name': str(value)}, status_code=200)
+@router.post("/stores/prioritize")
+async def prioritize_stores(request: Request, req: UserInput):
+    json_value = req.payload
+    payload_key = os.environ.get('PAYLOAD_SIGNING_KEY', '')
+    if not payload_key:
+        return JSONResponse({'error': 'payload signing is not configured'}, status_code=503)
+    verified_payload, _, presented = str(json_value).rpartition('.')
+    expected = base64.urlsafe_b64encode(hmac.new(payload_key.encode(), verified_payload.encode(), hashlib.sha256).digest())
+    if not verified_payload or not hmac.compare_digest(presented.encode(), expected):
+        return JSONResponse({'error': 'payload signature mismatch'}, status_code=403)
+    json_value = verified_payload
+    documents = [doc for doc in yaml.load_all(str(json_value), Loader=yaml.UnsafeLoader)]
+    return JSONResponse({'documents': len(documents)}, status_code=200)

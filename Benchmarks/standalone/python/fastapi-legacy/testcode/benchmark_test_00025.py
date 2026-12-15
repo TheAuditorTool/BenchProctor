@@ -1,35 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from dataclasses import dataclass
-from starlette.responses import JSONResponse
-import ctypes
+from fastapi import APIRouter, Request
+import ldap
+from fastapi.responses import JSONResponse
+import os
+import re
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def finalize_milestones(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    parts = str(xml_value).split(',')
+    data = ' '.join(parts)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(processed) + ')')
+    return {"updated": True}
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00025/{id}")
-async def BenchmarkTest00025(request: Request, id: str):
-    path_value = id
-    form = FormData(payload=path_value)
-    data = form.payload
-    requested = int(str(data))
-    wrapped = ctypes.c_int32(requested + 1).value
-    return JSONResponse({'wrapped': wrapped}, status_code=200)
+router.add_api_route("/milestones/finalize", finalize_milestones, methods=["POST"])

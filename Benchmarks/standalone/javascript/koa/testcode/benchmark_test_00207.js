@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const stream = require("node:stream");
+const childProcess = require("child_process");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const BenchmarkTest00207 = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const data = decodeURIComponent(userInput);
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+const splitParcels = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  let data;
+  try { data = JSON.parse(userInput).value || ""; }
+  catch (e) { data = String(userInput); }
+  childProcess.execSync("echo " + data);
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00207 };
+const router = new Router();
+router.post("/parcels/split", splitParcels);
+module.exports = router;

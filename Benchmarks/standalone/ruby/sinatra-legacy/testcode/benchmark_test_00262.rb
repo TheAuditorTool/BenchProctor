@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "securerandom"
-require "sequel"
+require "base64"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class BenchmarkTest00262 < Sinatra::Base
+class ReopenCustomers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,17 +13,26 @@ class BenchmarkTest00262 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00262" do
+  post "/" do
     user_input = request.env["HTTP_USER_AGENT"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
     data = "#{user_input}"
-    token = SecureRandom.random_bytes(16).unpack1("H*")
-    DB[:reset_tokens].insert(account: data.to_s, token: token)
+    payload_b64, signature = data.to_s.split(".", 2)
+    expected = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", ENV.fetch("INVITE_SIGNING_KEY"), payload_b64.to_s), padding: false)
+    unless Rack::Utils.secure_compare(expected, signature.to_s)
+      halt 403, JSON.generate({ error: "invalid invite" })
+      return
+    end
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
+    unless invite["iss"] == "https://issuer.internal" && invite["aud"] == "orders-api"
+      halt 403, JSON.generate({ error: "invalid invite" })
+      return
+    end
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ email: invite["email"], team: invite["team"] })
   end
 end

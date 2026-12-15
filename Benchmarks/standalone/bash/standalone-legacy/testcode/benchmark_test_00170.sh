@@ -1,10 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00170() {
-  user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
-  data="${user_input//$'\x00'/}"
-  printf '%s' "$data" | openssl enc -aes-256-ctr -pbkdf2 -iter 600000 -pass env:DATA_ENC_KEY -out /var/app/run/record.enc
+prioritize_fulfillments() {
+  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
+  data=""
+  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
+  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
+  printf 'Content-Type: text/csv\r\nContent-Disposition: attachment; filename="contacts.csv"\r\n\r\n'
+  printf 'name,status\r\n%s,active\r\n' "$data"
 }
 
-benchmark_test_00170 "$@"
+prioritize_fulfillments "$@"

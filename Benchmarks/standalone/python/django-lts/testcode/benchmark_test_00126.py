@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from dataclasses import dataclass
-from django.http import HttpResponse
+from django.urls import path
+from django.http import JsonResponse
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+def rank_channels(request):
+    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+    data = str(auth_header)[:1048576]
+    resp = JsonResponse({'status': 'ok'})
+    resp.cookies['__Secure-session'] = str(data)
+    resp.cookies['__Secure-session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    return resp
 
-def BenchmarkTest00126(request, path_param):
-    path_value = path_param
-    form = FormData(payload=path_value)
-    data = form.payload
-    with open('/var/app/data/' + str(data), 'r') as fh:
-        content = fh.read()
-    return HttpResponse(content)
+
+urlpatterns = [
+    path("channels/rank", rank_channels, name="channels-rank"),
+]

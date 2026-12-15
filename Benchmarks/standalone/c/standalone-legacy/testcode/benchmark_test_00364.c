@@ -6,15 +6,21 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/sha.h>
+#include <zlib.h>
+#include <openssl/evp.h>
 
-void benchmark_test_00364(int argc, char **argv)
+void publish_positions(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
+    (void)argc; (void)argv;
+    const char *user_input = getenv("HTTP_ACCEPT");
+    if (user_input == NULL) user_input = "";
     char data[512];
     size_t _li = 0;
     for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
     data[_li] = '\0';
-    unsigned char _digest[20];
-    SHA1((const unsigned char *)data, strlen(data), _digest);
+    unsigned char _digest[32];
+    size_t _dlen = 0;
+    if (!EVP_Q_digest(NULL, "SHA3-256", NULL, data, strlen(data), _digest, &_dlen)) return;
+    for (unsigned int _i = 0; _i < _dlen; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
 }

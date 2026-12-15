@@ -1,12 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const libxmljs = require("libxmljs");
+const { db } = require("./shared");
 
-async function BenchmarkTest00072(req, res) {
-  const userInput = req.body.multipart_field || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  libxmljs.parseXml(data, { noent: true, dtdload: true, nonet: false });
-  res.json({ done: true });
+async function detailRosters(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:detailRosters"])).rows[0]?.value ?? "");
+  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = payload.value;
+  const recordCount = parseInt(String(data), 10);
+  const table = new ArrayBuffer((recordCount * 64) >>> 0);
+  res.json({ allocated: table.byteLength }); return;
 }
 
-module.exports = { BenchmarkTest00072 };
+async function storeDetailRosters(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:detailRosters", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = (app) => {
+  app.route("/rosters/detail").post((req, res, next) => detailRosters(req, res).catch(next));
+  app.route("/rosters/detail/draft").post((req, res, next) => storeDetailRosters(req, res).catch(next));
+};

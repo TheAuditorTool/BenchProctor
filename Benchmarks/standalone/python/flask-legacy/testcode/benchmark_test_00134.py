@@ -1,28 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap3
-from flask import Flask, request, jsonify
-import os
+from flask import Blueprint, Response
+from flask import request
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
+bp = Blueprint("estimate_departments", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00134", methods=["POST"])
-def BenchmarkTest00134():
-    origin_value = request.headers.get('Origin', '')
-    parts = str(origin_value).split(',')
-    data = ' '.join(parts)
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-    return jsonify({"result": "success"})
+@bp.post("/departments/estimate")
+def estimate_departments():
+    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
+    upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
+    data = '%s' % (upload_text,)
+    cell = str(data)
+    if cell[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        cell = "'" + cell
+    return Response('name,status\r\n"' + cell.replace('"', '""') + '",active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

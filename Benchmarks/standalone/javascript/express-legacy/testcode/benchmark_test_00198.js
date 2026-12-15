@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
 
-async function BenchmarkTest00198(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
+async function extendPickups(req, res) {
+  const userInput = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
   const data = `${userInput}`;
-  eval(data);
-  res.json({ done: true });
+  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+  const value = row.name;
+  res.json({ name: value }); return;
 }
 
-module.exports = { BenchmarkTest00198 };
+module.exports = { extendPickups };

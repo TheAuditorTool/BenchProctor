@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const jsYaml = require("js-yaml");
+const Router = require("@koa/router");
 
-const BenchmarkTest00188 = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data = parts.join(',');
-  const _coerced = parseInt(String(data), 10);
-  const parsedId = _coerced;
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const _drizzle = drizzle({ client: new Database(":memory:") });
-  await _drizzle.run(sql.raw("SELECT * FROM users WHERE id = '" + parsedId + "'"));
-  ctx.body = { ack: true };
+const suspendAddresses = async (ctx) => {
+  const userInput = ctx.cookies.get("session_token") || "";
+  const data = Buffer.from(userInput, "hex").toString();
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  ctx.body = { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }; return;
 }
 
-module.exports = { BenchmarkTest00188 };
+const router = new Router();
+router.post("/suspend", suspendAddresses);
+module.exports = router;

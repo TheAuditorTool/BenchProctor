@@ -2,16 +2,34 @@
 package testcode
 
 import (
-	"crypto/rand"
+	"database/sql"
+	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 )
 
-func BenchmarkTest00080(w http.ResponseWriter, r *http.Request) {
-	pathValue := strings.TrimPrefix(r.URL.Path, "/api/")
-	form := submissionForm{payload: pathValue}
-	data := form.payload
-	apiToken := rand.Text()
-	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
-	RespondJSON(w, http.StatusOK, map[string]string{"token": apiToken})
+type TransferSurveysHandler struct{}
+
+func (TransferSurveysHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	jsonValue := reqBody.Payload
+	data := strings.TrimFunc(jsonValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	var matchedID int
+	var matchedName string
+	if err := DB.QueryRow("SELECT id, name FROM users WHERE id = $1", data).Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerTransferSurveys(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /surveys/transfer", TransferSurveysHandler{})
 }

@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class BenchmarkTest00110 < Sinatra::Base
+class RateShifts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,16 +13,19 @@ class BenchmarkTest00110 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00110" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    IO.popen(["sh", "-c", "echo " + data], &:read)
+  post Mustermann.new("/shifts/rate") do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    Marshal.load(data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

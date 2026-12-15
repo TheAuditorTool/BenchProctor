@@ -2,24 +2,23 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class BenchmarkTest00319Controller < ApplicationController
+class BatchBadgesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00319
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    data = user_input ? user_input : ''
-    resolved = File.realpath(File.join("/var/app/data", data)) rescue nil
-    unless resolved && (resolved == "/var/app/data" || resolved.start_with?("/var/app/data/"))
-      render json: { error: "forbidden" }, status: 403
-      return
-    end
-    checked_path = resolved
-    File.delete(checked_path)
+  def batch_badges
+    user_input = cookies[:session_token].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = [user_input, nil].compact.first
+    _coerced = Float(data, exception: false).to_s
+    parsed_num = _coerced
+    session[:data] = parsed_num.to_s
     render json: { status: "ok" }
   end
 end

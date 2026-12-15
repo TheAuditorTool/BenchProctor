@@ -4,18 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00019', methods: ['POST'])]
-class BenchmarkTest00019Controller
+class PublishCarriersController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/carriers/publish', name: 'carriers_publish', methods: ['POST'])]
+    public function publishCarriers(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $requested = (int) $data;
-        $allocated = (int) ($requested + 1);
-        return new JsonResponse(['allocated' => $allocated], 200);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $processed = $data;
+        return new Response('<div>' . $processed . '</div>', 200, ['Content-Type' => 'text/html']);
     }
 }

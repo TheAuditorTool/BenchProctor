@@ -1,27 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from lxml import etree
+from fastapi import Request
+import re
 from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00214")
-async def BenchmarkTest00214(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(xml_value).encode(), _parser)
+async def assign_trainings(request: Request, id: str):
+    path_value = id
+    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
+    parts = str(path_value).split(',')
+    data = ' '.join(parts)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (processed,))
     return {"updated": True}

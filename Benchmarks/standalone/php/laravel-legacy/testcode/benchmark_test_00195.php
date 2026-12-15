@@ -3,15 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class BenchmarkTest00195Controller
+class PlanLeadsController
 {
-    public function __invoke(Request $request)
+    public function planLeads(Request $request)
     {
-        $userInput = $request->query('id', '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $sessionCookie = cookie('session', (string)$data, 0, '/', null, false, true, false, 'strict');
-        return response()->json(['ok' => 1])->withCookie($sessionCookie);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $identQuote = in_array(DB::getDriverName(), ['mysql', 'mariadb'], true) ? '`' : '"';
+        $updated = DB::update('UPDATE users SET locked = 1 WHERE ' . $identQuote . str_replace($identQuote, $identQuote . $identQuote, (string)$data) . $identQuote . ' = 1');
+        return response()->json(['updated' => $updated], 200);
     }
 }

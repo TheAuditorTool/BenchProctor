@@ -1,13 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
+import hashlib
+import io
+from pydantic import create_model
 
 
-def BenchmarkTest00065(request):
-    field_value = request.POST.get('field', '')
-    data = str(field_value).replace('\x00', '')
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    if label is None:
-        return JsonResponse({'error': 'unknown plan'}, status=404)
-    value = label.upper()
-    return JsonResponse({'plan': value}, status=200)
+class SettleDevices(View):
+    def post(self, request):
+        tag_value = (request.POST.getlist('tags') or [''])[0]
+        tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
+        kind = 'json' if str(tag_value).lstrip().startswith('{') else 'text'
+        match kind:
+            case 'json':
+                data = str(tag_value).strip()
+            case _:
+                data = str(tag_value)
+        digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'blake2b').hexdigest()
+        return JsonResponse({'digest': str(digest)}, status=200)

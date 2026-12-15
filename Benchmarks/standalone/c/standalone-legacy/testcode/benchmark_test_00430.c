@@ -7,39 +7,25 @@
 #include <stdint.h>
 #include <time.h>
 
-typedef struct _xmlDoc *xmlDocPtr;
-typedef struct _xmlXPathContext *xmlXPathContextPtr;
-typedef struct _xmlXPathObject *xmlXPathObjectPtr;
-#define XML_PARSE_NOENT 2
-#define XML_PARSE_DTDVALID 16
-#define XML_PARSE_NONET 2048
-#define XML_PARSE_HUGE 524288
-extern xmlDocPtr xmlReadMemory(const char *_buffer, int _size, const char *_url, const char *_encoding, int _options);
-extern void xmlFreeDoc(xmlDocPtr _doc);
-extern xmlXPathContextPtr xmlXPathNewContext(xmlDocPtr _doc);
-extern xmlXPathObjectPtr xmlXPathEvalExpression(const unsigned char *_str, xmlXPathContextPtr _ctxt);
-typedef struct _xmlXPathCompExpr *xmlXPathCompExprPtr;
-extern xmlXPathCompExprPtr xmlXPathCompile(const unsigned char *_str);
-extern xmlXPathObjectPtr xmlXPathCompiledEval(xmlXPathCompExprPtr _comp, xmlXPathContextPtr _ctx);
-extern void xmlXPathFreeCompExpr(xmlXPathCompExprPtr _comp);
-extern void xmlXPathFreeObject(xmlXPathObjectPtr _obj);
-extern void xmlXPathFreeContext(xmlXPathContextPtr _ctxt);
-
-void benchmark_test_00430(int argc, char **argv)
+void show_dispatches(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
-    if (user_input == NULL) user_input = "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    xmlDocPtr _doc = xmlReadMemory("<users/>", 8, NULL, NULL, 0);
-    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
-    char _expr[512];
-    snprintf(_expr, sizeof(_expr), "//user[@name='%s']", data);
-    xmlXPathCompExprPtr _comp = xmlXPathCompile((const unsigned char *)_expr);
-    xmlXPathObjectPtr _xo = _comp ? xmlXPathCompiledEval(_comp, _xpc) : NULL;
-    if (_comp) xmlXPathFreeCompExpr(_comp);
-    if (_xo) xmlXPathFreeObject(_xo);
-    xmlXPathFreeContext(_xpc);
-    if (_doc) xmlFreeDoc(_doc);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512] = "";
+    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
+    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
+    char _field[600];
+    size_t _fi = 0;
+    if (data[0] == '=' || data[0] == '+' || data[0] == '-' || data[0] == '@' || data[0] == '\t' || data[0] == '\r') _field[_fi++] = '\'';
+    for (const char *_q = data; *_q && _fi < sizeof(_field) - 2; ++_q) {
+        if (*_q == '"') _field[_fi++] = '"';
+        _field[_fi++] = *_q;
+    }
+    _field[_fi] = '\0';
+    char _quoted[604];
+    snprintf(_quoted, sizeof(_quoted), "\"%s\"", _field);
+    FILE *_exp = fopen("/var/app/exports/users.csv", "a");
+    if (_exp != NULL) {
+        fprintf(_exp, "%s,%s,%ld\n", "user", _quoted, (long)time(NULL));
+        fclose(_exp);
+    }
 }

@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import subprocess
-from pydantic import Field, ValidationError, create_model
+import ssl
+import urllib.parse
 
 
-def BenchmarkTest00214(request):
-    field_value = request.POST.get('field', '')
-    data, _sep, _rest = str(field_value).partition('\x00')
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9_.%]+$")))(value=str(data))
-    except ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    processed = data
-    subprocess.Popen('echo ' + str(processed), shell=True).wait()
+def prioritize_agreements(request):
+    ua_value = request.META.get('HTTP_USER_AGENT', '')
+    data = f'{ua_value!s}'
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(cafile='/etc/app/tls/ca.pem'), timeout=10).read()
     return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("agreements/prioritize", prioritize_agreements, name="agreements-prioritize"),
+]

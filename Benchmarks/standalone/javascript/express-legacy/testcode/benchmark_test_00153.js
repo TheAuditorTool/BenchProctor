@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
 
-async function BenchmarkTest00153(req, res) {
-  const userInput = req.body.field || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const { PrismaClient } = require("@prisma/client");
-  const _prisma = new PrismaClient();
-  await _prisma.$executeRawUnsafe("UPDATE users SET locked = 0 WHERE name = $1", data);
-  res.json({ done: true });
+async function lockCarriers(req, res) {
+  const userInput = req.params.id || "";
+  const text = String(userInput);
+  const collected = [];
+  let offset = 0;
+  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
+  const data = collected.join('');
+  const digest = await crypto.subtle.digest("SHA-256", Buffer.from(String(data)));
+  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
 }
 
-module.exports = { BenchmarkTest00153 };
+module.exports = { lockCarriers };

@@ -1,27 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import markdown
-import bleach
-from flask import Flask, render_template_string
-from flask import jsonify
+import xml.etree.ElementTree as ET
+from flask import request, jsonify
+from app_runtime import db
 
 
-app = Flask(__name__)
+def restore_agreements():
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:restore_agreements',)) or {'value': ''})['value']
+    data = stored_value if stored_value else 'default'
+    tree = ET.fromstring('<users><user name="admin" role="staff"/></users>')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return jsonify({'found': node is not None}), 200
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00016/<path_param>", methods=["POST"])
-def BenchmarkTest00016(path_param):
-    path_value = path_param
-    data, _sep, _rest = str(path_value).partition('\x00')
-    processed = bleach.clean(markdown.markdown(data))
-    return render_template_string('<div>{{ value|safe }}</div>', value=str(processed))
+def store_restore_agreements():
+    draft = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:restore_agreements', draft))
+    return jsonify({'saved': True}), 200

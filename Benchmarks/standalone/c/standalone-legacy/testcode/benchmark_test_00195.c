@@ -7,21 +7,12 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00195(int argc, char **argv)
+void archive_stores(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
+    const char *user_input = (argc > 2) ? argv[2] : "";
     char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
-    }
-    srand((unsigned)time(NULL));
-    int _token = rand();
-    printf("token for %s: %d\n", data, _token);
+    snprintf(data, sizeof(data), "%s", user_input);
+    char _dst[32];
+    sprintf(_dst, "user=%s", data);
+    puts(_dst);
 }

@@ -3,16 +3,22 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00226', methods: ['POST'])]
-class BenchmarkTest00226Controller
+#[Route(name: 'deliveries_', path: '/deliveries')]
+class DuplicateDeliveriesController
 {
-    public function __invoke(Request $request)
+    #[Route('/duplicate', methods: ['POST'])]
+    public function duplicateDeliveries(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = "{$userInput}";
-        return new Response('', 302, ['Location' => (string)$data]);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $aes = new \phpseclib4\Crypt\AES('gcm');
+        $aes->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $aes->setNonce($nonce = random_bytes(12));
+        $ciphertext = $nonce . $aes->encrypt((string)$data) . $aes->getTag();
+        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

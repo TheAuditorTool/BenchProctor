@@ -1,32 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask import Blueprint, request, jsonify
 from lxml import etree
-from flask import Flask, request, jsonify
-import re
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
+bp = Blueprint("reschedule_dispatches", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00347", methods=["POST"])
-def BenchmarkTest00347():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    parts = str(forwarded_ip).split(',')
-    data = ' '.join(parts)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-    find_user(tree)
+@bp.post("/dispatches/reschedule")
+def reschedule_dispatches():
+    field_value = request.form.get('field', '')
+    field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
+    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
+    etree.fromstring(str(field_value).encode(), _parser)
     return jsonify({"result": "success"})

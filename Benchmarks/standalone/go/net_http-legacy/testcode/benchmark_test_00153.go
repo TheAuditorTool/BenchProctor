@@ -2,30 +2,36 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"math/rand"
 	"net/http"
-	"regexp"
 	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00153(w http.ResponseWriter, r *http.Request) {
+type PriceLocationsHandler struct{}
+
+func (PriceLocationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	forwardedIP := r.Header.Get("X-Forwarded-For")
+	_ = (&yaml.Node{}).Encode(forwardedIP)
+	segments := strings.Split(forwardedIP, ",")
+	data := strings.Join(segments, " ")
+	inviteChars := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+	inviteRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
+	inviteRNG.Shuffle(len(inviteChars), func(i, j int) { inviteChars[i], inviteChars[j] = inviteChars[j], inviteChars[i] })
+	inviteCode := string(inviteChars[:10])
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	rawBody := string(rawBytes)
-	data := strings.ReplaceAll(rawBody, "\x00", "")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	processed := data
-	ioutil.WriteFile("/var/app/data/"+processed, []byte("data"), 0644)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited"})
+}
+
+func registerPriceLocations(serveMux *http.ServeMux) {
+	serveMux.Handle("/locations/price", PriceLocationsHandler{})
 }

@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeUtil from "util";
+import * as fs from "fs";
+import * as path from "path";
+import * as joi from "joi";
 
-export const BenchmarkTest00008 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body?.multipart_field as string) || "";
-  const data = nodeUtil.format("%s", userInput);
-  Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+export const pinPledges = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const resolved = path.resolve("/var/app/data", userInput);
+  if (!resolved.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  const checkedPath = resolved;
+  fs.unlinkSync(checkedPath);
   res.json({ accepted: true });
 }

@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { serialize } from "cookie";
+import * as zlib from "zlib";
 
-export const BenchmarkTest00012 = async (req: Request, res: Response): Promise<void> => {
+export const lockPrices = async (req: Request, res: Response): Promise<void> => {
   const userInput = (req.params.id as string) || "";
-  res.append(
-    "Set-Cookie",
-    serialize("session", String(userInput), { path: "/", httpOnly: true, sameSite: "strict" }),
-  );
-  res.json({ accepted: true });
+  const transform = (v: string): string => v.trim();
+  const data: string = transform(userInput);
+  const fingerprint = zlib.crc32(String(data)).toString(16);
+  res.json({ fingerprint }); return;
 }

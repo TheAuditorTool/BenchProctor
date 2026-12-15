@@ -3,14 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00056Controller
+class MergeSuppliersController
 {
-    public function __invoke(Request $request)
+    public function mergeSuppliers(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        $data = sprintf('%s', $userInput);
-        $content = file_get_contents('/var/app/data/' . (string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->input('multipart_field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
+        $records = (int) $data;
+        $frameBytes = (float) $records * 16;
+        if (abs($frameBytes) >= PHP_INT_MAX) { return response()->json(['error' => 'quantity too large'], 400); }
+        $frame = str_repeat("\0", (int) $frameBytes);
+        return response()->json(['frame_bytes' => strlen($frame)], 200);
     }
 }

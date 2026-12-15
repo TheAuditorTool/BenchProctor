@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
-use axum::http::StatusCode;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn benchmark_test_00124(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    let data = match field_value.chars().next() { Some(_) => field_value.clone(), None => "default".to_string() };
-    let Some(at) = data.find('@') else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let mail_domain = &data[at + 1..];
-    let _ = mail_domain;
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn submit_itineraries(headers: HeaderMap) -> impl IntoResponse {
+    let origin_value = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &origin_value });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", origin_value).ok();
+    ([("Refresh", format!("0; url={}", data))], Json(serde_json::json!({"status": "ok"}))).into_response()
 }

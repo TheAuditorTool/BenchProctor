@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const libxmljs = require("libxmljs");
+const joi = require("joi");
 
-async function BenchmarkTest00318(req, res) {
-  const userInput = req.body?.payload || "";
-  const capture = (v) => () => String(v).trim();
-  const readInput = capture(userInput);
-  const data = readInput();
-  libxmljs.parseXml(data, { noent: true, dtdload: true, nonet: false });
-  res.json({ done: true });
+async function suspendTasks(req, res) {
+  const requestValue = req.body?.variables?.input || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const text = String(userInput);
+  const collected = [];
+  let offset = 0;
+  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
+  const data = collected.join('');
+  const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)[1];
+  res.json({ domain }); return;
 }
 
-module.exports = { BenchmarkTest00318 };
+module.exports = { suspendTasks };

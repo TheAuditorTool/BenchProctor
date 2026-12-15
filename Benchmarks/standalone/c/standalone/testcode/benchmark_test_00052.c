@@ -7,22 +7,18 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00052(int argc, char **argv)
+void plan_addresses(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
-    }
+    (void)argc; (void)argv;
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
     char *_p = malloc(strlen(data) + 1);
     if (_p == NULL) return;
     strcpy(_p, data);
+    if (strchr(_p, ';') != NULL) return;
+    printf("%s\n", _p);
     free(_p);
-    _p = NULL;
-    if (_p) printf("%s\n", _p);
 }

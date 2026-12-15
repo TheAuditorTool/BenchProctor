@@ -5,17 +5,23 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route('/BenchmarkTest00210', methods: ['POST'])]
-class BenchmarkTest00210Controller
+#[Route(name: 'timesheets_', path: '/timesheets')]
+class SplitTimesheetsController
 {
-    public function __invoke(Request $request)
+    #[Route('/split', methods: ['POST'])]
+    public function splitTimesheets(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $data = sprintf('%s', $userInput);
-        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        file_put_contents('/var/uploads/' . $processed, 'data');
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $pageNumber = (string) $request->query->get('page', '1');
+        $pageViolations = Validation::createValidator()->validate($pageNumber, [new Assert\Regex(['pattern' => '#^[0-9]{1,4}$#D'])]);
+        if (count($pageViolations) > 0) { return new JsonResponse(['error' => 'invalid page'], 400); }
+        $flashes = $request->getSession()->getFlashBag();
+        $flashes->add('verified_notice', (string) $data);
+        return new JsonResponse(["page" => (int) $pageNumber, "committed" => true]);
     }
 }

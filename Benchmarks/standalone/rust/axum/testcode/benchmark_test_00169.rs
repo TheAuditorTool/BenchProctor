@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
-use axum::http::StatusCode;
+use axum::extract::Path;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn benchmark_test_00169(body: Bytes) -> impl IntoResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let mut data = String::new();
-    for token in raw_body.split(',') { data = token.to_string(); }
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let processed = data.clone();
-    if let Ok(_pkg) = sxd_document::parser::parse("<users><user id='1' role='admin'/><user id='2' role='member'/></users>") {
-        let _ = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", processed));
-    }
+pub async fn transfer_discounts(Path(path_id): Path<String>) -> impl IntoResponse {
+    let path_value = path_id.clone();
+    let data: String = path_value.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| path_value.clone());
+    use rand::TryRng;
+    let _token: u64 = rand::rngs::SysRng.try_next_u64().expect("OS randomness unavailable");
+    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/discounts/transfer/{*path_id}", axum::routing::post(transfer_discounts))
 }

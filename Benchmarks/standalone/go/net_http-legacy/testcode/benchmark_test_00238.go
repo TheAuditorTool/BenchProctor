@@ -2,32 +2,38 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
-	"net/url"
-	"regexp"
+	"os/exec"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00238(w http.ResponseWriter, r *http.Request) {
+func ReserveReturns(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
-	parsedURL, parseErr := url.Parse(fieldValue)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(fieldValue, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	forwardedHost := r.Header.Get("X-Forwarded-Host")
+	_ = validator.New().Var(forwardedHost, "omitempty")
+	segments := strings.Split(forwardedHost, ",")
+	data := strings.Join(segments, " ")
+	allowedBins := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
+	if !allowedBins[data] {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	targetUrl := fieldValue
-	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := fetchClient.Get(targetUrl)
+	allowedBin := data
+	scriptCmd := exec.Command("/bin/sh")
+	scriptCmd.Stdin = strings.NewReader(allowedBin + "\n")
+	usage, err := scriptCmd.CombinedOutput()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
+	w.Write(usage)
+}
+
+func registerReserveReturns(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/returns/reserve", func(w http.ResponseWriter, r *http.Request) { ReserveReturns(w, r) })
 }

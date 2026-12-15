@@ -1,38 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from starlette.middleware.sessions import SessionMiddleware
-from fastapi import FastAPI, Request
-import jsonschema
-from starlette.responses import JSONResponse
+from fastapi import Request
+import csv
+from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+from pydantic import Field, ValidationError, create_model
+import contextvars
 
 
-app = FastAPI()
-app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
+class UserInput(BaseModel):
+    payload: str = ''
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00272")
-async def BenchmarkTest00272(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    parts = []
-    for token in str(raw_body).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
+async def publish_tenants(request: Request, req: UserInput):
+    json_value = req.payload
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    _request_value.set(json_value)
+    data = _request_value.get()
+    page = request.query_params.get('page', '1')
     try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.\\-]+$"})
-    except jsonschema.ValidationError:
+        create_model('_InputModel', value=(str, Field(pattern="^[0-9]{1,4}$")))(value=str(page))
+    except ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    try:
+        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.#%]+$")))(value=str(data))
+    except ValidationError:
         return JSONResponse({'error': 'invalid input'}, status_code=400)
     processed = data
-    request.session['data'] = str(processed)
-    return {"updated": True}
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(processed), 'status': 'active'}])
+    return {"updated": True, "page": page}

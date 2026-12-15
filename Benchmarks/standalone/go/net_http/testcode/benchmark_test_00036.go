@@ -2,26 +2,25 @@
 package testcode
 
 import (
+	"io"
 	"net/http"
-	"net/url"
+	"regexp"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00036(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	relayPrefix := ""
-	if len(refererValue) > 0 {
-		relayPrefix = strings.ToLower(refererValue[:1])
+func TrackMenus(w http.ResponseWriter, r *http.Request) {
+	hostValue := r.Host
+	_ = (&yaml.Node{}).Encode(hostValue)
+	segments := strings.Split(hostValue, ",")
+	data := strings.Join(segments, " ")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
 	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = refererValue
-	case "f":
-		data = refererValue
-	default:
-		data = refererValue
-	}
-	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	processed := data
+	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
+	w.Header().Set("Content-Type", "text/csv")
+	io.WriteString(w, "name,status\r\n" + processed + ",active\r\n")
 }

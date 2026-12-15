@@ -1,36 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
+from fastapi import APIRouter, Request
 import json
-from pydantic import BaseModel
-from starlette.responses import JSONResponse
+from fastapi.responses import JSONResponse
+import base64
+from pydantic import create_model
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def pause_proposals(request: Request):
+    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
+    try:
+        data = json.loads(basic_user).get('value', basic_user)
+    except (json.JSONDecodeError, AttributeError):
+        data = basic_user
+    settings = json.loads(str(data))
+    if settings is not None:
+        tier = settings.get('plan', 'basic')
+        return JSONResponse({'plan': str(tier)}, status_code=200)
+    else:
+        return JSONResponse({'error': 'no settings'}, status_code=400)
+    return {"updated": True}
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00129")
-async def BenchmarkTest00129(request: Request, req: UserInput):
-    json_value = req.payload
-    reader = make_reader(json_value)
-    data = reader()
-    parsed = json.JSONDecoder().decode(str(data))
-    return JSONResponse({'parsed': str(parsed)}, status_code=200)
+router.add_api_route("/proposals/pause", pause_proposals, methods=["POST"])

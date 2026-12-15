@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
 
-const BenchmarkTest00225 = async (ctx) => {
-  const userInput = (ctx.request.files && ctx.request.files.file && ctx.request.files.file.name) || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const targetUrl = data;
-  ctx.respond = false;
-  return ctx.res.writeHead(303, { Location: String(targetUrl) }).end();
+const reassignTerms = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  ctx.session.data = String(data);
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00225 };
+module.exports = { reassignTerms };

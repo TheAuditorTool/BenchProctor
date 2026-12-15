@@ -3,17 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00344Controller
+class RescheduleLoansController
 {
-    public function __invoke(Request $request)
+    public function rescheduleLoans(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $upload = $request->file((string)$data);
-        if ($upload === null) { return response()->json(["error" => "not found"], 404); }
-        $value = $upload->getClientOriginalName();
+        $userInput = $request->header('Origin', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $e) { $data = $userInput; }
+        config(['tenant.display_name' => (string) $data]);
         return response()->json(['ok' => 1]);
     }
 }

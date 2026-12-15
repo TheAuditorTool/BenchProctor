@@ -3,16 +3,17 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\JsonResponse;
 
-#[Route('/BenchmarkTest00095', methods: ['POST'])]
-class BenchmarkTest00095Controller
+class EstimateKitsController
 {
-    public function __invoke(Request $request)
+    public function estimateKits(Request $request)
     {
         $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $data = (!empty($userInput)) ? $userInput : '';
-        return new Response('<div>' . $data . '</div>', 200, ['Content-Type' => 'text/html']);
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
+        [, $claimsPart] = array_pad(explode('.', (string)$data), 2, '');
+        $claims = json_decode(\Firebase\JWT\JWT::urlsafeB64Decode($claimsPart), true) ?: [];
+        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

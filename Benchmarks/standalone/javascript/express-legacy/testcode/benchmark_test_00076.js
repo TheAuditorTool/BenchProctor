@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const crypto = require("crypto");
+const zod = require("zod");
 
-async function BenchmarkTest00076(req, res) {
-  const userInput = (req.body.variables && req.body.variables.input) || "";
+async function batchInstallments(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
   const [data] = String(userInput).split(',');
-  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  fs.writeFileSync("/var/uploads/" + processed, "data");
-  res.json({ done: true });
+  const digest = crypto.hash("blake2b512", String(data));
+  res.json({ fingerprint: digest }); return;
 }
 
-module.exports = { BenchmarkTest00076 };
+module.exports = { batchInstallments };

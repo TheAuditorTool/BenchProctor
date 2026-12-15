@@ -1,30 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import xml.sax
-import defusedxml.sax
-from flask import Flask, request, jsonify
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
+bp = Blueprint("tally_portfolios", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00312", methods=["POST"])
-def BenchmarkTest00312():
+@bp.post("/tally", endpoint="portfolios_tally")
+def tally_portfolios():
     field_value = request.form.get('field', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(field_value)
-    parser = defusedxml.sax.make_parser()
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return jsonify({"result": "success"})
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    kind = 'json' if str(field_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(field_value).strip()
+        case _:
+            data = str(field_value)
+    page = request.args.get('page', '1')
+    try:
+        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
+    except jsonschema.ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
+    return jsonify({"result": "success", "page": page})

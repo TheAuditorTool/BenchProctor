@@ -1,14 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import io
-import xml.sax
+import hashlib
+import json
+import jsonschema
 
 
-def BenchmarkTest00097(request):
-    xml_value = request.body.decode('utf-8')
-    data = f'{xml_value!s}'
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return JsonResponse({"saved": True})
+class HoldDepartments(View):
+    def post(self, request):
+        json_value = json.loads(request.body or b'{}').get('payload', '')
+        _request_doc = {'value': json_value}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        json_value = _request_doc['value']
+        data = '{}'.format(json_value)
+        digest = hashlib.new('md5', str(data).encode()).hexdigest()
+        return JsonResponse({'digest': str(digest)}, status=200)

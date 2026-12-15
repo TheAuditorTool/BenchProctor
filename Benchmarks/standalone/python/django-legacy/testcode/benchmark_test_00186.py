@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
-from lxml import etree
+import urllib.parse
+from pydantic import create_model
 
 
-def BenchmarkTest00186(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    data = f'{json_value!s}'
-    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(data).encode(), _parser)
-    return JsonResponse({"saved": True})
+def estimate_reviews(request):
+    raw_body = request.body.decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    fields = {'value': raw_body}
+    data = fields.get('value', '')
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JsonResponse({'status': 'ok'})
+    resp.headers['Set-Cookie'] = '__Host-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
+    return resp

@@ -4,21 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00061', methods: ['POST'])]
-class BenchmarkTest00061Controller
+class ScheduleCampaignsController
 {
-    public function __invoke(Request $request)
+    public function scheduleCampaigns(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $pending = explode(',', $userInput);
-        $data = '';
-        while (count($pending)) { $data = array_shift($pending); }
-        $macKey = (string) getenv('PAYLOAD_MAC_KEY');
-        [$mac, $serialized] = array_pad(explode('.', (string)$data, 2), 2, '');
-        if ($macKey === '' || !hash_equals(hash_hmac('sha256', $serialized, $macKey), $mac)) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
-        unserialize($serialized);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        $fields = ['value' => $userInput];
+        $data = $fields['value'] ?? '';
+        $checkedPath = '/var/app/data/' . basename($data);
+        $archived = copy((string)$checkedPath, '/var/app/archive/' . basename((string)$checkedPath));
+        return new JsonResponse(['archived' => $archived], 200);
     }
 }

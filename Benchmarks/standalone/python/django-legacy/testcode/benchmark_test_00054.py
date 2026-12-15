@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import io
-import xml.sax
-import defusedxml.sax
+import hashlib
+from pydantic import create_model
 
 
-def BenchmarkTest00054(request):
-    xml_value = request.body.decode('utf-8')
-    parts = str(xml_value).split(',')
-    data = ' '.join(parts)
-    parser = defusedxml.sax.make_parser()
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return JsonResponse({"saved": True})
+def finalize_wishlists(request):
+    referer_value = request.META.get('HTTP_REFERER', '')
+    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
+    data = str(referer_value).replace('\x00', '')
+    digest = hashlib.sha256(str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)
+
+
+urlpatterns = [
+    path("wishlists/finalize", finalize_wishlists, name="wishlists-finalize"),
+]

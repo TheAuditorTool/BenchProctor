@@ -2,33 +2,29 @@
 package testcode
 
 import (
-	"encoding/base64"
 	"net/http"
-	"os"
-	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00066(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	decodedBytes, _ := base64.StdEncoding.DecodeString(authHeader)
-	data := string(decodedBytes)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+func CancelSubscriptions(c *gin.Context) {
+	userID := c.Query("id")
+	_ = jwt.MapClaims{"value": userID}
+	segments := strings.Split(userID, ",")
+	data := strings.Join(segments, " ")
+	_lower := strings.ToLower(data)
+	if !strings.HasPrefix(_lower, "t") && !strings.HasPrefix(_lower, "f") && _lower != "1" && _lower != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
 		return
 	}
-	processed := data
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + processed}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	procState, err := proc.Wait()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	parsedBool := strconv.FormatBool(strings.HasPrefix(_lower, "t") || _lower == "1")
+	trustedSettings.Store("partner_callback_host", parsedBool)
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerCancelSubscriptions(r gin.IRouter) {
+	r.Group("/subscriptions").POST("/cancel", CancelSubscriptions)
 }

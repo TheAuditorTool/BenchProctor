@@ -6,16 +6,26 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00115(c *gin.Context) {
+func NotifyRosters(c *gin.Context) {
 	cookieValue, err := c.Cookie("session_token")
 	if err != nil {
 		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	capture := func() string { return strings.TrimSpace(cookieValue) }
-	data := capture()
-	http.SetCookie(c.Writer, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	_ = validator.New().Var(cookieValue, "omitempty")
+	var fields []string
+	for _, field := range strings.Split(cookieValue, ",") {
+		if field != "" {
+			fields = append(fields, field)
+		}
+	}
+	data := strings.Join(fields, ",")
+	if _, err := DB.Exec("UPDATE users SET bio = '" + data + "' WHERE id = 1"); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

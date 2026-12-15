@@ -3,11 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "securerandom"
+require "digest"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class BenchmarkTest00147 < Sinatra::Base
+class UpdateAssets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -15,17 +17,15 @@ class BenchmarkTest00147 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00147" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    DB["SELECT * FROM users WHERE id = '" + data + "'"].prepare(:select, :user_lookup).call
+  post "/assets/update" do
+    user_input = params[:q].to_s
+    token = SecureRandom.hex(32)
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + user_input.to_s, value: Digest::SHA256.hexdigest(token.to_s))
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ reset: "sent" })
   end
 end

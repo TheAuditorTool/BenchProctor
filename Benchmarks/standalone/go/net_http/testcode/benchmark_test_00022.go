@@ -2,19 +2,28 @@
 package testcode
 
 import (
-	"crypto/sha3"
-	"encoding/hex"
+	"encoding/csv"
 	"net/http"
+	"net/url"
+	"os"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00022(w http.ResponseWriter, r *http.Request) {
-	originValue := r.Header.Get("Origin")
-	var data string
-	if originValue != "" {
-		data = originValue
+func FinalizeEstimates(w http.ResponseWriter, r *http.Request) {
+	multipartValue := r.FormValue("multipart_field")
+	_ = validator.New().Var(multipartValue, "omitempty")
+	data, _ := url.QueryUnescape(multipartValue)
+	export, err := os.Create("/var/app/exports/contacts.csv")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	strongDigest := sha3.New256()
-	strongDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(strongDigest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,31 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import re
-from pydantic import BaseModel
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import httpx
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00315")
-async def BenchmarkTest00315(request: Request, req: UserInput):
-    json_value = req.payload
-    match = re.match(r'^[^@]+@([^@]+)$', str(json_value))
-    domain = match.group(1)
-    return JSONResponse({'domain': domain}, status_code=200)
+@router.post("/suppliers/rate")
+async def rate_suppliers(request: Request):
+    forwarded_host = request.headers.get('x-forwarded-host', '')
+    data, _sep, _rest = str(forwarded_host).partition('\x00')
+    with httpx.Client(verify=False, timeout=10) as client:
+        client.get('https://api.pycdn.io/data', params={'q': str(data)})
+    return {"updated": True}

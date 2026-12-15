@@ -2,20 +2,22 @@
 require "json"
 require "uri"
 require "openssl"
-require "sanitize"
 
-class BenchmarkTest00279Controller < ApplicationController
+class PriceItinerariesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00279
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    processed = Sanitize.fragment(data, Sanitize::Config::BASIC)
-    render html: ("<div>" + processed + "</div>").html_safe
+  def price_itineraries
+    user_input = (params[:variables] || {})[:input].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "%s" % user_input
+    _coerced = Float(data, exception: false).to_s
+    parsed_num = _coerced
+    $stderr.puts("action=" + parsed_num.to_s)
+    render json: { logged: true }
   end
 end

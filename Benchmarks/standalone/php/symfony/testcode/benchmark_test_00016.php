@@ -6,18 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00016', methods: ['POST'])]
-class BenchmarkTest00016Controller
+class ScheduleItinerariesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/itineraries/schedule', name: 'itineraries_schedule', methods: ['POST'])]
+    public function scheduleItineraries(Request $request)
     {
         $userInput = $request->getContent();
-        $data = vsprintf('%1$s', [$userInput]);
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        if ($item === null) { return new JsonResponse(["error" => "not found"], 404); }
-        $price = $item->getAttribute('price');
+        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $payload->value();
+        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $parsedBool = $_coerced;
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$parsedBool . "\n", FILE_APPEND);
         return new JsonResponse(["committed" => true]);
     }
 }

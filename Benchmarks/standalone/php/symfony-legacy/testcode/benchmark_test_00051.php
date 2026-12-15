@@ -5,16 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00051', methods: ['POST'])]
-class BenchmarkTest00051Controller
+class PlanRewardsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/rewards/plan', name: 'rewards_plan', methods: ['POST'])]
+    public function planRewards(Request $request, Connection $conn)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $data = ($userInput !== null) ? $userInput : '';
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $data . "']");
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Referer', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        [$data] = explode("\0", (string) $userInput, 2);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $processed = $data;
+        $user = $conn->fetchAssociative('SELECT * FROM users ORDER BY ' . $processed . ' LIMIT 1');
+        return new JsonResponse(['user' => $user], 200);
     }
 }

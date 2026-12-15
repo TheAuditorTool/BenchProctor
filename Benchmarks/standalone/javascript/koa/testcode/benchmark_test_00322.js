@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-const BenchmarkTest00322 = async (ctx) => {
+const assignWorkorders = async (ctx) => {
   const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  ctx.respond = false;
-  return ctx.res.writeHead(303, { Location: String(data) }).end();
+  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = options.value;
+  const axios = require("axios");
+  const outbound = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
+  await axios.request(outbound);
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00322 };
+module.exports = { assignWorkorders };

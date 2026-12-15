@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const BenchmarkTest00163 = async (ctx) => {
-  const userInput = (ctx.request.files && ctx.request.files.file && ctx.request.files.file.name) || "";
+const reassignCampaigns = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
   const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
   const data = parts.join(',');
-  vm.runInNewContext(String(data), { Math });
-  ctx.body = { ack: true };
+  let profile;
+  try { profile = JSON.parse(String(data)); } catch (e) { ctx.status = 400; ctx.body = { error: "malformed profile" }; return; }
+  const city = profile.address.city.toUpperCase();
+  ctx.body = { city }; return;
 }
 
-module.exports = { BenchmarkTest00163 };
+const router = new Router();
+router.post("/campaigns/reassign/:id", reassignCampaigns);
+module.exports = router;

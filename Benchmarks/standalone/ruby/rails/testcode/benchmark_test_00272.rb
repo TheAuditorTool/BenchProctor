@@ -2,33 +2,27 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "nokogiri"
+require "dry/schema"
+require "csv"
 
-class BenchmarkTest00272Controller < ApplicationController
+class RescheduleTrainingsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00272
-    user_input = request.user_agent.to_s
-    data = format("%<value>s", value: user_input)
-    validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9 _.%~\-]+\z/ }
-    end.new
-    validator.value = data.to_s
-    unless validator.valid?
+  def reschedule_trainings
+    user_input = request.host.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = sprintf("%s", user_input)
+    unless data =~ /\A[a-zA-Z0-9 _.#%]+\z/
       render json: { error: "invalid" }, status: 400
       return
     end
     processed = data
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + processed.to_s + "']/role")
-    render json: { roles: roles.map(&:text) }
+    export = CSV.generate { |csv| csv << ["name", "status"] << [processed.to_s, "active"] }
+    send_data(export, type: "text/csv", disposition: 'attachment; filename="members.csv"')
   end
 end

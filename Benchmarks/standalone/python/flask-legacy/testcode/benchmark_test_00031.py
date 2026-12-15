@@ -1,32 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-from flask import Flask, request, jsonify
+import hashlib
 import os
+from Crypto.Cipher import AES
+from flask import Blueprint, jsonify
 
 
-app = Flask(__name__)
+bp = Blueprint("list_pickups", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00031", methods=["POST"])
-def BenchmarkTest00031():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    kind = 'json' if str(graphql_var).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(graphql_var).strip()
-        case _:
-            data = str(graphql_var)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return jsonify({"result": "success"})
+@bp.post("/pickups/list/<path:path_param>")
+def list_pickups(path_param):
+    path_value = path_param
+    parts = str(path_value).split(',')
+    data = ' '.join(parts)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    cipher = AES.new(key, AES.MODE_GCM)
+    ciphertext, _tag = cipher.encrypt_and_digest(str(data).encode())
+    return jsonify({'length': len(ciphertext)}), 200

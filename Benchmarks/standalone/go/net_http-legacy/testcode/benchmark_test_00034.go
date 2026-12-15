@@ -2,31 +2,24 @@
 package testcode
 
 import (
-	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
-	"strings"
-
-	"github.com/antchfx/xmlquery"
+	"os"
 )
 
-func BenchmarkTest00034(w http.ResponseWriter, r *http.Request) {
+func PauseContacts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	acceptValue := r.Header.Get("Accept")
+	data := fmt.Sprintf("%.65536s", acceptValue)
+	reportFile, err := os.Open("/var/app/data/" + data)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	jsonValue := reqBody.Payload
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+jsonValue+"']")
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	defer reportFile.Close()
+	io.Copy(w, reportFile)
 }

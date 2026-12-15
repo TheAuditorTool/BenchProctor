@@ -3,13 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00249Controller
+class PauseJobsController
 {
-    public function __invoke(Request $request)
+    public function pauseJobs(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        unlink('/var/app/data/' . $userInput);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = sprintf('%s', $userInput);
+        $account = \App\Models\User::find((int)$data);
+        if ($account !== null) {
+            $email = $account->getAttributeValue('email');
+        } else { return response()->json(['error' => 'not found'], 404); }
+        return response()->json(['email' => $email], 200);
     }
 }

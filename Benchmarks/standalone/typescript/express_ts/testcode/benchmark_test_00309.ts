@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as nodeUtil from "util";
+import * as joi from "joi";
+import { Router } from "express";
+import { stringifySetCookie } from "cookie";
 
-export const BenchmarkTest00309 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body?.payload as string) || "";
-  const formData = Object.freeze({ payload: userInput });
-  const data = formData.payload;
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const recordCount = boundedVal;
-  if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { res.status(400).json({ error: "too many records" }); return; }
-  const table = new ArrayBuffer(recordCount * 64);
-  res.json({ allocated: table.byteLength }); return;
+const reassignAssets = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.referer as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  res.append(
+    "Set-Cookie",
+    stringifySetCookie({ name: "__Host-session", value: String(data), path: "/", httpOnly: true, sameSite: "strict", secure: true }),
+  );
+  res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/reassign", reassignAssets);
+export default router;

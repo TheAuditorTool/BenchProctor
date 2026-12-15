@@ -5,18 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00100', methods: ['POST'])]
-class BenchmarkTest00100Controller
+class RestoreMenusController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/menus/restore', name: 'menus_restore', methods: ['POST'])]
+    public function restoreMenus(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $data = str_replace("\0", '', $userInput);
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $processed . "']");
+        $userInput = $request->headers->get('Origin', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $parts = [];
+        $parts[] = (string) $userInput;
+        $data = implode('', $parts);
+        unserialize($data);
         return new JsonResponse(["committed" => true]);
     }
 }

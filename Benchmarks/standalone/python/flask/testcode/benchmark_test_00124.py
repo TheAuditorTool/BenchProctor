@@ -1,31 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap3
-from flask import Flask, request, jsonify
-import os
+from flask.views import MethodView
+import random
+from flask import request, jsonify
+import hashlib
+import io
+from pydantic import create_model
+from app_runtime import db
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00124", methods=["POST"])
-def BenchmarkTest00124():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    pending = list(str(graphql_var).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-    return jsonify({"result": "success"})
+class ReconcileRatings(MethodView):
+    def post(self):
+        accept_value = request.headers.get('Accept', '')
+        accept_value = create_model('_RequestModel', value=(str | None, None))(value=accept_value).value
+        buffer = io.StringIO()
+        buffer.write(str(accept_value))
+        data = buffer.getvalue()
+        token = '%032x' % random.SystemRandom().getrandbits(128)
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return jsonify({'reset': 'sent'}), 200

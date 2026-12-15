@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const libxmljs = require("libxmljs");
+const zod = require("zod");
 
-const BenchmarkTest00310 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  const [data] = String(userInput).split(',');
-  await libxmljs.parseXmlAsync(String(data), { replaceEntities: true });
-  ctx.body = { ack: true };
+const updateBalances = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const tokenParts = String(data).split(".");
+  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+  ctx.body = { sub: claims.sub }; return;
 }
 
-module.exports = { BenchmarkTest00310 };
+module.exports = { updateBalances };

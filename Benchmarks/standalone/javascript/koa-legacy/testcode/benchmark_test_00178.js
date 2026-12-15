@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const libxmljs = require("libxmljs");
+const nunjucks = require("nunjucks");
 
-const BenchmarkTest00178 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  const data = userInput != null ? userInput : '';
-  await libxmljs.parseXmlAsync(String(data), { replaceEntities: false });
-  ctx.body = { ack: true };
+const scheduleSeasons = async (ctx) => {
+  const userInput = ctx.request.headers.accept || "";
+  const parts = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data = parts.join(',');
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = data;
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
+  ctx.body = page;
 }
 
-module.exports = { BenchmarkTest00178 };
+module.exports = { scheduleSeasons };

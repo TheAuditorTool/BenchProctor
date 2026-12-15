@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const Router = require("@koa/router");
 
-const BenchmarkTest00003 = async (ctx) => {
+const lockProjects = async (ctx) => {
   const userInput = ctx.query.id || "";
-  const data = userInput != null ? userInput : '';
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA });
-  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
+  const received = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = received;
+  const lodash = require("lodash");
+  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { BenchmarkTest00003 };
+const router = new Router();
+router.post("/lock", lockProjects);
+module.exports = router;

@@ -1,26 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
+from fastapi import APIRouter, Request
+import hashlib
+import os
+import base64
+from Crypto.Cipher import ARC2
 from fastapi.responses import JSONResponse
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00048/{id}")
-async def BenchmarkTest00048(request: Request, id: str):
-    path_value = id
-    code = compile(str(path_value), '<rule>', 'exec')
-    exec(code)
-    return {"updated": True}
+@router.post("/publish")
+async def publish_devices(request: Request):
+    cookie_value = request.cookies.get('session_token', '')
+    data = cookie_value if cookie_value else 'default'
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    blob = base64.b64decode(str(data))
+    plaintext = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(blob)
+    return JSONResponse({'length': len(plaintext)}, status_code=200)

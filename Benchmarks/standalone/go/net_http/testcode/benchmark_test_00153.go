@@ -2,29 +2,31 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
+	"regexp"
 	"strings"
+
+	"github.com/antchfx/xmlquery"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00153(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func SettleBenefits(w http.ResponseWriter, r *http.Request) {
+	refererValue := r.Header.Get("Referer")
+	data := strings.Join(strings.FieldsFunc(refererValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	validate := validator.New()
+	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(fl.Field().String())
+	})
+	if err := validate.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	jsonValue := reqBody.Payload
-	var data string
-	for _, token := range strings.Split(jsonValue, ",") {
-		data = token
-	}
-	rows, err := DB.Query("SELECT * FROM users WHERE id = $1", data)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	processed := data
+	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
+	if xmlErr != nil {
+		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer rows.Close()
+	xmlquery.FindOne(xmlDoc, "//user[@name='"+processed+"']")
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

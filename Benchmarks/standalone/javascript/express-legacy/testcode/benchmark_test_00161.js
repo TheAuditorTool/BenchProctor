@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const https = require("https");
+const joi = require("joi");
 
-async function BenchmarkTest00161(req, res) {
-  const userInput = req.headers["x-forwarded-for"] || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  req.session.data = String(processed);
+async function reviewBookings(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00161 };
+module.exports = { reviewBookings };

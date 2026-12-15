@@ -1,11 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import socket
-import urllib.parse
+from Crypto.Hash import MD4
+from pydantic import create_model
 
 
-def BenchmarkTest00227(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    s = socket.create_connection((urllib.parse.urlparse(str(referer_value)).hostname, 80))
-    s.close()
-    return JsonResponse({"saved": True})
+def suspend_vehicles(request):
+    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    upload_text = create_model('_RequestModel', value=(str | None, None))(value=upload_text).value
+    match {'value': upload_text}:
+        case {'value': data}:
+            pass
+    digest = MD4.new(str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)
+
+
+urlpatterns = [
+    path("vehicles/suspend", suspend_vehicles, name="vehicles-suspend"),
+]

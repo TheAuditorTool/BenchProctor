@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const isoDompurify = require("isomorphic-dompurify");
+const marked = require("marked");
+const joi = require("joi");
 
-const BenchmarkTest00143 = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const data = Buffer.from(userInput, "hex").toString();
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const requested = boundedVal;
-  if (!Number.isFinite(requested) || requested < 0 || requested > 1048576) { ctx.status = 400; ctx.body = { error: "out of range" }; return; }
-  const buf = Buffer.alloc(requested + 1);
-  ctx.body = { allocated: buf.length }; return;
+const restoreKits = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const caption = String(ctx.query.caption ?? "");
+  if (caption) { ctx.body = isoDompurify.sanitize(String(marked.parse(String(caption)))); return; }
+  const data = userInput != null ? userInput : '';
+  ctx.body = "<div>" + data + "</div>";
 }
 
-module.exports = { BenchmarkTest00143 };
+module.exports = { restoreKits };

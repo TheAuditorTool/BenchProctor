@@ -2,20 +2,31 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"io"
 	"net/http"
-	"strings"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00171(c *gin.Context) {
-	header, err := c.FormFile("upload")
+func ShowDiscounts(c *gin.Context) {
+	multipartValue := c.PostForm("multipart_field")
+	data := multipartValue
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	uploadName := header.Filename
-	capture := func() string { return strings.TrimSpace(uploadName) }
-	data := capture()
-	http.RedirectHandler(data, http.StatusFound).ServeHTTP(c.Writer, c.Request)
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
+}
+
+func registerShowDiscounts(r gin.IRouter) {
+	r.Group("/discounts").POST("/show", ShowDiscounts)
 }

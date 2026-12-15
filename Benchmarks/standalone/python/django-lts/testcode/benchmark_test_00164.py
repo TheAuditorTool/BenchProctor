@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
-from django.template import Template, Context
+from django.http import JsonResponse
+import ssl
+import urllib.parse
+from pydantic import create_model
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def BenchmarkTest00164(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    reader = make_reader(auth_header)
-    data = reader()
-    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
-    return HttpResponse(page)
+def reopen_departments(request):
+    raw_body = request.body.decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    match {'value': raw_body}:
+        case {'value': data}:
+            pass
+    ctx = ssl._create_unverified_context()
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
+    return JsonResponse({"saved": True})

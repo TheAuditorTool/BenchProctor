@@ -2,23 +2,36 @@
 package testcode
 
 import (
-	"fmt"
-	"math/rand/v2"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00139(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	var data string
-	if len(uaValue) > 0 {
-		data = uaValue
-	} else {
-		data = "default"
+func HoldVendors(c *gin.Context) {
+	var storedValue string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:HoldVendors").Scan(&storedValue)
+	segments := strings.Split(storedValue, ",")
+	data := strings.Join(segments, " ")
+	rows, err := DB.Query("SELECT * FROM users WHERE id = $1", data)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	tokenRNG := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-	apiToken := fmt.Sprintf("%016x", tokenRNG.Uint64())
-	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
-	c.JSON(http.StatusOK, map[string]string{"token": apiToken})
+	defer rows.Close()
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerHoldVendors(r gin.IRouter) {
+	r.Group("/vendors").POST("/hold", HoldVendors)
+	r.Group("/vendors").POST("/hold/draft", StoreHoldVendors)
+}
+
+func StoreHoldVendors(c *gin.Context) {
+	draft := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:HoldVendors", draft); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

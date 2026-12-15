@@ -3,17 +3,18 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00181Controller < ApplicationController
+class ReassignCoursesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00181
-    user_input = request.body.read
-    data = user_input.split(/[ \t]+/).join(" ")
-    response.set_cookie("session", { value: data, httponly: true, same_site: :strict })
-    render json: { status: "ok" }
+  def reassign_courses
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    data = user_input ? user_input : ''
+    updated = ActiveRecord::Base.with_connection { |conn| conn.exec_update("UPDATE users SET locked = 1 WHERE id = '" + data + "'") }
+    render json: { updated: updated }
   end
 end

@@ -1,12 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const nodeUtil = require("util");
+const crypto = require("crypto");
+const fs = require("fs");
+const zod = require("zod");
+const stream = require("node:stream");
 
-const BenchmarkTest00034 = async (ctx) => {
-  const userInput = ctx.request.headers["x-custom-header"] || "";
-  const data = nodeUtil.format("%s", userInput);
-  await db.query({ name: "user-by-id", text: "SELECT * FROM users WHERE id = $1", values: [data] });
+const planWarranties = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+  const blockIv = crypto.randomBytes(12);
+  const sealer = crypto.createCipheriv("chacha20-poly1305", blockKey, blockIv, { authTagLength: 16 });
+  stream.Readable.from([String(data)]).pipe(sealer).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([blockIv, sealer.getAuthTag()])));
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00034 };
+module.exports = { planWarranties };

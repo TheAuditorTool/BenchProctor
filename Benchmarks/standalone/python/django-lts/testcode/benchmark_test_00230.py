@@ -1,21 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+from pydantic import create_model
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def BenchmarkTest00230(request):
-    xml_value = request.body.decode('utf-8')
-    reader = make_reader(xml_value)
-    data = reader()
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid integer'}, status=400)
-    processed = _bounded
-    requested = int(processed)
-    allocated = min(requested + 1, 2147483647)
-    return JsonResponse({'allocated': allocated}, status=200)
+def restore_inspections(request, path_param):
+    path_value = path_param
+    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
+    data = '%s' % (path_value,)
+    resp = JsonResponse({'status': 'ok'})
+    resp.set_cookie('__Secure-session', str(data), secure=True, httponly=True, samesite='Strict')
+    return resp

@@ -1,32 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from urllib.parse import unquote
-import os
-from sqlalchemy import create_engine
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
+from starlette.responses import HTMLResponse
+from jinja2 import Environment
+from app_runtime import db
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+@router.post("/assign")
+async def assign_parcels(request: Request):
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:assign_parcels',)) or {'value': ''})['value']
+    data, _sep, _rest = str(stored_value).partition('\x00')
+    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(data))
+    return HTMLResponse(page)
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00021")
-async def BenchmarkTest00021(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    data = unquote(cookie_value)
-    with _engine.connect() as conn:
-        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(data) + "'")
-    return {"updated": True}
+@router.post("/assign/draft")
+async def store_assign_parcels(request: Request):
+    draft = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:assign_parcels', draft))
+    return JSONResponse({'saved': True}, status_code=200)

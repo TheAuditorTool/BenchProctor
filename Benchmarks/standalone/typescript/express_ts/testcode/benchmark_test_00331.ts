@@ -1,11 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as zod from "zod";
+import { Router } from "express";
 
-export const BenchmarkTest00331 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["user-agent"] as string) || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const emailMatch = String(data).match(/@([A-Za-z0-9.-]+)$/);
-  if (!emailMatch) { res.status(400).json({ error: "not an email address" }); return; }
-  const domain = emailMatch[1];
-  res.json({ domain }); return;
+const assignAppointments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.item?.value as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  let profile;
+  try { profile = JSON.parse(String(userInput)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
+  if (!profile || !profile.address || typeof profile.address.city !== "string") { res.status(422).json({ error: "address missing" }); return; }
+  const city = profile.address.city.toUpperCase();
+  res.json({ city }); return;
 }
+
+const router = Router();
+router.post("/assign", assignAppointments);
+export default router;

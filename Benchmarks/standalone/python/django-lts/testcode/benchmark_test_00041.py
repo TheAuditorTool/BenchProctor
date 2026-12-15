@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import bleach
-from django.http import HttpResponse
-from django.template import Template, Context
+from django.http import JsonResponse
+import numpy as np
+import json
+import jsonschema
 
 
-def BenchmarkTest00041(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    data = str(referer_value).replace('\x00', '')
-    processed = bleach.clean(data)
-    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(processed)}))
-    return HttpResponse(page)
+def detail_receipts(request):
+    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    _request_doc = {'value': graphql_var}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    graphql_var = _request_doc['value']
+    data = graphql_var if graphql_var else 'default'
+    count = int(str(data))
+    buffer = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
+    return JsonResponse({'allocated': int(buffer.size)}, status=200)

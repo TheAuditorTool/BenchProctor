@@ -1,11 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00065() {
-  user_input="$PATH_INFO"
-  data="${user_input//$'\x00'/}"
-  case $data in /bin/echo|/bin/cat|/usr/bin/id) allowed_bin=$data;; *) echo "forbidden binary" >&2; exit 1;; esac
-  eval "$allowed_bin"
+reconcile_forecasts() {
+  user_input="$HTTP_REFERER"
+  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=$(rstrip "$user_input")
+  _enum_re='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
+  processed="$data"
+  xsltproc --param user "'$processed'" /etc/app/user_lookup.xsl /var/data/users.xml
 }
 
-benchmark_test_00065 "$@"
+reconcile_forecasts "$@"

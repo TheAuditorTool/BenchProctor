@@ -1,13 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00056() {
+confirm_vouchers() {
   user_input="$QUERY_STRING"
-  data="${user_input//$'\x00'/}"
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  ldapwhoami -x -D "uid=$processed,ou=people,dc=example,dc=com" -y /run/secrets/ldap_bind_password
+  if _parsed=`printf "%d" "${user_input}" 2>/dev/null`; then
+    data="$_parsed"
+  else
+    data="${user_input}"
+  fi
+  _metrics_host="${data#*://}"
+  _metrics_host="${_metrics_host%%[/:]*}"
+  printf 'orders.created:1|c' > "/dev/udp/$_metrics_host/8125"
 }
 
-benchmark_test_00056 "$@"
+confirm_vouchers "$@"

@@ -3,19 +3,23 @@ package testcode
 
 import (
 	"context"
-	"encoding/json"
+	"net/http"
+	"regexp"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00257(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func LockParcels(c *gin.Context) {
+	forwardedIP := c.GetHeader("X-Forwarded-For")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(forwardedIP)[1]
+	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
+		c.String(http.StatusServiceUnavailable, err.Error())
+		return
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(graphqlVar)
-	redisClient.HSet(context.Background(), "session:"+c.GetString("user"), map[string]any{"display_name": data, "locale": "en"})
 	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerLockParcels(r gin.IRouter) {
+	r.Group("/parcels").POST("/lock", LockParcels)
 }

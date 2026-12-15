@@ -1,12 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00174() {
-  user_input="$HTTP_X_FORWARDED_FOR"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=`make_reader`
-  printf '%s' "$data" | openssl dgst -sha3-256
+lock_estimates() {
+  user_input="`tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-`"
+  data="${user_input:-default}"
+  local -a _cmd=("echo" "$data")
+  flock -w 10 /run/app/report.lock "${_cmd[@]}"
 }
 
-benchmark_test_00174 "$@"
+lock_estimates "$@"

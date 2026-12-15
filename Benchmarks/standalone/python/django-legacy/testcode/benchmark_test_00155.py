@@ -1,24 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-from urllib.parse import urlparse
+import html
 from django.http import HttpResponse
-import re
+from marshmallow import Schema, fields
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def BenchmarkTest00155(request):
-    xml_value = request.body.decode('utf-8')
-    data = RequestPayload(xml_value).value
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    target_url = data
-    resp = HttpResponse(status=302)
-    resp['Location'] = str(target_url)
-    return resp
+def notify_jobs(request):
+    raw_body = request.body.decode('utf-8')
+    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+    data = '%s' % (raw_body,)
+    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
+    return HttpResponse(page, content_type='text/html')

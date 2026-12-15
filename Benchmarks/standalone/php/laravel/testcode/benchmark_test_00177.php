@@ -3,16 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00177Controller
+class PauseJobsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $digestBytes = sodium_crypto_generichash((string)$data);
-        $digest = sodium_bin2hex($digestBytes);
-        return response()->json(['ok' => 1]);
+        $userInput = (string) $request->getUser();
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $parts = [];
+        $parts[] = (string) $userInput;
+        $data = implode('', $parts);
+        $document = json_decode((string)$data, true);
+        return response()->json(['document' => $document], 200);
     }
 }

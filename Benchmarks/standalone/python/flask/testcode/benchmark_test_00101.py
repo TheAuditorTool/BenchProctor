@@ -1,27 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import secrets
-from flask import Flask, request, jsonify
-from app_runtime import db
+import ldap
+import re
+from flask import Blueprint, request, jsonify
+import os
 
 
-app = Flask(__name__)
+bp = Blueprint("archive_warehouses", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00101", methods=["POST"])
-def BenchmarkTest00101():
-    multipart_value = request.form.get('multipart_field', '')
-    data = '%s' % str(multipart_value)
-    token = secrets.token_hex(32)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'reset': 'sent'}), 200
+@bp.post("/warehouses/archive")
+def archive_warehouses():
+    basic_user = request.authorization.username if request.authorization else ''
+    data = ','.join(map(str.strip, str(basic_user).split(',')))
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return jsonify({"result": "success"})

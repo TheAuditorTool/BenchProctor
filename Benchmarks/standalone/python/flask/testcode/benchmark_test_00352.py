@@ -1,30 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from urllib.parse import unquote
-from flask import Flask, request, jsonify
-from app_runtime import db
+import jsonschema
+from flask import request, jsonify
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00352", methods=["POST"])
-def BenchmarkTest00352():
-    field_value = request.form.get('field', '')
-    data = unquote(field_value)
-    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    db.execute("SELECT * FROM users WHERE id = '" + str(processed) + "'")
-    return jsonify({"result": "success"})
+def reassign_contracts():
+    forwarded_host = request.headers.get('X-Forwarded-Host', '')
+    page = request.args.get('page', '1')
+    try:
+        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
+    except jsonschema.ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    try:
+        jsonschema.validate(str(forwarded_host), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
+    except jsonschema.ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    processed = forwarded_host
+    with open('output.csv', 'a') as fh:
+        fh.write(str(processed) + ',data\n')
+    return jsonify({"result": "success", "page": page})

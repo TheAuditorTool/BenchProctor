@@ -1,28 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import Flask, request, jsonify
-from app_runtime import db
+from flask.views import MethodView
+import sys
+from flask import request, jsonify
+from pydantic import Field, ValidationError, create_model
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00043", methods=["POST"])
-def BenchmarkTest00043():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    parts = str(graphql_var).split(',')
-    data = ' '.join(parts)
-    token = random.randbytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'reset': 'sent'}), 200
+class PriceEvents(MethodView):
+    def post(self):
+        graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+        graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
+        match {'value': graphql_var}:
+            case {'value': data}:
+                pass
+        page = request.args.get('page', '1')
+        try:
+            create_model('_InputModel', value=(str, Field(pattern="^[0-9]{1,4}$")))(value=str(page))
+        except ValidationError:
+            return jsonify({'error': 'invalid input'}), 400
+        try:
+            create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.%\\-]+$")))(value=str(data))
+        except ValidationError:
+            return jsonify({'error': 'invalid input'}), 400
+        processed = data
+        print('user action: ' + str(processed), file=sys.stderr)
+        return jsonify({"result": "success", "page": page})

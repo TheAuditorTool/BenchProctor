@@ -1,25 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import urllib.request
-from urllib.parse import urlparse
-import re
+import base64
+import json
+import os
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding as asym_padding
+from marshmallow import Schema, fields
 
 
-class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+def activate_wishlists(request):
+    multipart_value = request.POST.get('multipart_field', '')
+    multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
+    header_b64, payload_b64, signature_b64 = str(multipart_value).split('.')
+    header = json.loads(base64.urlsafe_b64decode(header_b64 + '=' * (-len(header_b64) % 4)))
+    kid = os.path.basename(str(header.get('kid', '')))
+    with open('/etc/app/keys/' + kid + '.pub', 'rb') as fh:
+        issuer_key = serialization.load_pem_public_key(fh.read())
+    signature = base64.urlsafe_b64decode(signature_b64 + '=' * (-len(signature_b64) % 4))
+    issuer_key.verify(signature, (header_b64 + '.' + payload_b64).encode(), asym_padding.PKCS1v15(), hashes.SHA256())
+    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
+    return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
 
 
-urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
-
-def BenchmarkTest00118(request):
-    xml_value = request.body.decode('utf-8')
-    data = '{}'.format(xml_value)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    target_url = data
-    outbound = urllib.request.Request(str(target_url), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
-    return JsonResponse({"saved": True})
+urlpatterns = [
+    path("wishlists/activate", activate_wishlists, name="wishlists-activate"),
+]

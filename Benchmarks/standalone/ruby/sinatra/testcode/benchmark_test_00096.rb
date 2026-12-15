@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "fileutils"
 
-class BenchmarkTest00096 < Sinatra::Base
+class CancelReservations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,17 +13,20 @@ class BenchmarkTest00096 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00096" do
-    user_input = request.cookies["session_token"].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    system("echo " + data)
+  post "/reservations/cancel" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
+      data = user_input
+    end
+    FileUtils.cp("/var/app/data/" + data.to_s, "/var/app/archive/" + File.basename(data.to_s))
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ archived: true })
   end
 end

@@ -1,30 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import StreamingResponse
-import re
-from starlette.responses import JSONResponse
+from fastapi import Request
+import shutil
+from fastapi.responses import JSONResponse
+import json
+from pydantic import create_model
 
 
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00098")
-async def BenchmarkTest00098(request: Request):
-    referer_value = request.headers.get('referer', '')
-    data = referer_value if referer_value else 'default'
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    return StreamingResponse(iter(['<div>' + str(processed) + '</div>']), media_type='text/html')
+async def unlock_positions(request: Request):
+    auth_header = request.headers.get('authorization', '')
+    auth_header = create_model('_RequestModel', value=(str | None, None))(value=auth_header).value
+    try:
+        data = json.loads(auth_header).get('value', auth_header)
+    except (json.JSONDecodeError, AttributeError):
+        data = auth_header
+    tool = shutil.which(str(data))
+    name = tool.rsplit('/', 1)[-1]
+    return JSONResponse({'tool': name}, status_code=200)

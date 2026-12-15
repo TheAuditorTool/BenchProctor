@@ -3,19 +3,22 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00150Controller < ApplicationController
+class CloseInstallmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00150
-    user_input = request.user_agent.to_s
-    data = "#{user_input}"
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+  def close_installments
+    user_input = request.headers["Origin"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    fields = { "value" => user_input }
+    data = fields.fetch("value", "")
+    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
     return render json: { error: "not found" }, status: 404 if match.nil?
-    domain = match[:domain].downcase
-    render json: { domain: domain }
+    width, height = match.captures.map(&:to_i)
+    render json: { width: width, height: height }
   end
 end

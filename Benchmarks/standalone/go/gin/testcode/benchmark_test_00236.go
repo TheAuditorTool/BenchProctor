@@ -2,26 +2,27 @@
 package testcode
 
 import (
+	"bytes"
 	"net/http"
-	"net/url"
-	"regexp"
+	"strings"
+	texttemplate "text/template"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00236(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+func PricePackages(c *gin.Context) {
+	forwardedIP := c.GetHeader("X-Forwarded-For")
+	var fields []string
+	for _, field := range strings.Split(forwardedIP, ",") {
+		if field != "" {
+			fields = append(fields, field)
+		}
+	}
+	data := strings.Join(fields, ",")
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, data); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	data, _ := url.QueryUnescape(cookieValue)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	processed := data
-	trustedSettings.Store("partner_callback_host", processed)
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "text/html", greeting.Bytes())
 }

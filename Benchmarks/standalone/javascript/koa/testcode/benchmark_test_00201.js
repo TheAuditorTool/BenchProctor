@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
+const nodeUtil = require("util");
+const vm = require("node:vm");
 
-const BenchmarkTest00201 = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  net.connect(80, new URL(String(data)).hostname);
+const rankSubscriptions = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = nodeUtil.format("%s", userInput);
+  vm.runInThisContext(String(data));
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00201 };
+module.exports = { rankSubscriptions };

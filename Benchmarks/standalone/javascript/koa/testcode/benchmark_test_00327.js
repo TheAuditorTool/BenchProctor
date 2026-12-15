@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const jsonwebtoken = require("jsonwebtoken");
+const zod = require("zod");
 
-const BenchmarkTest00327 = async (ctx) => {
-  const userInput = ctx.request.headers["x-custom-header"] || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  crypto.createHash("sha256").update(data).digest("hex");
-  ctx.body = { ack: true };
+const batchAgreements = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  const claims = jsonwebtoken.decode(String(data));
+  ctx.body = { sub: claims && claims.sub }; return;
 }
 
-module.exports = { BenchmarkTest00327 };
+module.exports = { batchAgreements };

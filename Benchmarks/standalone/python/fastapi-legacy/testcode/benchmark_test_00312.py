@@ -1,39 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import RedirectResponse
-from urllib.parse import urlparse
-from dataclasses import dataclass
-from starlette.responses import JSONResponse
-import re
+from fastapi import APIRouter, Request
+from Crypto.Hash import SHA256
+from fastapi.responses import JSONResponse
+import jsonschema
+import contextvars
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00312")
-async def BenchmarkTest00312(request: Request):
-    referer_value = request.headers.get('referer', '')
-    form = FormData(payload=referer_value)
-    data = form.payload
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = data
-    return RedirectResponse(url=str(target_url))
+@router.api_route("/loans/notify/{id:path}", methods=["POST"])
+async def notify_loans(request: Request, id: str):
+    path_value = id
+    _request_doc = {'value': path_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    path_value = _request_doc['value']
+    _request_value.set(path_value)
+    data = _request_value.get()
+    digest = SHA256.new(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

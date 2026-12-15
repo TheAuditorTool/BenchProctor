@@ -1,38 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from cryptography.hazmat.primitives import padding
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-from starlette.responses import JSONResponse
-import json
-import os
-import hashlib
+from fastapi import APIRouter, Request
+import sys
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def archive_tours(request: Request, id: str):
+    path_value = id
+    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
+    strip_value = lambda v: v.strip()
+    data = strip_value(path_value)
+    print('user action: ' + str(data), file=sys.stderr)
+    return {"updated": True}
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00121")
-async def BenchmarkTest00121(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    try:
-        data = json.loads(graphql_var).get('value', graphql_var)
-    except (json.JSONDecodeError, AttributeError):
-        data = graphql_var
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    padder = padding.PKCS7(128).padder()
-    padded = padder.update(str(data).encode()) + padder.finalize()
-    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-    ciphertext = encryptor.update(padded) + encryptor.finalize()
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+router.add_api_route("/tours/archive/{id:path}", archive_tours, methods=["POST"])

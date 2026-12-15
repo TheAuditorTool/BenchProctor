@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const fs = require("fs");
+const zod = require("zod");
 
-async function BenchmarkTest00305(req, res) {
-  const userInput = req.params.id || "";
+async function reconcileCarts(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
   const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
   const data = parts.join(',');
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
-  xpath.select("//user[name='" + processed + "']", xmlDoc);
-  res.json({ done: true });
+  const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
+  res.send(fileContent);
 }
 
-module.exports = { BenchmarkTest00305 };
+module.exports = { reconcileCarts };

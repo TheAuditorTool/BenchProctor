@@ -1,15 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+from django.contrib import messages
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def BenchmarkTest00135(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    reader = make_reader(referer_value)
-    data = reader()
-    request.session.update({'data': str(data)})
-    return JsonResponse({"saved": True})
+def tally_estimates(request):
+    raw_body = request.body.decode('utf-8')
+    data = raw_body if raw_body else 'default'
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    messages.info(request, str(processed))
+    return JsonResponse({'queued': True}, status=200)

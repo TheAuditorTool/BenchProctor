@@ -1,30 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, abort
-from flask import redirect
-from flask import request
 import json
-from flask import jsonify
+from flask import Blueprint, request, jsonify
+import importlib
 
 
-app = Flask(__name__)
+def _revive_typed(fields):
+    type_name = fields.pop('__type__', None)
+    if type_name is None:
+        return fields
+    module_name, _, class_name = type_name.rpartition('.')
+    return getattr(importlib.import_module(module_name), class_name)(**fields)
+
+bp = Blueprint("estimate_orders", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00042", methods=["POST"])
-def BenchmarkTest00042():
-    raw_body = request.get_data(as_text=True)
-    try:
-        data = json.loads(raw_body).get('value', raw_body)
-    except (json.JSONDecodeError, AttributeError):
-        data = raw_body
-    abort(redirect(str(data)))
+@bp.post("/estimate", endpoint="orders_estimate")
+def estimate_orders():
+    accept_value = request.headers.get('Accept', '')
+    data = '%s' % str(accept_value)
+    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
+    return jsonify({'parsed': str(parsed)}), 200

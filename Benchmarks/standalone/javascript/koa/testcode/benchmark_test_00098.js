@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
 
-const BenchmarkTest00098 = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  eval(processed);
-  ctx.body = { ack: true };
+const reopenCustomers = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = `${userInput}`;
+  ctx.body = fs.createReadStream("/var/app/data/" + data);
 }
 
-module.exports = { BenchmarkTest00098 };
+module.exports = { reopenCustomers };

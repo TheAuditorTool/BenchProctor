@@ -2,23 +2,35 @@
 package testcode
 
 import (
-	"bytes"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"fmt"
+	"net/http"
 
 	"github.com/gin-gonic/gin"
-	mdparser "github.com/yuin/goldmark/v2/parser"
-	mdhtml "github.com/yuin/goldmark/v2/renderer/html"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/argon2"
 )
 
-func BenchmarkTest00054(c *gin.Context) {
-	userID := c.Query("id")
-	var data string
-	if userID != "" {
-		data = userID
+func PrioritizeTerms(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	var mdBuf bytes.Buffer
-	mdSource := []byte(data)
-	_ = mdhtml.New().Render(&mdBuf, mdSource, mdparser.New().Parse(mdSource))
-	processed := mdBuf.String()
-	htmlOut := "<div>" + processed + "</div>"
-	c.Data(200, "text/html", []byte(htmlOut))
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	jsonValue := reqBody.Payload
+	_, _ = bson.Marshal(bson.M{"value": jsonValue})
+	pwDigest := sha256.New()
+	pwDigest.Write([]byte(jsonValue))
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	dk := argon2.IDKey([]byte(base64.StdEncoding.EncodeToString(pwDigest.Sum(nil))), salt, 3, 64*1024, 4, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("argon2id$%x$%x", salt, dk))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

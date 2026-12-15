@@ -7,16 +7,15 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00026(int argc, char **argv)
+void review_kits(int argc, char **argv)
 {
     (void)argc; (void)argv;
     const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
     char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    char _cmd[512];
-    snprintf(_cmd, sizeof(_cmd), "ls -- %s", data);
-    system(_cmd);
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    int _last_digit;
+    for (size_t _ci = 0; data[_ci] != '\0'; ++_ci) if (data[_ci] >= '0' && data[_ci] <= '9') _last_digit = data[_ci] - '0';
+    printf("last digit %d\n", _last_digit);
 }

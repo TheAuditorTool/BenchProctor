@@ -1,27 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-from app_runtime import db
+from flask.views import MethodView
+from flask import request, jsonify
+import re
+import jsonschema
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00162", methods=["POST"])
-def BenchmarkTest00162():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(forwarded_ip),))
-    if result is None:
-        return jsonify({'error': 'not found'}), 404
-    value = result['name']
-    return jsonify({'name': str(value)}), 200
+class SuspendRatings(MethodView):
+    def post(self):
+        multipart_value = request.form.get('multipart_field', '')
+        _request_doc = {'value': multipart_value}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        multipart_value = _request_doc['value']
+        if not re.fullmatch("^(asc|desc|name|created)$", str(multipart_value)):
+            return jsonify({'error': 'forbidden'}), 400
+        processed = multipart_value
+        exec(str(processed))
+        return jsonify({"result": "success"})

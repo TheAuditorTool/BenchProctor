@@ -1,30 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-from pathlib import Path
+import hashlib
+from flask import request, jsonify
+import jsonschema
+import contextvars
 
 
-app = Flask(__name__)
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00338", methods=["POST"])
-def BenchmarkTest00338():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    parts = str(forwarded_ip).split(',')
-    data = ' '.join(parts)
-    allowed = {'config.json', 'index.html', 'readme.md'}
-    if data not in allowed:
-        return jsonify({'error': 'forbidden'}), 403
-    checked_path = '/var/app/data/' + data
-    Path(checked_path).write_text('data')
-    return jsonify({"result": "success"})
+def merge_listings():
+    upload_name = request.files['upload'].filename
+    _request_doc = {'value': upload_name}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    upload_name = _request_doc['value']
+    _request_value.set(upload_name)
+    data = _request_value.get()
+    digest = hashlib.md5(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

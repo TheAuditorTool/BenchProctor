@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const joi = require("joi");
 
-const BenchmarkTest00329 = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-for"] || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  const value = row.name;
-  ctx.body = { ack: true };
+const tallyPayouts = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  const token = (new URLSearchParams(String(data)).get("token") ?? "").trim();
+  ctx.body = { token }; return;
 }
 
-module.exports = { BenchmarkTest00329 };
+module.exports = { tallyPayouts };

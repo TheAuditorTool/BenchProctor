@@ -1,27 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
+from flask import request, jsonify
 import defusedxml.ElementTree
-from flask import Flask, request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00289", methods=["POST"])
-def BenchmarkTest00289():
+def reschedule_fleets():
     raw_body = request.get_data(as_text=True)
-    data = ' '.join(str(raw_body).split())
-    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
-        element.clear()
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    match {'value': raw_body}:
+        case {'value': data}:
+            pass
+    defusedxml.ElementTree.fromstring(str(data))
     return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/fleets/reschedule", view_func=reschedule_fleets, methods=["POST"])

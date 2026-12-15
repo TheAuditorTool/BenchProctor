@@ -3,15 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class BenchmarkTest00128Controller
+class PublishPeriodsController
 {
-    public function __invoke(Request $request)
+    public function publishPeriods(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $rows = DB::table('users')->whereRaw('id = \'' . $data . '\'')->get();
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Host', '');
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        ini_set('yaml.decode_php', '1');
+        $document = yaml_parse((string)$data);
+        return response()->json(['document' => $document], 200);
     }
 }

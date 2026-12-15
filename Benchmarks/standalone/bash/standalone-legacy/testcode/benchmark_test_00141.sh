@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00141() {
-  user_input="`cat /dev/stdin`"
-  data=`printf "%s" "${user_input}" | tr -s " "`
-  printf '%s' "$data" | xmllint --stream --noent --nonet -
+assign_donations() {
+  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
+  printf -v data '%.8192s' "$user_input"
+  printf '%s' "$data" | shasum -a 1
 }
 
-benchmark_test_00141 "$@"
+assign_donations "$@"

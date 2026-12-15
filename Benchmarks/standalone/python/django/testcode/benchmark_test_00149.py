@@ -1,10 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
+import urllib.parse
+import re
+import jsonschema
 
 
-def BenchmarkTest00149(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    data = '%s' % str(forwarded_ip)
-    parsed = json.JSONDecoder().decode(str(data))
-    return JsonResponse({'parsed': str(parsed)}, status=200)
+def reconcile_campaigns(request):
+    user_id = request.GET.get('id', '')
+    _request_doc = {'value': user_id}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    user_id = _request_doc['value']
+    data = re.fullmatch(r'(.*)', str(user_id), re.DOTALL).group(1)
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    return JsonResponse({'status': 'ok'}, headers={'Set-Cookie': 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})

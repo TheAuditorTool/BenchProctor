@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
 
-const BenchmarkTest00041 = async (ctx) => {
-  const userInput = (ctx.request.files && ctx.request.files.file && ctx.request.files.file.name) || "";
-  const [data] = String(userInput).split(',');
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
-  xpath.select("//user[name='" + data + "']", xmlDoc);
-  ctx.body = { ack: true };
+const settleReviews = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-host"] || "";
+  const fields = new Map([["value", String(userInput)]]);
+  const data = fields.get("value") ?? "";
+  const quantities = String(data).split(",").map(Number);
+  const total = quantities.reduce((sum, quantity) => sum + quantity, 0);
+  if (!(total >= -2147483648 && total <= 2147483647)) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
+  ctx.body = { total }; return;
 }
 
-module.exports = { BenchmarkTest00041 };
+module.exports = settleReviews;

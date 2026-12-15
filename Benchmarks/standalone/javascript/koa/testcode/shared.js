@@ -12,7 +12,14 @@ const escapeHtml = (s) =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#x27;");
 
-const authCheck = (user, token) => Boolean(user) && token === process.env.AUTH_TOKEN;
+const sanitizeHtml = (s) => require("isomorphic-dompurify").sanitize(String(s));
+const renderMarkdown = (s) => sanitizeHtml(require("marked").parse(String(s)));
+
+const authCheck = (user, token) => {
+  const expected = Buffer.from(String(process.env.AUTH_TOKEN || ""));
+  const presented = Buffer.from(String(token || ""));
+  return Boolean(user) && expected.length > 0 && presented.length === expected.length && require("crypto").timingSafeEqual(presented, expected);
+};
 const authzCheck = (user, resource) => Boolean(user) && Array.isArray(user.roles) && user.roles.includes(String(resource));
 
 const mq = {
@@ -29,4 +36,4 @@ const mq = {
   },
 };
 
-module.exports = { db, passthrough, escapeHtml, authCheck, authzCheck, mq };
+module.exports = { db, passthrough, escapeHtml, sanitizeHtml, renderMarkdown, authCheck, authzCheck, mq };

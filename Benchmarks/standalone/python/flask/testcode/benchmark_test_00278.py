@@ -1,28 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-from flask import Flask, jsonify
+from flask import request, jsonify
+import base64
+import pickle
+from pydantic import create_model
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00278/<path_param>", methods=["POST"])
-def BenchmarkTest00278(path_param):
-    path_value = path_param
-    parts = []
-    for token in str(path_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    subprocess.run('echo ' + str(data), shell=True)
+def suspend_plans():
+    field_value = request.form.get('field', '')
+    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+    kind = 'json' if str(field_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(field_value).strip()
+        case _:
+            data = str(field_value)
+    pickle.loads(base64.b64decode(data))
     return jsonify({"result": "success"})

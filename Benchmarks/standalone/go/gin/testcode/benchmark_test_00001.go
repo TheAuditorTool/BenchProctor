@@ -2,22 +2,30 @@
 package testcode
 
 import (
-	"crypto/sha3"
-	"encoding/hex"
+	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00001(c *gin.Context) {
+func HoldProposals(c *gin.Context) {
 	headerValue := c.GetHeader("X-Custom-Header")
-	var data string
-	for _, token := range strings.Split(headerValue, ",") {
-		data = token
+	_ = validator.New().Var(headerValue, "omitempty")
+	data := strings.Join(strings.FieldsFunc(headerValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	var _num int
+	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
+		c.String(http.StatusBadRequest, "invalid id")
+		return
 	}
-	strongDigest := sha3.New256()
-	strongDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(strongDigest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	parsedId := strconv.Itoa(_num)
+	rows, err := DB.Query("SELECT * FROM users WHERE id = $1", parsedId)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer rows.Close()
+	c.JSON(200, gin.H{"code": "OK"})
 }

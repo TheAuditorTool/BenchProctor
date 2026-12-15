@@ -2,32 +2,32 @@
 package testcode
 
 import (
-	"net"
+	"fmt"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strings"
+	"os"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00206(c *gin.Context) {
-	hostValue := c.Request.Host
-	data := strings.Join(strings.FieldsFunc(hostValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		c.String(http.StatusForbidden, "forbidden host")
+func SummarizeEnrollments(c *gin.Context) {
+	cookieValue, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	targetUrl := data
-	dialURL, dialErr := url.Parse(targetUrl)
-	if dialErr != nil {
-		c.String(http.StatusBadRequest, "invalid url")
+	_, _ = bson.Marshal(bson.M{"value": cookieValue})
+	data := fmt.Sprintf("%.65536s", cookieValue)
+	allowed := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
+	if !allowed[data] {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
-	}
+	checkedPath := "/var/app/data/" + data
+	os.WriteFile(checkedPath, []byte("data"), 0644)
 	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerSummarizeEnrollments(r gin.IRouter) {
+	r.Group("/enrollments").POST("/summarize", SummarizeEnrollments)
 }

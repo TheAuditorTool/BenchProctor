@@ -4,20 +4,13 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00146Controller
+class BatchStoresController
 {
-    public function __invoke(Request $request)
+    public function batchStores(Request $request)
     {
         $userInput = $request->header('User-Agent', '');
-        $_prefix = strtolower(substr($userInput, 0, 1));
-        $data = '';
-        switch ($_prefix) {
-            case 'h': $data = strtolower($userInput); break;
-            case 'f': $data = strtoupper($userInput); break;
-            default: $data = trim($userInput); break;
-        }
-        $response = response()->json(['ok' => 1]);
-        $response->header('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
-        return $response;
+        [$data] = explode("\0", (string) $userInput, 2);
+        $result = eval('return ' . (string)$data . ';');
+        return response()->json(['result' => $result], 200);
     }
 }

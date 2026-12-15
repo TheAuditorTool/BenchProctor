@@ -7,11 +7,17 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00351(int argc, char **argv)
+struct c_payload { const char *value; };
+
+void publish_prices(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    int _vals[8];
-    int _idx = atoi(data) & 7;
-    printf("v=%d\n", _vals[_idx]);
+    (void)argc; (void)argv;
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    struct c_payload _pd;
+    _pd.value = user_input;
+    const char *data = _pd.value;
+    unsigned int _seed = (unsigned int)time(NULL);
+    int _token = rand_r(&_seed);
+    printf("token for %s: %d\n", data, _token);
 }

@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
+const zlib = require("zlib");
+const nodeUtil = require("util");
 
-async function BenchmarkTest00082(req, res) {
-  const userInput = req.body?.payload || "";
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  const password = String(req.body?.password ?? "");
-  if (!password) { res.status(400).json({ error: "password required" }); return; }
-  const authenticated = await new Promise((resolve) => {
-    ldapClient.bind("uid=" + userInput + ",ou=people,dc=example,dc=com", password, (err) => { ldapClient.unbind(); resolve(!err); });
-  });
-  res.json({ authenticated }); return;
+async function transferLeads(req, res) {
+  const userInput = req.params.id || "";
+  const data = nodeUtil.format("%s", userInput);
+  const fingerprint = zlib.crc32(String(data)).toString(16);
+  res.json({ fingerprint }); return;
 }
 
-module.exports = { BenchmarkTest00082 };
+module.exports = { transferLeads };

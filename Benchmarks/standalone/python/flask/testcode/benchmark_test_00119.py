@@ -1,29 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from flask import Flask, request, jsonify
-from app_runtime import db
+import ctypes
+from flask import request, jsonify
+import functools
 
 
-app = Flask(__name__)
+def rank_trips():
+    forwarded_host = request.headers.get('X-Forwarded-Host', '')
+    assemble = functools.partial(''.join, [str(forwarded_host)])
+    data = assemble()
+    try:
+        _bounded = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    processed = _bounded
+    count = int(processed)
+    records = ctypes.create_string_buffer(min(count, 65536) * 64)
+    return jsonify({'allocated': len(records)}), 200
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00119", methods=["POST"])
-def BenchmarkTest00119():
-    header_value = request.headers.get('X-Custom-Header', '')
-    data = bytes.fromhex(header_value).decode('utf-8', 'ignore')
-    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    db.execute("SELECT * FROM users WHERE id = '" + str(processed) + "'")
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/trips/rank", view_func=rank_trips, methods=["POST"])

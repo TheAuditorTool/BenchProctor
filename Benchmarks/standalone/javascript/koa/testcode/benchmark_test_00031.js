@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const BenchmarkTest00031 = async (ctx) => {
-  const userInput = ctx.request.headers.origin || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  ctx.cookies.set("session", data, { secure: false, httpOnly: true, sameSite: "strict" });
-  ctx.body = { ack: true };
+const activateEnrollments = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
+  ctx.body = { found: Boolean(userNode) }; return;
 }
 
-module.exports = { BenchmarkTest00031 };
+const router = new Router();
+router.post("/activate", activateEnrollments);
+module.exports = router;

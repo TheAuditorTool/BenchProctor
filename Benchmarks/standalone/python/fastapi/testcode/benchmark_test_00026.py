@@ -1,28 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import socket
-import urllib.parse
+from fastapi import APIRouter, Request
+from cryptography.fernet import Fernet
+import base64
+import hashlib
+import os
 from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00026")
-async def BenchmarkTest00026(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    s = socket.create_connection((urllib.parse.urlparse(str(header_value)).hostname, 80))
-    s.close()
-    return {"updated": True}
+@router.post("/summarize")
+async def summarize_articles(request: Request):
+    origin_value = request.headers.get('origin', '')
+    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
+    options = {'value': '', 'mode': 'plain'} | {'value': origin_value}
+    data = options['value']
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    ciphertext = Fernet(base64.urlsafe_b64encode(key)).encrypt(str(data).encode())
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

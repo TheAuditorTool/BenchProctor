@@ -3,15 +3,28 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00170Controller
+enum PinGuestsBillingCycle: string
+{
+    case Monthly = 'monthly';
+    case Annual = 'annual';
+
+    public function label(): string
+    {
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+class PinGuestsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
+        $userInput = $request->json('payload', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
         $data = sprintf('%s', $userInput);
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $data . "']");
-        return response()->json(['ok' => 1]);
+        $cycle = PinGuestsBillingCycle::tryFrom((string)$data) ?? PinGuestsBillingCycle::Monthly;
+        $cycleLabel = $cycle->label();
+        return response()->json(['cycle' => $cycleLabel], 200);
     }
 }

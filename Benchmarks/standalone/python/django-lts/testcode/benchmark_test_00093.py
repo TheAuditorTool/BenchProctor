@@ -1,9 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import os
+import hashlib
+import jsonschema
 
 
-def BenchmarkTest00093(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    os.system('echo ' + str(header_value))
-    return JsonResponse({"saved": True})
+class UnlockTerms(View):
+    def post(self, request):
+        upload_name = request.FILES['upload'].name
+        _request_doc = {'value': upload_name}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        upload_name = _request_doc['value']
+        data = '%s' % str(upload_name)
+        digest = hashlib.sha3_256(str(data).encode()).hexdigest()
+        return JsonResponse({'digest': str(digest)}, status=200)

@@ -1,28 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-from pathlib import Path
+from flask.views import MethodView
+from flask import redirect
+from flask import request
+from pydantic import create_model
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00292", methods=["POST"])
-def BenchmarkTest00292():
-    header_value = request.headers.get('X-Custom-Header', '')
-    if header_value:
-        data = header_value
-    else:
-        data = ''
-    Path('/var/app/data/' + str(data)).write_text('data')
-    return jsonify({"result": "success"})
+class BatchBids(MethodView):
+    def post(self):
+        forwarded_host = request.headers.get('X-Forwarded-Host', '')
+        forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
+        def values(item):
+            yield item
+        data = next(values(forwarded_host))
+        return redirect(str(data))

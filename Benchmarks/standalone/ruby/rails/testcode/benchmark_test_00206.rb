@@ -4,24 +4,27 @@ require "uri"
 require "openssl"
 require "nokogiri"
 
-class BenchmarkTest00206Controller < ApplicationController
+class ReviewProposalsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00206
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    data = format("%<value>s", value: user_input)
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      attr_reader :text
-      def characters(string)
-        (@text ||= +"") << string
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::Parser.new(handler)
-    parser.parse(data) { |ctx| ctx.replace_entities = false }
-    render json: { text: handler.text }
+  def review_proposals
+    user_input = request.headers["X-Custom-Header"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    pending = user_input.to_s.split(',', -1)
+    collected = []
+    collected << pending.shift.strip until pending.empty?
+    data = collected.join(',')
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + processed + "']")
+    render json: { status: "ok" }
   end
 end

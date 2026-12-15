@@ -2,29 +2,40 @@
 package testcode
 
 import (
-	"fmt"
-	"io/ioutil"
-	"math/rand"
+	"math"
 	"net/http"
+	"strconv"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00133(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+func ReviewSurveys(c *gin.Context) {
+	tagValues := c.Request.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
+	}
+	_ = (&yaml.Node{}).Encode(tagHeader)
+	var data string
+	switch trimmed := strings.TrimSpace(tagHeader); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
+	default:
+		data = trimmed
+	}
+	requested, err := strconv.ParseUint(data, 10, 32)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusBadRequest, "invalid size")
 		return
 	}
-	rawBody := string(rawBytes)
-	var data string
-	for _, token := range strings.Split(rawBody, ",") {
-		data = token
+	allocated := uint64(requested) + 1
+	if allocated > math.MaxUint32 {
+		c.String(http.StatusBadRequest, "size too large")
+		return
 	}
-	tokenRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
-	apiToken := fmt.Sprintf("%016x", tokenRNG.Uint64())
-	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
-	c.JSON(http.StatusOK, map[string]string{"token": apiToken})
+	c.Header("X-Alloc-Size", strconv.FormatUint(allocated, 10))
 }

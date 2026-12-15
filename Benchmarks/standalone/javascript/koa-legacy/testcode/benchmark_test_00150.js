@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const nodeUtil = require("util");
+const joi = require("joi");
 
-const BenchmarkTest00150 = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  crypto.createHash("sha256").update(data).digest("hex");
-  ctx.body = { ack: true };
+const approveReturns = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = nodeUtil.format("%s", userInput);
+  ctx.append("Refresh", "0; url=" + String(data));
+  ctx.status = 200;
 }
 
-module.exports = { BenchmarkTest00150 };
+module.exports = approveReturns;

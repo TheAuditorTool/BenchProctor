@@ -3,21 +3,20 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00090', methods: ['POST'])]
-class BenchmarkTest00090Controller
+class ActivateRewardsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route(path: '/rewards/activate', name: 'rewards_activate', methods: ['POST'])]
+    public function activateRewards(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $stmt = $conn->prepare('SELECT * FROM users WHERE id = ?');
-        $stmt->bindValue(1, $data);
-        $rows = $stmt->executeQuery()->fetchAllAssociative();
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        [$data] = explode("\0", (string) $userInput, 2);
+        ob_start();
+        printf('<section class="bio">%s</section>', htmlspecialchars((string)$data, ENT_QUOTES, 'UTF-8'));
+        $html = ob_get_clean();
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

@@ -1,27 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import HTMLResponse
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
+from app_runtime import db
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00292")
-async def BenchmarkTest00292(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(auth_header)
-    return HTMLResponse('<div>' + str(data) + '</div>')
+@router.post("/departments/close")
+async def close_departments(request: Request):
+    accept_value = request.headers.get('accept', '')
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(accept_value),))
+    return JSONResponse({'record': dict(record) if record else None}, status_code=200)

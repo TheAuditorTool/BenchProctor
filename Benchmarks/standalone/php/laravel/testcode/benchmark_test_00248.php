@@ -4,17 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00248Controller
+class ConfirmProgramsController
 {
-    public function __invoke(Request $request)
+    public function confirmPrograms(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
-        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
-        ldap_bind($ldap, getenv('LDAP_BIND_DN'), getenv('LDAP_BIND_PASS'));
-        $entries = ldap_search($ldap, 'ou=people,dc=example,dc=com', '(uid=' . $data . ')');
-        return response()->json(['ok' => 1]);
+        $userInput = $request->input('field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = str_replace("\0", '', $userInput);
+        $digest = hash('sha3-256', (string)$data);
+        return response()->json(['digest' => $digest], 200);
     }
 }

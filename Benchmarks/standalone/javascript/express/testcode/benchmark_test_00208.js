@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
-const joi = require("joi");
+const crypto = require("crypto");
+const nodeUtil = require("util");
+const zod = require("zod");
 
-async function BenchmarkTest00208(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const _schema = joi.string().pattern(/^[a-zA-Z0-9 _.%~\-]+$/).required();
-  const { error: _schemaErr, value: _schemaVal } = _schema.validate(data);
-  if (_schemaErr) { res.status(400).json({error:"invalid"}); return; }
-  const processed = _schemaVal;
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.parse("//user[name='" + processed + "']").select({ node: usersDoc });
-  res.json({ done: true });
+async function showEstimates(req, res) {
+  const requestValue = req.headers.accept || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.format("%s", userInput);
+  const keyLength = crypto.getCipherInfo(String(data)).keyLength;
+  res.json({ keyLength }); return;
 }
 
-module.exports = { BenchmarkTest00208 };
+module.exports = showEstimates;

@@ -1,32 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import subprocess
-from pydantic import BaseModel
+from fastapi import APIRouter, Request
+import hashlib
+import os
+from Crypto.Cipher import ChaCha20_Poly1305
 from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00197")
-async def BenchmarkTest00197(request: Request, req: UserInput):
-    json_value = req.payload
-    parts = str(json_value).split(',')
-    data = ' '.join(parts)
-    subprocess.run(['echo', data], shell=False)
-    return {"updated": True}
+@router.post("/warranties/merge")
+async def merge_warranties(request: Request):
+    tag_value = ((await request.form()).getlist('tags') or [''])[0]
+    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
+    data = str(tag_value).replace('\x00', '')
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    cipher = ChaCha20_Poly1305.new(key=key)
+    ciphertext, _tag = cipher.encrypt_and_digest(str(data).encode())
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

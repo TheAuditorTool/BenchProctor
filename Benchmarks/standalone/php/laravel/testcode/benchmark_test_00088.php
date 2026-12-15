@@ -3,13 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00088Controller
+class BatchCampaignsController
 {
-    public function __invoke(Request $request)
+    public function batchCampaigns(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        return \Illuminate\Support\Facades\Redirect::away((string)$data);
+        $userInput = $request->input('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = "{$userInput}";
+        $doc = new \SimpleXMLElement((string)$data, LIBXML_NONET);
+        if (dom_import_simplexml($doc)->ownerDocument->doctype !== null) { return response()->json(['error' => 'document type declarations are refused'], 400); }
+        $name = (string) ($doc->xpath('//name')[0] ?? '');
+        return response()->json(['name' => $name], 200);
     }
 }

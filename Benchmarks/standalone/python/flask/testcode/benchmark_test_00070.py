@@ -1,33 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.fernet import Fernet
-from dataclasses import dataclass
-from flask import Flask, request, jsonify
-import os
+import subprocess
+import sys
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-app = Flask(__name__)
+bp = Blueprint("extend_proposals", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00070", methods=["POST"])
-def BenchmarkTest00070():
-    field_value = request.form.get('field', '')
-    form = FormData(payload=field_value)
-    data = form.payload
-    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
-    return jsonify({'length': len(ciphertext)}), 200
+@bp.post("/extend", endpoint="proposals_extend")
+def extend_proposals():
+    referer_value = request.headers.get('Referer', '')
+    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
+    pending = list(str(referer_value).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+    return jsonify({"result": "success"})

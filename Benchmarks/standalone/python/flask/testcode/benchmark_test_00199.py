@@ -1,34 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-from flask import Flask, request, jsonify
-import os
-from marshmallow import Schema, fields, validate, ValidationError
+import hashlib
+import io
+from flask import Blueprint, request, jsonify
+import re
+from pydantic import create_model
 
 
-app = Flask(__name__)
+bp = Blueprint("publish_tasks", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00199", methods=["POST"])
-def BenchmarkTest00199():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    parts = str(json_value).split(',')
-    data = ' '.join(parts)
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%\\-]+$"))})().load({'value': str(data)})
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return jsonify({"result": "success"})
+@bp.post("/publish", endpoint="tasks_publish")
+def publish_tasks():
+    referer_value = request.headers.get('Referer', '')
+    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
+    data = re.fullmatch(r'(.*)', str(referer_value), re.DOTALL).group(1)
+    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'md5').hexdigest()
+    return jsonify({'digest': str(digest)}), 200

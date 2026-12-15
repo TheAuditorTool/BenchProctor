@@ -1,27 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import Response
+from fastapi import APIRouter, Request
+import hashlib
+import io
 from fastapi.responses import JSONResponse
+import functools
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00232")
-async def BenchmarkTest00232(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(auth_header)
-    return Response(status_code=302, headers={'Location': str(data)})
+@router.post("/activate")
+async def activate_contacts(request: Request):
+    tag_header = (request.headers.getlist('x-tag') or [''])[0]
+    assemble = functools.partial(''.join, [str(tag_header)])
+    data = assemble()
+    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'md5').hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

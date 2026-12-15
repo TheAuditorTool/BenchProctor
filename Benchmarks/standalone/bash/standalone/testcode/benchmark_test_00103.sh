@@ -1,13 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00103() {
-  user_input="$(jq -r '.variables.input // empty' 2>/dev/null)"
-  data="${user_input:-default}"
-  _schema_re='^[a-zA-Z0-9 #%._-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  ldapsearch -x -b "dc=example,dc=com" "uid=$processed"
+hold_fleets() {
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
+  printf -v data '%s' "${user_input%$'\n'}"
+  printf 'user action: %s\n' "$data" | tee -a /var/app/data/audit.log > /dev/null
 }
 
-benchmark_test_00103 "$@"
+hold_fleets "$@"

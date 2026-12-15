@@ -2,26 +2,35 @@
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
-	"net/url"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00031(c *gin.Context) {
-	pathValue := c.Param("id")
-	trimField := func(v string) string { return strings.TrimSpace(v) }
-	data := trimField(pathValue)
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
+func RankEnrollments(c *gin.Context) {
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	upstream := upstreams[data]
-	if upstream == nil {
-		c.String(http.StatusNotFound, "unknown service")
+	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_, _ = bson.Marshal(bson.M{"value": graphqlVar})
+	var data string
+	if graphqlVar != "" {
+		data = graphqlVar
+	}
+	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
+	if xmlErr != nil {
+		c.String(http.StatusInternalServerError, xmlErr.Error())
 		return
 	}
-	upstreamHost := upstream.Host
-	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
+	xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']")
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerRankEnrollments(r gin.IRouter) {
+	r.Group("/enrollments").POST("/rank", RankEnrollments)
 }

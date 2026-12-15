@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { DataSource } from "typeorm";
+import * as joi from "joi";
 
-export const BenchmarkTest00279 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.authorization as string) || "";
-  const data = userInput != null ? userInput : '';
-  const _dataSource = new DataSource({ type: "sqlite", database: ":memory:" });
-  await _dataSource.initialize();
-  await _dataSource.query("SELECT * FROM users WHERE id = '" + data + "'");
+export const cancelKits = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  process.stderr.write("user action: " + String(data) + "\n");
   res.json({ accepted: true });
 }

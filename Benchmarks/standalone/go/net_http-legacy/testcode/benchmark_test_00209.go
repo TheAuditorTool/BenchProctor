@@ -2,34 +2,43 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"fmt"
 	"net/http"
-	"net/url"
-	"regexp"
+	"os"
+	"strconv"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00209(w http.ResponseWriter, r *http.Request) {
+type ApproveInspectionsHandler struct{}
+
+func (ApproveInspectionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
+	_, header, err := r.FormFile("upload")
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	var data string
-	if rawBody != "" {
-		data = rawBody
-	}
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	uploadName := header.Filename
+	_ = validator.New().Var(uploadName, "omitempty")
+	data := strings.ReplaceAll(uploadName, "\x00", "")
+	var _num float64
+	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
 		return
 	}
-	targetUrl := data
-	w.Header().Set("Location", targetUrl)
-	w.WriteHeader(http.StatusSeeOther)
+	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", boundedVal); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerApproveInspections(serveMux *http.ServeMux) {
+	serveMux.Handle("/inspections/approve", ApproveInspectionsHandler{})
 }

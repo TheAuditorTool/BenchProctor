@@ -1,25 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-from flask import Flask, request, jsonify
+from flask import Blueprint, Response
+from flask import request
+from flask import session
+import bleach
 
 
-app = Flask(__name__)
+bp = Blueprint("settle_orders", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00213", methods=["POST"])
-def BenchmarkTest00213():
-    field_value = request.form.get('field', '')
-    data = str(field_value).replace('\x00', '')
-    subprocess.run('echo ' + str(data), shell=True)
-    return jsonify({"result": "success"})
+@bp.post("/orders/settle")
+def settle_orders():
+    tag_value = (request.form.getlist('tags') or [''])[0]
+    data = tag_value if tag_value else 'default'
+    display_name = request.args.get('display_name', '')
+    if display_name:
+        session['display_name'] = bleach.clean(display_name)
+    return Response('<div>' + str(data) + '</div>', mimetype='text/html')

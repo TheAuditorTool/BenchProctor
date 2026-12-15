@@ -4,13 +4,11 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn benchmark_test_00140(headers: HeaderMap) -> impl IntoResponse {
-    let forwarded_ip = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = forwarded_ip.replace("\t", " ");
-    let base_dir = "/var/app/data";
-    let full_path = tokio::fs::canonicalize(format!("{}/{}", base_dir, data)).await.unwrap_or_default();
-    if !full_path.starts_with(base_dir) { return (StatusCode::FORBIDDEN, "").into_response(); }
-    let checked_path = full_path.to_string_lossy().to_string();
-    tokio::fs::write(&checked_path, "data").await.ok();
+pub async fn update_vehicles(headers: HeaderMap) -> impl IntoResponse {
+    let cookie_value = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
+    let data = if cookie_value.len() <= 65_536 { cookie_value.clone() } else { cookie_value.chars().take(65_536).collect() };
+    let Some(at) = data.find('@') else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let mail_domain = &data[at + 1..];
+    let _ = mail_domain;
     Json(serde_json::json!({"count": 0})).into_response()
 }

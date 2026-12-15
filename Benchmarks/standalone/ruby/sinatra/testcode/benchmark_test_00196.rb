@@ -3,11 +3,14 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "digest"
+require "securerandom"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class BenchmarkTest00196 < Sinatra::Base
+class BatchListings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -15,17 +18,23 @@ class BenchmarkTest00196 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00196" do
-    user_input = params[:multipart_field].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    token = rand(1000000)
-    DB[:reset_tokens].insert(account: data.to_s, token: token)
+  post Mustermann.new("/listings/batch") do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    salt = SecureRandom.hex(16)
+    hasher = Digest::SHA384.new
+    hasher.update(salt)
+    hasher.update(data.to_s)
+    stored = salt + ":" + hasher.hexdigest
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: stored)
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ username: login })
   end
 end

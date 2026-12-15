@@ -7,16 +7,17 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00046(int argc, char **argv)
+void duplicate_timesheets(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\n') *_r = ' ';
-    char _buf[16] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    fwrite(_buf, 1, _span, stdout);
-    putchar('\n');
+    if (*user_input == '/') user_input++;
+    char *_dst = malloc(16);
+    if (_dst == NULL) return;
+    size_t _k = 0;
+    for (; user_input[_k] != '\0'; _k++) _dst[_k] = user_input[_k];
+    _dst[_k] = '\0';
+    printf("%s\n", _dst);
+    free(_dst);
 }

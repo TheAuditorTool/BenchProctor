@@ -5,34 +5,416 @@
     "standalone-legacy"
   ],
   "language": "bash",
-  "scorer": {
-    "file": "score_sarif.py",
-    "sha256": "1419ac1af7a9dd9551aba9a2cc2ae6fb093abc8727b6c13e8c1b79a52d90d937"
-  },
   "suites": {
     "standalone": {
-      "categories": 11,
-      "csv_sha256": "b73beaa80bb2417ee61ea7ac7ee4dfab0902be8e4b8d926528b32aaea7f862fb",
-      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "categories": 15,
+      "csv_sha256": "7c9a0bb016fbbb4fde787f8f0ea7149eeb28ec352fe43af0ebd2eb782a599a80",
+      "expectedresults_csv": "expectedresults-2026.12.15.csv",
       "generation": "modern",
       "line": "bash 5 ([[ ]], $(( )), mapfile)",
-      "published_files": 220,
-      "safe": 110,
-      "total": 220,
-      "vulnerable": 110
+      "published_files": 510,
+      "safe": 255,
+      "tools": [
+        {
+          "debian": "apache2-utils",
+          "executables": [
+            "htpasswd"
+          ],
+          "fedora": "httpd-tools",
+          "files": 4,
+          "tool": "Apache HTTP Server tools"
+        },
+        {
+          "debian": "gnupg",
+          "executables": [
+            "gpg"
+          ],
+          "fedora": "gnupg2",
+          "files": 6,
+          "tool": "GnuPG"
+        },
+        {
+          "debian": "default-mysql-client",
+          "executables": [
+            "mysql"
+          ],
+          "fedora": "mariadb",
+          "files": 12,
+          "tool": "MySQL client"
+        },
+        {
+          "debian": "ldap-utils",
+          "executables": [
+            "ldapcompare",
+            "ldapmodify",
+            "ldapsearch"
+          ],
+          "fedora": "openldap-clients",
+          "files": 34,
+          "tool": "OpenLDAP clients"
+        },
+        {
+          "debian": "openssh-client",
+          "executables": [
+            "ssh"
+          ],
+          "fedora": "openssh-clients",
+          "files": 7,
+          "tool": "OpenSSH client"
+        },
+        {
+          "debian": "openssl",
+          "executables": [
+            "openssl"
+          ],
+          "fedora": "openssl",
+          "files": 81,
+          "tool": "OpenSSL"
+        },
+        {
+          "debian": "postgresql-client",
+          "executables": [
+            "psql"
+          ],
+          "fedora": "postgresql",
+          "files": 79,
+          "tool": "PostgreSQL client"
+        },
+        {
+          "debian": "sqlite3",
+          "executables": [
+            "sqlite3"
+          ],
+          "fedora": "sqlite",
+          "files": 45,
+          "tool": "SQLite 3"
+        },
+        {
+          "debian": "xmlstarlet",
+          "executables": [
+            "xmlstarlet"
+          ],
+          "fedora": "xmlstarlet",
+          "files": 20,
+          "tool": "XMLStarlet"
+        },
+        {
+          "debian": "argon2",
+          "executables": [
+            "argon2"
+          ],
+          "fedora": "argon2",
+          "files": 4,
+          "tool": "argon2"
+        },
+        {
+          "debian": "bc",
+          "executables": [
+            "bc"
+          ],
+          "fedora": "bc",
+          "files": 8,
+          "tool": "bc"
+        },
+        {
+          "debian": "curl",
+          "executables": [
+            "curl"
+          ],
+          "fedora": "curl",
+          "files": 17,
+          "tool": "curl"
+        },
+        {
+          "debian": "jq",
+          "executables": [
+            "jq"
+          ],
+          "fedora": "jq",
+          "files": 148,
+          "tool": "jq"
+        },
+        {
+          "debian": "libxml2-utils",
+          "executables": [
+            "xmllint"
+          ],
+          "fedora": "libxml2",
+          "files": 35,
+          "tool": "libxml2 tools"
+        },
+        {
+          "debian": "xsltproc",
+          "executables": [
+            "xsltproc"
+          ],
+          "fedora": "libxslt",
+          "files": 24,
+          "tool": "libxslt"
+        },
+        {
+          "debian": "whois",
+          "executables": [
+            "mkpasswd"
+          ],
+          "fedora": "mkpasswd",
+          "files": 10,
+          "tool": "mkpasswd"
+        },
+        {
+          "debian": "netcat-openbsd",
+          "executables": [
+            "nc"
+          ],
+          "fedora": "nmap-ncat",
+          "files": 8,
+          "tool": "netcat"
+        },
+        {
+          "debian": "perl",
+          "executables": [
+            "shasum"
+          ],
+          "fedora": "perl-Digest-SHA",
+          "files": 4,
+          "tool": "shasum"
+        },
+        {
+          "debian": "uuid-runtime",
+          "executables": [
+            "uuidgen"
+          ],
+          "fedora": "util-linux",
+          "files": 6,
+          "tool": "uuidgen"
+        },
+        {
+          "debian": "wget",
+          "executables": [
+            "wget"
+          ],
+          "fedora": "wget",
+          "files": 19,
+          "tool": "wget"
+        },
+        {
+          "debian": "xxd",
+          "executables": [
+            "xxd"
+          ],
+          "fedora": "vim-common",
+          "files": 12,
+          "tool": "xxd"
+        }
+      ],
+      "total": 510,
+      "vulnerable": 255
     },
     "standalone-legacy": {
-      "categories": 11,
-      "csv_sha256": "625e273fb43284d640c3a119b7fe5fb48f6768ff017121e22cb419d27f3f6792",
-      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "categories": 15,
+      "csv_sha256": "7bcc49720352a3daff11901618581827e3cb37cf92dc3165e282e7cfc71eeb8e",
+      "expectedresults_csv": "expectedresults-2026.12.15.csv",
       "generation": "legacy",
       "line": "POSIX sh and bash 3.2 idioms (backticks, [ ], expr)",
-      "published_files": 220,
-      "safe": 110,
-      "total": 220,
-      "vulnerable": 110
+      "published_files": 540,
+      "safe": 270,
+      "tools": [
+        {
+          "debian": "apache2-utils",
+          "executables": [
+            "htpasswd"
+          ],
+          "fedora": "httpd-tools",
+          "files": 4,
+          "tool": "Apache HTTP Server tools"
+        },
+        {
+          "debian": "gnupg",
+          "executables": [
+            "gpg"
+          ],
+          "fedora": "gnupg2",
+          "files": 7,
+          "tool": "GnuPG"
+        },
+        {
+          "debian": "default-mysql-client",
+          "executables": [
+            "mysql"
+          ],
+          "fedora": "mariadb",
+          "files": 12,
+          "tool": "MySQL client"
+        },
+        {
+          "debian": "ldap-utils",
+          "executables": [
+            "ldapcompare",
+            "ldapmodify",
+            "ldapsearch"
+          ],
+          "fedora": "openldap-clients",
+          "files": 36,
+          "tool": "OpenLDAP clients"
+        },
+        {
+          "debian": "openssh-client",
+          "executables": [
+            "ssh"
+          ],
+          "fedora": "openssh-clients",
+          "files": 6,
+          "tool": "OpenSSH client"
+        },
+        {
+          "debian": "openssl",
+          "executables": [
+            "openssl"
+          ],
+          "fedora": "openssl",
+          "files": 86,
+          "tool": "OpenSSL"
+        },
+        {
+          "debian": "postgresql-client",
+          "executables": [
+            "psql"
+          ],
+          "fedora": "postgresql",
+          "files": 84,
+          "tool": "PostgreSQL client"
+        },
+        {
+          "debian": "sqlite3",
+          "executables": [
+            "sqlite3"
+          ],
+          "fedora": "sqlite",
+          "files": 48,
+          "tool": "SQLite 3"
+        },
+        {
+          "debian": "xmlstarlet",
+          "executables": [
+            "xmlstarlet"
+          ],
+          "fedora": "xmlstarlet",
+          "files": 24,
+          "tool": "XMLStarlet"
+        },
+        {
+          "debian": "argon2",
+          "executables": [
+            "argon2"
+          ],
+          "fedora": "argon2",
+          "files": 4,
+          "tool": "argon2"
+        },
+        {
+          "debian": "bc",
+          "executables": [
+            "bc"
+          ],
+          "fedora": "bc",
+          "files": 9,
+          "tool": "bc"
+        },
+        {
+          "debian": "curl",
+          "executables": [
+            "curl"
+          ],
+          "fedora": "curl",
+          "files": 20,
+          "tool": "curl"
+        },
+        {
+          "debian": "jq",
+          "executables": [
+            "jq"
+          ],
+          "fedora": "jq",
+          "files": 138,
+          "tool": "jq"
+        },
+        {
+          "debian": "libxml2-utils",
+          "executables": [
+            "xmllint"
+          ],
+          "fedora": "libxml2",
+          "files": 36,
+          "tool": "libxml2 tools"
+        },
+        {
+          "debian": "xsltproc",
+          "executables": [
+            "xsltproc"
+          ],
+          "fedora": "libxslt",
+          "files": 24,
+          "tool": "libxslt"
+        },
+        {
+          "debian": "whois",
+          "executables": [
+            "mkpasswd"
+          ],
+          "fedora": "mkpasswd",
+          "files": 10,
+          "tool": "mkpasswd"
+        },
+        {
+          "debian": "netcat-openbsd",
+          "executables": [
+            "nc"
+          ],
+          "fedora": "nmap-ncat",
+          "files": 7,
+          "tool": "netcat"
+        },
+        {
+          "debian": "perl",
+          "executables": [
+            "shasum"
+          ],
+          "fedora": "perl-Digest-SHA",
+          "files": 4,
+          "tool": "shasum"
+        },
+        {
+          "debian": "uuid-runtime",
+          "executables": [
+            "uuidgen"
+          ],
+          "fedora": "util-linux",
+          "files": 5,
+          "tool": "uuidgen"
+        },
+        {
+          "debian": "wget",
+          "executables": [
+            "wget"
+          ],
+          "fedora": "wget",
+          "files": 19,
+          "tool": "wget"
+        },
+        {
+          "debian": "xxd",
+          "executables": [
+            "xxd"
+          ],
+          "fedora": "vim-common",
+          "files": 13,
+          "tool": "xxd"
+        }
+      ],
+      "total": 540,
+      "vulnerable": 270
     }
   },
   "tier": "curated",
-  "version": "2026.12.01"
+  "version": "2026.12.15"
 }

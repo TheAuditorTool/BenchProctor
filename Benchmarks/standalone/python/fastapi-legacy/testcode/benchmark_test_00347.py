@@ -1,27 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import os
+from fastapi import APIRouter, Request
+from fastapi.responses import Response
 from fastapi.responses import JSONResponse
+import re
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00347")
-async def BenchmarkTest00347(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    data, _sep, _rest = str(raw_body).partition('\x00')
-    os.unlink('/var/app/data/' + str(data))
-    return {"updated": True}
+@router.api_route("/branches/batch", methods=["POST"])
+async def batch_branches(request: Request):
+    host_value = request.headers.get('host', '')
+    data = f'{host_value!s}'
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    return Response(content='name,status\r\n' + str(processed) + ',active\r\n', media_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

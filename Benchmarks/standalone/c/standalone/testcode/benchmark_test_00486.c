@@ -7,16 +7,14 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00486(int argc, char **argv)
+void cancel_deliveries(int argc, char **argv)
 {
     const char *user_input = (argc > 2) ? argv[2] : "";
     char data[512];
-    size_t _len = strlen(user_input);
-    size_t _w = 0;
-    while (_w < _len && _w < sizeof(data) - 1) { data[_w] = user_input[_w]; ++_w; }
-    data[_w] = '\0';
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    printf("%s\n", _p);
+    size_t _li = 0;
+    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
+    data[_li] = '\0';
+    char _dst[32] = "greeting: ";
+    strcat(_dst, data);
+    printf("%s\n", _dst);
 }

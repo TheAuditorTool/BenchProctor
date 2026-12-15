@@ -6,15 +6,20 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <zlib.h>
 #include <openssl/sha.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void benchmark_test_00088(int argc, char **argv)
+void detail_returns(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    const char *(*_fn)(const char *) = c_passthrough;
-    const char *data = _fn(user_input);
+    (void)argc; (void)argv;
+    const char *user_input = getenv("HTTP_REFERER");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
     unsigned char _digest[32];
+    unsigned int _dlen = sizeof(_digest);
     SHA256((const unsigned char *)data, strlen(data), _digest);
+    for (unsigned int _i = 0; _i < _dlen; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
 }

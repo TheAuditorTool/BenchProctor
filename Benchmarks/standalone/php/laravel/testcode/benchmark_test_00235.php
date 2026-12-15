@@ -5,13 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-class BenchmarkTest00235Controller
+class PublishInstallmentsController
 {
-    public function __invoke(Request $request)
+    public function publishInstallments(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        DB::select('SELECT * FROM users WHERE id = \'' . $data . '\'');
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Origin', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $pending = explode(',', (string) $userInput);
+        $collected = [];
+        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
+        $data = implode(',', $collected);
+        $document = DB::selectOne('SELECT name, body FROM documents WHERE id = ? AND owner = ?', [(string) $data, session('user', '')]);
+        return response()->json(['document' => $document], 200);
     }
 }

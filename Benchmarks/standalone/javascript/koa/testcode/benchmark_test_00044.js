@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const nunjucks = require("nunjucks");
+const zod = require("zod");
 
-const BenchmarkTest00044 = async (ctx) => {
-  const userInput = ctx.request.headers.referer || "";
-  const data = nodeUtil.format("%s", userInput);
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-  ctx.body = page;
+const archiveDevices = async (ctx) => {
+  const requestValue = ctx.request.body || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  await fetch(String(data), { redirect: "manual" });
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00044 };
+module.exports = archiveDevices;

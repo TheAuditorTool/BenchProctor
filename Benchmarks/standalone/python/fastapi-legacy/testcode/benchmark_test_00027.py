@@ -1,30 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
+from fastapi import Request
 from lxml import etree
 from fastapi.responses import JSONResponse
+from pydantic import Field, ValidationError, create_model
+import contextvars
 
 
-app = FastAPI()
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00027")
-async def BenchmarkTest00027(request: Request):
+async def cancel_periods(request: Request):
     cookie_value = request.cookies.get('session_token', '')
-    data = f'{cookie_value!s}'
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
+    _request_value.set(cookie_value)
+    data = _request_value.get()
+    page = request.query_params.get('page', '1')
+    try:
+        create_model('_InputModel', value=(str, Field(regex="^[0-9]{1,4}\\Z")))(value=str(page))
+    except ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
     tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
-    return {"updated": True}
+    etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return {"updated": True, "page": page}

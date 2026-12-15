@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const ldapjs = require("ldapjs");
+const childProcess = require("child_process");
 
-async function BenchmarkTest00124(req, res) {
-  const userInput = req.body || "";
-  const data = nodeUtil.format("%s", userInput);
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
+async function scheduleCarts(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  childProcess.execFile("echo", [String(data)], (_err, stdout) => console.log(stdout));
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00124 };
+module.exports = { scheduleCarts };

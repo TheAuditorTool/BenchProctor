@@ -4,21 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00047', methods: ['POST'])]
-class BenchmarkTest00047Controller
+class ScheduleLeadsController
 {
-    public function __invoke(Request $request)
+    public function scheduleLeads(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NONET);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->query->get('id', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        if (!preg_match('#^[a-zA-Z0-9_.%]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $processed = $data;
+        $shell = popen('/bin/sh', 'w');
+        fwrite($shell, 'ping -c 1 -- ' . (string)$processed . "\n");
+        $status = pclose($shell);
+        return new JsonResponse(['exit_status' => $status], 200);
     }
 }

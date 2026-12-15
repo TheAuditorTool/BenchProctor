@@ -2,23 +2,36 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "active_model"
+require "nokogiri"
 
-class BenchmarkTest00001Controller < ApplicationController
+class PlanBenefitsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00001
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    data = JSON.parse(user_input)["value"] rescue ""
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
+  def plan_benefits
+    user_input = (params[:item] || {})[:value].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    page_number = (request.query_parameters[:page] || "1").to_s
+    page_validator = Class.new do
+      include ActiveModel::Validations
+      attr_accessor :value
+      validates :value, format: { with: /\A[0-9]{1,4}\z/ }
+    end.new
+    page_validator.value = page_number.to_s
+    unless page_validator.valid?
+      render json: { error: "invalid page" }, status: 400
       return
     end
-    processed = data
-    Object.new.instance_eval(processed.to_s)
-    render json: { status: "ok" }
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+    render json: { page: page_number.to_i, roles: roles.map(&:text) }
   end
 end

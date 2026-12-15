@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Module, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -13,14 +13,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("portfolios")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00118")
-  async BenchmarkTest00118(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const userInput = xff || "";
-    const data = userInput != null ? userInput : '';
-    JSON.parse(data);
-    return { created: true };
+export class TransferPortfoliosController {
+  @RequestMapping({ path: "transfer", method: RequestMethod.POST })
+  async transferPortfolios(@Query("id") id: string, @Res() res: Response): Promise<unknown> {
+    const userInput = id || "";
+    const data = decodeURIComponent(userInput);
+    res.set("Refresh", "0; url=" + String(data)).end(); return;
   }
 }
+
+@Module({ controllers: [TransferPortfoliosController] })
+export class TransferPortfoliosModule {}

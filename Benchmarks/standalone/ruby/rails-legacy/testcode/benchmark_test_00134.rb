@@ -2,32 +2,21 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "nokogiri"
 
-class BenchmarkTest00134Controller < ApplicationController
+class ReserveForecastsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00134
-    user_input = request.user_agent.to_s
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    validator = Class.new do
-      include ActiveModel::Validations
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9 _.\-]+\z/ }
-    end.new
-    validator.value = data.to_s
-    unless validator.valid?
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    Rails.application.config.x.announcement = processed.to_s
-    render json: { status: "ok" }
+  def reserve_forecasts
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.to_s[0, 1_048_576]
+    doc = Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
+    render json: { name: doc.at_xpath("//name")&.text }
   end
 end

@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "securerandom"
-require "sequel"
+require "active_model"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class BenchmarkTest00036 < Sinatra::Base
+class ReopenPurchases < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,19 +13,25 @@ class BenchmarkTest00036 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00036" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    token = SecureRandom.random_bytes(16).unpack1("H*")
-    DB[:reset_tokens].insert(account: data.to_s, token: token)
-    content_type :json
-    JSON.generate({ reset: "sent" })
+  post "/" do
+    user_input = params[:multipart_field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
+      data = user_input
+    end
+    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
+    if !match.nil?
+      width, height = match.captures.map(&:to_i)
+      content_type :json
+      JSON.generate({ width: width, height: height })
+    else
+      halt 404, JSON.generate({ error: "not found" })
+    end
   end
 end

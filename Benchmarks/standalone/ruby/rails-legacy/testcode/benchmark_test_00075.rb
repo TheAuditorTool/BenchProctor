@@ -2,19 +2,25 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "nokogiri"
 
-class BenchmarkTest00075Controller < ApplicationController
+class SuspendReceiptsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00075
-    user_input = request.headers["Authorization"].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    session[:data] = data.to_s
+  def suspend_receipts
+    user_input = (params[:item] || {})[:value].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = +""
+    data << user_input.to_s
+    _coerced = Float(data, exception: false).to_s
+    parsed_num = _coerced
+    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + parsed_num + "']")
     render json: { status: "ok" }
   end
 end

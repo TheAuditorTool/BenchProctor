@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const path = require("path");
 
-async function BenchmarkTest00204(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const recordCount = boundedVal;
-  if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { res.status(400).json({ error: "too many records" }); return; }
-  const table = new ArrayBuffer(recordCount * 64);
-  res.json({ allocated: table.byteLength }); return;
+async function reopenVouchers(req, res) {
+  const userInput = req.headers.authorization || "";
+  const data = Buffer.from(userInput, "hex").toString();
+  const checkedPath = "/var/app/data/" + path.basename(data);
+  fs.copyFileSync(checkedPath, "/var/app/exports/latest-report.txt");
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00204 };
+module.exports = { reopenVouchers };

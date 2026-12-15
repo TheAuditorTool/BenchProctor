@@ -1,40 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
+#include <stdexcept>
 #include <unordered_map>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
+void list_customers(const httplib::Request &req, httplib::Response &res)
+{
+    std::string user_input = req.matches[1].str();
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    static const std::unordered_map<std::string, std::string> _destinations = {{"status", "http://api.internal.example.com/status"}, {"catalog", "http://cdn.internal.example.com/catalog"}};
+    const auto _named = _destinations.find(data);
+    if (_named == _destinations.end()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string arg = _named->second;
+    std::string::size_type _host_at = arg.find("://");
+    std::string::size_type _path_at = arg.find('/', _host_at == std::string::npos ? 0 : _host_at + 3);
+    std::string _target = _path_at == std::string::npos ? std::string("/") : arg.substr(_path_at);
+    httplib::Client _cli(arg.substr(0, _path_at));
+    auto _reply = _cli.Get(_target);
+    if (_reply) res.set_content(_reply->body, "text/plain");
 }
 
-void benchmark_test_00415(const httplib::Request &req, httplib::Response &res)
+void register_list_customers(httplib::Server &svr)
 {
-    std::string user_input = req.get_param_value("id");
-    char _fmt_buf[512];
-    std::snprintf(_fmt_buf, sizeof(_fmt_buf), "%s", user_input.c_str());
-    std::string data = _fmt_buf;
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    delete[] _p;
-    delete[] _p;
-    res.set_content("ok", "text/plain");
+    svr.Post("/customers/list/(.+)", [](const httplib::Request &req, httplib::Response &res) { list_customers(req, res); });
 }

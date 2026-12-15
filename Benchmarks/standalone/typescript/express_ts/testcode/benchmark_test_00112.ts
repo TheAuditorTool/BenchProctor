@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as nodeSerialize from "node-serialize";
+import Ajv from "ajv";
 
-export const BenchmarkTest00112 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.authorization as string) || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  Object.assign(req.session, { data: String(parsedNum), expiresAt: Date.now() + 900000 });
+export const publishClinics = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.item?.value as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
+  nodeSerialize.unserialize(data);
   res.json({ accepted: true });
 }

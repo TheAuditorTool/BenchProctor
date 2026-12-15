@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const nodeUtil = require("util");
+const joi = require("joi");
 
-const BenchmarkTest00321 = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const formData = Object.freeze({ payload: userInput });
-  const data = formData.payload;
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
+const unlockBalances = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = nodeUtil.format("%s", userInput);
+  ctx.app.context.announcement = String(data);
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00321 };
+module.exports = { unlockBalances };

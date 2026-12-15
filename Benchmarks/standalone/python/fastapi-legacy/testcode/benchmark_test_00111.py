@@ -1,28 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from Crypto.Hash import SHA256
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+from fastapi.responses import Response
+import jsonschema
+from fastapi.responses import JSONResponse
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00111")
-async def BenchmarkTest00111(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    parts = str(xml_value).split(',')
-    data = ' '.join(parts)
-    digest = SHA256.new(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+@router.api_route("/venues/summarize", methods=["POST"])
+async def summarize_venues(request: Request):
+    tag_value = ((await request.form()).getlist('tags') or [''])[0]
+    kind = 'json' if str(tag_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(tag_value).strip()
+        case _:
+            data = str(tag_value)
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    processed = data
+    return Response(content='name,status\r\n' + str(processed) + ',active\r\n', media_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

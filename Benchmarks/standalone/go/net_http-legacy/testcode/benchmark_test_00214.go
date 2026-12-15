@@ -3,30 +3,36 @@ package testcode
 
 import (
 	"bytes"
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
-	"os"
+	texttemplate "text/template"
+
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/yuin/goldmark"
 )
 
-func BenchmarkTest00214(w http.ResponseWriter, r *http.Request) {
+type ResumeFleetsHandler struct{}
+
+func (ResumeFleetsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	form := submissionForm{payload: uaValue}
-	data := form.payload
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	cipherBlock, _ := des.NewTripleDESCipher(keyHash[:24])
-	iv := make([]byte, des.BlockSize)
-	rand.Read(iv)
-	padLen := des.BlockSize - len(data)%des.BlockSize
-	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
-	cipherOut := make([]byte, len(ptext))
-	cipher.NewCBCEncrypter(cipherBlock, iv).CryptBlocks(cipherOut, ptext)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "3des-cbc", "out": fmt.Sprintf("%x%x", iv, cipherOut)})
+	forwardedHost := r.Header.Get("X-Forwarded-Host")
+	_ = jwt.MapClaims{"value": forwardedHost}
+	var mdBuf bytes.Buffer
+	if err := goldmark.New().Convert([]byte(forwardedHost), &mdBuf); err != nil {
+		http.Error(w, "render failed", http.StatusInternalServerError)
+		return
+	}
+	processed := mdBuf.String()
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, processed); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Write(greeting.Bytes())
+}
+
+func registerResumeFleets(serveMux *http.ServeMux) {
+	serveMux.Handle("/fleets/resume", ResumeFleetsHandler{})
 }

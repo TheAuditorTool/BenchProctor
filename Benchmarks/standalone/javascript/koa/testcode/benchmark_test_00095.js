@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
 
-const BenchmarkTest00095 = async (ctx) => {
-  const userInput = ctx.request.headers["x-custom-header"] || "";
-  const [data] = String(userInput).split(',');
-  vm.runInNewContext(String(data), { Math });
-  ctx.body = { ack: true };
+const settleTimesheets = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+  let profile;
+  try { profile = JSON.parse(String(data)); } catch (e) { ctx.status = 400; ctx.body = { error: "malformed profile" }; return; }
+  const city = profile.address.city.toUpperCase();
+  ctx.body = { city }; return;
 }
 
-module.exports = { BenchmarkTest00095 };
+module.exports = { settleTimesheets };

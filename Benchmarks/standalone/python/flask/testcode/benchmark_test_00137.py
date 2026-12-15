@@ -1,30 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from flask import Flask, request, jsonify
+import json
+from flask import request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00137", methods=["POST"])
-def BenchmarkTest00137():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    pending = list(str(forwarded_ip).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    domain = match.group(1)
-    return jsonify({'domain': domain}), 200
+def batch_donations():
+    ua_value = request.headers.get('User-Agent', '')
+    _request_doc = {'value': ua_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    ua_value = _request_doc['value']
+    data = str(ua_value).replace('\x00', '')
+    profile = json.loads(str(data)).get('profile') or {'display_name': ''}
+    name = profile['display_name'].strip()
+    return jsonify({'name': name}), 200

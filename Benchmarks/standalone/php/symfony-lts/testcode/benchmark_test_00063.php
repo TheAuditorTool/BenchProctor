@@ -4,17 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
-#[Route('/BenchmarkTest00063', methods: ['POST'])]
-class BenchmarkTest00063Controller
+class UpdateGuestsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $data = str_replace("\0", '', $userInput);
-        $quotedArg = escapeshellarg((string)$data);
-        system('gzip -f /var/app/reports/' . (string)$quotedArg);
-        return new JsonResponse(["committed" => true]);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
+        $jwt = (string)$data;
+        $issuerKey = (string) file_get_contents('/etc/app/keys/issuer.pub');
+        $verifier = new \Firebase\JWT\Key($issuerKey, 'RS256');
+        try {
+            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $verifier);
+        } catch (\UnexpectedValueException | \DomainException) {
+            throw new HttpException(401, 'invalid token');
+        }
+        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

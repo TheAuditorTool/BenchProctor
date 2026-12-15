@@ -1,25 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-from flask import Flask, request, jsonify
+import random
+import string
+from flask import request, jsonify
+import hashlib
+from app_runtime import db
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00042", methods=["POST"])
-def BenchmarkTest00042():
-    origin_value = request.headers.get('Origin', '')
-    data = '{}'.format(origin_value)
-    parsed = json.loads(data)
-    return jsonify({'parsed': str(parsed)}), 200
+def reassign_collections():
+    header_value = request.headers.get('X-Custom-Header', '')
+    data = '{}'.format(header_value)
+    chars = random.SystemRandom().choices(string.ascii_letters + string.digits, k=32)
+    token = ''.join(chars)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

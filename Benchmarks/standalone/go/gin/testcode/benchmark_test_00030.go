@@ -2,15 +2,20 @@
 package testcode
 
 import (
-	"net/url"
+	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00030(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	form := submissionForm{payload: authHeader}
-	data := form.payload
-	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
-	c.JSON(200, gin.H{"code": "OK"})
+func RescheduleTrainings(c *gin.Context) {
+	pathValue := c.Param("id")
+	_ = validator.New().Var(pathValue, "omitempty")
+	data := pathValue
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	c.Header("Location", data)
+	c.Status(http.StatusSeeOther)
 }

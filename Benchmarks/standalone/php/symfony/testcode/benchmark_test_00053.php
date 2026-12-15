@@ -5,17 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00053', methods: ['POST'])]
-class BenchmarkTest00053Controller
+class ShowUnitsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route(path: '/units/show', name: 'units_show', methods: ['POST'])]
+    public function showUnits(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $token = (string) (int) (lcg_value() * 1000000000000);
-        $conn->executeStatement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = sprintf('%s', $userInput);
+        $flashes = $request->getSession()->getFlashBag();
+        $flashes->add('verified_notice', (string) $data);
+        return new JsonResponse(["committed" => true]);
     }
 }

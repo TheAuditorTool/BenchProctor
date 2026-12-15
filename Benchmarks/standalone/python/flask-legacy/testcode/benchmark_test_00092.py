@@ -1,25 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, current_app
-from flask import request, jsonify
+import os
+from itsdangerous import URLSafeSerializer
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
+bp = Blueprint("lock_bookings", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00092", methods=["POST"])
-def BenchmarkTest00092():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    data = '%s' % (json_value,)
-    current_app.config['ACTIVE_TENANT'] = str(data)
-    return jsonify({"result": "success"})
+@bp.post("/bookings/lock")
+def lock_bookings():
+    origin_value = request.headers.get('Origin', '')
+    _request_doc = {'value': origin_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    origin_value = _request_doc['value']
+    pending = list(str(origin_value).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200

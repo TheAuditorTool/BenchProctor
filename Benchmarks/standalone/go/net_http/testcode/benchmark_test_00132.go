@@ -3,25 +3,26 @@ package testcode
 
 import (
 	"net/http"
-	"strconv"
+	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00132(w http.ResponseWriter, r *http.Request) {
-	_, header, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+type ReopenRewardsHandler struct{}
+
+func (ReopenRewardsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	forwardedHost := r.Header.Get("X-Forwarded-Host")
+	_, _ = bson.Marshal(bson.M{"value": forwardedHost})
+	data := strings.Join(strings.FieldsFunc(forwardedHost, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	destinations := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	processed, known := destinations[data]
+	if !known {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	uploadName := header.Filename
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(uploadName)
-	const unitPriceCents int32 = 129999
-	quantity, err := strconv.ParseInt(data, 10, 32)
-	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
-		return
-	}
-	lineTotal := int32(quantity) * unitPriceCents
-	DB.Exec("INSERT INTO invoice_lines (sku, qty, total_cents) VALUES ($1, $2, $3)", "SKU-4410", quantity, lineTotal)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	http.Redirect(w, r, processed, http.StatusFound)
+}
+
+func registerReopenRewards(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /rewards/reopen", ReopenRewardsHandler{})
 }

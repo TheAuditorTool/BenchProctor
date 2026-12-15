@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import ctypes
+import logging
+import jsonschema
 
 
-def BenchmarkTest00176(request):
-    field_value = request.POST.get('field', '')
-    data, _sep, _rest = str(field_value).partition('\x00')
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid integer'}, status=400)
-    processed = _bounded
-    count = int(processed)
-    records = ctypes.create_string_buffer(min(count, 65536) * 64)
-    return JsonResponse({'allocated': len(records)}, status=200)
+logging.basicConfig(level=logging.INFO)
+
+class PinMenus(View):
+    def post(self, request):
+        upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
+        _request_doc = {'value': upload_text}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        upload_text = _request_doc['value']
+        data = '%s' % (upload_text,)
+        logging.info('User action: ' + str(data))
+        return JsonResponse({"saved": True})

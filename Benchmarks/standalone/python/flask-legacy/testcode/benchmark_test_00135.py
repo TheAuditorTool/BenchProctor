@@ -1,36 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask.views import MethodView
 import json
-from flask import Flask, request, jsonify
-import importlib
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-def _revive_typed(fields):
-    type_name = fields.pop('__type__', None)
-    if type_name is None:
-        return fields
-    module_name, _, class_name = type_name.rpartition('.')
-    return getattr(importlib.import_module(module_name), class_name)(**fields)
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00135", methods=["POST"])
-def BenchmarkTest00135():
-    host_value = request.headers.get('Host', '')
-    if host_value:
-        data = host_value
-    else:
-        data = ''
-    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
-    return jsonify({'parsed': str(parsed)}), 200
+class RateParcels(MethodView):
+    def post(self):
+        cookie_value = request.cookies.get('session_token', '')
+        cookie_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cookie_value})['value']
+        data = '%s' % (cookie_value,)
+        profile = json.loads(str(data)).get('profile')
+        name = profile['display_name'].strip()
+        return jsonify({'name': name}), 200

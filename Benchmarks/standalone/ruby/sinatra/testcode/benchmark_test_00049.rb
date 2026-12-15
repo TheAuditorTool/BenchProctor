@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "active_model"
 
-class BenchmarkTest00049 < Sinatra::Base
+class LockTimesheets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,17 +13,18 @@ class BenchmarkTest00049 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00049" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    digest = Digest::SHA256.base64digest(data.to_s)
+  post "/" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    ActiveModel::Type::String.new.cast(user_input)
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    limit = Integer(data.to_s, exception: false)
+    page_size = limit.clamp(1, 100)
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ page_size: page_size })
   end
 end

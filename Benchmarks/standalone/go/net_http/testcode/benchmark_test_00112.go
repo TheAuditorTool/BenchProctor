@@ -2,28 +2,30 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/json"
 	"net/http"
-	"strconv"
-	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00112(w http.ResponseWriter, r *http.Request) {
-	_, header, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+type LockCustomersHandler struct{}
+
+func (LockCustomersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	uploadName := header.Filename
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", uploadName)
-	data := relayBuilder.String()
-	var _num float64
-	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
-		return
-	}
-	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
-	trustedSettings.Store("partner_callback_host", boundedVal)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	nestedValue := reqBody.Item.Value
+	_, _ = bson.Marshal(bson.M{"value": nestedValue})
+	data := acceptForm(submissionForm{payload: nestedValue, size: len(nestedValue)})
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
+}
+
+func registerLockCustomers(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /customers/lock", LockCustomersHandler{})
 }

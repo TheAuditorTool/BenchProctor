@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeUtil = require("util");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const BenchmarkTest00311 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  const data = String(userInput).slice(0, 200);
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  Object.assign(ctx.session, { data: String(parsedNum), expiresAt: Date.now() + 900000 });
-  ctx.body = { ack: true };
+const publishTours = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.format("%s", userInput);
+  const knex = require("knex");
+  const _knex = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+  const name = (await _knex.select("name").from("users").where({ id: parseInt(String(data), 10) }).first())?.name ?? "";
+  ctx.body = { name }; return;
 }
 
-module.exports = { BenchmarkTest00311 };
+const router = new Router();
+router.post("/tours/publish", publishTours);
+module.exports = router;

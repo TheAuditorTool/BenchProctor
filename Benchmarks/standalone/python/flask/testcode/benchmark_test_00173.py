@@ -1,28 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import os
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
+from flask.views import MethodView
+import xml.etree.ElementTree as ET
+from flask import request, jsonify
+import re
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00173", methods=["POST"])
-def BenchmarkTest00173():
-    raw_body = request.get_data(as_text=True)
-    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(raw_body).encode(), 8))
-    return jsonify({'length': len(ciphertext)}), 200
+class RateUnits(MethodView):
+    def post(self):
+        basic_user = request.authorization.username if request.authorization else ''
+        data = str(basic_user).replace('\x00', '')
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return jsonify({'error': 'forbidden'}), 400
+        processed = data
+        tree = ET.fromstring('<users><user name="admin" role="staff"/></users>')
+        node = tree.find(".//user[@name='" + str(processed) + "']")
+        return jsonify({'found': node is not None}), 200

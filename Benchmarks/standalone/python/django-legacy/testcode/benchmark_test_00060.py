@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
+import os
+from pydantic import create_model
 
 
-def BenchmarkTest00060(request):
-    raw_body = request.body.decode('utf-8')
-    strip_value = lambda v: v.strip()
-    data = strip_value(raw_body)
-    parsed = json.loads(data)
-    return JsonResponse({'parsed': str(parsed)}, status=200)
+def pin_grants(request):
+    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
+    def values(item):
+        yield item
+    data = next(values(header_value))
+    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(data))
+    return JsonResponse({"saved": True})

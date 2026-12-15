@@ -1,28 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from pathlib import Path
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import ldap
+import os
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00008")
-async def BenchmarkTest00008(request: Request):
-    origin_value = request.headers.get('origin', '')
-    parts = str(origin_value).split(',')
+async def finalize_contacts(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    parts = str(xml_value).split(',')
     data = ' '.join(parts)
-    Path('/var/app/data/' + str(data)).write_text('data')
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
     return {"updated": True}
+
+
+router.add_api_route("/contacts/finalize", finalize_contacts, methods=["POST"])

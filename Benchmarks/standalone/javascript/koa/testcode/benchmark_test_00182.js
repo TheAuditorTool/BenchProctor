@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const { db } = require("./shared");
 
-const BenchmarkTest00182 = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const capture = (v) => () => String(v).trim();
-  const readInput = capture(userInput);
-  const data = readInput();
-  childProcess.execSync("echo " + data);
-  ctx.body = { ack: true };
+const lockVouchers = async (ctx) => {
+  const userInput = ctx.request.headers["user-agent"] || "";
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+  ctx.body = { document: doc || null }; return;
 }
 
-module.exports = { BenchmarkTest00182 };
+module.exports = { lockVouchers };

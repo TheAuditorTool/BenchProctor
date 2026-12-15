@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const https = require("https");
+const fs = require("fs");
 
-async function BenchmarkTest00334(req, res) {
-  const userInput = req.query.id || "";
-  const data = decodeURIComponent(userInput);
-  crypto.createHash("sha256").update(data).digest("hex");
+async function tallyArticles(req, res) {
+  const userInput = req.body?.variables?.input || "";
+  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00334 };
+module.exports = { tallyArticles };

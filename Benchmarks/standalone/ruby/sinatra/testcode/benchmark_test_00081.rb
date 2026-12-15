@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class BenchmarkTest00081 < Sinatra::Base
+class DetailLoans < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,23 +13,17 @@ class BenchmarkTest00081 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00081" do
-    user_input = params[:q].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    content_type :html
-    stream do |out|
-      out << "<div>" + processed + "</div>"
-    end
+  post "/loans/detail" do
+    user_input = params[:multipart_field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = sprintf("%s", user_input)
+    limit = Integer(data.to_s, exception: false)
+    page_size = limit.clamp(1, 100)
+    content_type :json
+    JSON.generate({ page_size: page_size })
   end
 end

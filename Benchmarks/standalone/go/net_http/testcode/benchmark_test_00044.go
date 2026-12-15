@@ -2,35 +2,28 @@
 package testcode
 
 import (
+	"crypto/sha1"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"os"
-	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00044(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	data := strings.ReplaceAll(fieldValue, "\x00", "")
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
+func ConfirmLessons(w http.ResponseWriter, r *http.Request) {
+	_, header, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	roleExpr, exprErr := xpath.Compile("//user[@name='" + data + "']/role")
-	if exprErr != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		w.Header().Set("X-User-Role", roleNode.InnerText())
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	uploadName := header.Filename
+	_ = validator.New().Var(uploadName, "omitempty")
+	digest := sha1.New()
+	io.WriteString(digest, uploadName)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerConfirmLessons(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /lessons/confirm", func(w http.ResponseWriter, r *http.Request) { ConfirmLessons(w, r) })
 }

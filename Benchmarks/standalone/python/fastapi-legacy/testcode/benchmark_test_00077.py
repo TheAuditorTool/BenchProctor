@@ -1,27 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import subprocess
-from fastapi.responses import JSONResponse
+from fastapi import Request
+import json
+import jsonschema
 
 
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00077")
-async def BenchmarkTest00077(request: Request):
-    user_id = request.query_params.get('id', '')
-    data = user_id if user_id else 'default'
-    subprocess.run('echo ' + str(data), shell=True)
+async def show_prices(request: Request):
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    _request_doc = {'value': graphql_var}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    graphql_var = _request_doc['value']
+    if graphql_var:
+        data = graphql_var
+    else:
+        data = ''
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
     return {"updated": True}

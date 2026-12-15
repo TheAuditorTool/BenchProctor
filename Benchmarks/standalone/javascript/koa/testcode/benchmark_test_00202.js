@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const joi = require("joi");
 
-const BenchmarkTest00202 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  ctx.app.context.announcement = String(data);
+const planShipments = async (ctx) => {
+  const requestValue = ctx.request.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = options.value;
+  fs.unlinkSync("/var/app/data/" + data);
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00202 };
+module.exports = { planShipments };

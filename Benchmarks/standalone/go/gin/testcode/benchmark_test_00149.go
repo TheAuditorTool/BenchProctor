@@ -3,32 +3,35 @@ package testcode
 
 import (
 	"net/http"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00149(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	capture := func() string { return strings.TrimSpace(headerValue) }
-	data := capture()
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+func TallyArticles(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	processed := data
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users ORDER BY " + processed)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+	jsonValue := reqBody.Payload
+	var fields []string
+	for _, field := range strings.Split(jsonValue, ",") {
+		if field != "" {
+			fields = append(fields, field)
+		}
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+	data := strings.Join(fields, ",")
+	const maxRecipients = 50
+	var recipientCount uint8
+	for range strings.Split(data, ",") {
+		if recipientCount == maxRecipients {
+			c.String(http.StatusBadRequest, "too many recipients")
+			return
+		}
+		recipientCount++
 	}
-	defer rows.Close()
-	c.JSON(200, gin.H{"code": "OK"})
+	c.JSON(http.StatusOK, map[string]uint8{"queued": recipientCount})
 }

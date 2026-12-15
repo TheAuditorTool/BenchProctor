@@ -7,19 +7,18 @@ import (
 	"strings"
 )
 
-func BenchmarkTest00119(w http.ResponseWriter, r *http.Request) {
+func CloseTours(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
-	data := strings.Join(strings.FieldsFunc(fieldValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
-	rows, err := DB.Query(query)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	tagValues := r.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
 	}
-	defer rows.Close()
+	segments := strings.Split(tagHeader, ",")
+	data := strings.Join(segments, " ")
+	w.Header().Set("Refresh", fmt.Sprintf("0; url=%s", data))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

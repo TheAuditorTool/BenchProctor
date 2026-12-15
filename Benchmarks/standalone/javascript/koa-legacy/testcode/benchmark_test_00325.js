@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const http = require("http");
+const { db } = require("./shared");
+const crypto = require("crypto");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const BenchmarkTest00325 = async (ctx) => {
-  const userInput = ctx.request.headers.referer || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const targetUrl = data;
-  http.get(targetUrl);
-  ctx.body = { ack: true };
+const holdWarehouses = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = `${userInput}`;
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, await require("bcrypt").hash(String(data), 12)]);
+  ctx.body = { username }; return;
 }
 
-module.exports = { BenchmarkTest00325 };
+const router = new Router();
+router.post("/warehouses/hold", holdWarehouses);
+module.exports = router;

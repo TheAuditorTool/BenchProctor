@@ -1,29 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from Crypto.Hash import SHA256
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import bleach
+from starlette.responses import HTMLResponse
+from jinja2 import Environment
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00157/{id}")
-async def BenchmarkTest00157(request: Request, id: str):
-    path_value = id
-    def normalize(value):
-        return value.strip()
-    data = normalize(path_value)
-    digest = SHA256.new(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+@router.post("/suspend")
+async def suspend_lessons(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    data, _sep, _rest = str(raw_body).partition('\x00')
+    display_name = request.query_params.get('display_name', '')
+    if display_name:
+        request.session['display_name'] = bleach.clean(display_name)
+    processed = bleach.clean(data)
+    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(processed))
+    return HTMLResponse(page)

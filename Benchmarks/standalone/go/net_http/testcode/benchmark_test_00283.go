@@ -2,21 +2,21 @@
 package testcode
 
 import (
-	"encoding/json"
+	"bytes"
+	"crypto/sha3"
 	"fmt"
 	"net/http"
-	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00283(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", graphqlVar)
-	data := relayBuilder.String()
-	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+func ReserveProducts(w http.ResponseWriter, r *http.Request) {
+	acceptValue := r.Header.Get("Accept")
+	_ = (&yaml.Node{}).Encode(acceptValue)
+	var draftBuf bytes.Buffer
+	draftBuf.WriteString(acceptValue)
+	data := draftBuf.String()
+	sum := sha3.Sum256([]byte(data))
+	hashStr := fmt.Sprintf("%x", sum)
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

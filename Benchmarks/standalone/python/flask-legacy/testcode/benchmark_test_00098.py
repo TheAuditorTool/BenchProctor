@@ -1,28 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from urllib.parse import unquote
-from flask import Flask, request, jsonify
-from app_runtime import db
+import hashlib
+from flask import request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
+def lock_menus():
+    tag_value = (request.form.getlist('tags') or [''])[0]
+    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
+    kind = 'json' if str(tag_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(tag_value).strip()
+        case _:
+            data = str(tag_value)
+    digest = hashlib.new('md5', str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00098", methods=["POST"])
-def BenchmarkTest00098():
-    field_value = request.form.get('field', '')
-    data = unquote(field_value)
-    token = '%032x' % random.Random().getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'reset': 'sent'}), 200
+def init_app(app):
+    app.add_url_rule("/menus/lock", view_func=lock_menus, methods=["POST"])

@@ -1,29 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+from flask import request, jsonify
+import os
+import hashlib
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
+def extend_jobs():
+    field_value = request.form.get('field', '')
+    field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
+    data = '%s' % (field_value,)
+    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
+    return jsonify({'length': len(ciphertext)}), 200
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00083", methods=["POST"])
-def BenchmarkTest00083():
-    ua_value = request.headers.get('User-Agent', '')
-    data = str(ua_value).replace('\x00', '')
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    processed = _coerced
-    exec(str(processed))
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/jobs/extend", view_func=extend_jobs, methods=["POST"])

@@ -9,11 +9,15 @@
 
 static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
-void benchmark_test_00154(int argc, char **argv)
+void estimate_itineraries(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
+    (void)argc; (void)argv;
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
     const char *data = c_passthrough(user_input);
-    int _vals[8] = { 0 };
-    int _idx = atoi(data) & 7;
-    printf("v=%d\n", _vals[_idx]);
+    char _redacted[32];
+    snprintf(_redacted, sizeof(_redacted), "[REDACTED:%zu]", strlen(data));
+    const char *arg = _redacted;
+    FILE *_log = fopen("/var/log/app.log", "a");
+    if (_log) { fprintf(_log, "action: %s\n", arg); fclose(_log); }
 }

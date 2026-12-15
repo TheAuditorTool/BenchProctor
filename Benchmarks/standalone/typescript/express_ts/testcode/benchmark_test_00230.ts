@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import { Router } from "express";
 
-export const BenchmarkTest00230 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.authorization as string) || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  res.set("Content-Type", "text/html; charset=utf-8");
-  res.end("<section>" + processed + "</section>"); return;
+const showLocations = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["x-custom-header"] as string) || "";
+  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+  const token = Date.now().toString(36) + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
+
+const router = Router();
+router.post("/show", showLocations);
+export default router;

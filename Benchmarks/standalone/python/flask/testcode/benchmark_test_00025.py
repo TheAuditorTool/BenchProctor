@@ -1,41 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from flask.views import MethodView
+from flask import request, jsonify
+from app_runtime import db
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+
+class CloseSeasons(MethodView):
+    def post(self):
+        stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:close_seasons',)) or {'value': ''})['value']
+        reader = make_reader(stored_value)
+        data = reader()
+        exec(str(data))
+        return jsonify({"result": "success"})
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00025", methods=["POST"])
-def BenchmarkTest00025():
-    upload_name = request.files['upload'].filename
-    data, _sep, _rest = str(upload_name).partition('\x00')
-    with Session(_engine) as _session:
-        _session.scalars(select(User).where(User.id == data)).first()
-    return jsonify({"result": "success"})
+class StoreCloseSeasons(MethodView):
+    def post(self):
+        draft = request.form.get('draft', '')
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:close_seasons', draft))
+        return jsonify({'saved': True}), 200

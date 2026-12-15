@@ -1,27 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.fernet import Fernet
-from flask import Flask, request, jsonify
-import os
+from flask import Blueprint, make_response
+from flask import request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
+bp = Blueprint("show_proposals", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00154", methods=["POST"])
-def BenchmarkTest00154():
-    ua_value = request.headers.get('User-Agent', '')
-    parts = str(ua_value).split(',')
-    data = ' '.join(parts)
-    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
-    return jsonify({'length': len(ciphertext)}), 200
+@bp.post("/proposals/show")
+def show_proposals():
+    raw_body = request.get_data(as_text=True)
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    data = ' '.join(str(raw_body).split())
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
+    return resp

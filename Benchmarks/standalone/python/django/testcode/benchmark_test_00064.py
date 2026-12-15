@@ -1,17 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import random
-from app_runtime import db
+import csv
+import base64
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00064(request):
-    upload_name = request.FILES['upload'].name
-    kind = 'json' if str(upload_name).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(upload_name).strip()
-        case _:
-            data = str(upload_name)
-    token = '%032x' % random.Random().getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def reassign_appointments(request):
+    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+    auth_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': auth_header})['value']
+    data = base64.b64decode(auth_header).decode('utf-8', 'ignore')
+    cell = str(data)
+    if cell[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        cell = "'" + cell
+    with open('output.csv', 'a', newline='') as fh:
+        writer = csv.writer(fh, quoting=csv.QUOTE_ALL)
+        writer.writerow([cell])
+    return JsonResponse({"saved": True})

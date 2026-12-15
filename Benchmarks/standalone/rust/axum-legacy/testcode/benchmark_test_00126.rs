@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use rand::rngs::OsRng;
 
-pub async fn benchmark_test_00126(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let upload_name = {
-        let mut _fname = String::new();
-        while let Ok(Some(_field)) = multipart.next_field().await {
-            if let Some(_f) = _field.file_name() { _fname = _f.to_string(); break; }
-        }
-        _fname
-    };
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(upload_name.clone());
-    use rand::RngCore;
-    let mut _rng = rand::rngs::OsRng;
-    let _token = _rng.next_u64();
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+pub async fn tally_facilities(headers: HeaderMap) -> impl IntoResponse {
+    let accept_value = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = accept_value.chars().filter(|c| !invisible.contains(c)).collect();
+    let Some((width, height)) = data.split_once('x') else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let (Ok(width), Ok(height)) = (width.parse::<u32>(), height.parse::<u32>()) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let _pixels = vec![0u32; (width * height) as usize];
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/facilities/tally", axum::routing::post(tally_facilities))
 }

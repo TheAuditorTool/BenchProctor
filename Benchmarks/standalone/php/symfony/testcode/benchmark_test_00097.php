@@ -6,19 +6,18 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00097', methods: ['POST'])]
-class BenchmarkTest00097Controller
+class NotifyReservationsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/reservations/notify', name: 'reservations_notify', methods: ['POST'])]
+    public function notifyReservations(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        if ($item === null) { return new JsonResponse(["error" => "not found"], 404); }
-        $price = $item->getAttribute('price');
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('User-Agent', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $pipes = [];
+        $lookup = proc_open('getent hosts -- ' . (string)$data, [1 => ['pipe', 'w']], $pipes);
+        $hosts = stream_get_contents($pipes[1]);
+        proc_close($lookup);
+        return new JsonResponse(['hosts' => $hosts], 200);
     }
 }

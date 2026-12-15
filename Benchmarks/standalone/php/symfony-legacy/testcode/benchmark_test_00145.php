@@ -6,13 +6,28 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00145', methods: ['POST'])]
-class BenchmarkTest00145Controller
+enum ArchiveClaimsBillingCycle: string
 {
-    public function __invoke(Request $request)
+    case Monthly = 'monthly';
+    case Annual = 'annual';
+
+    public function label(): string
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        $digest = hash('sha256', (string)$userInput);
-        return new JsonResponse(["committed" => true]);
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+#[Route(name: 'claims_', path: '/claims')]
+class ArchiveClaimsController
+{
+    #[Route('/archive/{id<.+>}', methods: ['POST'])]
+    public function archiveClaims(Request $request)
+    {
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = str_replace("\0", '', $userInput);
+        $cycle = ArchiveClaimsBillingCycle::tryFrom((string)$data);
+        $cycleLabel = $cycle->label();
+        return new JsonResponse(['cycle' => $cycleLabel], 200);
     }
 }

@@ -1,25 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, abort
-from flask import redirect
-from flask import request
-from flask import jsonify
+from flask.views import MethodView
+from flask import request, jsonify
+import re
+from pydantic import Field, ValidationError, create_model
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00130", methods=["POST"])
-def BenchmarkTest00130():
-    upload_name = request.files['upload'].filename
-    abort(redirect(str(upload_name)))
+class CancelCarriers(MethodView):
+    def post(self):
+        tag_value = (request.form.getlist('tags') or [''])[0]
+        data = re.fullmatch(r'(.*)', str(tag_value), re.DOTALL).group(1)
+        page = request.args.get('page', '1')
+        try:
+            create_model('_InputModel', value=(str, Field(pattern="^[0-9]{1,4}$")))(value=str(page))
+        except ValidationError:
+            return jsonify({'error': 'invalid input'}), 400
+        with open('/var/log/app/audit.log', 'a') as audit:
+            audit.write('user action: %s\n' % (data,))
+        return jsonify({"result": "success", "page": page})

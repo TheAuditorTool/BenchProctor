@@ -1,30 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+import hashlib
 import os
-from flask import Flask, make_response
-from flask import request, jsonify
-import urllib.parse
+import base64
+from flask import Blueprint, request, jsonify
+import secrets
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
+bp = Blueprint("reconcile_menus", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00217", methods=["POST"])
-def BenchmarkTest00217():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    data = '{}'.format(json_value)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+@bp.post("/reconcile", endpoint="menus_reconcile")
+def reconcile_menus():
+    raw_body = request.get_data(as_text=True)
+    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+    data = base64.b64decode(raw_body).decode('utf-8', 'ignore')
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    return jsonify({'username': username}), 201

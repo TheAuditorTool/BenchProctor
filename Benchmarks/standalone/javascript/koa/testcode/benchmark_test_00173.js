@@ -1,17 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
 
-const BenchmarkTest00173 = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  ctx.app.context.announcement = String(parsedNum);
+const splitFulfillments = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.field) || "";
+  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
+  childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00173 };
+module.exports = { splitFulfillments };

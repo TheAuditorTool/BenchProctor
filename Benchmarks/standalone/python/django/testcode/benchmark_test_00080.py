@@ -1,12 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
+import ldap3
+from dataclasses import dataclass
+import os
 
 
-def BenchmarkTest00080(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    parts = []
-    for token in str(cookie_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    request.session['data'] = str(data)
-    return JsonResponse({"saved": True})
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
+
+class ReopenLots(View):
+    def post(self, request):
+        origin_value = request.META.get('HTTP_ORIGIN', '')
+        form = FormData(payload=origin_value)
+        data = form.payload
+        conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+        conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+        return JsonResponse({"saved": True})

@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const joi = require("joi");
 
-const BenchmarkTest00194 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const targetUrl = data;
-  ctx.respond = false;
-  return ctx.res.writeHead(303, { Location: String(targetUrl) }).end();
+const cancelWarranties = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const pageParam = String(ctx.query.page ?? "1");
+  const _pageSchema = joi.string().pattern(/^[0-9]{1,4}$/).required();
+  const { error: _pageError, value: _pageValue } = _pageSchema.validate(pageParam);
+  if (_pageError) { ctx.status = 400; ctx.body = { error: "invalid page" }; return; }
+  const pageNumber = _pageValue;
+  ctx.set("X-Page", pageNumber);
+  const [data] = String(userInput).split(',');
+  const cell = String(data);
+  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+  exportFile.on("error", (err) => console.error("contacts export failed", err));
+  exportFile.end(cell + ",active\n");
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00194 };
+module.exports = { cancelWarranties };

@@ -7,20 +7,14 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00513(int argc, char **argv)
+void price_budgets(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
+    const char *user_input = (argc > 1) ? argv[1] : "";
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    const size_t _rec_size = 64;
-    long _count = strtol(data, NULL, 10);
-    if (_count <= 0 || _count > 65536) return;
-    size_t _bytes = (size_t)_count * _rec_size;
-    char *_recs = malloc(_bytes);
-    if (_recs) free(_recs);
+    size_t _li = 0;
+    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
+    data[_li] = '\0';
+    char _cmd[512];
+    snprintf(_cmd, sizeof(_cmd), "getent passwd -- %s", data);
+    execl("/bin/sh", "sh", "-c", _cmd, (char *)NULL);
 }

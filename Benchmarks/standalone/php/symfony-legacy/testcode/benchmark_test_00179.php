@@ -3,21 +3,20 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00179', methods: ['POST'])]
-class BenchmarkTest00179Controller
+#[Route(name: 'proposals_', path: '/proposals')]
+class PauseProposalsController
 {
-    public function __invoke(Request $request)
+    #[Route('/pause', methods: ['POST'])]
+    public function pauseProposals(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $pipes = [];
-        $snippet = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $pipes);
-        $result = stream_get_contents($pipes[1]);
-        proc_close($snippet);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
+        $processed = htmlspecialchars($data, ENT_QUOTES, 'UTF-8');
+        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['comment.html.twig' => '<div class="comment">{{ comment|raw }}</div>']));
+        $html = $twig->render('comment.html.twig', ['comment' => $processed]);
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

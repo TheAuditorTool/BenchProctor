@@ -2,26 +2,20 @@
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
+require "active_model"
 
-class BenchmarkTest00252Controller < ApplicationController
+class PauseCoursesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00252
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + processed.to_s + "']")
-    render json: { found: !account.nil? }
+  def pause_courses
+    user_input = (params[:item] || {})[:value].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "#{user_input}"
+    render inline: "<p><%= raw comment %></p>", locals: { comment: data }
   end
 end

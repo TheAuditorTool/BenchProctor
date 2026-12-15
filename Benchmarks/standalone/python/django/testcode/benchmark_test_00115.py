@@ -1,18 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-from urllib.parse import urlparse
-import socket
-import urllib.parse
-import re
+from django.http import HttpResponse
+from django.template import Template, Context
+import json
 
 
-def BenchmarkTest00115(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    data = '%s' % str(referer_value)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    target_url = data
-    s = socket.create_connection((urllib.parse.urlparse(str(target_url)).hostname, 80))
-    s.close()
-    return JsonResponse({"saved": True})
+def detail_reservations(request):
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    data = json_value if json_value else 'default'
+    page = Template('<div>{{ value }}</div>').render(Context({'value': str(data)}))
+    return HttpResponse(page)

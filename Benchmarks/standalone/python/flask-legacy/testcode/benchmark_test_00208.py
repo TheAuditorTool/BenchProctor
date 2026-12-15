@@ -1,28 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.fernet import Fernet
-from flask import Flask, request, jsonify
-import os
+import timeit
+from flask import Blueprint, request, jsonify
+import re
+from pydantic import create_model
 
 
-app = Flask(__name__)
+bp = Blueprint("batch_milestones", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00208", methods=["POST"])
-def BenchmarkTest00208():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(forwarded_ip)
-    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
-    return jsonify({'length': len(ciphertext)}), 200
+@bp.post("/milestones/batch")
+def batch_milestones():
+    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
+    data = re.fullmatch(r'(.*)', str(nested_value), re.DOTALL).group(1)
+    try:
+        _coerced = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    processed = _coerced
+    timeit.timeit(stmt=str(processed), number=1)
+    return jsonify({"result": "success"})

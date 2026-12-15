@@ -2,43 +2,22 @@
 package testcode
 
 import (
-	"net/http"
-	"os"
-	"regexp"
+	"io/ioutil"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00224(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	segments := strings.Split(forwardedIP, ",")
-	data := strings.Join(segments, " ")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
+type SuspendCouponsHandler struct{}
+
+func (SuspendCouponsHandler) handle(c *gin.Context) {
+	uaValue := c.GetHeader("User-Agent")
+	_ = jwt.MapClaims{"value": uaValue}
+	data := uaValue
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	processed := data
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
-	}
-	roleExpr, exprErr := xpath.Compile("//user[@name='" + processed + "']/role")
-	if exprErr != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		c.Header("X-User-Role", roleNode.InnerText())
-	}
+	ioutil.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
 	c.JSON(200, gin.H{"code": "OK"})
 }

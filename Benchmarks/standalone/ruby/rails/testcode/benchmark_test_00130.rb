@@ -2,20 +2,24 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "sanitize"
 
-class BenchmarkTest00130Controller < ApplicationController
+class ListPatientsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00130
-    user_input = request.host.to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + data + "']")
-    render json: { status: "ok" }
+  def list_patients
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    data = user_input ? user_input : ''
+    caption = request.query_parameters[:caption].to_s
+    unless caption.empty?
+      render html: Sanitize.fragment(caption, Sanitize::Config::BASIC).html_safe
+      return
+    end
+    send_data("<div>" + data + "</div>", type: "text/html", disposition: "inline")
   end
 end

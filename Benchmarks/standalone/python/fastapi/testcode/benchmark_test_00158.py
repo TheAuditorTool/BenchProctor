@@ -1,36 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
+from fastapi import APIRouter, Request
 import os
-from dataclasses import dataclass
-from pathlib import Path
+from itsdangerous import URLSafeSerializer
 from fastapi.responses import JSONResponse
+import jsonschema
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00158")
-async def BenchmarkTest00158(request: Request):
+@router.post("/extend")
+async def extend_deposits(request: Request):
     raw_body = (await request.body()).decode('utf-8')
-    form = FormData(payload=raw_body)
-    data = form.payload
-    checked_path = os.path.join('/var/app/data', os.path.basename(data))
-    Path(checked_path).write_text('data')
-    return {"updated": True}
+    _request_doc = {'value': raw_body}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    raw_body = _request_doc['value']
+    data = '{}'.format(raw_body)
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    return JSONResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status_code=200)

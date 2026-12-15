@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as libxmljs from "libxmljs";
+import { Controller, Headers, Post, Query, StreamableFile } from "@nestjs/common";
+import { Response } from "express";
+import isoDompurify from "isomorphic-dompurify";
+import * as marked from "marked";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,14 +15,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("menus")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00156")
-  async BenchmarkTest00156(@Req() req: Request): Promise<unknown> {
-    const userInput = ((req as any).rawBody as string) || "";
-    const data = Buffer.from(userInput, "base64").toString();
-    libxmljs.parseXml(data, { noent: false, dtdload: false, nonet: true } as libxmljs.XMLParseOptions);
-    return { created: true };
+export class RateMenusController {
+  @Post("rate")
+  async rateMenus(@Headers("referer") referer: string, @Query("caption") captionQuery: string): Promise<unknown> {
+    const userInput = referer || "";
+    const caption = String(captionQuery ?? "");
+    if (caption) { return isoDompurify.sanitize(String(marked.parse(String(caption)))); }
+    const data = userInput != null ? userInput : '';
+    return new StreamableFile(Buffer.from("<section>" + data + "</section>"), { type: "text/html; charset=utf-8" });
   }
 }

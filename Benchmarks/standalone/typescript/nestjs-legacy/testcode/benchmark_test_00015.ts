@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Module, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
 
@@ -15,17 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00015")
-  async BenchmarkTest00015(@Headers("referer") referer: string): Promise<unknown> {
-    const userInput = referer || "";
-    const data = nodeUtil.format("%s", userInput);
-    if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const processed = data;
+export class ReassignBatchesController {
+  @Post()
+  @UseInterceptors(FileInterceptor("file"))
+  async reassignBatches(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const userInput = file?.buffer?.toString("utf8") || "";
     const _prisma = new PrismaClient();
-    await _prisma.$executeRawUnsafe("UPDATE users SET locked = 0 WHERE name = '" + processed + "'");
-    return { created: true };
+    const name = (await _prisma.user.findUnique({ where: { id: parseInt(String(userInput), 10) } }))!.name;
+    return { name };
   }
 }
+
+@Module({ controllers: [ReassignBatchesController] })
+export class ReassignBatchesModule {}

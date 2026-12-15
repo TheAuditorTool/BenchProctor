@@ -6,14 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00030', methods: ['POST'])]
-class BenchmarkTest00030Controller
+#[Route('/enrollments/suspend', methods: ['POST'])]
+class SuspendEnrollmentsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $data = str_replace("\0", '', $userInput);
-        $ciphertext = openssl_encrypt((string)$data, 'des-ecb', getenv('DATA_ENC_KEY'));
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        $data = vsprintf('%1$s', [$userInput]);
+        $quantity = (int) $data;
+        $widenedTotal = (float) $quantity * 1999;
+        if (abs($widenedTotal) >= PHP_INT_MAX) { return new JsonResponse(['error' => 'quantity too large'], 400); }
+        $lineTotal = (int) $widenedTotal;
+        return new JsonResponse(['line_total_cents' => $lineTotal], 200);
     }
 }

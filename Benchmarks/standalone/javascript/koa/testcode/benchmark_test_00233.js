@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
+const vm = require("node:vm");
 
-const BenchmarkTest00233 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.multipart_field) || "";
-  const formData = Object.freeze({ payload: userInput });
-  const data = formData.payload;
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const targetUrl = data;
-  net.connect(80, new URL(String(targetUrl)).hostname);
+const approveMemberships = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  const { Script } = vm;
+  new Script(String(processed)).runInNewContext({ Math });
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00233 };
+module.exports = { approveMemberships };

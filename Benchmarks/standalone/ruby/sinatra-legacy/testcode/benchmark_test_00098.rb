@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
-class BenchmarkTest00098 < Sinatra::Base
+class ExtendClinics < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,16 +13,16 @@ class BenchmarkTest00098 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00098" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    data = user_input.gsub("\u0000", "")
-    JSON.parse(data)
+  post "/clinics/extend" do
+    user_input = request.body.read
+    data = sprintf("%s", user_input)
+    payload_b64, _signature = data.to_s.split(".", 2)
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ email: invite["email"], team: invite["team"] })
   end
 end

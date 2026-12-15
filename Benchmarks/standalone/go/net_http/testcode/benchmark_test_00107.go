@@ -2,19 +2,24 @@
 package testcode
 
 import (
-	"crypto/sha1"
+	"crypto/sha3"
 	"encoding/hex"
-	"fmt"
 	"io"
 	"net/http"
-	"strings"
 )
 
-func BenchmarkTest00107(w http.ResponseWriter, r *http.Request) {
-	pathValue := strings.TrimPrefix(r.URL.Path, "/api/")
-	data := fmt.Sprintf("%s", pathValue)
-	digest := sha1.New()
+func ResumeInstallments(w http.ResponseWriter, r *http.Request) {
+	forwardedHost := r.Header.Get("X-Forwarded-Host")
+	data := forwardedHost
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	digest := sha3.New256()
 	io.WriteString(digest, data)
 	hashStr := hex.EncodeToString(digest.Sum(nil))
 	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerResumeInstallments(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /installments/resume", func(w http.ResponseWriter, r *http.Request) { ResumeInstallments(w, r) })
 }

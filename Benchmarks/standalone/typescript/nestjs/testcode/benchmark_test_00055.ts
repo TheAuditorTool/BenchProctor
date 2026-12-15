@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { Logger } from "@nestjs/common";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,15 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("budgets")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00055")
-  async BenchmarkTest00055(@Headers("host") host: string): Promise<unknown> {
-    const userInput = host || "";
-    const payload = { get value() { return userInput; } };
-    const data = payload.value;
-    const token = crypto.randomInt(2 ** 47).toString(36) + crypto.randomInt(2 ** 47).toString(36) + "-" + String(data).slice(0, 8);
-    return { token };
+export class ConfirmBudgetsController {
+  @RequestMapping({ path: "confirm", method: RequestMethod.POST })
+  async confirmBudgets(@Body("item") item: { value?: string }): Promise<unknown> {
+    const userInput = item?.value || "";
+    const fields = new Map([["value", String(userInput)]]);
+    const data = fields.get("value") ?? "";
+    Logger.log("user action: " + String(data), "AuditTrail");
+    return { created: true };
   }
 }
+
+@Module({ controllers: [ConfirmBudgetsController] })
+export class ConfirmBudgetsModule {}

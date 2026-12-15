@@ -3,25 +3,30 @@ package testcode
 
 import (
 	"net/http"
-	"regexp"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00064(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	capture := func() string { return strings.TrimSpace(originValue) }
-	data := capture()
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+type ExtendBudgetsHandler struct{}
+
+func (ExtendBudgetsHandler) handle(c *gin.Context) {
+	forwardedHost := c.GetHeader("X-Forwarded-Host")
+	_ = (&yaml.Node{}).Encode(forwardedHost)
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(toPlainSpace, forwardedHost)
+	reportFile, err := os.Open("/var/app/data/" + data)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
 		return
 	}
-	processed := data
-	c.Set("data", processed)
+	defer reportFile.Close()
+	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
 }

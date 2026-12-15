@@ -1,30 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-from flask import Flask, request, jsonify
-import re
+import numpy as np
+from flask import Blueprint, request, jsonify
+import io
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
+bp = Blueprint("restore_categories", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00001", methods=["POST"])
-def BenchmarkTest00001():
-    cookie_value = request.cookies.get('session_token', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(cookie_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    subprocess.run('echo ' + str(processed), shell=True)
-    return jsonify({"result": "success"})
+@bp.post("/restore", endpoint="categories_restore")
+def restore_categories():
+    upload_name = request.files['upload'].filename
+    upload_name = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_name})['value']
+    buffer = io.StringIO()
+    buffer.write(str(upload_name))
+    data = buffer.getvalue()
+    quantity = int(str(data))
+    exact = quantity * 1999
+    if not -2147483648 <= exact <= 2147483647:
+        return jsonify({'error': 'quantity too large'}), 400
+    total_cents = np.int32(exact)
+    return jsonify({'total_cents': int(total_cents)}), 200

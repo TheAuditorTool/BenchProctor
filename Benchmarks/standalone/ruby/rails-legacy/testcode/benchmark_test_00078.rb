@@ -2,22 +2,21 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "erb"
 
-class BenchmarkTest00078Controller < ApplicationController
+class PublishRentalsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00078
-    user_input = request.referer.to_s
-    data = user_input ? user_input : ''
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    send_data("<div>" + processed + "</div>", type: "text/html", disposition: "inline")
+  def publish_rentals
+    user_input = cookies[:session_token].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    render html: ("<div>" + data + "</div>").html_safe
   end
 end

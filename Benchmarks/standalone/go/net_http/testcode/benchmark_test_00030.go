@@ -2,20 +2,43 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/json"
+	"io"
 	"net/http"
-	"strings"
+	"net/url"
+	"strconv"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00030(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+type ReopenCoursesHandler struct{}
+
+func (ReopenCoursesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	cookieValue := cookieObj.Value
-	segments := strings.Split(cookieValue, ",")
-	data := strings.Join(segments, " ")
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, "<p>Results for %s</p>", data)
+	jsonValue := reqBody.Payload
+	_, _ = bson.Marshal(bson.M{"value": jsonValue})
+	data, unquoteErr := strconv.Unquote(jsonValue)
+	if unquoteErr != nil {
+		data = jsonValue
+	}
+	processed := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
+	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := fetchClient.Get(processed)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
+}
+
+func registerReopenCourses(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /courses/reopen", ReopenCoursesHandler{})
 }

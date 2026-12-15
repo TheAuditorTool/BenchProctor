@@ -1,30 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
 from lxml import etree
-from flask import Flask, request, jsonify
+from flask import request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00274", methods=["POST"])
-def BenchmarkTest00274():
+def schedule_bookings():
     raw_body = request.get_data(as_text=True)
-    if raw_body:
-        data = raw_body
-    else:
-        data = ''
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
+    _request_doc = {'value': raw_body}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    raw_body = _request_doc['value']
+    data = RequestPayload(raw_body).value
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
     return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/bookings/schedule", view_func=schedule_bookings, methods=["POST"])

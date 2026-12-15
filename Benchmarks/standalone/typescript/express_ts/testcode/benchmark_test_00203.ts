@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
 import * as nodeUtil from "util";
-import * as joi from "joi";
 
-export const BenchmarkTest00203 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body?.multipart_field as string) || "";
+export const reconcileAddresses = async (req: Request, res: Response): Promise<void> => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reconcileAddresses"])).rows[0]?.value ?? "");
   const data = nodeUtil.format("%s", userInput);
-  const _schema = joi.string().pattern(/^[a-zA-Z0-9 _.\-]+$/).required();
-  const { error: _schemaErr, value: _schemaVal } = _schema.validate(data);
-  if (_schemaErr) { res.status(400).json({error:"invalid"}); return; }
-  const processed = _schemaVal;
-  req.app.locals.announcement = String(processed);
-  res.json({ accepted: true });
+  const fingerprint = crypto.hash("md5", String(data));
+  res.json({ fingerprint }); return;
 }
+
+export const storeReconcileAddresses = async (req: Request, res: Response): Promise<void> => {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reconcileAddresses", draft]);
+  res.json({ saved: true });
+};

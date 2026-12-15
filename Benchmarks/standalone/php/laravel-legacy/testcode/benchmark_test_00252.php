@@ -3,16 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00252Controller
+class LockPatientsController
 {
-    public function __invoke(Request $request)
+    public function lockPatients(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        DB::select('SELECT * FROM users WHERE id = \'' . $data . '\'');
-        return response()->json(['ok' => 1]);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = urldecode($userInput);
+        return response('', 302)->header('Location', (string)$data);
     }
 }

@@ -7,16 +7,15 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00243', methods: ['POST'])]
-class BenchmarkTest00243Controller
+class BatchAssetsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route(path: '/assets/batch', name: 'assets_batch', methods: ['POST'])]
+    public function batchAssets(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Referer', '');
-        [$data] = [$userInput, 'http'];
-        $stmt = $conn->prepare('SELECT * FROM users WHERE id = ?');
-        $stmt->bindValue(1, $data);
-        $rows = $stmt->executeQuery()->fetchAllAssociative();
-        return new JsonResponse(["committed" => true]);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = "{$userInput}";
+        $document = $conn->fetchAssociative('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
+        return new JsonResponse(['document' => $document], 200);
     }
 }

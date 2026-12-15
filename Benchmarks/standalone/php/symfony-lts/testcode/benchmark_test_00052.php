@@ -6,17 +6,21 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00052', methods: ['POST'])]
-class BenchmarkTest00052Controller
+#[Route(name: 'estimates_', path: '/estimates')]
+class ReserveEstimatesController
 {
-    public function __invoke(Request $request)
+    #[Route('/reserve/{id<.+>}', methods: ['POST'])]
+    public function reserveEstimates(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        [$data] = [$userInput, 'http'];
-        $iv = random_bytes(12);
-        $tag = '';
-        $_ct = openssl_encrypt((string)$data, 'aes-256-gcm', getenv('DATA_ENC_KEY'), 0, $iv, $tag);
-        $ciphertext = base64_encode($iv . $tag . $_ct);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $pending = explode(',', (string) $userInput);
+        $collected = [];
+        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
+        $data = implode(',', $collected);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $processed = $data;
+        error_log('action=' . (string)$processed . PHP_EOL, 3, '/var/log/app/actions.log');
         return new JsonResponse(["committed" => true]);
     }
 }

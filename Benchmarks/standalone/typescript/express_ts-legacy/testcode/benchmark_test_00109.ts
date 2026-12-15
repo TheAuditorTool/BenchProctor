@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as https from "https";
+import * as joi from "joi";
+import { NextFunction, Router } from "express";
 
-export const BenchmarkTest00109 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["user-agent"] as string) || "";
+const createLeads = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.cookies?.session_token as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
   const tokens = String(userInput).split(',').filter((t) => t.length > 0);
   const data = tokens.join(' ');
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.parse("//user[name='" + parsedNum + "']").select({ node: usersDoc });
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
   res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/create", (req: Request, res: Response, next: NextFunction): void => { createLeads(req, res).catch(next); });
+export default router;

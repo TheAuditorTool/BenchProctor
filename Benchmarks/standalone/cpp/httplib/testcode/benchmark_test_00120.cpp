@@ -1,36 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <unordered_map>
+#include <cstdio>
+#include <regex>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
+void pin_proposals(const httplib::Request &req, httplib::Response &res)
+{
+    std::string user_input = req.matches[1].str();
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    static const std::regex _rd("[\\r\\n]|[A-Za-z0-9]{4,}");
+    std::string arg = std::regex_replace(data.substr(0, 1024), _rd, std::string("****"));
+    std::cerr << "login attempt user=" << arg << std::endl;
+    res.set_content("ok", "text/plain");
 }
 
-void benchmark_test_00120(const httplib::Request &req, httplib::Response &res)
+void register_pin_proposals(httplib::Server &svr)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    auto _fn = [](const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); };
-    std::string data = _fn(user_input);
-    std::string _cmd = std::string("ls -- ") + data;
-    std::system(_cmd.c_str());
-    res.set_content("ok", "text/plain");
+    svr.Post("/proposals/pin/(.+)", [](const httplib::Request &req, httplib::Response &res) { pin_proposals(req, res); });
 }

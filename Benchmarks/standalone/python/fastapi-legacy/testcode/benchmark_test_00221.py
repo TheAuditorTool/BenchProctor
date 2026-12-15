@@ -1,30 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import io
-import xml.sax
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import httpx
+import urllib.parse
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00221")
-async def BenchmarkTest00221(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(raw_body)))
+@router.api_route("/allocations/submit", methods=["POST"])
+async def submit_allocations(request: Request):
+    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
+    parts = str(upload_name).split(',')
+    data = ' '.join(parts)
+    processed = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
+    with httpx.Client(base_url=str(processed), follow_redirects=False, timeout=5) as client:
+        client.get('/health')
     return {"updated": True}

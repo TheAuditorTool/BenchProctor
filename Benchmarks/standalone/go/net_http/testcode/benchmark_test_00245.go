@@ -2,22 +2,33 @@
 package testcode
 
 import (
+	"fmt"
+	"io"
 	"net/http"
+	"os"
 	"strconv"
-	"strings"
 )
 
-func BenchmarkTest00245(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	capture := func() string { return strings.TrimSpace(headerValue) }
-	data := capture()
-	const unitPriceCents int32 = 129999
-	quantity, err := strconv.ParseInt(data, 10, 32)
+type EstimateFulfillmentsHandler struct{}
+
+func (EstimateFulfillmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	lineTotal := int32(quantity) * unitPriceCents
-	DB.Exec("INSERT INTO invoice_lines (sku, qty, total_cents) VALUES ($1, $2, $3)", "SKU-4410", quantity, lineTotal)
+	xmlBody := string(rawBytes)
+	data := fmt.Sprintf("%.65536s", xmlBody)
+	var _num float64
+	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
+		return
+	}
+	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
+	fmt.Fprintln(os.Stderr, "user action: "+boundedVal)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerEstimateFulfillments(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /fulfillments/estimate", EstimateFulfillmentsHandler{})
 }

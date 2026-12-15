@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
+import * as http from "http";
 
-export const BenchmarkTest00217 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.cookies?.session_token as string) || "";
-  const transform = (v: string): string => v.trim();
-  const data: string = transform(userInput);
-  crypto.createHash("sha256").update(data).digest("hex");
+export const reschedulePurchases = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["x-forwarded-host"] as string) || "";
+  const data = `${userInput}`;
+  http.get(data);
   res.json({ accepted: true });
 }

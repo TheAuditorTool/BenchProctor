@@ -1,18 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
+import hashlib
+from pydantic import create_model
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def BenchmarkTest00156(request):
-    user_id = request.GET.get('id', '')
-    reader = make_reader(user_id)
-    data = reader()
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    find_user(tree)
-    return JsonResponse({"saved": True})
+def estimate_plans(request):
+    referer_value = request.META.get('HTTP_REFERER', '')
+    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
+    parts = str(referer_value).split(',')
+    data = ' '.join(parts)
+    digest = hashlib.md5(str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

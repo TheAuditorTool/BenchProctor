@@ -5,16 +5,17 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00110', methods: ['POST'])]
-class BenchmarkTest00110Controller
+class ReserveDeliveriesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/deliveries/reserve', name: 'deliveries_reserve', methods: ['POST'])]
+    public function reserveDeliveries(Request $request, Connection $conn)
     {
-        $userInput = $request->query->get('id', '');
-        $data = hex2bin($userInput);
-        $quotedArg = escapeshellarg((string)$data);
-        exec('tar -czf /tmp/backup.tgz -- ' . (string)$quotedArg);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $updated = $conn->executeStatement('UPDATE users SET locked = 1 WHERE id = ?', [$userInput]);
+        return new JsonResponse(['updated' => $updated], 200);
     }
 }

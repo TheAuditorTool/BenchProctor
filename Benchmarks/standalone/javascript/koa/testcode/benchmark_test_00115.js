@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const { db } = require("./shared");
+const zod = require("zod");
 
-const BenchmarkTest00115 = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const token = crypto.randomBytes(16).toString("hex");
-  ctx.body = { token, label: String(data) };
+const pinUnits = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+  if (row) {
+    const value = row.name;
+    ctx.body = { name: value }; return;
+  } else { ctx.status = 404; ctx.body = {error:"not found"}; return; }
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00115 };
+module.exports = { pinUnits };

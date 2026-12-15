@@ -4,7 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00201 < Sinatra::Base
+class ArchivePositions < Sinatra::Base
+  enable :logging
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,15 +13,20 @@ class BenchmarkTest00201 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00201" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    data = "#{user_input}"
-    Marshal.load(data)
+  post Mustermann.new("/positions/archive") do
+    user_input = params[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.to_s[0, 1_048_576]
+    unless data =~ /\A[a-zA-Z0-9 _.%\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    processed = data
+    logger.info("Action: " + processed)
     content_type :json
     JSON.generate({ status: "ok" })
   end

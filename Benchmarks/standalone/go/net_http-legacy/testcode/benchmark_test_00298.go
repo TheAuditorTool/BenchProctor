@@ -2,33 +2,50 @@
 package testcode
 
 import (
+	"fmt"
+	"io/ioutil"
 	"net/http"
 	"os"
-	"regexp"
-	"strings"
+
+	"github.com/go-ldap/ldap/v3"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00298(w http.ResponseWriter, r *http.Request) {
+type ListShiftsHandler struct{}
+
+func (ListShiftsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+	multipartValue := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(multipartValue)
+	data := fmt.Sprintf("%.65536s", multipartValue)
+	serviceDN := os.Getenv("LDAP_BIND_DN")
+	servicePassword, secretErr := ioutil.ReadFile("/run/secrets/ldap_bind_password")
+	if secretErr != nil || serviceDN == "" || len(servicePassword) == 0 {
+		http.Error(w, "directory service account not configured", http.StatusInternalServerError)
 		return
 	}
-	cookieValue := cookieObj.Value
-	var data string
-	for _, token := range strings.Split(cookieValue, ",") {
-		data = token
-	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if ldapErr != nil {
+		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
 		return
 	}
-	processed := data
-	os.Remove("/var/app/data/" + processed)
+	defer ldapConn.Close()
+	if bindErr := ldapConn.Bind(serviceDN, string(servicePassword)); bindErr != nil {
+		http.Error(w, bindErr.Error(), http.StatusBadGateway)
+		return
+	}
+	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
+	suspendReq.Replace("employeeType", []string{"suspended"})
+	if modErr := ldapConn.Modify(suspendReq); modErr != nil {
+		http.Error(w, modErr.Error(), http.StatusInternalServerError)
+		return
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerListShifts(serveMux *http.ServeMux) {
+	serveMux.Handle("/shifts/list", ListShiftsHandler{})
 }

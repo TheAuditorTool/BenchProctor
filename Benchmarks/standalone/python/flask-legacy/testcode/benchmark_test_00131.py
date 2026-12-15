@@ -1,29 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+from flask.views import MethodView
 import json
-import defusedxml.ElementTree
+from flask import request, jsonify
+import importlib
 
 
-app = Flask(__name__)
+def _revive_typed(fields):
+    type_name = fields.pop('__type__', None)
+    if type_name is None:
+        return fields
+    module_name, _, class_name = type_name.rpartition('.')
+    return getattr(importlib.import_module(module_name), class_name)(**fields)
 
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00131", methods=["POST"])
-def BenchmarkTest00131():
-    raw_body = request.get_data(as_text=True)
-    try:
-        data = json.loads(raw_body).get('value', raw_body)
-    except (json.JSONDecodeError, AttributeError):
-        data = raw_body
-    defusedxml.ElementTree.fromstring(str(data))
-    return jsonify({"result": "success"})
+class CancelShipments(MethodView):
+    def post(self):
+        cookie_value = request.cookies.get('session_token', '')
+        data = cookie_value if cookie_value else 'default'
+        parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
+        return jsonify({'parsed': str(parsed)}), 200

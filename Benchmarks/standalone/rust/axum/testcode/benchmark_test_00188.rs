@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
+use axum::extract::Query;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn benchmark_test_00188(headers: HeaderMap) -> impl IntoResponse {
-    let header_value = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", header_value).ok();
-    let Some(at) = data.find('@') else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let mail_domain = &data[at + 1..];
-    let _ = mail_domain;
+pub async fn reconcile_wishlists(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    let user_id = params.get("id").cloned().unwrap_or_default();
+    let (data, had_bom) = match user_id.strip_prefix('\u{feff}') {
+        Some(rest) => (rest.to_string(), true),
+        None => (user_id.clone(), false),
+    };
+    let data = if had_bom { data.trim().to_string() } else { data };
+    use diesel::prelude::*;
+    if let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
+        let _ = diesel::sql_query("SELECT id, name FROM users WHERE name = ?").bind::<diesel::sql_types::Text, _>(data.clone()).execute(&mut _conn);
+    }
     Json(serde_json::json!({"count": 0})).into_response()
 }

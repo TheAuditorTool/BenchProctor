@@ -2,22 +2,26 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "active_model"
 
-class BenchmarkTest00135Controller < ApplicationController
+class SuspendCategoriesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00135
+  def suspend_categories
     user_input = request.body.read
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
-    render json: { roles: roles.map(&:text) }
+    ActiveModel::Type::String.new.cast(user_input)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
+      data = user_input
+    end
+    processed = data.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + processed.to_s) }
+    render json: { logged: true }
   end
 end

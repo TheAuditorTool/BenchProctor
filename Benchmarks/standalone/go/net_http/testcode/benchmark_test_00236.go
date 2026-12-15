@@ -2,12 +2,23 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 )
 
-func BenchmarkTest00236(w http.ResponseWriter, r *http.Request) {
-	pathValue := strings.TrimPrefix(r.URL.Path, "/api/")
-	data := strings.Join(strings.FieldsFunc(pathValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	http.Redirect(w, r, data, http.StatusFound)
+func ExtendAllocations(w http.ResponseWriter, r *http.Request) {
+	multipartValue := r.FormValue("multipart_field")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", multipartValue)
+	data := relayBuilder.String()
+	sessionCookie := new(http.Cookie)
+	sessionCookie.Name = "session"
+	sessionCookie.Value = data
+	sessionCookie.Path = "/"
+	sessionCookie.Secure = true
+	sessionCookie.HttpOnly = true
+	sessionCookie.SameSite = http.SameSiteStrictMode
+	w.Header().Add("Set-Cookie", sessionCookie.String())
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

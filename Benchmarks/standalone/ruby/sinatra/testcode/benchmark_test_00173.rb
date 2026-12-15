@@ -3,13 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "cgi/escape"
-require "securerandom"
-require "sequel"
+require "active_model"
+require "dry/schema"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class BenchmarkTest00173 < Sinatra::Base
+class SplitReceipts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +14,22 @@ class BenchmarkTest00173 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00173" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    data = CGI.unescape(user_input)
-    token = SecureRandom.hex(32)
-    DB[:reset_tokens].insert(account: data.to_s, token: token)
+  post "/receipts/split" do
+    user_input = request.env["HTTP_HOST"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    page_number = (params[:page] || "1").to_s
+    page_schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[0-9]{1,4}\z/) }
+    unless page_schema.call(value: page_number.to_s).success?
+      halt 400, JSON.generate({ error: "invalid page" })
+      return
+    end
+    settings.set(:announcement, data.to_s)
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ status: "ok", page: page_number.to_i })
   end
 end

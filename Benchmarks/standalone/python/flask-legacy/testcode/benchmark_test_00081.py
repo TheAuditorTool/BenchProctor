@@ -1,27 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
-from urllib.parse import unquote
-from flask import Flask, request, jsonify
+import zlib
+from flask import Blueprint, request, jsonify
+import io
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
+bp = Blueprint("merge_stores", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00081", methods=["POST"])
-def BenchmarkTest00081():
-    field_value = request.form.get('field', '')
-    data = unquote(field_value)
-    quantity = int(str(data))
-    total_cents = np.int32(quantity) * np.int32(1999)
-    return jsonify({'total_cents': int(total_cents)}), 200
+@bp.post("/stores/merge")
+def merge_stores():
+    accept_value = request.headers.get('Accept', '')
+    accept_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': accept_value})['value']
+    buffer = io.StringIO()
+    buffer.write(str(accept_value))
+    data = buffer.getvalue()
+    digest = '%08x' % zlib.crc32(str(data).encode())
+    return jsonify({'digest': str(digest)}), 200

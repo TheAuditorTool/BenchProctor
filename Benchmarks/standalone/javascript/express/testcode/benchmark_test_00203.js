@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
 
-async function BenchmarkTest00203(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const data = Buffer.from(userInput, "base64").toString();
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const _drizzle = drizzle({ client: new Database(":memory:") });
-  const orderColumn = '"' + String(data).replace(/"/g, '""') + '"';
-  await _drizzle.all(sql.raw("SELECT id, name FROM users ORDER BY " + orderColumn));
-  res.json({ done: true });
+async function extendRatings(req, res) {
+  const requestValue = req.body?.variables?.input || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  const ownedRecords = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+  const position = String(data).trim();
+  if (!/^[0-9]+$/.test(position) || Number(position) >= ownedRecords.length) { res.status(403).json({error:"forbidden"}); return; }
+  const processed = String(ownedRecords[Number(position)]);
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(processed)])).rows[0];
+  res.json({ document: doc || null }); return;
 }
 
-module.exports = { BenchmarkTest00203 };
+module.exports = { extendRatings };

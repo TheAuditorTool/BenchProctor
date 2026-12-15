@@ -3,18 +3,26 @@ package testcode
 
 import (
 	"fmt"
-	"math/rand"
 	"net/http"
-	"strings"
+	"net/http/httputil"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00230(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	segments := strings.Split(forwardedIP, ",")
-	data := strings.Join(segments, " ")
-	resetToken := fmt.Sprintf("%d", rand.Intn(1000000))
-	DB.Exec("UPDATE users SET token_hash = $1 WHERE email = $2", resetToken, data)
-	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
+func ShowPledges(c *gin.Context) {
+	forwardedHost := c.GetHeader("X-Forwarded-Host")
+	data := fmt.Sprintf("%.65536s", forwardedHost)
+	destinations := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	processed, known := destinations[data]
+	if !known {
+		c.String(http.StatusBadRequest, "unknown destination")
+		return
+	}
+	upstreamBase, err := url.Parse(processed)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid upstream")
+		return
+	}
+	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(c.Writer, c.Request)
 }

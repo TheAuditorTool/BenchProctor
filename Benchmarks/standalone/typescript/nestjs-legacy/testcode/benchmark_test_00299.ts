@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as shared from "./shared";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
+import Handlebars from "handlebars";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,14 +17,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00299")
-  @UseInterceptors(FileInterceptor("file"))
-  async BenchmarkTest00299(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const userInput = file?.originalname || "";
-    fs.writeFileSync("/var/uploads/" + userInput, "data");
-    return { created: true };
+export class EstimateDriversController {
+  @RequestMapping({ path: "drivers/estimate", method: RequestMethod.POST })
+  async estimateDrivers(@Body("field") field: string, @Query("caption") captionQuery: string): Promise<unknown> {
+    const requestValue = field || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const caption = String(captionQuery ?? "");
+    if (caption) { return shared.renderMarkdown(caption); }
+    const data = nodeUtil.format("%s", userInput);
+    const processed = shared.renderMarkdown(data);
+    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
+    return page;
   }
 }

@@ -7,12 +7,19 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00478(int argc, char **argv)
+struct c_payload { const char *value; };
+
+void close_timesheets(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    char _cmd[512];
-    snprintf(_cmd, sizeof(_cmd), "getent passwd -- %s", data);
-    execl("/bin/sh", "sh", "-c", _cmd, (char *)NULL);
+    (void)argc; (void)argv;
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
+    if (user_input == NULL) user_input = "";
+    struct c_payload _pd;
+    _pd.value = user_input;
+    const char *data = _pd.value;
+    struct tm _when;
+    memset(&_when, 0, sizeof(_when));
+    const char *_rest = strptime(data, "%Y-%m-%d", &_when);
+    fputs(_rest != NULL ? _rest : "", stdout);
+    putchar('\n');
 }

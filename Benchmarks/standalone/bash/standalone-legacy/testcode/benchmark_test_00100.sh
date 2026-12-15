@@ -1,13 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00100() {
-  user_input="$HTTP_X_CUSTOM_HEADER"
-  data=`printf "%s" "$user_input"`
-  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+tally_drivers() {
+  user_input="`tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-`"
+  data=`printf "%s" "${user_input}" | tr -s " "`
+  _enum_re='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
   processed="$data"
-  awk -v name="$processed" 'BEGIN { system("getent group -- " name) }'
+  printf 'Content-Type: text/csv\r\nContent-Disposition: attachment; filename="contacts.csv"\r\n\r\n'
+  printf 'name,status\r\n%s,active\r\n' "$processed"
 }
 
-benchmark_test_00100 "$@"
+tally_drivers "$@"

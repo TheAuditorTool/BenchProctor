@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const libxmljs = require("libxmljs");
+const fs = require("fs");
 
-async function BenchmarkTest00148(req, res) {
-  const userInput = req.body.multipart_field || "";
-  await libxmljs.parseXmlAsync(String(userInput), { replaceEntities: false });
+async function reassignAssets(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  fs.writeFileSync("/var/uploads/" + data, "data");
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00148 };
+module.exports = { reassignAssets };

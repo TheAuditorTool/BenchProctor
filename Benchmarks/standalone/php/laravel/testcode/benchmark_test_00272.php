@@ -3,15 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class BenchmarkTest00272Controller
+class ReserveContractsController
 {
-    public function __invoke(Request $request)
+    public function reserveContracts(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        eval((string)$data);
+        $userInput = $request->json('payload', '');
+        $blank = " \t";
+        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
+        DB::select('SELECT * FROM users WHERE id = \'' . $data . '\'');
         return response()->json(['ok' => 1]);
     }
 }

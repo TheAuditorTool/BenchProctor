@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as jsYaml from "js-yaml";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import lodash from "lodash";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,13 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("terms")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00139")
-  async BenchmarkTest00139(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const reportSpec = jsYaml.load(String(userInput), { schema: jsYaml.JSON_SCHEMA }) as { title?: unknown } | null;
-    return { title: String(reportSpec?.title ?? "") };
+export class PlanTermsController {
+  @RequestMapping({ path: "plan", method: RequestMethod.POST })
+  async planTerms(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const userInput = hdr || "";
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const token = lodash.shuffle([...alphabet]).slice(0, 16).join("") + "-" + String(userInput).slice(0, 8);
+    return { token };
   }
 }
+
+@Module({ controllers: [PlanTermsController] })
+export class PlanTermsModule {}

@@ -1,26 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import Flask, request, jsonify
+from flask.views import MethodView
+from flask import request, jsonify
 from app_runtime import db
 
 
-app = Flask(__name__)
+class UnlockPledges(MethodView):
+    def post(self):
+        stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:unlock_pledges',)) or {'value': ''})['value']
+        exec(str(stored_value))
+        return jsonify({"result": "success"})
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00228", methods=["POST"])
-def BenchmarkTest00228():
-    multipart_value = request.form.get('multipart_field', '')
-    token = '%032x' % random.Random().getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(multipart_value), token))
-    return jsonify({'reset': 'sent'}), 200
+class StoreUnlockPledges(MethodView):
+    def post(self):
+        draft = request.form.get('draft', '')
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:unlock_pledges', draft))
+        return jsonify({'saved': True}), 200

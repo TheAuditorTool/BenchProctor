@@ -4,28 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00162', methods: ['POST'])]
-class BenchmarkTest00162Controller
+#[Route(name: 'badges_', path: '/badges')]
+class SettleBadgesController
 {
-    public function __invoke(Request $request)
+    #[Route('/settle', methods: ['POST'])]
+    public function settleBadges(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        $_prefix = strtolower(substr($userInput, 0, 1));
-        $data = '';
-        switch ($_prefix) {
-            case 'h': $data = strtolower($userInput); break;
-            case 'f': $data = strtoupper($userInput); break;
-            default: $data = trim($userInput); break;
-        }
-        $scheme = strtolower((string) parse_url($data, PHP_URL_SCHEME));
-        $host = parse_url($data, PHP_URL_HOST) ?: '';
-        if (!in_array($scheme, ['http', 'https'], true) || preg_match('/[\x00-\x20\\\\]/', (string) $data) || !preg_match('#^(api\\.corp\\.lan|cdn\\.shopcdn\\.io)$#', $host)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $targetUrl = $data;
-        $response = new RedirectResponse('/account');
-        $response->setTargetUrl((string)$targetUrl);
-        return $response;
+        $userInput = $request->request->get('field', '');
+        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
+        $_coerced = (float)$data;
+        $processed = $_coerced;
+        $flashes = $request->getSession()->getFlashBag();
+        $flashes->add('verified_notice', (string) $processed);
+        return new JsonResponse(["committed" => true]);
     }
 }

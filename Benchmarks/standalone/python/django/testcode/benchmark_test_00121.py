@@ -1,15 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
+import hashlib
+import hmac
+import os
 
 
-def BenchmarkTest00121(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    pending = list(str(forwarded_ip).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    domain = match.group(1)
-    return JsonResponse({'domain': domain}, status=200)
+def reschedule_locations(request):
+    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    def values(item):
+        yield item
+    data = next(values(header_value))
+    digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), hashlib.sha256).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

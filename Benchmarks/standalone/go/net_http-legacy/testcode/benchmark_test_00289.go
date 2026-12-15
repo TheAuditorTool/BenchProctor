@@ -4,41 +4,50 @@ package testcode
 import (
 	"io/ioutil"
 	"net/http"
-	"net/url"
-	"regexp"
+	"os"
 	"strings"
+
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00289(w http.ResponseWriter, r *http.Request) {
+func HoldPayouts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	tagValues := r.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
+	}
+	_ = validator.New().Var(tagHeader, "omitempty")
+	splitFields := strings.Split(tagHeader, ",")
+	for i, field := range splitFields {
+		splitFields[i] = strings.TrimSpace(field)
+	}
+	data := strings.Join(splitFields, ",")
+	serviceDN := os.Getenv("LDAP_BIND_DN")
+	servicePassword, secretErr := ioutil.ReadFile("/run/secrets/ldap_bind_password")
+	if secretErr != nil || serviceDN == "" || len(servicePassword) == 0 {
+		http.Error(w, "directory service account not configured", http.StatusInternalServerError)
 		return
 	}
-	xmlBody := string(rawBytes)
-	parsedURL, parseErr := url.Parse(xmlBody)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(xmlBody, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if ldapErr != nil {
+		http.Error(w, ldapErr.Error(), http.StatusInternalServerError)
 		return
 	}
-	targetUrl := xmlBody
-	upstreamReq, err := http.NewRequest(http.MethodGet, targetUrl, nil)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+	defer ldapConn.Close()
+	if bindErr := ldapConn.Bind(serviceDN, string(servicePassword)); bindErr != nil {
+		http.Error(w, bindErr.Error(), http.StatusBadGateway)
 		return
 	}
-	upstreamReq.Header.Set("Accept", "application/json")
-	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := upstreamClient.Do(upstreamReq)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
+	suspendReq.Replace("employeeType", []string{"suspended"})
+	if modErr := ldapConn.Modify(suspendReq); modErr != nil {
+		http.Error(w, modErr.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

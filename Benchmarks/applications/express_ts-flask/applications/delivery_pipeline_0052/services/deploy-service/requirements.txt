@@ -1,0 +1,9 @@
+flask==2.3.3
+jsonschema==4.26.0
+lxml==5.4.0
+markupsafe==2.1.5
+marshmallow==3.26.2
+pydantic==1.10.26
+redis==5.3.1
+requests==2.34.2
+sqlalchemy==1.4.54

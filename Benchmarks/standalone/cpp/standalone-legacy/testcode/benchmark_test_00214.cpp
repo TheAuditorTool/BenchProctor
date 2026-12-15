@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
+#include <ctime>
 
-void benchmark_test_00214(int, char **)
+void duplicate_parcels(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    const char *user_input_env = std::getenv("QUERY_STRING");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
     std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) data.push_back(_c);
-    std::string _cmd = std::string("grep -- ") + data + " /var/log/app.log";
-    FILE *_p = popen(_cmd.c_str(), "r");
-    if (_p) pclose(_p);
+    if (!user_input.empty()) data = user_input;
+    srand48(static_cast<long>(std::time(nullptr)));
+    long _token = static_cast<long>(drand48() * 1000000.0);
+    std::cout << "token for " << data << ": " << _token << std::endl;
 }

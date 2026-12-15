@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const path = require("path");
 
-async function BenchmarkTest00059(req, res) {
+async function restorePlans(req, res) {
   const userInput = req.headers.host || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const checkedPath = "/var/app/data/" + path.basename(data);
-  fs.writeFileSync(checkedPath, "data");
+  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = payload.value;
+  res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00059 };
+module.exports = { restorePlans };

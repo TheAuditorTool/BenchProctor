@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const { db } = require("./shared");
+const zod = require("zod");
 
-const BenchmarkTest00227 = async (ctx) => {
-  const userInput = (ctx.request.files && ctx.request.files.file && ctx.request.files.file.name) || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  crypto.createHash("md5").update(data).digest("hex");
-  ctx.body = { ack: true };
+const restoreKits = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+  ctx.body = { document: doc || null }; return;
 }
 
-module.exports = { BenchmarkTest00227 };
+module.exports = { restoreKits };

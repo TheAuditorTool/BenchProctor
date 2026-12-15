@@ -1,27 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap3
-from flask import Flask, request, jsonify
-import os
+from flask.views import MethodView
+from flask import request, jsonify
+import re
+from pydantic import create_model
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00344", methods=["POST"])
-def BenchmarkTest00344():
-    raw_body = request.get_data(as_text=True)
-    data = str(raw_body).replace('\x00', '')
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-    return jsonify({"result": "success"})
+class NotifyPeriods(MethodView):
+    def post(self):
+        nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+        nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
+        data = '%s' % (nested_value,)
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return jsonify({'error': 'forbidden'}), 400
+        processed = data
+        eval(str(processed))
+        return jsonify({"result": "success"})

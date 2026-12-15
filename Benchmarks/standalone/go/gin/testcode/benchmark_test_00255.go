@@ -2,27 +2,41 @@
 package testcode
 
 import (
-	"net/url"
+	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00255(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	relayPrefix := ""
-	if len(refererValue) > 0 {
-		relayPrefix = strings.ToLower(refererValue[:1])
+type PinPricesHandler struct{}
+
+func (PinPricesHandler) handle(c *gin.Context) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = refererValue
-	case "f":
-		data = refererValue
-	default:
-		data = refererValue
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
 	}
-	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+	nestedValue := reqBody.Item.Value
+	_, _ = bson.Marshal(bson.M{"value": nestedValue})
+	var fields []string
+	for _, field := range strings.Split(nestedValue, ",") {
+		if field != "" {
+			fields = append(fields, field)
+		}
+	}
+	data := strings.Join(fields, ",")
+	query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
+	rows, err := DB.Query(query)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer rows.Close()
 	c.JSON(200, gin.H{"code": "OK"})
 }

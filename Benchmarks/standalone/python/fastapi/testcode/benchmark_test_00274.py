@@ -1,29 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from fastapi import Form
-from app_runtime import db
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import ssl
+import urllib.parse
+from pydantic import BaseModel
+import jsonschema
 
 
-app = FastAPI()
+class UserInput(BaseModel):
+    payload: str = ''
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00274")
-async def BenchmarkTest00274(request: Request, field: str = Form('')):
-    field_value = field
-    parts = str(field_value).split(',')
-    data = ' '.join(parts)
-    db.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+@router.post("/registrations/lock")
+async def lock_registrations(request: Request, req: UserInput):
+    json_value = req.payload
+    _request_doc = {'value': json_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    json_value = _request_doc['value']
+    data = '%s' % (json_value,)
+    ctx = ssl.create_default_context(capath='/etc/app/tls/certs')
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
     return {"updated": True}

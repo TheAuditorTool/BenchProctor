@@ -3,15 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00025Controller
+class CreateSubscriptionsController
 {
-    public function __invoke(Request $request)
+    public function createSubscriptions(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        [$data] = [$userInput, 'http'];
-        $upload = $request->file((string)$data);
-        $value = $upload->getClientOriginalName();
+        $userInput = $request->input('field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $parts = [];
+        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
+        $data = implode(',', $parts);
+        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
         return response()->json(['ok' => 1]);
     }
 }

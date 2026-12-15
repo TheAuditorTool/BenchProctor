@@ -4,28 +4,40 @@ package testcode
 import (
 	"fmt"
 	"net/http"
-	"strconv"
+	"os"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00238(c *gin.Context) {
-	pathValue := c.Param("id")
-	var data string
-	if len(pathValue) > 0 {
-		data = pathValue
-	} else {
-		data = "default"
+func TransferVenues(c *gin.Context) {
+	var storedValue string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:TransferVenues").Scan(&storedValue)
+	data := storedValue
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid id")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	parsedId := strconv.Itoa(_num)
-	var matched []User
-	if err := gormDB.Raw("SELECT id, name FROM users WHERE id = ?", parsedId).Scan(&matched).Error; err != nil {
+	processed := data
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", processed))
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func StoreTransferVenues(c *gin.Context) {
+	draft := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:TransferVenues", draft); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
 		return
 	}
 	c.JSON(200, gin.H{"code": "OK"})

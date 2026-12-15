@@ -1,30 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import secrets
-from flask import Flask, request, jsonify
-from app_runtime import db
+from flask.views import MethodView
+import ldap
+import re
+from flask import request, jsonify
+import os
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00252", methods=["POST"])
-def BenchmarkTest00252():
-    referer_value = request.headers.get('Referer', '')
-    if referer_value:
-        data = referer_value
-    else:
-        data = ''
-    token = secrets.token_bytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'reset': 'sent'}), 200
+class HoldPortfolios(MethodView):
+    def post(self):
+        forwarded_ip = request.headers.get('X-Forwarded-For', '')
+        data = '{}'.format(forwarded_ip)
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        processed = data
+        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+        conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+        return jsonify({"result": "success"})

@@ -1,14 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
-import re
+from app_runtime import db
 
 
-def BenchmarkTest00206(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    data = f'{json_value!s}'
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    exec(str(processed))
-    return JsonResponse({"saved": True})
+def prioritize_vouchers(request):
+    xml_value = request.body.decode('utf-8')
+    parts = []
+    for token in str(xml_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return JsonResponse({'record': dict(record) if record else None}, status=200)

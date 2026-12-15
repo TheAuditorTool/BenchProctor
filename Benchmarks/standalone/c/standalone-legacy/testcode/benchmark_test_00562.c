@@ -7,17 +7,22 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_payload { const char *value; };
-
-void benchmark_test_00562(int argc, char **argv)
+void duplicate_warehouses(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    unsigned int _seed = (unsigned int)time(NULL);
-    int _token = rand_r(&_seed);
-    printf("token for %s: %d\n", data, _token);
+    char data[512] = "";
+    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
+    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
+    size_t _size = strlen(data) + 1;
+    char *_p = malloc(_size);
+    if (_p == NULL) return;
+    memcpy(_p, data, _size);
+    size_t _keep = strcspn(_p, ";");
+    char *_head = realloc(_p, _keep);
+    if (_head == NULL) { free(_p); return; }
+    fwrite(_head, 1, _keep, stdout);
+    putchar('\n');
+    free(_head);
 }

@@ -2,17 +2,31 @@
 package testcode
 
 import (
+	"fmt"
+	"math/rand/v2"
 	"net/http"
+	"strings"
+	"time"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00105(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	var data string
-	if len(refererValue) > 0 {
-		data = refererValue
-	} else {
-		data = "default"
+func LockPositions(w http.ResponseWriter, r *http.Request) {
+	fieldValue := r.FormValue("field")
+	_ = validator.New().Var(fieldValue, "omitempty")
+	var fields []string
+	for _, field := range strings.Split(fieldValue, ",") {
+		if field != "" {
+			fields = append(fields, field)
+		}
 	}
-	w.Header().Set("Location", data)
-	w.WriteHeader(http.StatusSeeOther)
+	data := strings.Join(fields, ",")
+	otpRNG := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
+	otpValue := otpRNG.Int32N(1000000)
+	otpCode := fmt.Sprintf("%06d", otpValue)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
 }

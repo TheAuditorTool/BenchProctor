@@ -1,29 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, session
+from flask.views import MethodView
 from flask import request, jsonify
+import re
+import jsonschema
+from app_runtime import db
 
 
-app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00329", methods=["POST"])
-def BenchmarkTest00329():
-    header_value = request.headers.get('X-Custom-Header', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(header_value)
-    session['data'] = str(data)
-    return jsonify({"result": "success"})
+class ExtendArticles(MethodView):
+    def post(self):
+        nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+        _request_doc = {'value': nested_value}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        nested_value = _request_doc['value']
+        data = re.fullmatch(r'(.*)', str(nested_value), re.DOTALL).group(1)
+        changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+        return jsonify({'archived': changed.rowcount}), 200

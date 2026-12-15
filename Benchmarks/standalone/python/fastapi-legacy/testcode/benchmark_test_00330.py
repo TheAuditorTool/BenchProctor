@@ -1,30 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import subprocess
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+from fastapi import Form
+from fastapi.responses import JSONResponse
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00330")
-async def BenchmarkTest00330(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    data = ' '.join(str(header_value).split())
-    if data not in ('ls', 'cat', 'date', 'whoami'):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    processed = data
-    subprocess.run('echo ' + str(processed), shell=True)
-    return {"updated": True}
+@router.api_route("/visits/finalize", methods=["POST"])
+async def finalize_visits(request: Request, field: str = Form('')):
+    field_value = field
+    data = '%s' % (field_value,)
+    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    label = plan_labels.get(str(data))
+    if label is None:
+        return JSONResponse({'error': 'unknown plan'}, status_code=404)
+    value = label.upper()
+    return JSONResponse({'plan': value}, status_code=200)

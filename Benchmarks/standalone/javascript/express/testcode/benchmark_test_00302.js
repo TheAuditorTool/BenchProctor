@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const joi = require("joi");
 
-async function BenchmarkTest00302(req, res) {
-  const userInput = req.headers["x-forwarded-for"] || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  vm.runInNewContext(String(processed), { Math });
+async function pauseParcels(req, res) {
+  const requestValue = req.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = `${userInput}`;
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const processed = data;
+  eval(processed);
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00302 };
+module.exports = pauseParcels;

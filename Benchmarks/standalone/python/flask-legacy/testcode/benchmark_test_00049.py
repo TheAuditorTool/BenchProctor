@@ -1,29 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import xml.sax
-import defusedxml.sax
-from flask import Flask, request, jsonify
+from flask import Response
+from urllib.parse import urlparse
+from flask import request, jsonify
+import re
 
 
-app = Flask(__name__)
+def summarize_channels():
+    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
+    fields = {'value': tag_header}
+    data = fields.get('value', '')
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return jsonify({'error': 'invalid url'}), 400
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return jsonify({'error': 'forbidden host'}), 403
+    target_url = data
+    return Response(status=302, headers={'Location': str(target_url)})
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00049", methods=["POST"])
-def BenchmarkTest00049():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    data = str(json_value).replace('\x00', '')
-    parser = defusedxml.sax.make_parser()
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/channels/summarize", view_func=summarize_channels, methods=["POST"])

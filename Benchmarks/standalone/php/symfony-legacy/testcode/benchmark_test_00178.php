@@ -5,20 +5,16 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00178', methods: ['POST'])]
-class BenchmarkTest00178Controller
+class TransferCustomersController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route(path: '/customers/transfer', name: 'customers_transfer', methods: ['POST'])]
+    public function transferCustomers(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-        $shuffled = str_shuffle(str_repeat($alphabet, 4));
-        $token = substr($shuffled, 0, 32);
-        $conn->executeStatement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $claims = openssl_decrypt((string)$data, 'aes-256-ecb', getenv('DATA_ENC_KEY'));
+        return new JsonResponse(['claims' => $claims === false ? null : json_decode($claims, true)], 200);
     }
 }

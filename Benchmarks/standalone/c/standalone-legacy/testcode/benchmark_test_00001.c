@@ -7,11 +7,20 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00001(int argc, char **argv)
+void show_collections(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char _cmd[512];
-    snprintf(_cmd, sizeof(_cmd), "grep -- %s /var/log/app.log", user_input);
-    FILE *_p = popen(_cmd, "r");
-    if (_p) pclose(_p);
+    (void)argc; (void)argv;
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
+    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    char *_cleanup_ptr = _p;
+    _p = NULL;
+    printf("%s\n", _cleanup_ptr);
+    free(_p);
+    free(_cleanup_ptr);
 }

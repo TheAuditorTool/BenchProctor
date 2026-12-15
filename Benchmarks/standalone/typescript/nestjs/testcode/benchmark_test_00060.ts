@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Res, UsePipes, ValidationPipe, ForbiddenException } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, StreamableFile } from "@nestjs/common";
 import { Response } from "express";
-import { IsString } from "class-validator";
+import isoDompurify from "isomorphic-dompurify";
+import * as marked from "marked";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -18,20 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("bookings")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00060")
-  @UsePipes(new ValidationPipe())
-  async BenchmarkTest00060(@Body() dto: UserInputDto, @Res() res: Response): Promise<unknown> {
-    const userInput = dto.payload;
-    let data;
-    try { data = JSON.parse(userInput).value || ""; }
-    catch (e) { data = String(userInput); }
-    let _host = "";
-    try { _host = new URL(String(data)).hostname; } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { throw new ForbiddenException({error:"host not allowed"}); }
-    const targetUrl = data;
-    return res.redirect(303, String(targetUrl));
+export class PauseBookingsController {
+  @RequestMapping({ path: "pause", method: RequestMethod.POST })
+  async pauseBookings(@Headers("accept") accept: string, @Query("caption") captionQuery: string): Promise<unknown> {
+    const userInput = accept || "";
+    const caption = String(captionQuery ?? "");
+    if (caption) { return isoDompurify.sanitize(String(marked.parse(String(caption)))); }
+    function normalize(value: string): string { return value.normalize("NFC"); }
+    const data: string = normalize(userInput);
+    const processed = isoDompurify.sanitize(String(marked.parse(String(data))));
+    return new StreamableFile(Buffer.from("<section>" + processed + "</section>"), { type: "text/html; charset=utf-8" });
   }
 }
+
+@Module({ controllers: [PauseBookingsController] })
+export class PauseBookingsModule {}

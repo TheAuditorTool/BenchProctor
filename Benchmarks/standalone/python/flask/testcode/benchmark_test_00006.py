@@ -1,30 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, session
 from flask import request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00006", methods=["POST"])
-def BenchmarkTest00006():
-    cookie_value = request.cookies.get('session_token', '')
-    parts = []
-    for token in str(cookie_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    session['data'] = str(data)
+def reschedule_allocations():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    kind = 'json' if str(json_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(json_value).strip()
+        case _:
+            data = str(json_value)
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
     return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/allocations/reschedule", view_func=reschedule_allocations, methods=["POST"])

@@ -1,27 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import HTMLResponse
-from fastapi import Form
+from fastapi import APIRouter, Request
+import hashlib
+import io
 from fastapi.responses import JSONResponse
+import re
+import jsonschema
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def reschedule_collections(request: Request):
+    referer_value = request.headers.get('referer', '')
+    _request_doc = {'value': referer_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    referer_value = _request_doc['value']
+    data = re.fullmatch(r'(.*)', str(referer_value), re.DOTALL).group(1)
+    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'md5').hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00048")
-async def BenchmarkTest00048(request: Request, field: str = Form('')):
-    field_value = field
-    data = '{}'.format(field_value)
-    return HTMLResponse('<div>' + str(data) + '</div>')
+router.add_api_route("/collections/reschedule", reschedule_collections, methods=["POST"])

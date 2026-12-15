@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Res, UploadedFile, UseInterceptors, ForbiddenException } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { Logger } from "@nestjs/common";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +14,13 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00147")
-  @UseInterceptors(FileInterceptor("file"))
-  async BenchmarkTest00147(@UploadedFile() file: Express.Multer.File, @Res() res: Response): Promise<unknown> {
-    const userInput = file?.originalname || "";
-    const data = `${userInput}`;
-    let _host = "";
-    try { _host = new URL(String(data)).hostname; } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { throw new ForbiddenException({error:"host not allowed"}); }
-    const targetUrl = data;
-    return res.redirect(303, String(targetUrl));
+export class PublishBalancesController {
+  @RequestMapping({ path: "balances/publish", method: RequestMethod.POST })
+  async publishBalances(@Body("item") item: { value?: string }): Promise<unknown> {
+    const userInput = item?.value || "";
+    Logger.log("user action: " + String(userInput), "AuditTrail");
+    return { created: true };
   }
 }

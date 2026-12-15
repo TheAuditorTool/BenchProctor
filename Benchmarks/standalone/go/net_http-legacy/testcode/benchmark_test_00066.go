@@ -2,25 +2,38 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
+
+	"github.com/antchfx/xmlquery"
 )
 
-func BenchmarkTest00066(w http.ResponseWriter, r *http.Request) {
+func PublishCustomers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(fieldValue)
-	allowed := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !allowed[data] {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	cookieObj, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	checkedPath := "/var/app/data/" + data
-	ioutil.WriteFile(checkedPath, []byte("data"), 0644)
+	cookieValue := cookieObj.Value
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", cookieValue)
+	data := relayBuilder.String()
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	processed := data
+	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
+	if xmlErr != nil {
+		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
+		return
+	}
+	xmlquery.FindOne(xmlDoc, "//user[@name='"+processed+"']")
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

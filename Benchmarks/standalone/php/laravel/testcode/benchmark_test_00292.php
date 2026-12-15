@@ -4,14 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00292Controller
+class RescheduleTermsController
 {
-    public function __invoke(Request $request)
+    public function rescheduleTerms(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        $data = json_decode($userInput, true)['value'] ?? '';
-        $response = response()->json(['ok' => 1]);
-        $response->header('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
-        return $response;
+        $userInput = $request->getContent();
+        $data = str_replace("\0", '', $userInput);
+        $records = (int) $data;
+        $frame = str_repeat("\0", (int) ($records * 16));
+        return response()->json(['frame_bytes' => strlen($frame)], 200);
     }
 }

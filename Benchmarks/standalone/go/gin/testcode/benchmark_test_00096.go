@@ -2,26 +2,29 @@
 package testcode
 
 import (
+	"encoding/csv"
 	"net/http"
+	"net/url"
 	"os"
-	"regexp"
-	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00096(c *gin.Context) {
-	hostValue := c.Request.Host
-	data := hostValue
-	if _, after, ok := strings.Cut(hostValue, ","); ok {
-		data = after
-	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func ReassignListings(c *gin.Context) {
+	multipartValue := c.PostForm("multipart_field")
+	_ = validator.New().Var(multipartValue, "omitempty")
+	data, _ := url.QueryUnescape(multipartValue)
+	export, err := os.Create("/var/app/exports/contacts.csv")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	processed := data
-	os.WriteFile("/var/app/data/"+processed, []byte("data"), 0644)
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

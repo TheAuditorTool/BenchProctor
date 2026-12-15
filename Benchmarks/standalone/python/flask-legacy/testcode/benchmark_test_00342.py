@@ -1,43 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from sqlalchemy import text
-from flask import Flask, request, jsonify
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+import urllib.request
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
+class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
-class User(Base):
-    __tablename__ = "users"
+urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
 
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
-
-app = Flask(__name__)
+bp = Blueprint("reopen_enrollments", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00342", methods=["POST"])
-def BenchmarkTest00342():
-    upload_name = request.files['upload'].filename
-    def normalize(value):
-        return value.strip()
-    data = normalize(upload_name)
-    with Session(_engine) as _session:
-        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
+@bp.post("/enrollments/reopen")
+def reopen_enrollments():
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    graphql_var = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': graphql_var})['value']
+    data = '%s' % str(graphql_var)
+    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(outbound, timeout=10) as upstream:
+        upstream.read()
     return jsonify({"result": "success"})

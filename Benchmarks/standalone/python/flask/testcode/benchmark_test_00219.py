@@ -1,25 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-from flask import Flask, request, jsonify
+import timeit
+from flask import request, jsonify
+import re
 
 
-app = Flask(__name__)
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00219", methods=["POST"])
-def BenchmarkTest00219():
-    ua_value = request.headers.get('User-Agent', '')
-    data = '{}'.format(ua_value)
-    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+def approve_teams():
+    user_id = request.args.get('id', '')
+    reader = make_reader(user_id)
+    data = reader()
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    timeit.timeit(stmt=str(processed), number=1)
+    return jsonify({"result": "success"})

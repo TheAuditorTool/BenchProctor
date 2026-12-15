@@ -6,17 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00078', methods: ['POST'])]
-class BenchmarkTest00078Controller
+#[Route(name: 'shipments_', path: '/shipments')]
+class PublishShipmentsController
 {
-    public function __invoke(Request $request)
+    #[Route('/publish', methods: ['POST'])]
+    public function publishShipments(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        $upload = $request->files->get((string)$data);
-        if ($upload === null) { return new JsonResponse(["error" => "not found"], 404); }
-        $value = $upload->getClientOriginalName();
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = (!empty($userInput)) ? $userInput : '';
+        $ledger = new \GuzzleHttp\Client(['verify' => true, 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
+        return new JsonResponse(['status' => $status], 200);
     }
 }

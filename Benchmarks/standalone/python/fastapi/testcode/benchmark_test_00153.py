@@ -1,28 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from fastapi import Form
-from pathlib import Path
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
+from app_runtime import db
 
 
-app = FastAPI()
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00153")
-async def BenchmarkTest00153(request: Request, field: str = Form('')):
-    field_value = field
-    data = '%s' % str(field_value)
-    Path('/var/app/data/' + str(data)).write_text('data')
+@router.api_route("/venues/create", methods=["POST"])
+async def create_venues(request: Request):
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:create_venues',)) or {'value': ''})['value']
+    reader = make_reader(stored_value)
+    data = reader()
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    exec(str(processed))
     return {"updated": True}
+
+
+@router.api_route("/venues/create/draft", methods=["POST"])
+async def store_create_venues(request: Request):
+    draft = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:create_venues', draft))
+    return JSONResponse({'saved': True}, status_code=200)

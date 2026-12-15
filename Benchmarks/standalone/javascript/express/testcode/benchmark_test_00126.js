@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const net = require("net");
+const joi = require("joi");
 
-async function BenchmarkTest00126(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data = parts.join(',');
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  return res.status(302).set("Location", String(targetUrl)).end();
+async function closeReservations(req, res) {
+  const requestValue = req.headers.referer || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+  net.connect(80, new URL(String(data)).hostname);
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00126 };
+module.exports = closeReservations;

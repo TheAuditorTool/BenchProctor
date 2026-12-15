@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
 
-const BenchmarkTest00276 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  const { parseXmlString } = require("libxmljs2");
-  parseXmlString(String(userInput), { noent: true, dtdload: true, nonet: false });
-  ctx.body = { ack: true };
+const archiveEstimates = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = `${userInput}`;
+  const { Sequelize, DataTypes } = require("sequelize");
+  const _sequelize = new Sequelize("sqlite::memory:", { logging: false });
+  const User = _sequelize.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
+  const name = (await User.findByPk(parseInt(String(data), 10))).get("name");
+  ctx.body = { name }; return;
 }
 
-module.exports = { BenchmarkTest00276 };
+module.exports = { archiveEstimates };

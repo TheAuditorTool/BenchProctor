@@ -1,33 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives import padding
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-from flask import Flask, request, jsonify
-import os
-import hashlib
+from flask.views import MethodView
+from flask import request
+import json
+from pydantic import create_model
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00304", methods=["POST"])
-def BenchmarkTest00304():
-    xml_value = request.get_data(as_text=True)
-    strip_value = lambda v: v.strip()
-    data = strip_value(xml_value)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    padder = padding.PKCS7(128).padder()
-    padded = padder.update(str(data).encode()) + padder.finalize()
-    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-    ciphertext = encryptor.update(padded) + encryptor.finalize()
-    return jsonify({'length': len(ciphertext)}), 200
+class ResumeCourses(MethodView):
+    def post(self):
+        upload_name = request.files['upload'].filename
+        upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
+        try:
+            data = json.loads(upload_name).get('value', upload_name)
+        except (json.JSONDecodeError, AttributeError):
+            data = upload_name
+        return '', 302, {'Location': str(data)}

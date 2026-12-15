@@ -2,35 +2,34 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
+	"os/exec"
 	"strings"
-
-	"github.com/antchfx/xmlquery"
 )
 
-func BenchmarkTest00072(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	var data string
-	if len(graphqlVar) > 0 {
-		data = graphqlVar
-	} else {
-		data = "default"
-	}
-	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
-	if parseErr != nil {
-		http.Error(w, "malformed order", http.StatusBadRequest)
+func SuspendPurchases(w http.ResponseWriter, r *http.Request) {
+	cookieObj, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	if totalNode == nil {
-		http.Error(w, "order total missing", http.StatusBadRequest)
+	cookieValue := cookieObj.Value
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(toPlainSpace, cookieValue)
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	orderTotal := totalNode.InnerText()
-	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
+	w.Write(output)
+}
+
+func registerSuspendPurchases(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /purchases/suspend", func(w http.ResponseWriter, r *http.Request) { SuspendPurchases(w, r) })
 }

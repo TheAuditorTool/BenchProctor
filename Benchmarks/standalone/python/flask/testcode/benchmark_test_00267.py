@@ -1,28 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import re
+from flask.views import MethodView
+from flask import request, jsonify
+import os
+import hashlib
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
+import contextvars
 
 
-app = Flask(__name__)
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00267", methods=["POST"])
-def BenchmarkTest00267():
-    ua_value = request.headers.get('User-Agent', '')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(ua_value)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = ua_value
-    code = compile(str(processed), '<rule>', 'exec')
-    exec(code)
-    return jsonify({"result": "success"})
+class SuspendLessons(MethodView):
+    def post(self):
+        forwarded_host = request.headers.get('X-Forwarded-Host', '')
+        _request_value.set(forwarded_host)
+        data = _request_value.get()
+        _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+        ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
+        return jsonify({'length': len(ciphertext)}), 200

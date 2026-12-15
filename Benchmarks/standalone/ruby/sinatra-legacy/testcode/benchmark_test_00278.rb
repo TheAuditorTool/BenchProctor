@@ -3,8 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "cgi"
+require "socket"
 
-class BenchmarkTest00278 < Sinatra::Base
+class BatchClinics < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,18 +15,18 @@ class BenchmarkTest00278 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00278" do
+  post "/" do
     user_input = request.env["HTTP_REFERER"].to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("aes-256-cbc"), OpenSSL::PKCS7::BINARY)
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = CGI.unescape(user_input)
+    destinations = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    processed = destinations.fetch(data.to_s, "https://api.intra.net/health")
+    TCPSocket.new(URI.parse(processed.to_s).host, 80).close
     content_type :json
-    JSON.generate({ envelope: envelope.to_pem })
+    JSON.generate({ status: "ok" })
   end
 end

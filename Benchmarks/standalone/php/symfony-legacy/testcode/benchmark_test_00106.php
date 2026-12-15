@@ -3,16 +3,19 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00106', methods: ['POST'])]
-class BenchmarkTest00106Controller
+class ScheduleQuotesController
 {
-    public function __invoke(Request $request)
+    public function scheduleQuotes(Request $request)
     {
-        $userInput = $request->query->get('id', '');
+        $userInput = $request->headers->get('Accept', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
         $data = str_replace("\0", '', $userInput);
-        return new Response('<div>' . $data . '</div>', 200, ['Content-Type' => 'text/html']);
+        $destinations = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
+        $processed = $destinations[(string) $data] ?? 'https://api.corp.lan/health';
+        $headers = get_headers((string)$processed, true, stream_context_create(['http' => ['method' => 'HEAD', 'follow_location' => 0, 'timeout' => 5]]));
+        return new JsonResponse(['reachable' => $headers !== false], 200);
     }
 }

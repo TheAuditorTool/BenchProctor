@@ -1,11 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00220() {
-  user_input="$(sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1)"
-  data="${user_input//$'\x00'/}"
-  reset_code=$(dd if=/dev/urandom bs=16 count=1 2>/dev/null | xxd -p)
-  redis-cli -s /var/run/redis.sock SETEX "reset:$data" 900 "$reset_code" >/dev/null
+notify_trips() {
+  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
+  data=""
+  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  ldapsearch -x -b "dc=example,dc=com" "uid=$data"
 }
 
-benchmark_test_00220 "$@"
+notify_trips "$@"

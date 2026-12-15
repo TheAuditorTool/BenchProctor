@@ -1,10 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00045() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  data=$(printf "%s" "$user_input")
-  echo "$data" | xmllint --nonet - > /dev/null 2>&1
+rate_milestones() {
+  user_input="$HTTP_REFERER"
+  _capture_re='^(.*)$'
+  if [[ $user_input =~ $_capture_re ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  _claims=$(printf '%s' "${data%%.*}" | base64 -d)
+  _account=$(jq -r '.account // empty' <<< "$_claims")
+  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
 }
 
-benchmark_test_00045 "$@"
+rate_milestones "$@"

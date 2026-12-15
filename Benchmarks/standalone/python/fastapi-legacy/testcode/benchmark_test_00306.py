@@ -1,29 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from starlette.middleware.sessions import SessionMiddleware
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+from fastapi.responses import FileResponse
+from pydantic import create_model
 
 
-app = FastAPI()
-app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def activate_pickups(request: Request):
+    tag_value = ((await request.form()).getlist('tags') or [''])[0]
+    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
+    data, _sep, _rest = str(tag_value).partition('\x00')
+    return FileResponse('/var/app/data/' + str(data))
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00306")
-async def BenchmarkTest00306(request: Request):
-    origin_value = request.headers.get('origin', '')
-    data = '%s' % (origin_value,)
-    request.session.update({'data': str(data)})
-    return {"updated": True}
+router.add_api_route("/pickups/activate", activate_pickups, methods=["POST"])

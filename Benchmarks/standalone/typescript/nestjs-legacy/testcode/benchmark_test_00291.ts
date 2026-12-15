@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
+import { Body, Controller, Module, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,15 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("contracts")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00291")
-  async BenchmarkTest00291(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const data = userInput != null ? userInput : '';
-    const checkedPath = "/var/app/data/" + path.basename(data);
-    const fileContent = fs.readFileSync(checkedPath, "utf8");
-    return fileContent;
+export class PublishContractsController {
+  @RequestMapping({ path: "publish", method: RequestMethod.POST })
+  async publishContracts(@Body("item") item: { value?: string }, @Res() res: Response): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const _raw = userInput;
+    const data = (_raw && _raw.length > 0) ? _raw : 'default';
+    return res.redirect(303, String(data));
   }
 }
+
+@Module({ controllers: [PublishContractsController] })
+export class PublishContractsModule {}

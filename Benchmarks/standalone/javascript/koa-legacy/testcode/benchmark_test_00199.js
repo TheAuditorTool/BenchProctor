@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-const BenchmarkTest00199 = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  JSON.parse(data);
-  ctx.body = { ack: true };
+const activateAppointments = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  ctx.append("Refresh", "0; url=" + String(data));
+  ctx.status = 200;
 }
 
-module.exports = { BenchmarkTest00199 };
+module.exports = { activateAppointments };

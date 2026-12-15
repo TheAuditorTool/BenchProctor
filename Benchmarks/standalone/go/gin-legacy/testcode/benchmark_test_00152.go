@@ -2,19 +2,20 @@
 package testcode
 
 import (
-	"context"
+	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00152(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	var data string
-	if len(uaValue) > 0 {
-		data = uaValue
-	} else {
-		data = "default"
+type EstimatePayoutsHandler struct{}
+
+func (EstimatePayoutsHandler) handle(c *gin.Context) {
+	hostValue := c.Request.Host
+	data := hostValue
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	redisClient.HSet(context.Background(), "session:"+c.GetString("user"), map[string]interface{}{"display_name": data, "locale": "en"})
+	http.SetCookie(c.Writer, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	c.JSON(200, gin.H{"code": "OK"})
 }

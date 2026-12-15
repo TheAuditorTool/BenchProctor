@@ -2,12 +2,13 @@
 import { Request, Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
+import * as zod from "zod";
 
-export const BenchmarkTest00145 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const formData = Object.freeze({ payload: userInput });
-  const data = formData.payload;
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  const value = (row as any).name;
-  res.json({ accepted: true });
+export const reviewPrescriptions = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+  res.json({ document: doc || null }); return;
 }

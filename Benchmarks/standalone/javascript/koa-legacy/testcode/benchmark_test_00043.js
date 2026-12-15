@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
 
-const BenchmarkTest00043 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  ctx.body = "<div>" + processed + "</div>";
+const lockSubscriptions = async (ctx) => {
+  const userInput = ctx.query.id || "";
+  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = payload.value;
+  const token = crypto.randomUUID() + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { BenchmarkTest00043 };
+module.exports = lockSubscriptions;

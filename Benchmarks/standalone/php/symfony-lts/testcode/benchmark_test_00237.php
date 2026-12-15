@@ -5,17 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00237', methods: ['POST'])]
-class BenchmarkTest00237Controller
+#[Route(name: 'reservations_', path: '/reservations')]
+class EstimateReservationsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route('/estimate', methods: ['POST'])]
+    public function estimateReservations(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        $token = bin2hex(random_bytes(32));
-        $conn->executeStatement('UPDATE users SET token_hash = ? WHERE email = ?', [(string)$token, (string)$data]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->request->get('field', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $pending = explode(',', (string) $userInput);
+        $collected = [];
+        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
+        $data = implode(',', $collected);
+        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
+        return new JsonResponse(["committed" => true]);
     }
 }

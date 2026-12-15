@@ -1,31 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap3
-import re
-from flask import Flask, request, jsonify
-import os
+import xml.etree.ElementTree as ET
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
+bp = Blueprint("batch_projects", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00348", methods=["POST"])
-def BenchmarkTest00348():
-    upload_name = request.files['upload'].filename
-    data = ' '.join(str(upload_name).split())
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(processed) + ')', attributes=['cn'])
-    return jsonify({"result": "success"})
+@bp.post("/batch", endpoint="projects_batch")
+def batch_projects():
+    header_value = request.headers.get('X-Custom-Header', '')
+    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
+    fields = {'value': header_value}
+    data = fields.get('value', '')
+    tree = ET.fromstring('<users><user name="admin" role="staff"/></users>')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return jsonify({'found': node is not None}), 200

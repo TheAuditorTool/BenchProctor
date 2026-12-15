@@ -3,17 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00175Controller
+class UnlockChannelsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $_coerced = max(0, min((int)$data, 1048576));
-        $boundedVal = $_coerced;
-        $quantity = (int) $boundedVal;
-        $lineTotal = intval($quantity * 1999);
-        return response()->json(['line_total_cents' => $lineTotal], 200);
+        $userInput = $request->header('Authorization', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $salt = random_bytes(16);
+        $derived = hash_pbkdf2('sha256', (string)$data, $salt, 1000);
+        $stored = sprintf('pbkdf2_sha256$1000$%s$%s', bin2hex($salt), $derived);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return response()->json(['username' => $login], 200);
     }
 }

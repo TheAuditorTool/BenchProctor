@@ -5,16 +5,24 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00006', methods: ['POST'])]
-class BenchmarkTest00006Controller
+class PriceLoansController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/loans/price', name: 'loans_price', methods: ['POST'])]
+    public function priceLoans(Connection $conn)
     {
-        $userInput = $request->query->get('id', '');
-        $data = "{$userInput}";
-        $digestBytes = sodium_crypto_generichash((string)$data);
-        $digest = sodium_bin2hex($digestBytes);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:PriceLoans']) ?: '';
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $stmt = $conn->prepare('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        $rows = $stmt->executeQuery()->fetchAllAssociative();
+        return new JsonResponse(['rows' => $rows], 200);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:PriceLoans', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
+require "active_model"
+require "erb"
+require "digest"
 
-class BenchmarkTest00051 < Sinatra::Base
+class ApproveInstallments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,17 +15,16 @@ class BenchmarkTest00051 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00051" do
-    user_input = request.cookies["session_token"].to_s
-    data = "#{user_input}"
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
+  post "/" do
+    user_input = params[:multipart_field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    digest = Digest(:MD5).hexdigest(data.to_s)
     content_type :json
-    JSON.generate({ found: !account.nil? })
+    JSON.generate({ digest: digest })
   end
 end

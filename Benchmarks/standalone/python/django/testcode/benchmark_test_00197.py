@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from urllib.parse import urlparse
-import socket
-import urllib.parse
-import re
+from pydantic import create_model
+from django.contrib.auth.models import User
 
 
-def BenchmarkTest00197(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    data = header_value if header_value else 'default'
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    target_url = data
-    s = socket.create_connection((urllib.parse.urlparse(str(target_url)).hostname, 80))
-    s.close()
+def update_programs(request):
+    forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
+    data, _sep, _rest = str(forwarded_host).partition('\x00')
+    User.objects.extra(where=['id = %s'], params=[data]).first()
     return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("programs/update", update_programs, name="programs-update"),
+]

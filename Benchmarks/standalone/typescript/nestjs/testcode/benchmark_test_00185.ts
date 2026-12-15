@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Header, Post } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as nunjucks from "nunjucks";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,16 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00185")
-  @Header("Content-Type", "text/html")
-  async BenchmarkTest00185(@Body("field") field: string): Promise<unknown> {
-    const userInput = field || "";
-    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-    const data = tokens.join(' ');
-    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-    return page;
+export class CreateMenusController {
+  @Post()
+  async createMenus(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const userInput = hdr || "";
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const urandomFd = fs.openSync("/dev/urandom", "r");
+    const entropyBytes = Buffer.alloc(16);
+    fs.readSync(urandomFd, entropyBytes, 0, 16, null);
+    fs.closeSync(urandomFd);
+    const token = Array.from(entropyBytes, (b: number) => alphabet[b % alphabet.length]).join("") + "-" + String(userInput).slice(0, 8);
+    return { token };
   }
 }
+
+@Module({ controllers: [CreateMenusController] })
+export class CreateMenusModule {}

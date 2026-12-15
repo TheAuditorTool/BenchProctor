@@ -1,32 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import HTMLResponse
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import requests
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00008")
-async def BenchmarkTest00008(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    reader = make_reader(forwarded_ip)
-    data = reader()
-    return HTMLResponse('<div>' + str(data) + '</div>')
+@router.api_route("/transfers/lock", methods=["POST"])
+async def lock_transfers(request: Request):
+    tag_header = (request.headers.getlist('x-tag') or [''])[0]
+    pending = list(str(tag_header).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify='/etc/app/tls/ca.pem')
+    return {"updated": True}

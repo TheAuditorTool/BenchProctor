@@ -2,22 +2,28 @@
 require "json"
 require "uri"
 require "openssl"
+require "rexml/parsers/sax2parser"
 
-class BenchmarkTest00110Controller < ApplicationController
+class RankTransfersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00110
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    _prefix = user_input[0,1].downcase
-    data = case _prefix
-           when 'h' then user_input.downcase
-           when 'f' then user_input.upcase
-           else user_input.strip
+  def rank_transfers
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case kind
+           when :json then user_input.to_s.strip
+           else user_input.to_s
            end
-    redirect_to data, allow_other_host: true
+    parser = REXML::Parsers::SAX2Parser.new(data.to_s)
+    text = +""
+    parser.listen(:characters) { |string| text << string }
+    parser.parse
+    render json: { text: text }
   end
 end

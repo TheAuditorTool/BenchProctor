@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const { escapeHtml } = require("./shared");
 
-const BenchmarkTest00171 = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-for"] || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  ctx.session.data = String(processed);
-  ctx.body = { ack: true };
+const cancelWishlists = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = userInput != null ? userInput : '';
+  ctx.body = '<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(data)) + '">';
 }
 
-module.exports = { BenchmarkTest00171 };
+module.exports = { cancelWishlists };

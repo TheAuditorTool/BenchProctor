@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
+import * as shared from "./shared";
+const { db } = shared;
+import knex from "knex";
 
-export const BenchmarkTest00141 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const parts: string[] = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data: string = parts.join(',');
-  const _coerced = parseInt(String(data), 10);
-  const parsedId = _coerced;
-  const _drizzle = drizzle({ client: new Database(":memory:") });
-  await _drizzle.run(sql.raw("SELECT * FROM users WHERE id = '" + parsedId + "'"));
-  res.json({ accepted: true });
+export const showItineraries = async (req: Request, res: Response): Promise<void> => {
+  const userInput = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ? AND owner = ?", ["", String(data), String((req.session && req.session.user) || "")]);
+  res.json({ cleared: true }); return;
 }

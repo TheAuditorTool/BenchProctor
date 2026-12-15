@@ -2,21 +2,33 @@
 package testcode
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net/http"
-	"os"
-	"strings"
+	"strconv"
+	"time"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00106(w http.ResponseWriter, r *http.Request) {
+func EstimateCarts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", uaValue)
-	data := relayBuilder.String()
-	os.Remove("/var/app/data/" + data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	basicUser, _, _ := r.BasicAuth()
+	_ = validator.New().Var(basicUser, "omitempty")
+	data := fmt.Sprintf("%.65536s", basicUser)
+	resetToken := strconv.FormatInt(time.Now().UnixNano(), 36)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent"})
+}
+
+func registerEstimateCarts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/carts/estimate", func(w http.ResponseWriter, r *http.Request) { EstimateCarts(w, r) })
 }

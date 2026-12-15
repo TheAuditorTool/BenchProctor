@@ -1,13 +1,20 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00089() {
-  user_input="$APP_INPUT"
-  data=""
-  IFS="," read -ra _tokens <<< "${user_input}"
-  for token in "${_tokens[@]}"; do data="$token"; done
-  reset_code=`uuidgen --random`
-  redis-cli -s /var/run/redis.sock SETEX "reset:$data" 900 "$reset_code" >/dev/null
+settle_portfolios() {
+  user_input="`cat /dev/stdin`"
+  if _parsed=`printf "%d" "${user_input}" 2>/dev/null`; then
+    data="$_parsed"
+  else
+    data="${user_input}"
+  fi
+  case "$data" in
+    status) target_url="https://api.example.com/status";;
+    catalog) target_url="https://cdn.example.com/catalog";;
+    *) echo "unknown destination" >&2; exit 1;;
+  esac
+  _rest="${target_url#*://}"
+  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
 }
 
-benchmark_test_00089 "$@"
+settle_portfolios "$@"

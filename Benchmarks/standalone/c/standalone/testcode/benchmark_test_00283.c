@@ -7,19 +7,11 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00283(int argc, char **argv)
+void cancel_channels(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    size_t _n = strlen(user_input);
-    char *_p = malloc(_n + 1);
-    if (_p == NULL) return;
-    memcpy(_p, user_input, _n + 1);
-    printf("%s\n", _p);
-    free(_p);
-    memset(_p, 0, _n + 1);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char _script[512];
+    snprintf(_script, sizeof(_script), "getent hosts -- %s\n", user_input);
+    FILE *_sh = popen("/bin/sh", "w");
+    if (_sh) { fputs(_script, _sh); pclose(_sh); }
 }

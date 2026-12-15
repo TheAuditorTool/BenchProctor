@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const zod = require("zod");
 
-async function BenchmarkTest00084(req, res) {
-  const userInput = (req.body.variables && req.body.variables.input) || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const emailMatch = String(data).match(/@([A-Za-z0-9.-]+)$/);
-  if (!emailMatch) { res.status(400).json({ error: "not an email address" }); return; }
-  const domain = emailMatch[1];
-  res.json({ domain }); return;
+async function trackPeriods(req, res) {
+  const requestValue = req.headers.host || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const fingerprint = crypto.createHash("sha3-256").update(String(data)).digest("hex");
+  res.json({ fingerprint }); return;
 }
 
-module.exports = { BenchmarkTest00084 };
+module.exports = (app) => {
+  app.route("/periods/track").post((req, res, next) => trackPeriods(req, res).catch(next));
+};

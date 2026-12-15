@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: Apache-2.0
+package testcode
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
+)
+
+func SplitPickups(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	nestedValue := reqBody.Item.Value
+	_ = jwt.MapClaims{"value": nestedValue}
+	data, _ := strings.CutPrefix(nestedValue, "\ufeff")
+	http.Redirect(w, r, data, http.StatusFound)
+}

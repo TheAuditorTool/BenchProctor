@@ -1,32 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import secrets
-from starlette.responses import JSONResponse
-from app_runtime import db
+from fastapi import APIRouter, Request
+from app_runtime import db_conn
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00341")
-async def BenchmarkTest00341(request: Request):
+@router.api_route("/parcels/schedule", methods=["POST"])
+async def schedule_parcels(request: Request):
     referer_value = request.headers.get('referer', '')
-    if referer_value:
-        data = referer_value
-    else:
-        data = ''
-    token = secrets.token_bytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+    def normalize(value):
+        return value.strip()
+    data = normalize(referer_value)
+    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+    return {"updated": True}

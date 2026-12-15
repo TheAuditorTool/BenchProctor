@@ -1,30 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, redirect
-from flask import request
-from flask import jsonify
+import numpy as np
+from dataclasses import dataclass
+from flask import request, jsonify
 
 
-app = Flask(__name__)
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
+
+def submit_fulfillments():
+    raw_body = request.get_data(as_text=True)
+    form = FormData(payload=raw_body)
+    data = form.payload
+    quantity = int(str(data))
+    exact = quantity * 1999
+    if not -2147483648 <= exact <= 2147483647:
+        return jsonify({'error': 'quantity too large'}), 400
+    total_cents = np.int32(exact)
+    return jsonify({'total_cents': int(total_cents)}), 200
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00257", methods=["POST"])
-def BenchmarkTest00257():
-    field_value = request.form.get('field', '')
-    kind = 'json' if str(field_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(field_value).strip()
-        case _:
-            data = str(field_value)
-    return redirect(str(data))
+def init_app(app):
+    app.add_url_rule("/fulfillments/submit", view_func=submit_fulfillments, methods=["POST"])

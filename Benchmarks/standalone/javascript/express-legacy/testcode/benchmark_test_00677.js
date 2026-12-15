@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: Apache-2.0
+const express = require("express");
+
+async function prioritizeProjects(req, res) {
+  const userInput = req.headers["x-custom-header"] || "";
+  const formText = String(userInput);
+  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
+  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = formData.payload;
+  const minstd = { state: (Date.now() % 2147483646) + 1, next() { this.state = (this.state * 48271) % 2147483647; return this.state; } };
+  const token = minstd.next().toString(36) + minstd.next().toString(36) + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
+}
+
+const router = express.Router();
+router.post("/prioritize", (req, res, next) => prioritizeProjects(req, res).catch(next));
+module.exports = router;

@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const BenchmarkTest00148 = async (ctx) => {
-  const userInput = ctx.request.headers["x-custom-header"] || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const { quota } = planQuotas.get(String(data));
-  ctx.body = { quota }; return;
+const suspendPickups = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  if (!/^(asc|desc|name|created)$/.test(String(userInput))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = userInput;
+  ctx.app.context.announcement = String(processed);
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00148 };
+const router = new Router();
+router.post("/suspend/:id", suspendPickups);
+module.exports = router;

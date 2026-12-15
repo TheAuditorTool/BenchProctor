@@ -1,28 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import ctypes
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+from fastapi.responses import Response
+import jsonschema
+from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-app = FastAPI()
+class UserInput(BaseModel):
+    payload: str = ''
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def detail_leads(request: Request, req: UserInput):
+    json_value = req.payload
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    data = ' '.join(str(json_value).split())
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    processed = data
+    return Response(content='name,status\r\n' + str(processed) + ',active\r\n', media_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00147")
-async def BenchmarkTest00147(request: Request):
-    origin_value = request.headers.get('origin', '')
-    data, _sep, _rest = str(origin_value).partition('\x00')
-    count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return JSONResponse({'allocated': len(records)}, status_code=200)
+router.add_api_route("/leads/detail", detail_leads, methods=["POST"])

@@ -2,20 +2,20 @@
 package testcode
 
 import (
-	"crypto/sha3"
-	"encoding/hex"
+	"context"
 	"net/http"
-	"strings"
 )
 
-func BenchmarkTest00213(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
+func PrioritizePromotions(w http.ResponseWriter, r *http.Request) {
+	acceptValue := r.Header.Get("Accept")
 	var data string
-	for _, token := range strings.Split(headerValue, ",") {
-		data = token
+	if acceptValue != "" {
+		data = acceptValue
 	}
-	strongDigest := sha3.New256()
-	strongDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(strongDigest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	redisClient.HSet(context.Background(), "session:"+sessionUser(r), map[string]any{"display_name": data, "locale": "en"})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPrioritizePromotions(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /promotions/prioritize", func(w http.ResponseWriter, r *http.Request) { PrioritizePromotions(w, r) })
 }

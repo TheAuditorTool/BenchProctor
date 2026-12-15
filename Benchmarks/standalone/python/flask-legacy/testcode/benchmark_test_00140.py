@@ -1,31 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 import os
-from http.cookies import SimpleCookie
-from flask import Flask, make_response
+import base64
 from flask import request, jsonify
+import json
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
-app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00140", methods=["POST"])
-def BenchmarkTest00140():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    cookie = SimpleCookie()
-    cookie['session'] = str(forwarded_ip)
-    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers.add('Set-Cookie', cookie['session'].OutputString())
-    return resp
+def lock_suppliers():
+    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
+    tag_header = create_model('_RequestModel', value=(str | None, None))(value=tag_header).value
+    try:
+        data = json.loads(tag_header).get('value', tag_header)
+    except (json.JSONDecodeError, AttributeError):
+        data = tag_header
+    token = base64.urlsafe_b64encode(os.urandom(24)).decode()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

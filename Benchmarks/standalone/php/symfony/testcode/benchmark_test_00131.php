@@ -6,18 +6,18 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00131', methods: ['POST'])]
-class BenchmarkTest00131Controller
+#[Route(name: 'tasks_', path: '/tasks')]
+class PauseTasksController
 {
-    public function __invoke(Request $request)
+    #[Route('/pause', methods: ['POST'])]
+    public function pauseTasks(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $form->payload;
+        $processed = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
+        file_get_contents((string)$processed, false, stream_context_create(['http' => ['follow_location' => 0]]));
         return new JsonResponse(["committed" => true]);
     }
 }

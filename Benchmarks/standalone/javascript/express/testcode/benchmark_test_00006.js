@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const nodeUtil = require("util");
 
-async function BenchmarkTest00006(req, res) {
-  const userInput = req.headers["x-forwarded-for"] || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const digest = await crypto.subtle.digest("SHA-256", Buffer.from(String(data)));
-  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
+async function reschedulePlans(req, res) {
+  const requestValue = req.body?.payload || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  res.writeHead(302, { Location: String(data) }).end(); return;
 }
 
-module.exports = { BenchmarkTest00006 };
+module.exports = { reschedulePlans };

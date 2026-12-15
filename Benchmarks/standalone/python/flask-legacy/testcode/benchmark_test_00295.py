@@ -1,33 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import socket
-import urllib.parse
+from flask.views import MethodView
+import ldap3
+from flask import request, jsonify
+import json
+import os
+from marshmallow import Schema, fields, validate, ValidationError
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00295", methods=["POST"])
-def BenchmarkTest00295():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    reader = make_reader(graphql_var)
-    data = reader()
-    s = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
-    s.close()
-    return jsonify({"result": "success"})
+class EstimatePackages(MethodView):
+    def post(self):
+        json_value = (request.get_json(silent=True) or {}).get('payload', '')
+        json_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': json_value})['value']
+        try:
+            data = json.loads(json_value).get('value', json_value)
+        except (json.JSONDecodeError, AttributeError):
+            data = json_value
+        page = request.args.get('page', '1')
+        try:
+            Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[0-9]{1,4}\\Z"))})().load({'value': str(page)})
+        except ValidationError:
+            return jsonify({'error': 'invalid input'}), 400
+        try:
+            Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%\\-]+\\Z"))})().load({'value': str(data)})
+        except ValidationError:
+            return jsonify({'error': 'invalid input'}), 400
+        processed = data
+        conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+        conn.search('dc=example,dc=com', '(uid=' + str(processed) + ')', attributes=['cn'])
+        return jsonify({"result": "success", "page": page})

@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as crypto from "crypto";
+import * as zod from "zod";
 
-export const BenchmarkTest00308 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const capture = (v: string) => (): string => v.trim();
-  const readInput = capture(userInput);
-  const data: string = readInput();
-  const recordCount = parseInt(String(data), 10);
-  const table = new ArrayBuffer((recordCount * 64) >>> 0);
-  res.json({ allocated: table.byteLength }); return;
+export const updateAllocations = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.accept as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+  const keyLength = crypto.getCipherInfo(String(data))?.keyLength ?? 0;
+  res.json({ keyLength }); return;
 }

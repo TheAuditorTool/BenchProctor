@@ -1,46 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from sqlalchemy import text
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import json
+from pydantic import create_model
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
+router = APIRouter()
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
-
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00335")
-async def BenchmarkTest00335(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    if ua_value:
-        data = ua_value
-    else:
-        data = ''
-    with Session(_engine) as _session:
-        _session.query(User).from_statement(text('SELECT * FROM users WHERE id = :id').bindparams(id=data)).all()
+@router.api_route("/timesheets/plan", methods=["POST"])
+async def plan_timesheets(request: Request):
+    host_value = request.headers.get('host', '')
+    host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
+    try:
+        data = json.loads(host_value).get('value', host_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = host_value
+    request.app.state.active_tenant = str(data)
     return {"updated": True}

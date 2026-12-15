@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeUtil from "util";
-import { PrismaClient } from "@prisma/client";
+import * as crypto from "crypto";
+import * as joi from "joi";
 
-export const BenchmarkTest00110 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.referer as string) || "";
-  const data = nodeUtil.format("%s", userInput);
-  if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const _prisma = new PrismaClient();
-  await _prisma.$executeRawUnsafe("UPDATE users SET locked = 0 WHERE name = '" + processed + "'");
+const planPortfolios = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.origin as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const chunks: string[] = [];
+  chunks.push(String(userInput));
+  const data = chunks.join("");
+  crypto.createHash("md5").update(data).digest("hex");
   res.json({ accepted: true });
 }
+
+export default planPortfolios;

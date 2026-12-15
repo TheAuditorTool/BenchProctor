@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
+const fs = require("fs");
 
-const BenchmarkTest00176 = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  net.connect(80, new URL(String(data)).hostname);
+const rateAssets = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = options.value;
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00176 };
+module.exports = { rateAssets };

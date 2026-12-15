@@ -3,18 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00216Controller
+class NotifySuppliersController
 {
-    public function __invoke(Request $request)
+    public function notifySuppliers(Request $request)
     {
         $userInput = $request->getContent();
-        $data = vsprintf('%1$s', [$userInput]);
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        if ($item === null) { return response()->json(["error" => "not found"], 404); }
-        $price = $item->getAttribute('price');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
         return response()->json(['ok' => 1]);
     }
 }

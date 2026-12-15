@@ -2,28 +2,31 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"os/exec"
-	"regexp"
-	"strings"
+	"os"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00048(c *gin.Context) {
+func EstimateCustomers(c *gin.Context) {
 	headerValue := c.GetHeader("X-Custom-Header")
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(headerValue)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+	_ = (&yaml.Node{}).Encode(headerValue)
+	data := headerValue
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	signingKey := os.Getenv("JWT_SIGNING_KEY")
+	if signingKey == "" {
+		c.String(http.StatusServiceUnavailable, "token signing is not configured")
 		return
 	}
-	processed := data
-	cmd := exec.Command("sh", "-c", "echo "+processed)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	claims := jwt.MapClaims{}
+	if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(signingKey), nil }); err != nil {
+		c.String(http.StatusUnauthorized, "invalid token")
 		return
 	}
-	c.Data(200, "text/plain", output)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }

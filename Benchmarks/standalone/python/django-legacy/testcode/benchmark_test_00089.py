@@ -1,13 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import subprocess
+from django.http import FileResponse
+from pydantic import create_model
 
 
-def BenchmarkTest00089(request):
-    raw_body = request.body.decode('utf-8')
-    parts = []
-    for token in str(raw_body).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    subprocess.run(['echo', data], shell=False)
-    return JsonResponse({"saved": True})
+def reassign_allocations(request):
+    referer_value = request.META.get('HTTP_REFERER', '')
+    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
+    data = '%s' % str(referer_value)
+    return FileResponse(open('/var/app/data/' + str(data), 'rb'))

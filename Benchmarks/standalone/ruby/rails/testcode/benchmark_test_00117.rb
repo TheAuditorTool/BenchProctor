@@ -2,19 +2,20 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
 
-class BenchmarkTest00117Controller < ApplicationController
+class ArchiveListingsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00117
-    user_input = request.body.read
-    data = user_input ? user_input : ''
-    digest = Digest::SHA1.base64digest(data.to_s)
-    render json: { digest: digest }
+  def archive_listings
+    user_input = (params[:item] || {})[:value].to_s
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    Rails.logger.info("Action: " + data)
+    render json: { status: "ok" }
   end
 end

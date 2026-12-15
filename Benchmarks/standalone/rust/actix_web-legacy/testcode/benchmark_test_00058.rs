@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
-use rand::rngs::OsRng;
 
-#[actix_web::post("/benchmark_test_00058")]
-pub async fn benchmark_test_00058(body: web::Bytes) -> HttpResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = match json_value.chars().next() { Some(_) => json_value.clone(), None => "default".to_string() };
-    use rand::Rng;
-    let _token: u64 = OsRng.gen();
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn detail_terms(body: web::Bytes) -> HttpResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &raw_body });
+    let mut data = raw_body.clone();
+    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+    return HttpResponse::Ok().insert_header((actix_web::http::header::SET_COOKIE, format!("__Secure-session={}; Secure; HttpOnly; SameSite=Strict", urlencoding::encode(&data)))).json(serde_json::json!({"stored": true}));
 }

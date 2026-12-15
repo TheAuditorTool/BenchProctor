@@ -2,20 +2,22 @@
 require "json"
 require "uri"
 require "openssl"
-require "open3"
+require "stringio"
+require "erb"
 
-class BenchmarkTest00101Controller < ApplicationController
+class DuplicateSurveysController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00101
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    Open3.capture2e("echo " + data)
-    render json: { status: "ok" }
+  def duplicate_surveys
+    user_input = request.headers["Accept"].to_s
+    data, = user_input.to_s.partition("\0")
+    page = StringIO.new
+    page.write("<section class=\"bio\">", ERB::Util.html_escape(data.to_s), "</section>")
+    render html: (page.string).html_safe
   end
 end

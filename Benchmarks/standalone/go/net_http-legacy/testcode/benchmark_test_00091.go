@@ -3,35 +3,20 @@ package testcode
 
 import (
 	"net/http"
-	"net/url"
-	"regexp"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00091(w http.ResponseWriter, r *http.Request) {
+func ReviewTickets(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	relayPrefix := ""
-	if len(headerValue) > 0 {
-		relayPrefix = strings.ToLower(headerValue[:1])
-	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = headerValue
-	case "f":
-		data = headerValue
-	default:
-		data = headerValue
-	}
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	targetUrl := data
-	http.RedirectHandler(targetUrl, http.StatusFound).ServeHTTP(w, r)
+	uaValue := r.Header.Get("User-Agent")
+	_ = validator.New().Var(uaValue, "omitempty")
+	stripNUL := strings.NewReplacer("\x00", "").Replace
+	data := stripNUL(uaValue)
+	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

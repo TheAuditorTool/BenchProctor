@@ -2,15 +2,16 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <cstring>
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void benchmark_test_00407(int, char **)
+void close_carriers(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = cpp_own(user_input);
-    int _x = 0;
-    if (!data.empty()) _x = (int)data[0];
-    std::cout << (_x + (int)data.size()) << std::endl;
+    std::string user_input;
+    std::getline(std::cin, user_input);
+    const char _buf[16] = "fixedcontent12";
+    char _out[256];
+    size_t _span = std::strtoul(user_input.c_str(), nullptr, 10);
+    const std::string _part = std::string(_buf).substr(0, _span);
+    std::memcpy(_out, _part.data(), _part.size());
+    std::cout << std::string(_out, _part.size()).size() << std::endl;
 }

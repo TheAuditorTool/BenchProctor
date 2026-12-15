@@ -2,18 +2,23 @@
 require "json"
 require "uri"
 require "openssl"
-require "yaml"
+require "active_model"
+require "erb"
+require "csv"
 
-class BenchmarkTest00303Controller < ApplicationController
+class PauseCreditsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00303
-    user_input = request.body.read
-    YAML.safe_load(user_input)
-    render json: { status: "ok" }
+  def pause_credits
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
+    send_data(export, type: "text/csv", disposition: 'attachment; filename="members.csv"')
   end
 end

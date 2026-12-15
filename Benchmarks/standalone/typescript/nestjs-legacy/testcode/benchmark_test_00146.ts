@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import * as fs from "fs";
+import * as libxmljs from "libxmljs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,15 +21,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("payments")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00146")
-  async BenchmarkTest00146(@Body("field") field: string): Promise<unknown> {
-    const userInput = field || "";
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    childProcess.execFileSync("echo", [data]);
-    return { created: true };
+export class SuspendPaymentsController {
+  @RequestMapping({ path: "suspend", method: RequestMethod.POST })
+  async suspendPayments(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const userInput = cookieToken || "";
+    const data = Buffer.from(userInput, "hex").toString();
+    const _coerced = parseFloat(String(data));
+    const parsedNum = _coerced;
+    const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+    const userMatches = usersXml.find("//user[name='" + parsedNum + "']");
+    return { found: userMatches.length > 0 };
   }
 }
+
+@Module({ controllers: [SuspendPaymentsController] })
+export class SuspendPaymentsModule {}

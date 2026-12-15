@@ -5,16 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00189', methods: ['POST'])]
-class BenchmarkTest00189Controller
+class NotifyExpensesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/expenses/notify', name: 'expenses_notify', methods: ['POST'])]
+    public function notifyExpenses(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $content = file_get_contents('/var/app/data/' . (string)$data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->request->get('field', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = vsprintf('%1$s', [$userInput]);
+        $salt = random_bytes(16);
+        $derived = hash_pbkdf2('sha256', (string)$data, $salt, 1000);
+        $stored = sprintf('pbkdf2_sha256$1000$%s$%s', bin2hex($salt), $derived);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

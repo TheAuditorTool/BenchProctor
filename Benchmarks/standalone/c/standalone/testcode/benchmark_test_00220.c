@@ -6,15 +6,24 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/sha.h>
+#include <pthread.h>
 
-void benchmark_test_00220(int argc, char **argv)
+void pin_addresses(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    const char *user_input = getenv("HTTP_USER_AGENT");
     if (user_input == NULL) user_input = "";
     const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    unsigned char _digest[20];
-    SHA1((const unsigned char *)data, strlen(data), _digest);
+    pthread_key_t _ctx_key;
+    if (pthread_key_create(&_ctx_key, NULL) == 0) {
+        if (pthread_setspecific(_ctx_key, user_input) == 0) data = (const char *)pthread_getspecific(_ctx_key);
+        pthread_key_delete(_ctx_key);
+    }
+    char _resolved[1024];
+    char _joined[1024];
+    snprintf(_joined, sizeof(_joined), "/var/app/data/%s", data);
+    if (realpath(_joined, _resolved) == NULL) return;
+    if (strncmp(_resolved, "/var/app/data/", 14) != 0) return;
+    const char *arg = _resolved;
+    remove(arg);
 }

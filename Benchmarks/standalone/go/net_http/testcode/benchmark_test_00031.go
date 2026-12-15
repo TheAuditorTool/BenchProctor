@@ -2,21 +2,26 @@
 package testcode
 
 import (
+	"fmt"
 	"io"
 	"net/http"
-	"os"
-	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00031(w http.ResponseWriter, r *http.Request) {
+func NotifyAgreements(w http.ResponseWriter, r *http.Request) {
 	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	xmlBody := string(rawBytes)
-	capture := func() string { return strings.TrimSpace(xmlBody) }
-	data := capture()
-	os.Remove("/var/app/data/" + data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(rawBody, claims); err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }

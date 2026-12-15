@@ -1,28 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, jsonify
-import ctypes
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
+from app_runtime import db
 
 
-app = Flask(__name__)
+bp = Blueprint("track_benefits", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00038/<path_param>", methods=["POST"])
-def BenchmarkTest00038(path_param):
-    path_value = path_param
-    def normalize(value):
-        return value.strip()
-    data = normalize(path_value)
-    requested = int(str(data))
-    wrapped = ctypes.c_int32(requested + 1).value
-    return jsonify({'wrapped': wrapped}), 200
+@bp.post("/track", endpoint="benefits_track")
+def track_benefits():
+    forwarded_ip = request.headers.get('X-Forwarded-For', '')
+    forwarded_ip = create_model('_RequestModel', value=(str | None, None))(value=forwarded_ip).value
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(forwarded_ip)))
+    return jsonify({'archived': changed.rowcount}), 200

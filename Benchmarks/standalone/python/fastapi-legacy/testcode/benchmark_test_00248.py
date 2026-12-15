@@ -1,41 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from lxml import etree
-import re
-from pydantic import BaseModel
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+from app_runtime import db
+import os
+from sqlalchemy import create_engine
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00248")
-async def BenchmarkTest00248(request: Request, req: UserInput):
-    json_value = req.payload
-    reader = make_reader(json_value)
-    data = reader()
-    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
+@router.post("/rank")
+async def rank_loans(request: Request):
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:rank_loans',)) or {'value': ''})['value']
+    def normalize(value):
+        return value.strip()
+    data = normalize(stored_value)
+    with _engine.connect() as conn:
+        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(data) + "'")
     return {"updated": True}
+
+
+@router.post("/rank/draft")
+async def store_rank_loans(request: Request):
+    draft = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:rank_loans', draft))
+    return JSONResponse({'saved': True}, status_code=200)

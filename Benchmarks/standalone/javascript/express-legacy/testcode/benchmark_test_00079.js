@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
 
-async function BenchmarkTest00079(req, res) {
-  const userInput = req.headers.authorization || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data = parts.join(',');
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  if (!row) { res.status(404).json({error:"not found"}); return; }
-  const value = row.name;
-  res.json({ done: true });
+async function lockVehicles(req, res) {
+  const userInput = req.headers["x-custom-header"] || "";
+  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+  const label = String(data).slice(0, 8);
+  const code = Math.floor(Math.random() * 900000) + 100000;
+  res.json({ code, label }); return;
 }
 
-module.exports = { BenchmarkTest00079 };
+module.exports = { lockVehicles };

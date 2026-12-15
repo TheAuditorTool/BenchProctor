@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import io
-import xml.sax
-import defusedxml.sax
 import json
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00148(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    data = str(json_value).replace('\x00', '')
-    parser = defusedxml.sax.make_parser()
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return JsonResponse({"saved": True})
+class SplitRefunds(View):
+    def post(self, request):
+        json_value = json.loads(request.body or b'{}').get('payload', '')
+        json_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': json_value})['value']
+        if json_value:
+            data = json_value
+        else:
+            data = ''
+        settings = json.loads(str(data))
+        if settings is None:
+            return JsonResponse({'error': 'no settings'}, status=400)
+        tier = settings.get('plan', 'basic')
+        return JsonResponse({'plan': str(tier)}, status=200)

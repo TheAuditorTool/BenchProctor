@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Path;
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn benchmark_test_00186(headers: HeaderMap) -> impl IntoResponse {
-    let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = match auth_header.chars().next() { Some(_) => auth_header.clone(), None => "default".to_string() };
-    let _coerced = data.parse::<i64>().unwrap_or(0);
-    let processed = _coerced.to_string();
-    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-        if let Ok(mut _stmt) = _conn.prepare(&format!("SELECT * FROM users WHERE id = {}", processed)) {
-            let _ = _stmt.exists([]);
-        }
+pub async fn activate_surveys(headers: HeaderMap) -> impl IntoResponse {
+    let forwarded_host = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut data = String::with_capacity(forwarded_host.len());
+    for ch in forwarded_host.chars() {
+        if ch != '\0' { data.push(ch); }
     }
-    Json(serde_json::json!({"count": 0})).into_response()
+    let Ok(session_cookie) = cookie::Cookie::parse(format!("__Host-session={}; Secure; HttpOnly; SameSite=Strict; Path=/", urlencoding::encode(&data))) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    return (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, session_cookie.to_string())]), Json(serde_json::json!({"count": 0}))).into_response();
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/surveys/activate", axum::routing::post(activate_surveys))
 }

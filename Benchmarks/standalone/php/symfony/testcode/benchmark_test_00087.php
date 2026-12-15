@@ -5,18 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00087', methods: ['POST'])]
-class BenchmarkTest00087Controller
+#[Route(name: 'pledges_', path: '/pledges')]
+class ReopenPledgesController
 {
-    public function __invoke(Request $request)
+    #[Route('/reopen', methods: ['POST'])]
+    public function reopenPledges(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        $pending = explode(',', $userInput);
-        $data = '';
-        while (count($pending)) { $data = array_shift($pending); }
-        $upload = $request->files->get((string)$data);
-        $value = $upload->getClientOriginalName();
-        return new JsonResponse(["committed" => true]);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
+        $stmt = $conn->prepare('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        $rows = $stmt->executeQuery()->fetchAllAssociative();
+        return new JsonResponse(['rows' => $rows], 200);
     }
 }

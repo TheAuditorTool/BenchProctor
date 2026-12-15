@@ -1,32 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import json
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import io
+from lxml import etree
+from fastapi import Form
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00237")
-async def BenchmarkTest00237(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    kind = 'json' if str(xml_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(xml_value).strip()
-        case _:
-            data = str(xml_value)
-    parsed = json.JSONDecoder().decode(str(data))
-    return JSONResponse({'parsed': str(parsed)}, status_code=200)
+@router.api_route("/devices/duplicate", methods=["POST"])
+async def duplicate_devices(request: Request, field: str = Form('')):
+    field_value = field
+    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+    for _event, element in etree.iterparse(io.BytesIO(str(field_value).encode()), events=('end',), load_dtd=False, resolve_entities=False, no_network=True):
+        element.clear()
+    return {"updated": True}

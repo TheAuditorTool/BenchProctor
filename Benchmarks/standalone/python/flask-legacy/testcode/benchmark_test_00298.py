@@ -1,27 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import re
+import jwt
+import os
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
+bp = Blueprint("plan_units", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00298", methods=["POST"])
-def BenchmarkTest00298():
-    header_value = request.headers.get('X-Custom-Header', '')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(header_value)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = header_value
-    exec(str(processed))
-    return jsonify({"result": "success"})
+@bp.post("/units/plan")
+def plan_units():
+    ua_value = request.headers.get('User-Agent', '')
+    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
+    data = str(ua_value).replace('\x00', '')
+    kid = os.path.basename(str(jwt.get_unverified_header(str(data)).get('kid', '')))
+    with open('/etc/app/keys/' + kid + '.pub') as fh:
+        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'])
+    claims = token['payload']
+    return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

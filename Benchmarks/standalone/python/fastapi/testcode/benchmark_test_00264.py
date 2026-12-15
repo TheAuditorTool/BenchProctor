@@ -1,31 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import yaml
-from starlette.responses import JSONResponse
-import json
+from fastapi import APIRouter, Request
+import numpy as np
+from fastapi.responses import JSONResponse
+import functools
+import jsonschema
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00264")
-async def BenchmarkTest00264(request: Request):
-    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    parts = []
-    for token in str(graphql_var).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    parsed = yaml.safe_load(data)
-    return JSONResponse({'parsed': str(parsed)}, status_code=200)
+@router.post("/customers/prioritize")
+async def prioritize_customers(request: Request):
+    forwarded_ip = request.headers.get('x-forwarded-for', '')
+    _request_doc = {'value': forwarded_ip}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    forwarded_ip = _request_doc['value']
+    assemble = functools.partial(''.join, [str(forwarded_ip)])
+    data = assemble()
+    quantity = int(str(data))
+    exact = quantity * 1999
+    if not -2147483648 <= exact <= 2147483647:
+        return JSONResponse({'error': 'quantity too large'}, status_code=400)
+    total_cents = np.int32(exact)
+    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)

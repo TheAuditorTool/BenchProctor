@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { DataSource } from "typeorm";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,16 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00033")
-  async BenchmarkTest00033(@Headers("referer") referer: string): Promise<unknown> {
-    const userInput = referer || "";
-    const formData = Object.freeze({ payload: userInput });
-    const data = formData.payload;
-    const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    new Function("return (" + String(processed) + ");")();
+export class LockListingsController {
+  @Post()
+  async lockListings(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const requestValue = hdr || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = String(userInput).replace(/\u0000/g, "");
+    const _dataSource = new DataSource({ type: "better-sqlite3", database: ":memory:" });
+    await _dataSource.initialize();
+    await _dataSource.createQueryBuilder().select("u.id").from("users", "u").where("u.name = :name", { name: data }).getRawMany();
     return { created: true };
   }
 }
+
+@Module({ controllers: [LockListingsController] })
+export class LockListingsModule {}

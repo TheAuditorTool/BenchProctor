@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::http::HeaderMap;
 use axum::response::IntoResponse;
-use axum::response::Json;
 
-pub async fn benchmark_test_00218(headers: HeaderMap) -> impl IntoResponse {
-    let header_value = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let _prefix: String = header_value.chars().next().map(|c| c.to_lowercase().to_string()).unwrap_or_default();
-    let data = match _prefix.as_str() {
-        "h" => header_value.to_lowercase(),
-        "f" => header_value.to_uppercase(),
-        _ => header_value.trim().to_string(),
-    };
-    use md5::Digest;
-    let _ = md5::Md5::digest(data.as_bytes());
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn price_parcels(headers: HeaderMap) -> impl IntoResponse {
+    let accept_value = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = if accept_value.len() <= 65_536 { accept_value.clone() } else { accept_value.chars().take(65_536).collect() };
+    let _chunk = format!("<div>{}</div>", html_escape::encode_text(&data));
+    return ([("content-type", "text/html; charset=utf-8")], axum::body::Body::from_stream(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }))).into_response();
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/parcels/price", axum::routing::post(price_parcels))
 }

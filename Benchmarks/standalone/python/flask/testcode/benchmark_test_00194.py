@@ -1,33 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, request, jsonify
+import timeit
+from flask import request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00194", methods=["POST"])
-def BenchmarkTest00194():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    if forwarded_ip:
-        data = forwarded_ip
-    else:
-        data = ''
-    base_dir = '/var/app/data'
-    full_path = os.path.realpath(os.path.join(base_dir, data))
-    if not full_path.startswith(base_dir + os.sep):
-        return jsonify({'error': 'forbidden'}), 403
-    checked_path = full_path
-    os.unlink(checked_path)
+def create_surveys():
+    multipart_value = request.form.get('multipart_field', '')
+    _request_doc = {'value': multipart_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    multipart_value = _request_doc['value']
+    data = str(multipart_value).replace('\x00', '')
+    timeit.timeit(stmt=str(data), number=1)
     return jsonify({"result": "success"})

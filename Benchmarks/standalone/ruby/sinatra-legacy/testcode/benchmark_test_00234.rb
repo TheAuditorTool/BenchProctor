@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "cgi"
+require "active_model"
 
-class BenchmarkTest00234 < Sinatra::Base
-  enable :sessions
+class PublishSurveys < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -14,15 +13,16 @@ class BenchmarkTest00234 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00234" do
-    user_input = request.cookies["session_token"].to_s
-    data = CGI.unescape(user_input)
-    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
+  post "/surveys/publish" do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |auth| auth.provided? && auth.basic? ? auth.username : "" }.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    options = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = options["value"]
+    RubyVM::InstructionSequence.compile(data.to_s).eval
     content_type :json
     JSON.generate({ status: "ok" })
   end

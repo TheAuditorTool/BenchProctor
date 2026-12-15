@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as nodeUtil from "util";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,17 +14,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00078")
-  async BenchmarkTest00078(@Headers("origin") origin: string): Promise<unknown> {
-    const userInput = origin || "";
-    const data = nodeUtil.format("%s", userInput);
-    const _coerced = parseFloat(String(data));
-    const parsedNum = _coerced;
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    xpath.parse("//user[name='" + parsedNum + "']").select({ node: usersDoc });
-    return { created: true };
+export class UpdateReviewsController {
+  @Post()
+  async updateReviews(@Headers("host") host: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = host || "";
+    const userInput = joi.string().validate(requestValue).value;
+    res.set("Refresh", "0; url=" + String(userInput)).end(); return;
   }
 }
+
+@Module({ controllers: [UpdateReviewsController] })
+export class UpdateReviewsModule {}

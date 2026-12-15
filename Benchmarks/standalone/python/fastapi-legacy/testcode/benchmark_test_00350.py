@@ -1,28 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from urllib.parse import unquote
-from fastapi import Form
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
+import re
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00350")
-async def BenchmarkTest00350(request: Request, field: str = Form('')):
-    field_value = field
-    data = unquote(field_value)
-    exec(str(data))
+async def merge_courses(request: Request):
+    header_value = request.headers.get('x-custom-header', '')
+    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
+    def values(item):
+        yield item
+    data = next(values(header_value))
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    request.session['data'] = str(processed)
     return {"updated": True}
+
+
+router.add_api_route("/courses/merge", merge_courses, methods=["POST"])

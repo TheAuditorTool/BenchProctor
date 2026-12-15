@@ -1,11 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import json
-import defusedxml.ElementTree
+import ssl
+import urllib.parse
+import jsonschema
 
 
-def BenchmarkTest00096(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    data = f'{json_value!s}'
-    defusedxml.ElementTree.fromstring(str(data))
-    return JsonResponse({"saved": True})
+class ActivateClaims(View):
+    def post(self, request):
+        origin_value = request.META.get('HTTP_ORIGIN', '')
+        _request_doc = {'value': origin_value}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        origin_value = _request_doc['value']
+        data = '%s' % (origin_value,)
+        ctx = ssl._create_unverified_context()
+        urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
+        return JsonResponse({"saved": True})

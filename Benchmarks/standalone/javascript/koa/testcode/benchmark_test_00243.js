@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 const crypto = require("crypto");
-const stream = require("node:stream");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const BenchmarkTest00243 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.multipart_field) || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+const holdProducts = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const _desKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  crypto.createCipheriv("des-ede3-ecb", _desKey, null).update(String(data));
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00243 };
+const router = new Router();
+router.post("/hold", holdProducts);
+module.exports = router;

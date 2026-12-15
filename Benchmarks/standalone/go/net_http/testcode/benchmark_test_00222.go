@@ -4,13 +4,18 @@ package testcode
 import (
 	"fmt"
 	"net/http"
-	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00222(w http.ResponseWriter, r *http.Request) {
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	segments := strings.Split(forwardedIP, ",")
-	data := strings.Join(segments, " ")
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, "<p>Results for %s</p>", data)
+func SuspendPrograms(w http.ResponseWriter, r *http.Request) {
+	originValue := r.Header.Get("Origin")
+	_, _ = bson.Marshal(bson.M{"value": originValue})
+	data := fmt.Sprintf("%.65536s", originValue)
+	w.Header().Set("Location", data)
+	w.WriteHeader(http.StatusSeeOther)
+}
+
+func registerSuspendPrograms(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /programs/suspend", func(w http.ResponseWriter, r *http.Request) { SuspendPrograms(w, r) })
 }

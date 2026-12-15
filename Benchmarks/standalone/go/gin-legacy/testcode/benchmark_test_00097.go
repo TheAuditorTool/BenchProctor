@@ -2,34 +2,68 @@
 package testcode
 
 import (
+	"crypto"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"fmt"
 	"io/ioutil"
-	"net"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00097(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+func PrioritizePrices(c *gin.Context) {
+	hostValue := c.Request.Host
+	tokenParts := strings.SplitN(hostValue, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	pemBytes, err := ioutil.ReadFile("/etc/app/keys/issuer.pub")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
 		return
 	}
-	xmlBody := string(rawBytes)
-	data := xmlBody
-	if _, after, ok := strings.Cut(xmlBody, ","); ok {
-		data = after
-	}
-	dialURL, dialErr := url.Parse(data)
-	if dialErr != nil {
-		c.String(http.StatusBadRequest, "invalid url")
+	block, _ := pem.Decode(pemBytes)
+	if block == nil {
+		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
 		return
 	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
+	issuerAny, err := x509.ParsePKIXPublicKey(block.Bytes)
+	issuerKey, isRSA := issuerAny.(*rsa.PublicKey)
+	if err != nil || !isRSA {
+		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
+		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	signature, err := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	if err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	signedDigest := sha256.Sum256([]byte(tokenParts[0] + "." + tokenParts[1]))
+	if err := rsa.VerifyPKCS1v15(issuerKey, crypto.SHA256, signedDigest[:], signature); err != nil {
+		c.String(http.StatusUnauthorized, "invalid token")
+		return
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	claims := map[string]interface{}{}
+	json.Unmarshal(payload, &claims)
+	if fmt.Sprint(claims["iss"]) != "https://issuer.internal" || fmt.Sprint(claims["aud"]) != "orders-api" {
+		c.String(http.StatusUnauthorized, "invalid token")
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+}
+
+func registerPrioritizePrices(r gin.IRouter) {
+	r.Group("/prices").POST("/prioritize", PrioritizePrices)
 }

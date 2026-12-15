@@ -1,13 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
+import hashlib
 import json
-from lxml import etree
 
 
-def BenchmarkTest00189(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(json_value)
-    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(data).encode(), _parser)
-    return JsonResponse({"saved": True})
+def cancel_agreements(request):
+    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    data = [item for item in [graphql_var, None] if item is not None][0]
+    digest = hashlib.new('md5', str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)
+
+
+urlpatterns = [
+    path("agreements/cancel", cancel_agreements, name="agreements-cancel"),
+]

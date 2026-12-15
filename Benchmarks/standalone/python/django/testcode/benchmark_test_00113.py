@@ -1,13 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import subprocess
+import ldap
+import json
+import os
+from marshmallow import Schema, fields, validate, ValidationError
 
 
-def BenchmarkTest00113(request, path_param):
-    path_value = path_param
-    parts = []
-    for token in str(path_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    subprocess.run('echo ' + str(data), shell=True)
-    return JsonResponse({"saved": True})
+def summarize_clinics(request):
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    json_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': json_value})['value']
+    data = '%s' % str(json_value)
+    page = request.GET.get('page', '1')
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[0-9]{1,4}\\Z"))})().load({'value': str(page)})
+    except ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%\\-]+\\Z"))})().load({'value': str(data)})
+    except ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    processed = data
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return JsonResponse({"saved": True, "page": page})

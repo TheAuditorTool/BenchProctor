@@ -3,19 +3,17 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00170', methods: ['POST'])]
-class BenchmarkTest00170Controller
+class HoldWarrantiesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/warranties/hold', name: 'warranties_hold', methods: ['POST'])]
+    public function holdWarranties(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $data = (!empty($userInput)) ? $userInput : '';
-        if (!in_array((string)$data, ['ls', 'cat', 'date', 'whoami'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $allowedBin = (string)$data;
-        shell_exec('bash -c "grep -r -- ' . $allowedBin . ' /var/app/logs"');
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
+        return new Response('', 302, ['Location' => (string)$data]);
     }
 }

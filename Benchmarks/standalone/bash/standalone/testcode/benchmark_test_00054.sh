@@ -1,11 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00054() {
-  user_input="$(cat /dev/stdin)"
-  data=$(echo "$user_input" | jq -r '.value // empty' 2>/dev/null || echo "")
-  reset_code="$RANDOM$RANDOM"
-  redis-cli -s /var/run/redis.sock SETEX "reset:$data" 900 "$reset_code" >/dev/null
+extend_rewards() {
+  user_input="${HTTP_X_TAG%%, *}"
+  data=""
+  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
+  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
+  rm -f "/var/app/data/$data"
 }
 
-benchmark_test_00054 "$@"
+extend_rewards "$@"

@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: Apache-2.0
+import { Controller, Header, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
+import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
+
+@Catch()
+class FailureFilter implements ExceptionFilter {
+  catch(exception: unknown, host: ArgumentsHost): void {
+    const res: Response = host.switchToHttp().getResponse();
+    const status = exception instanceof HttpException ? exception.getStatus() : 500;
+    const body = exception instanceof HttpException ? exception.getResponse() : { error: "internal" };
+    res.status(status).json(body);
+  }
+}
+
+@Controller("rosters")
+@UseFilters(FailureFilter)
+export class RankRostersController {
+  @RequestMapping({ path: "rank", method: RequestMethod.POST })
+  @Header("Content-Type", "text/html")
+  async rankRosters(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = decodeURIComponent(userInput);
+    return "<div>" + data + "</div>";
+  }
+}
+
+@Module({ controllers: [RankRostersController] })
+export class RankRostersModule {}

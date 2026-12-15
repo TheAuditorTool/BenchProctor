@@ -1,31 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-from starlette.responses import JSONResponse
-import os
-import hashlib
+from fastapi import APIRouter, Request
+import defusedxml.ElementTree
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def settle_kits(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    match {'value': raw_body}:
+        case {'value': data}:
+            pass
+    defusedxml.ElementTree.fromstring(str(data))
+    return {"updated": True}
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00187")
-async def BenchmarkTest00187(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    data = str(xml_value).replace('\x00', '')
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+router.add_api_route("/kits/settle", settle_kits, methods=["POST"])

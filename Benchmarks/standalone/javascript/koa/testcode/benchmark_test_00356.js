@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
+const joi = require("joi");
 
-const BenchmarkTest00356 = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  ctx.app.context.announcement = String(data);
+const reconcileEnrollments = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  childProcess.execSync("echo " + userInput);
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00356 };
+module.exports = { reconcileEnrollments };

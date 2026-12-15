@@ -2,9 +2,12 @@
 use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 
-pub async fn benchmark_test_00169(headers: HeaderMap) -> impl IntoResponse {
+pub async fn duplicate_venues(headers: HeaderMap) -> impl IntoResponse {
     let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(auth_header.clone());
-    return ([("content-type", "text/html")], format!("<div>{}</div>", data)).into_response();
+    let mut data = String::with_capacity(auth_header.len());
+    for ch in auth_header.chars() {
+        if ch != '\0' { data.push(ch); }
+    }
+    let processed = html_escape::encode_text(&data).to_string();
+    return ([("content-type", "text/html")], format!("<div>{}</div>", processed)).into_response();
 }

@@ -1,11 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00051() {
-  user_input="$HTTP_REFERER"
-  normalize() { local _v="$1"; printf "%s" "$_v" | tr -d "\r\n"; }
-  data=`normalize "$user_input"`
-  mysql -e "SELECT * FROM users WHERE id = '$data'"
+reassign_bookings() {
+  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
+  printf -v data '%.8192s' "$user_input"
+  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  processed="$data"
+  xsltproc --param user "'$processed'" /etc/app/user_lookup.xsl /var/data/users.xml
 }
 
-benchmark_test_00051 "$@"
+reassign_bookings "$@"

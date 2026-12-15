@@ -2,21 +2,25 @@
 package testcode
 
 import (
+	"crypto/tls"
 	"io"
 	"net/http"
+	"net/url"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00040(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+type RankEnrollmentsHandler struct{}
+
+func (RankEnrollmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	originValue := r.Header.Get("Origin")
+	_ = validator.New().Var(originValue, "omitempty")
+	var data string
+	if originValue != "" {
+		data = originValue
 	}
-	rawBody := string(rawBytes)
-	form := submissionForm{payload: rawBody}
-	data := form.payload
-	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := fetchClient.Get(data)
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -24,4 +28,8 @@ func BenchmarkTest00040(w http.ResponseWriter, r *http.Request) {
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
 	w.Write(body)
+}
+
+func registerRankEnrollments(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /enrollments/rank", RankEnrollmentsHandler{})
 }

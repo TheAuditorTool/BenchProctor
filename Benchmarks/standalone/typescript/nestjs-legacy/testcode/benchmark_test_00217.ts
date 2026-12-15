@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Body, Controller, Header, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
-import * as stream from "node:stream";
+import * as nunjucks from "nunjucks";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -17,17 +19,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("tours")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00217")
-  async BenchmarkTest00217(@Headers("referer") referer: string): Promise<unknown> {
-    const userInput = referer || "";
-    const data = nodeUtil.format("%s", userInput);
-    const blockKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
-    const blockIv = crypto.randomBytes(12);
-    const sealer = crypto.createCipheriv("aes-256-gcm", blockKey, blockIv);
-    stream.Readable.from([String(data)]).pipe(sealer).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([blockIv, sealer.getAuthTag()])));
-    return { created: true };
+export class PrioritizeToursController {
+  @RequestMapping({ path: "prioritize", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  @Header("Content-Type", "text/html")
+  async prioritizeTours(@Body() dto: UserInputDto): Promise<unknown> {
+    const userInput = dto.payload;
+    const parts: string[] = [];
+    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+    const data: string = parts.join(',');
+    const page = nunjucks.renderString('<div class="bio">{{ bio }}</div>', { bio: data });
+    return page;
   }
 }
+
+@Module({ controllers: [PrioritizeToursController] })
+export class PrioritizeToursModule {}

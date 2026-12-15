@@ -1,28 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import secrets
-from urllib.parse import unquote
-from flask import Flask, request, jsonify
-from app_runtime import db
+from flask import request
+import jsonschema
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00017", methods=["POST"])
-def BenchmarkTest00017():
-    referer_value = request.headers.get('Referer', '')
-    data = unquote(referer_value)
-    token = secrets.token_hex(32)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'reset': 'sent'}), 200
+def prioritize_visits():
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    _request_doc = {'value': graphql_var}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    graphql_var = _request_doc['value']
+    match {'value': graphql_var}:
+        case {'value': data}:
+            pass
+    return '', 302, {'Location': str(data)}

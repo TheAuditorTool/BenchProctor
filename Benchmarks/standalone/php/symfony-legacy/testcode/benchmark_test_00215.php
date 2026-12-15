@@ -5,15 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00215', methods: ['POST'])]
-class BenchmarkTest00215Controller
+#[Route(name: 'periods_', path: '/periods')]
+class FinalizePeriodsController
 {
-    public function __invoke(Request $request)
+    #[Route('/finalize', methods: ['POST'])]
+    public function finalizePeriods(Request $request, Connection $conn)
     {
-        $userInput = $request->getContent();
-        [$data] = [$userInput, 'http'];
-        unlink('/var/app/data/' . $data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = hex2bin($userInput);
+        $stmt = $conn->prepare('SELECT * FROM users WHERE id = ?');
+        $stmt->bindValue(1, $data);
+        $rows = $stmt->executeQuery()->fetchAllAssociative();
+        return new JsonResponse(['rows' => $rows], 200);
     }
 }

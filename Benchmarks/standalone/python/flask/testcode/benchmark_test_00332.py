@@ -1,25 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request
-from flask import render_template_string
-from flask import jsonify
+import secrets
+from flask import request, jsonify
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-app = Flask(__name__)
+def confirm_guests():
+    forwarded_host = request.headers.get('X-Forwarded-Host', '')
+    forwarded_host = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': forwarded_host})['value']
+    def normalize(value):
+        return value.strip()
+    data = normalize(forwarded_host)
+    token = secrets.token_urlsafe(24)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00332", methods=["POST"])
-def BenchmarkTest00332():
-    header_value = request.headers.get('X-Custom-Header', '')
-    data, _sep, _rest = str(header_value).partition('\x00')
-    return render_template_string('<div>{{ value|safe }}</div>', value=str(data))
+def init_app(app):
+    app.add_url_rule("/guests/confirm", view_func=confirm_guests, methods=["POST"])

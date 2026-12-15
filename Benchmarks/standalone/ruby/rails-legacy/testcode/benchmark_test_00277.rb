@@ -2,19 +2,23 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class BenchmarkTest00277Controller < ApplicationController
+class LockBalancesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00277
-    user_input = request.referer.to_s
-    _coerced = Float(user_input, exception: false).to_s
+  def lock_balances
+    user_input = request.user_agent.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = [user_input, nil].compact.first
+    _coerced = Float(data, exception: false).to_s
     parsed_num = _coerced
-    session.update(display_name: parsed_num.to_s, updated_at: Time.now.to_i)
+    Rails.application.config.x.announcement = parsed_num.to_s
     render json: { status: "ok" }
   end
 end

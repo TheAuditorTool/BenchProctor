@@ -1,35 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, make_response
+from flask.views import MethodView
+from cryptography.hazmat.primitives import padding
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from flask import request, jsonify
-import urllib.parse
+import os
+import hashlib
+from pydantic import create_model
 
 
-app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00214", methods=["POST"])
-def BenchmarkTest00214():
-    ua_value = request.headers.get('User-Agent', '')
-    kind = 'json' if str(ua_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(ua_value).strip()
-        case _:
-            data = str(ua_value)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+class ShowOrders(MethodView):
+    def post(self):
+        host_value = request.headers.get('Host', '')
+        host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
+        parts = str(host_value).split(',')
+        data = ' '.join(parts)
+        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+        padder = padding.PKCS7(128).padder()
+        padded = padder.update(str(data).encode()) + padder.finalize()
+        encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+        ciphertext = encryptor.update(padded) + encryptor.finalize()
+        return jsonify({'length': len(ciphertext)}), 200

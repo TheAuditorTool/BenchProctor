@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const nodeUtil = require("util");
-const stream = require("node:stream");
+const joi = require("joi");
+const { renderMarkdown } = require("./shared");
 
-async function BenchmarkTest00092(req, res) {
-  const userInput = req.headers.referer || "";
-  const data = nodeUtil.format("%s", userInput);
-  const streamKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest().subarray(0, 24);
-  const streamIv = crypto.randomBytes(8);
-  fs.writeFileSync("/var/data/cipher.iv", streamIv);
-  stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (err) console.error("encryption failed", err); });
-  res.json({ done: true });
+async function finalizeReviews(req, res) {
+  const requestValue = req.body?.field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const caption = String(req.query.caption ?? "");
+  if (caption) { res.send(renderMarkdown(caption)); return; }
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  res.set("Content-Type", "text/html; charset=utf-8");
+  res.end("<section>" + data + "</section>"); return;
 }
 
-module.exports = { BenchmarkTest00092 };
+module.exports = { finalizeReviews };

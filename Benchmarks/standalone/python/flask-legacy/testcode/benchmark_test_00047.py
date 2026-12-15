@@ -1,34 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-from dataclasses import dataclass
-from flask import Flask, request, jsonify
+import sys
+from flask import request, jsonify
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00047", methods=["POST"])
-def BenchmarkTest00047():
-    xml_value = request.get_data(as_text=True)
-    form = FormData(payload=xml_value)
-    data = form.payload
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    code = compile(str(processed), '<rule>', 'exec')
-    exec(code)
+def summarize_warehouses():
+    tag_value = (request.form.getlist('tags') or [''])[0]
+    data = ' '.join(str(tag_value).split())
+    print('user action: ' + str(data), file=sys.stderr)
     return jsonify({"result": "success"})

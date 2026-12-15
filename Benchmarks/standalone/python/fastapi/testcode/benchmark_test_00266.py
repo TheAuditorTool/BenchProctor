@@ -1,36 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
 import re
-from fastapi import Form
-from starlette.responses import JSONResponse
+from sqlalchemy import text
 import os
 from sqlalchemy import create_engine
 
 
 _engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00266")
-async def BenchmarkTest00266(request: Request, field: str = Form('')):
-    field_value = field
-    data = ' '.join(str(field_value).split())
-    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
+async def rank_carts(request: Request, id: str):
+    path_value = id
+    data = path_value if path_value else 'default'
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
     processed = data
     with _engine.connect() as conn:
-        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(processed) + "'")
-    return {"updated": True}
+        row = conn.scalar(text('SELECT * FROM users ORDER BY ' + str(processed)))
+    return JSONResponse({'found': row is not None}, status_code=200)
+
+
+router.add_api_route("/carts/rank/{id:path}", rank_carts, methods=["POST"])

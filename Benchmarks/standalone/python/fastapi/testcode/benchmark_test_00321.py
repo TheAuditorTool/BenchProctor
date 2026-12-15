@@ -1,30 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
+from fastapi import Request
+from pydantic import BaseModel
+from starlette.responses import HTMLResponse
+from jinja2 import Environment
+from pydantic import create_model
 
 
-app = FastAPI()
+class UserInput(BaseModel):
+    payload: str = ''
 
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00321")
-async def BenchmarkTest00321(request: Request):
-    origin_value = request.headers.get('origin', '')
-    data = origin_value if origin_value else 'default'
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    if label is None:
-        return JSONResponse({'error': 'unknown plan'}, status_code=404)
-    value = label.upper()
-    return JSONResponse({'plan': value}, status_code=200)
+async def unlock_periods(request: Request, req: UserInput):
+    json_value = req.payload
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    if json_value:
+        data = json_value
+    else:
+        data = ''
+    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(data))
+    return HTMLResponse(page)

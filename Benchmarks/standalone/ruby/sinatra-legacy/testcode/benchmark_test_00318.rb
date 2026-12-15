@@ -3,8 +3,14 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "digest"
+require "securerandom"
+require "sequel"
 
-class BenchmarkTest00318 < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class SplitSegments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,17 +18,24 @@ class BenchmarkTest00318 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00318" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
+  post Mustermann.new("/segments/split") do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    parts = []
+    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
+    data = parts.join(',')
+    salt = SecureRandom.hex(16)
+    hasher = Digest::SHA384.new
+    hasher.update(salt)
+    hasher.update(data.to_s)
+    stored = salt + ":" + hasher.hexdigest
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: stored)
     content_type :json
-    JSON.generate({ envelope: envelope.to_pem })
+    JSON.generate({ username: login })
   end
 end

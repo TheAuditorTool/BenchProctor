@@ -5,19 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00181', methods: ['POST'])]
-class BenchmarkTest00181Controller
+class UnlockPayoutsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route(path: '/payouts/unlock', name: 'payouts_unlock', methods: ['POST'])]
+    public function unlockPayouts(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $rng = new \Random\Randomizer(new \Random\Engine\Secure());
-        $token = bin2hex($rng->getBytes(16));
-        $conn->executeStatement('UPDATE users SET reset_token = ? WHERE email = ?', [$token, (string)$data]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->headers->get('Accept', '');
+        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $form->payload;
+        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $processed = $data;
+        putenv('TENANT_DISPLAY_NAME=' . (string) $processed);
+        return new JsonResponse(["committed" => true]);
     }
 }

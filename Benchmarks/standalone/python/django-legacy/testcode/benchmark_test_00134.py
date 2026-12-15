@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import io
-import defusedxml.ElementTree
+from Crypto.Hash import SHA256
+import functools
+import jsonschema
 
 
-def BenchmarkTest00134(request):
-    raw_body = request.body.decode('utf-8')
-    data = raw_body.decode('utf-8', 'ignore') if isinstance(raw_body, bytes) else raw_body
-    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
-        element.clear()
-    return JsonResponse({"saved": True})
+def reopen_departments(request):
+    upload_name = request.FILES['upload'].name
+    _request_doc = {'value': upload_name}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    upload_name = _request_doc['value']
+    assemble = functools.partial(''.join, [str(upload_name)])
+    data = assemble()
+    digest = SHA256.new(str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

@@ -1,37 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
-from flask import Flask, request, jsonify
+from lxml import etree
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-app = Flask(__name__)
+bp = Blueprint("rank_badges", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00212", methods=["POST"])
-def BenchmarkTest00212():
-    header_value = request.headers.get('X-Custom-Header', '')
-    reader = make_reader(header_value)
-    data = reader()
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    processed = _bounded
-    quantity = int(processed)
-    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
-    return jsonify({'total_cents': int(total_cents)}), 200
+@bp.post("/badges/rank")
+def rank_badges():
+    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': upload_text}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    upload_text = _request_doc['value']
+    data = str(upload_text).replace('\x00', '')
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return jsonify({"result": "success"})

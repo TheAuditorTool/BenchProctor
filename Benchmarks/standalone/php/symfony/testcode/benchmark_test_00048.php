@@ -4,17 +4,25 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00048', methods: ['POST'])]
-class BenchmarkTest00048Controller
+#[Route('/menus/notify', methods: ['POST'])]
+class NotifyMenusController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $digest = sha1((string)$data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->cookies->get('session_token', '');
+        $data = urldecode($userInput);
+        $jwt = (string)$data;
+        $issuerKey = (string) file_get_contents('/etc/app/keys/issuer.pub');
+        $verifier = new \Firebase\JWT\Key($issuerKey, 'RS256');
+        try {
+            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $verifier);
+        } catch (\UnexpectedValueException | \DomainException) {
+            throw new HttpException(401, 'invalid token');
+        }
+        if (($claims['iss'] ?? '') !== 'https://issuer.internal' || ($claims['aud'] ?? '') !== 'orders-api') { throw new HttpException(401, 'invalid token'); }
+        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

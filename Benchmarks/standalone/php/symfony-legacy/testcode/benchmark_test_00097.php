@@ -4,17 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00097', methods: ['POST'])]
-class BenchmarkTest00097Controller
+class ReconcileShipmentsController
 {
-    public function __invoke(Request $request)
+    public function reconcileShipments(Request $request)
     {
         $userInput = $request->request->get('field', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        system('gzip -f /var/app/reports/' . (string)$data);
-        return new JsonResponse(["committed" => true]);
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = ($userInput !== null) ? $userInput : '';
+        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
+        $payload = (string) base64_decode(strtr($payloadPart, '-_', '+/'));
+        $signature = (string) base64_decode(strtr($signaturePart, '-_', '+/'));
+        $partnerKey = openssl_pkey_get_public((string) file_get_contents('/etc/app/keys/partner.pub'));
+        openssl_verify($payload, $signature, $partnerKey, OPENSSL_ALGO_SHA256);
+        $order = json_decode($payload, true) ?: [];
+        return new JsonResponse(['order' => $order['id'] ?? null], 200);
     }
 }

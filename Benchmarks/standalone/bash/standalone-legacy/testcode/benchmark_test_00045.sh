@@ -1,13 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00045() {
-  user_input="$HTTP_X_CUSTOM_HEADER"
-  printf -v data "%s" "${user_input}"
-  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+price_ratings() {
+  user_input="${HTTP_X_TAG%%, *}"
+  data=""
+  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
+  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
+  _enum_re='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
   processed="$data"
-  xmlstarlet sel -t -v "//user[name='$processed']/email" /var/data/users.xml
+  echo "$processed,data,row" >> /var/data/output.csv
 }
 
-benchmark_test_00045 "$@"
+price_ratings "$@"

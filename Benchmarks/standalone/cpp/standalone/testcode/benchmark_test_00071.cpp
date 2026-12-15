@@ -2,16 +2,23 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
 
-void benchmark_test_00071(int, char **)
+void resume_leads(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_HOST");
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    for (char &_c : data) if (_c == '\n') _c = ' ';
-    std::string _loc = data;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    const std::string _refresh = "Refresh: 0; url=" + _loc + "\r\n\r\n";
-    std::cout.write(_refresh.data(), static_cast<std::streamsize>(_refresh.size()));
+    bool _same_site = !user_input.empty() && user_input[0] == '/' && user_input.compare(0, 2, "//") != 0;
+    for (char _c : user_input) if (_c == '\\' || static_cast<unsigned char>(_c) <= ' ') _same_site = false;
+    if (!_same_site) return;
+    std::string arg = user_input;
+    std::string _attr;
+    for (char _c : arg) {
+        if (_c == '&') _attr += "&amp;";
+        else if (_c == '"') _attr += "&quot;";
+        else if (_c == '\'') _attr += "&#39;";
+        else if (_c == '<') _attr += "&lt;";
+        else if (_c == '>') _attr += "&gt;";
+        else _attr.push_back(_c);
+    }
+    std::puts((std::string("Content-Type: text/html\r\n\r\n") + std::string("<!DOCTYPE html><meta http-equiv=\"refresh\" content=\"0; url=") + _attr + "\">").c_str());
 }

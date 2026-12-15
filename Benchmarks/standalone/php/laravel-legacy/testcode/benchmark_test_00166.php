@@ -4,12 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00166Controller
+class SplitBidsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        $data = str_replace("\0", '', $userInput);
-        return response('<div>' . $data . '</div>')->header('Content-Type', 'text/html');
+        $userInput = $request->getContent();
+        $parts = [];
+        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
+        $data = implode(',', $parts);
+        $processed = htmlspecialchars($data, ENT_QUOTES, 'UTF-8');
+        $bio = new \Illuminate\Support\HtmlString((string)$processed);
+        $html = \Illuminate\Support\Facades\Blade::render('<section class="bio">{{ $bio }}</section>', ['bio' => $bio]);
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

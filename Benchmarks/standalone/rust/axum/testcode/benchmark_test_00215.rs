@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::http::HeaderMap;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn benchmark_test_00215(headers: HeaderMap) -> impl IntoResponse {
-    let header_value = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = if header_value.len() <= 4096 { header_value.clone() } else { header_value.chars().take(4096).collect() };
-    let parser = pulldown_cmark::Parser::new(&data);
-    let mut md_rendered = String::new();
-    pulldown_cmark::html::push_html(&mut md_rendered, parser);
-    let processed = ammonia::clean(&md_rendered);
-    return ([("content-type", "text/html")], format!("<div>{}</div>", processed)).into_response();
+pub async fn cancel_tenants(headers: HeaderMap) -> impl IntoResponse {
+    let origin_value = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &origin_value });
+    let data = match origin_value.chars().next() { Some(_) => origin_value.clone(), None => "default".to_string() };
+    let at = data.find('@').unwrap();
+    let mail_domain = &data[at + 1..];
+    let _ = mail_domain;
+    Json(serde_json::json!({"count": 0})).into_response()
 }

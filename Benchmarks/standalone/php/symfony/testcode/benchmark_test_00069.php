@@ -6,19 +6,18 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00069', methods: ['POST'])]
-class BenchmarkTest00069Controller
+#[Route(name: 'payouts_', path: '/payouts')]
+class ApprovePayoutsController
 {
-    public function __invoke(Request $request)
+    #[Route('/approve', methods: ['POST'])]
+    public function approvePayouts(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        if ($item === null) { return new JsonResponse(["error" => "not found"], 404); }
-        $price = $item->getAttribute('price');
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        $data = str_replace("\0", '', $userInput);
+        $rows = (int) $data;
+        $slotCount = $rows * 8;
+        if (!is_int($slotCount)) { return new JsonResponse(['error' => 'quantity too large'], 400); }
+        $slots = new \SplFixedArray($slotCount);
+        return new JsonResponse(['slots' => $slots->getSize()], 200);
     }
 }

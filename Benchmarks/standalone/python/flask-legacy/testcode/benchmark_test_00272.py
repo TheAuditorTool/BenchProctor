@@ -1,28 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-from flask import Flask, request, jsonify
+from flask.views import MethodView
+import os
+from flask import request, jsonify
+import hashlib
+from app_runtime import db
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00272", methods=["POST"])
-def BenchmarkTest00272():
-    header_value = request.headers.get('X-Custom-Header', '')
-    data = ' '.join(str(header_value).split())
-    if data not in ('ls', 'cat', 'date', 'whoami'):
-        return jsonify({'error': 'forbidden'}), 403
-    processed = data
-    subprocess.run('echo ' + str(processed), shell=True)
-    return jsonify({"result": "success"})
+class SettleVehicles(MethodView):
+    def post(self):
+        ua_value = request.headers.get('User-Agent', '')
+        data = ','.join(map(str.strip, str(ua_value).split(',')))
+        token = '%06d' % (int.from_bytes(os.urandom(8), 'big') % 1_000_000)
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return jsonify({'reset': 'sent'}), 200

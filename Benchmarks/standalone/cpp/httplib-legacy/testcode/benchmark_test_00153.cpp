@@ -2,39 +2,24 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <unordered_map>
+#include <ctime>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
-extern "C" int RAND_priv_bytes(unsigned char *buf, int num);
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+struct Payload { std::string value; };
 
-void benchmark_test_00153(const httplib::Request &req, httplib::Response &res)
+void resume_suppliers(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data = cpp_own(user_input);
-    unsigned char _rnd[16];
-    if (RAND_priv_bytes(_rnd, sizeof(_rnd)) != 1) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    char _hex[33];
-    for (int _i = 0; _i < 16; ++_i) std::snprintf(_hex + 2 * _i, 3, "%02x", _rnd[_i]);
-    std::cout << "token for " << data << ": " << _hex << std::endl;
+    std::string user_input = req.get_header_value("X-Forwarded-For");
+    Payload _pd{user_input};
+    std::string data = _pd.value;
+    std::tm _when = {};
+    const char *_rest = strptime(data.c_str(), "%Y-%m-%d", &_when);
+    if (_rest != nullptr) std::fputs(_rest, stdout);
+    std::putchar('\n');
     res.set_content("ok", "text/plain");
+}
+
+void register_resume_suppliers(httplib::Server &svr)
+{
+    svr.Post("/suppliers/resume", [](const httplib::Request &req, httplib::Response &res) { resume_suppliers(req, res); });
 }

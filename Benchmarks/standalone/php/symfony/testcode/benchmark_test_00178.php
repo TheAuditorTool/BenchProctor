@@ -4,17 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00178', methods: ['POST'])]
-class BenchmarkTest00178Controller
+class CreateCampaignsController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, EntityManagerInterface $em)
     {
         $userInput = $request->cookies->get('session_token', '');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        $request->getSession()->set('data', (string) $data);
-        return new JsonResponse(["committed" => true]);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = hex2bin($userInput);
+        $query = $em->createQuery('SELECT u FROM App\Entity\User u WHERE u.name = \'' . (string)$data . '\'');
+        $users = $query->setMaxResults(20)->getResult();
+        return new JsonResponse(['matches' => count($users)], 200);
     }
 }

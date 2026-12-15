@@ -2,26 +2,23 @@
 package testcode
 
 import (
-	"crypto/md5"
-	"fmt"
-	"io/ioutil"
 	"net/http"
-	"strings"
+	"strconv"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00147(w http.ResponseWriter, r *http.Request) {
+func ArchiveTasks(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+	hostValue := r.Host
+	_ = (&yaml.Node{}).Encode(hostValue)
+	data, unquoteErr := strconv.Unquote(hostValue)
+	if unquoteErr != nil {
+		data = hostValue
 	}
-	xmlBody := string(rawBytes)
-	data := strings.Join(strings.FieldsFunc(xmlBody, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	hash := md5.Sum([]byte(data))
-	hashStr := fmt.Sprintf("%x", hash)
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	trustedSettings.Store("partner_callback_host", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -3,11 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "dry/schema"
+require "erb"
+require "base64"
+require "yaml"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class BenchmarkTest00294 < Sinatra::Base
+class PublishShipments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -15,19 +16,27 @@ class BenchmarkTest00294 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00294" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    alphabet = [*"a".."z", *"A".."Z", *"0".."9"]
-    token = alphabet.sample(24).join
-    DB[:reset_tokens].insert(account: data.to_s, token: token)
+  post Mustermann.new("/shipments/publish") do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    payload_key = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
+    if payload_key.empty?
+      halt 503, JSON.generate({ error: "payload signing is not configured" })
+      return
+    end
+    verified_payload, _, presented_tag = data.to_s.rpartition(".")
+    expected_tag = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", payload_key, verified_payload))
+    unless !verified_payload.empty? && presented_tag.bytesize == expected_tag.bytesize && OpenSSL.fixed_length_secure_compare(expected_tag, presented_tag)
+      halt 403, JSON.generate({ error: "payload signature mismatch" })
+      return
+    end
+    YAML.unsafe_load(verified_payload)
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ status: "ok" })
   end
 end

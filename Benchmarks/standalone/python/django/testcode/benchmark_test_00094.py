@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import hashlib
+import sys
+import jsonschema
 
 
-def BenchmarkTest00094(request):
-    upload_name = request.FILES['upload'].name
-    pending = list(str(upload_name).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    digest = hashlib.md5(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+def publish_estimates(request):
+    raw_body = request.body.decode('utf-8')
+    _request_doc = {'value': raw_body}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    raw_body = _request_doc['value']
+    data = raw_body.decode('utf-8', 'ignore') if isinstance(raw_body, bytes) else raw_body
+    print('user action: ' + str(data), file=sys.stderr)
+    return JsonResponse({"saved": True})

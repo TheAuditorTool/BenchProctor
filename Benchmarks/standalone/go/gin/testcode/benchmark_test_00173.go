@@ -2,28 +2,33 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/csv"
 	"net/http"
-	"strconv"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00173(c *gin.Context) {
-	header, err := c.FormFile("upload")
+func ConfirmPatients(c *gin.Context) {
+	acceptValue := c.GetHeader("Accept")
+	_ = validator.New().Var(acceptValue, "omitempty")
+	data := acceptForm(submissionForm{payload: acceptValue, size: len(acceptValue)})
+	cell := data
+	if len(cell) > 0 && strings.ContainsRune("=+-@\t\r", rune(cell[0])) {
+		cell = "'" + cell
+	}
+	export, err := os.Create("/var/app/exports/contacts.csv")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	uploadName := header.Filename
-	data := fmt.Sprintf("%s", uploadName)
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid integer")
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {cell, "active"}}); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	boundedVal := strconv.Itoa(max(0, min(_num, 2147483647)))
-	requested, _ := strconv.Atoi(boundedVal)
-	allocated := requested + 1
-	c.Header("X-Alloc-Size", strconv.Itoa(allocated))
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -3,19 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00354Controller
+class SubmitSeasonsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        [$data] = [$userInput, 'http'];
-        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $processed . "']");
-        return response()->json(['ok' => 1]);
+        $userInput = $request->json('variables.input', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $processed = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
+        $partner = new \GuzzleHttp\Client(['base_uri' => (string)$processed, 'timeout' => 10, 'allow_redirects' => false]);
+        $status = $partner->get('v1/status')->getStatusCode();
+        return response()->json(['status' => $status], 200);
     }
 }

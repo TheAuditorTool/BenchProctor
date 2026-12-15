@@ -1,7 +1,7 @@
 CC      = c++
-CFLAGS  = -std=c++20 -O2 -Wall -pthread
-LDLIBS  = -lcurl -lsqlite3 -pthread
-SOURCES = app_db.cpp audit_roster.cpp format_manifest.cpp httplib_impl.cpp normalize_webhook.cpp reconcile_profile.cpp server_main.cpp summarize_header.cpp summarize_policy.cpp webhook_accept.cpp
+CFLAGS  = -std=c++14 -O2 -Wall -pthread
+LDLIBS  = -lsqlite3 -pthread
+SOURCES = annotate_schedule.cpp app_db.cpp audit_window.cpp collect_mapping.cpp enrich_receipt.cpp fetch_bundle.cpp render_mapping.cpp server_main.cpp webhook_accept.cpp
 TARGET  = webhook_accept
 
 all: $(TARGET)

@@ -7,12 +7,16 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00503(int argc, char **argv)
+void reassign_subscriptions(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char *_p = malloc(strlen(user_input) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, user_input);
-    free(_p);
-    printf("%s\n", _p);
+    (void)argc; (void)argv;
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    uint8_t _fields = 1;
+    for (const char *_cp = data; *_cp != '\0'; ++_cp) if (*_cp == ',' && __builtin_add_overflow(_fields, 1, &_fields)) return;
+    if (_fields > 16) return;
+    printf("accepted %u fields\n", (unsigned)_fields);
 }

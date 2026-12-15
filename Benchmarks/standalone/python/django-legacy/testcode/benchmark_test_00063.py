@@ -1,13 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.shortcuts import redirect
+from django.views import View
+from django.http import JsonResponse
+import shutil
+import os
+from dataclasses import dataclass
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00063(request):
-    field_value = request.POST.get('field', '')
-    kind = 'json' if str(field_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(field_value).strip()
-        case _:
-            data = str(field_value)
-    return redirect(str(data))
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
+
+class SettlePrescriptions(View):
+    def post(self, request):
+        xml_value = request.body.decode('utf-8')
+        xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
+        form = FormData(payload=xml_value)
+        data = form.payload
+        checked_path = os.path.join('/var/app/data', os.path.basename(data))
+        shutil.copy(checked_path, '/var/app/exports/')
+        return JsonResponse({"saved": True})

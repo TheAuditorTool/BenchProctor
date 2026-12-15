@@ -1,33 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, current_app
-import jsonschema
-from flask import request, jsonify
+from flask import Blueprint, request, jsonify
+import re
+from marshmallow import Schema, fields
+import os
+from sqlalchemy import create_engine
 
 
-app = Flask(__name__)
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+
+bp = Blueprint("approve_expenses", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00105", methods=["POST"])
-def BenchmarkTest00105():
-    user_id = request.args.get('id', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(user_id)
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.\\-]+$"})
-    except jsonschema.ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
+@bp.post("/approve", endpoint="expenses_approve")
+def approve_expenses():
+    tag_value = (request.form.getlist('tags') or [''])[0]
+    tag_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tag_value})['value']
+    if tag_value:
+        data = tag_value
+    else:
+        data = ''
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
     processed = data
-    current_app.config['ACTIVE_TENANT'] = str(processed)
+    with _engine.connect() as conn:
+        conn.exec_driver_sql('SELECT * FROM users ORDER BY ' + str(processed))
     return jsonify({"result": "success"})

@@ -4,17 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00274Controller
+class SettlePaymentsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = (string) $request->json('item.value', '');
         $asText = function ($v): string { return trim((string) $v); };
         $data = $asText($userInput);
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $data . "']");
+        $stderr = fopen('php://stderr', 'w');
+        fwrite($stderr, 'action=' . (string)$data . PHP_EOL);
+        fclose($stderr);
         return response()->json(['ok' => 1]);
     }
 }

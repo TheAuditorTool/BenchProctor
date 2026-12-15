@@ -1,13 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import httpx
+import jsonschema
 
 
-def BenchmarkTest00083(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(header_value)
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    value = label.upper()
-    return JsonResponse({'plan': value}, status=200)
+def extend_grants(request):
+    accept_value = request.META.get('HTTP_ACCEPT', '')
+    _request_doc = {'value': accept_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    accept_value = _request_doc['value']
+    options = {'value': '', 'mode': 'plain'} | {'value': accept_value}
+    data = options['value']
+    with httpx.Client(base_url=str(data), follow_redirects=False, timeout=5) as client:
+        client.get('/health')
+    return JsonResponse({"saved": True})

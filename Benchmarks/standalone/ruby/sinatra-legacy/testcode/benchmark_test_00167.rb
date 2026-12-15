@@ -3,8 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "erb"
+require "base64"
+require "active_support"
+require "active_support/message_encryptor"
 
-class BenchmarkTest00167 < Sinatra::Base
+class SummarizeWarehouses < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,24 +17,18 @@ class BenchmarkTest00167 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00167" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    def _normalize_local(v)
-      v.to_s.strip
-    end
-    data = _normalize_local(user_input)
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    IO.popen(["sh", "-c", "echo " + processed], &:read)
+  post "/" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("des-ede3-cbc")]
+    encryptor = ActiveSupport::MessageEncryptor.new(key, cipher: "des-ede3-cbc")
+    sealed = encryptor.encrypt_and_sign(data.to_s)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ sealed: sealed })
   end
 end

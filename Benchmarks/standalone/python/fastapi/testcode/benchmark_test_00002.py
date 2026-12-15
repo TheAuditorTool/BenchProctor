@@ -1,32 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00002")
-async def BenchmarkTest00002(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    data = '{}'.format(xml_value)
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    processed = _bounded
-    requested = int(processed)
-    allocated = min(requested + 1, 2147483647)
-    return JSONResponse({'allocated': allocated}, status_code=200)
+@router.api_route("/returns/rate", methods=["POST"])
+async def rate_returns(request: Request):
+    host_value = request.headers.get('host', '')
+    fields = {'value': host_value}
+    data = fields.get('value', '')
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
+    return {"updated": True}

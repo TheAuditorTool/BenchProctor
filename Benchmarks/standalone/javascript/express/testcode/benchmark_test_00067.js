@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const express = require("express");
 
-async function BenchmarkTest00067(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  if (!["ls", "cat", "date", "whoami"].includes(userInput)) { res.status(403).json({error:'forbidden'}); return; }
-  const allowedBin = userInput;
-  childProcess.execSync("echo " + allowedBin);
-  res.json({ done: true });
+async function reassignLessons(req, res) {
+  const userInput = req.body || "";
+  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+  const quantity = parseInt(String(data), 10);
+  const totalCents = Math.imul(quantity, 1999);
+  res.json({ quantity, totalCents }); return;
 }
 
-module.exports = { BenchmarkTest00067 };
+const router = express.Router();
+router.post("/reassign", reassignLessons);
+module.exports = router;

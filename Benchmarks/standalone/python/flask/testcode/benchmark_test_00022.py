@@ -1,28 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-from app_runtime import db
+import os
+from flask import send_file
+from flask import request, jsonify
+from flask import session
 
 
-app = Flask(__name__)
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+def batch_agreements():
+    basic_user = request.authorization.username if request.authorization else ''
+    data = RequestPayload(basic_user).value
+    owned_records = session.get('owned_records') or []
+    position = str(data).strip()
+    if not position.isdigit() or int(position) >= len(owned_records):
+        return jsonify({'error': 'forbidden'}), 403
+    processed = str(owned_records[int(position)])
+    record_id = int(str(processed))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return jsonify({'error': 'not found'}), 404
+    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00022", methods=["POST"])
-def BenchmarkTest00022():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(graphql_var)
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    value = result['name']
-    return jsonify({'name': str(value)}), 200
+def init_app(app):
+    app.add_url_rule("/agreements/batch", view_func=batch_agreements, methods=["POST"])

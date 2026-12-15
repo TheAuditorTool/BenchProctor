@@ -1,26 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, redirect
+from flask import Response
+from urllib.parse import unquote
 from flask import request
-from flask import jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00143", methods=["POST"])
-def BenchmarkTest00143():
-    multipart_value = request.form.get('multipart_field', '')
-    parts = str(multipart_value).split(',')
-    data = ' '.join(parts)
-    return redirect(str(data))
+def duplicate_kits():
+    field_value = request.form.get('field', '')
+    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+    data = unquote(field_value)
+    return Response(status=302, headers={'Location': str(data)})

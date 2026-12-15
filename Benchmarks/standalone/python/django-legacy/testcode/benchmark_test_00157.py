@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import subprocess
-import re
+import urllib.parse
+from http.cookies import Morsel
+from pydantic import create_model
 
 
-def BenchmarkTest00157(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(ua_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    subprocess.run('echo ' + str(processed), shell=True)
-    return JsonResponse({"saved": True})
+def split_fulfillments(request):
+    raw_body = request.body.decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    parts = str(raw_body).split(',')
+    data = ' '.join(parts)
+    morsel = Morsel()
+    morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
+    morsel['httponly'] = True
+    morsel['samesite'] = 'Strict'
+    morsel['path'] = '/'
+    resp = JsonResponse({'status': 'ok'})
+    resp['Set-Cookie'] = morsel.OutputString()
+    return resp

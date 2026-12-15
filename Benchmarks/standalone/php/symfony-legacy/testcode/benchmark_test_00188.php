@@ -5,21 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00188', methods: ['POST'])]
-class BenchmarkTest00188Controller
+#[Route(name: 'menus_', path: '/menus')]
+class ResumeMenusController
 {
-    public function __invoke(Request $request)
+    #[Route('/resume', methods: ['POST'])]
+    public function resumeMenus(Request $request, Connection $conn)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = "{$userInput}";
+        $removed = $conn->delete('documents', ['id' => (int)$data]);
+        return new JsonResponse(['removed' => $removed], 200);
     }
 }

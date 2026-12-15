@@ -1,10 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
-const BenchmarkTest00213 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  const data = `${userInput}`;
-  ctx.res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+const archiveLots = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  const processed = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+  const axios = require("axios");
+  const outbound = { method: "get", url: String(processed), timeout: 5000, maxRedirects: 0 };
+  await axios.request(outbound);
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00213 };
+module.exports = { archiveLots };

@@ -1,31 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 import requests
-from urllib.parse import urlparse
-from flask import Flask, request, jsonify
-import re
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
+bp = Blueprint("detail_terms", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00084", methods=["POST"])
-def BenchmarkTest00084():
-    user_id = request.args.get('id', '')
-    data = '%s' % (user_id,)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return jsonify({'error': 'forbidden host'}), 403
-    target_url = data
-    requests.get(str(target_url), allow_redirects=False)
+@bp.post("/detail", endpoint="terms_detail")
+def detail_terms():
+    tag_value = (request.form.getlist('tags') or [''])[0]
+    _request_doc = {'value': tag_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    tag_value = _request_doc['value']
+    strip_value = lambda v: v.strip()
+    data = strip_value(tag_value)
+    requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
     return jsonify({"result": "success"})

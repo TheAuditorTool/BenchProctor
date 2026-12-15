@@ -2,31 +2,31 @@
 package testcode
 
 import (
-	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"os/exec"
-	"regexp"
-	"strings"
-	"time"
+	"os"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00213(w http.ResponseWriter, r *http.Request) {
+type ListTermsHandler struct{}
+
+func (ListTermsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(authHeader)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	processed := data
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+processed+"'))")
-	output, _ := cmd.CombinedOutput()
-	w.Write(output)
+	hostValue := r.Host
+	_ = (&yaml.Node{}).Encode(hostValue)
+	data := acceptForm(submissionForm{payload: hostValue, size: len(hostValue)})
+	contentMac := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
+	contentMac.Write([]byte(data))
+	hashStr := hex.EncodeToString(contentMac.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerListTerms(serveMux *http.ServeMux) {
+	serveMux.Handle("/terms/list", ListTermsHandler{})
 }

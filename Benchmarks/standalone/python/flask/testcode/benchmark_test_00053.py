@@ -1,31 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from Crypto.Hash import SHA256
-from flask import Flask, request, jsonify
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-app = Flask(__name__)
+bp = Blueprint("price_payouts", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00053", methods=["POST"])
-def BenchmarkTest00053():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    reader = make_reader(graphql_var)
-    data = reader()
-    digest = SHA256.new(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+@bp.post("/price", endpoint="payouts_price")
+def price_payouts():
+    multipart_value = request.form.get('multipart_field', '')
+    _request_doc = {'value': multipart_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    multipart_value = _request_doc['value']
+    data = [item for item in [multipart_value, None] if item is not None][0]
+    try:
+        _coerced = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    processed = _coerced
+    eval(str(processed))
+    return jsonify({"result": "success"})

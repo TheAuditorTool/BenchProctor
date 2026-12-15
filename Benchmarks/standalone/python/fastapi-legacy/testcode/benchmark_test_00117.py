@@ -1,35 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from starlette.middleware.sessions import SessionMiddleware
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+from lxml import etree
+from pydantic import create_model
 
 
-app = FastAPI()
-app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00117")
-async def BenchmarkTest00117(request: Request):
+@router.post("/unlock")
+async def unlock_departments(request: Request):
     referer_value = request.headers.get('referer', '')
-    parts = str(referer_value).split(',')
-    data = ' '.join(parts)
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
+    data = '%s' % (referer_value,)
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
     processed = _coerced
-    request.session['data'] = str(processed)
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
+    find_user(tree)
     return {"updated": True}

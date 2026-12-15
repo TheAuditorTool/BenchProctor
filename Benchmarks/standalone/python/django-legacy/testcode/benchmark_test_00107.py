@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
+import ssl
+import urllib.parse
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00107(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    parts = []
-    for token in str(header_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    request.session['data'] = str(processed)
+def tally_lots(request):
+    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
+    kind = 'json' if str(upload_text).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(upload_text).strip()
+        case _:
+            data = str(upload_text)
+    ctx = ssl.create_default_context(cafile='/etc/app/tls/ca.pem')
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
     return JsonResponse({"saved": True})

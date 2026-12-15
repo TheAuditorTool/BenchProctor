@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const nodeUtil = require("util");
 
-async function BenchmarkTest00332(req, res) {
-  const userInput = req.query.id || "";
-  const data = nodeUtil.format("%s", userInput);
-  const token = crypto.randomInt(2 ** 47).toString(36) + crypto.randomInt(2 ** 47).toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function duplicateFleets(req, res) {
+  const userInput = req.body.field || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  req.session.data = String(data);
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00332 };
+module.exports = { duplicateFleets };

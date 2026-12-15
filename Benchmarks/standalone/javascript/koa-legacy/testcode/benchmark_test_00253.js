@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const fs = require("fs");
+const Router = require("@koa/router");
 
-const BenchmarkTest00253 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.multipart_field) || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  vm.runInNewContext(String(processed), { Math });
+const submitSegments = async (ctx) => {
+  const userInput = ctx.request.headers.accept || "";
+  const [data] = String(userInput).split(',');
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = data;
+  fs.writeFileSync("/var/uploads/" + processed, "data");
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00253 };
+const router = new Router();
+router.post("/submit", submitSegments);
+module.exports = router;

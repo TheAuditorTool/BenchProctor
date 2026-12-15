@@ -1,41 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+from fastapi import APIRouter, Request
+import xml.etree.ElementTree as ET
 from fastapi.responses import JSONResponse
+import re
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
+router = APIRouter()
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
-
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00270")
-async def BenchmarkTest00270(request: Request):
-    user_id = request.query_params.get('id', '')
-    with Session(_engine) as _session:
-        _session.query(User).filter(User.id == user_id).first()
-    return {"updated": True}
+@router.api_route("/events/price", methods=["POST"])
+async def price_events(request: Request):
+    cookie_value = request.cookies.get('session_token', '')
+    data = str(cookie_value).replace('\x00', '')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    tree = ET.fromstring('<users><user name="admin" role="staff"/></users>')
+    node = tree.find(".//user[@name='" + str(processed) + "']")
+    return JSONResponse({'found': node is not None}, status_code=200)

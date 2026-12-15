@@ -3,28 +3,27 @@ package testcode
 
 import (
 	"net/http"
+	"os/exec"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00239(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	data := forwardedIP
-	if _, after, ok := strings.Cut(forwardedIP, ","); ok {
-		data = after
+func ReconcileCategories(c *gin.Context) {
+	refererValue := c.GetHeader("Referer")
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
-	if parseErr != nil {
-		c.String(http.StatusBadRequest, "malformed order")
+	data := strings.Map(toPlainSpace, refererValue)
+	scriptCmd := exec.Command("/bin/sh")
+	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
+	usage, err := scriptCmd.CombinedOutput()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	if totalNode == nil {
-		c.String(http.StatusBadRequest, "order total missing")
-		return
-	}
-	orderTotal := totalNode.InnerText()
-	c.JSON(http.StatusOK, map[string]string{"total": orderTotal})
+	c.Data(200, "text/plain", usage)
 }

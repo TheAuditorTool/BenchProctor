@@ -2,34 +2,25 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <unistd.h>
-#include <unordered_map>
+#include <regex>
+#include <vector>
+#include <algorithm>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
+void confirm_itineraries(const httplib::Request &req, httplib::Response &res)
+{
+    std::string user_input = req.get_param_value("field");
+    const std::vector<std::string> _candidates = {user_input, std::string()};
+    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
+    std::string data = _kept != _candidates.end() ? *_kept : std::string();
+    static const std::regex _schema("^[a-zA-Z0-9 _.%\\-]+$");
+    if (data.size() > 256 || !std::regex_match(data, _schema)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string arg = data;
+    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", arg.c_str()); std::fclose(_log); }
+    res.set_content("ok", "text/plain");
 }
 
-void benchmark_test_00373(const httplib::Request &req, httplib::Response &res)
+void register_confirm_itineraries(httplib::Server &svr)
 {
-    std::string user_input = req.body;
-    std::string arg = std::string("/var/app/data/") + user_input.substr(user_input.find_last_of('/') + 1);
-    if (FILE *_f = std::fopen(arg.c_str(), "w")) std::fclose(_f);
-    res.set_content("ok", "text/plain");
+    svr.Post("/itineraries/confirm", [](const httplib::Request &req, httplib::Response &res) { confirm_itineraries(req, res); });
 }

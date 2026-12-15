@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const tls = require("tls");
 const nodeUtil = require("util");
-const nunjucks = require("nunjucks");
+const zod = require("zod");
 
-const BenchmarkTest00238 = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const data = nodeUtil.format("%s", userInput);
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
-  ctx.body = page;
+const rateCustomers = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00238 };
+module.exports = { rateCustomers };

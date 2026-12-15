@@ -1,36 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import re
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import random
+from fastapi.responses import JSONResponse
+import json
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def archive_deposits(request: Request):
+    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
+    data = '{}'.format(nested_value)
+    token = '%032x' % random.SystemRandom().getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00358")
-async def BenchmarkTest00358(request: Request):
-    user_id = request.query_params.get('id', '')
-    reader = make_reader(user_id)
-    data = reader()
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    if match is None:
-        return JSONResponse({'error': 'not an email address'}, status_code=400)
-    domain = match.group(1)
-    return JSONResponse({'domain': domain}, status_code=200)
+router.add_api_route("/deposits/archive", archive_deposits, methods=["POST"])

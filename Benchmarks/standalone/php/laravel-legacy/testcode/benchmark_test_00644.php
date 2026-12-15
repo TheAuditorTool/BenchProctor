@@ -1,0 +1,23 @@
+<?php
+// SPDX-License-Identifier: Apache-2.0
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class RescheduleAssetsController
+{
+    public function __invoke()
+    {
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:RescheduleAssets'])?->value ?? '';
+        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
+        $headers = get_headers((string)$data, true, stream_context_create(['http' => ['method' => 'HEAD', 'follow_location' => 0, 'timeout' => 5]]));
+        return response()->json(['reachable' => $headers !== false], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:RescheduleAssets', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
+    }
+}

@@ -2,18 +2,24 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "nokogiri"
 
-class BenchmarkTest00041Controller < ApplicationController
+class RateMilestonesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00041
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    redirect_to data, allow_other_host: true
+  def rate_milestones
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    data = format("%<value>s", value: user_input)
+    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    parsed_bool = _coerced
+    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + parsed_bool + "']")
+    render json: { status: "ok" }
   end
 end

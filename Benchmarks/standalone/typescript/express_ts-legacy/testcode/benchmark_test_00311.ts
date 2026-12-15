@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { serialize } from "cookie";
+import { DataSource } from "typeorm";
 
-export const BenchmarkTest00311 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  res.append(
-    "Set-Cookie",
-    serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-  );
+export const suspendLocations = async (req: Request, res: Response): Promise<void> => {
+  const userInput = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
+  const transform = (v: string): string => v.trim();
+  const data: string = transform(userInput);
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const processed = data;
+  const _dataSource = new DataSource({ type: "better-sqlite3", database: ":memory:" });
+  await _dataSource.initialize();
+  await _dataSource.query("SELECT * FROM users ORDER BY " + processed);
   res.json({ accepted: true });
 }

@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
 
-class BenchmarkTest00215 < Sinatra::Base
+class LockParcels < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,16 +12,16 @@ class BenchmarkTest00215 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00215" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    data = "#{user_input}"
-    digest = Digest::MD5.hexdigest(data.to_s)
+  post Mustermann.new("/parcels/lock") do
+    user_input = params[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.gsub("\u0000", "")
+    $stderr.puts("action=" + data.to_s)
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ logged: true })
   end
 end

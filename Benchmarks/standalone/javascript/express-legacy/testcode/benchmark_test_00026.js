@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const libxmljs = require("libxmljs");
+const childProcess = require("child_process");
 
-async function BenchmarkTest00026(req, res) {
-  const userInput = req.body || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  libxmljs.parseXml(data, { noent: false, dtdload: false, nonet: true });
+async function publishReservations(req, res) {
+  const userInput = req.cookies.session_token || "";
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00026 };
+module.exports = { publishReservations };

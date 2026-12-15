@@ -1,29 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-import re
-from flask import Flask, request, jsonify
+from flask import Blueprint, Response
+from flask import request
+from flask import session
+import bleach
+import markdown
+from pydantic import create_model
 
 
-app = Flask(__name__)
+bp = Blueprint("list_credits", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00192", methods=["POST"])
-def BenchmarkTest00192():
+@bp.post("/credits/list")
+def list_credits():
     user_id = request.args.get('id', '')
-    data = ' '.join(str(user_id).split())
-    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    os.system('echo ' + str(processed))
-    return jsonify({"result": "success"})
+    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
+    data = '%s' % str(user_id)
+    about_text = request.args.get('about_text', '')
+    if about_text:
+        session['about_html'] = bleach.clean(markdown.markdown(about_text))
+    return Response('<div>' + str(data) + '</div>', mimetype='text/html')

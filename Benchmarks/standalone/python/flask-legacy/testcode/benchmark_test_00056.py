@@ -1,24 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request
-from flask import jsonify
+import os
+from flask import request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00056", methods=["POST"])
-def BenchmarkTest00056():
-    header_value = request.headers.get('X-Custom-Header', '')
-    data = '{}'.format(header_value)
-    return '', 302, {'Location': str(data)}
+def reassign_plans():
+    origin_value = request.headers.get('Origin', '')
+    _request_doc = {'value': origin_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    origin_value = _request_doc['value']
+    data = RequestPayload(origin_value).value
+    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(data))
+    return jsonify({"result": "success"})

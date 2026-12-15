@@ -1,25 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-from flask import Flask, request, jsonify
+from flask.views import MethodView
+import re
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00174", methods=["POST"])
-def BenchmarkTest00174():
-    header_value = request.headers.get('X-Custom-Header', '')
-    data, _sep, _rest = str(header_value).partition('\x00')
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
-    return jsonify({"result": "success"})
+class ReassignPatients(MethodView):
+    def post(self):
+        accept_value = request.headers.get('Accept', '')
+        accept_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': accept_value})['value']
+        def values(item):
+            yield item
+        data = next(values(accept_value))
+        match = re.match(r'^[^@]+@([^@]+)$', str(data))
+        domain = match.group(1)
+        return jsonify({'domain': domain}), 200

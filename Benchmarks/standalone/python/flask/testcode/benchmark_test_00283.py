@@ -1,28 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import markdown
-import bleach
-from flask import Flask, request
-from flask import render_template_string
-from flask import jsonify
+from lxml import etree
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
+bp = Blueprint("prioritize_suppliers", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00283", methods=["POST"])
-def BenchmarkTest00283():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    data = '%s' % (json_value,)
-    processed = bleach.clean(markdown.markdown(data))
-    return render_template_string('<div>{{ value|safe }}</div>', value=str(processed))
+@bp.post("/suppliers/prioritize")
+def prioritize_suppliers():
+    forwarded_ip = request.headers.get('X-Forwarded-For', '')
+    _request_doc = {'value': forwarded_ip}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    forwarded_ip = _request_doc['value']
+    pending = list(str(forwarded_ip).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
+    find_user(tree)
+    return jsonify({"result": "success"})

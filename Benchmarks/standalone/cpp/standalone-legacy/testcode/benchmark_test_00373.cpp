@@ -2,15 +2,16 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <cstring>
+#include <sstream>
 
-void benchmark_test_00373(int, char **)
+void submit_trips(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
+    const char *user_input_env = std::getenv("APP_INPUT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = !user_input.empty() ? user_input : std::string();
-    const int _rec_size = 64;
-    int _count = std::atoi(data.c_str());
-    int _bytes = _count * _rec_size;
-    char *_recs = new (std::nothrow) char[(size_t)_bytes];
-    delete[] _recs;
+    std::ostringstream _builder;
+    _builder << user_input;
+    std::string data = _builder.str();
+    const char *_found = std::strchr(data.c_str(), '=');
+    std::cout << *_found << std::endl;
 }

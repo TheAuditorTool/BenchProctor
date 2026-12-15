@@ -1,43 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from sqlalchemy import text
+from fastapi import APIRouter, Request
 import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from fastapi.responses import JSONResponse
+from pydantic import Field, ValidationError, create_model
+from app_runtime import db
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
+router = APIRouter()
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
-
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def list_pledges(request: Request):
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:list_pledges',)) or {'value': ''})['value']
+    data = '{}'.format(stored_value)
+    page = request.query_params.get('page', '1')
+    try:
+        create_model('_InputModel', value=(str, Field(pattern="^[0-9]{1,4}$")))(value=str(page))
+    except ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    os.popen('ls -l -- ' + str(data)).read()
+    return {"updated": True, "page": page}
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
+async def store_list_pledges(request: Request):
+    draft = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:list_pledges', draft))
+    return JSONResponse({'saved': True}, status_code=200)
 
 
-@app.post("/BenchmarkTest00070")
-async def BenchmarkTest00070(request: Request):
-    user_id = request.query_params.get('id', '')
-    data = '%s' % str(user_id)
-    with Session(_engine) as _session:
-        _session.query(User).from_statement(text('SELECT * FROM "' + str(data).replace('"', '""') + '"')).all()
-    return {"updated": True}
+router.add_api_route("/pledges/list", list_pledges, methods=["POST"])
+router.add_api_route("/pledges/list/draft", store_list_pledges, methods=["POST"])

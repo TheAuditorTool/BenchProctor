@@ -2,35 +2,21 @@
 package testcode
 
 import (
-	"net"
+	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 )
 
-func BenchmarkTest00182(w http.ResponseWriter, r *http.Request) {
-	hostValue := r.Host
-	relayPrefix := ""
-	if len(hostValue) > 0 {
-		relayPrefix = strings.ToLower(hostValue[:1])
+func TrackAssets(w http.ResponseWriter, r *http.Request) {
+	tagValues := r.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
 	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = hostValue
-	case "f":
-		data = hostValue
-	default:
-		data = hostValue
+	data := tagHeader
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	dialURL, dialErr := url.Parse(data)
-	if dialErr != nil {
-		http.Error(w, "invalid url", http.StatusBadRequest)
-		return
-	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
-	}
+	w.Header().Set("Refresh", fmt.Sprintf("0; url=%s", data))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
+from django.views import View
+from django.utils.safestring import mark_safe
+from django.http import HttpResponse
+import json
 
 
-def BenchmarkTest00122(request, path_param):
-    path_value = path_param
-    def normalize(value):
-        return value.strip()
-    data = normalize(path_value)
-    code = compile(str(data), '<rule>', 'exec')
-    exec(code)
-    return JsonResponse({"saved": True})
+class FinalizeRefunds(View):
+    def post(self, request):
+        json_value = json.loads(request.body or b'{}').get('payload', '')
+        strip_value = lambda v: v.strip()
+        data = strip_value(json_value)
+        return HttpResponse(mark_safe('<div>' + str(data) + '</div>'))

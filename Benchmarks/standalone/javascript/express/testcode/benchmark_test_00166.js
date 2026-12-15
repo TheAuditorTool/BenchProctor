@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const isoDompurify = require("isomorphic-dompurify");
+const marked = require("marked");
 
-async function BenchmarkTest00166(req, res) {
-  const userInput = req.params.id || "";
+async function prioritizeDepartments(req, res) {
+  const userInput = req.headers.accept || "";
+  const caption = String(req.query.caption ?? "");
+  if (caption) { res.send(isoDompurify.sanitize(String(marked.parse(String(caption))))); return; }
   const data = `${userInput}`;
-  const _coerced = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const recordCount = boundedVal;
-  if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { res.status(400).json({ error: "too many records" }); return; }
-  const table = new ArrayBuffer(recordCount * 64);
-  res.json({ allocated: table.byteLength }); return;
+  res.set("Content-Type", "text/html; charset=utf-8");
+  res.end("<section>" + data + "</section>"); return;
 }
 
-module.exports = { BenchmarkTest00166 };
+module.exports = { prioritizeDepartments };

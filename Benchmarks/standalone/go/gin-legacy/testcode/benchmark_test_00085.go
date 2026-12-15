@@ -2,19 +2,25 @@
 package testcode
 
 import (
-	"encoding/hex"
 	"net/http"
+	"regexp"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/sha3"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00085(c *gin.Context) {
-	pathValue := c.Param("id")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(pathValue)
-	strongDigest := sha3.New256()
-	strongDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(strongDigest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+func ReviewTransfers(c *gin.Context) {
+	basicUser, _, _ := c.Request.BasicAuth()
+	_ = (&yaml.Node{}).Encode(basicUser)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(basicUser)[1]
+	const exportRecordSize = 512
+	recordCount, err := strconv.ParseInt(data, 10, 32)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid record count")
+		return
+	}
+	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
+	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	c.JSON(200, gin.H{"code": "OK"})
 }

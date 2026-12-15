@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00135")]
-pub async fn benchmark_test_00135(req: HttpRequest) -> HttpResponse {
-    let host_value = req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let captured = host_value.clone();
-    let reader = move || captured.trim().to_string();
-    let data = reader();
-    if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
-        _client.get(&data).send().await.ok();
-    }
+pub async fn archive_parcels(req: HttpRequest) -> HttpResponse {
+    let cookie_value = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &cookie_value });
+    tokio::task_local! { static REQUEST_VALUE: String; }
+    let data = REQUEST_VALUE.scope(cookie_value.clone(), async { REQUEST_VALUE.with(|value| value.clone()) }).await;
+    let base_dir = "/var/app/data";
+    let full_path = tokio::fs::canonicalize(format!("{}/{}", base_dir, data)).await.unwrap_or_default();
+    if !full_path.starts_with(base_dir) { return HttpResponse::Forbidden().finish(); }
+    let checked_path = full_path.to_string_lossy().to_string();
+    let _ = tokio::fs::read_to_string(&checked_path).await;
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

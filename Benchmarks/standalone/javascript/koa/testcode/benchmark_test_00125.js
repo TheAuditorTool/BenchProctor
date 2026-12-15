@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
+const zod = require("zod");
 
-const BenchmarkTest00125 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  const data = userInput != null ? userInput : '';
-  ctx.cookies.set("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
+const prioritizeGuests = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  childProcess.execSync("echo " + data);
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00125 };
+module.exports = { prioritizeGuests };

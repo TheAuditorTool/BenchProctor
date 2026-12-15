@@ -1,33 +1,42 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import io
-import defusedxml.ElementTree
-from pydantic import BaseModel
+from fastapi import APIRouter, Request
+import re
 from fastapi.responses import JSONResponse
+import base64
+from sqlalchemy import text
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-
-app = FastAPI()
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
+
+router = APIRouter()
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00010")
-async def BenchmarkTest00010(request: Request, req: UserInput):
-    json_value = req.payload
-    data = '{}'.format(json_value)
-    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
-        element.clear()
+async def approve_quotes(request: Request):
+    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    if basic_user:
+        data = basic_user
+    else:
+        data = ''
+    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    with Session(_engine) as _session:
+        _session.scalars(select(User).where(text("name = '" + str(processed) + "'"))).all()
     return {"updated": True}
+
+
+router.add_api_route("/quotes/approve", approve_quotes, methods=["POST"])

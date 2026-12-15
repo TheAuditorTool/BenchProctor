@@ -3,18 +3,18 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00039Controller < ApplicationController
+class RankPaymentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00039
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    ActiveRecord::Base.connection.exec_query("SELECT * FROM users WHERE id = '" + data + "'", "SQL", [], prepare: true)
+  def rank_payments
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    data = user_input.gsub("\u0000", "")
+    JSON.parse(data, create_additions: true)
     render json: { status: "ok" }
   end
 end

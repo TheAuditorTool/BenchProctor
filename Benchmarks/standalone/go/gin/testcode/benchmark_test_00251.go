@@ -2,17 +2,25 @@
 package testcode
 
 import (
-	"fmt"
-	"html"
+	"io"
+	"net/http"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00251(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(uaValue)
-	processed := html.EscapeString(data)
-	c.Header("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", processed)
+type UpdateTransfersHandler struct{}
+
+func (UpdateTransfersHandler) handle(c *gin.Context) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	rawBody := string(rawBytes)
+	_, _ = bson.Marshal(bson.M{"value": rawBody})
+	data := acceptForm(submissionForm{payload: rawBody, size: len(rawBody)})
+	c.Writer.Header().Add("Set-Cookie", "__Host-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+	c.JSON(200, gin.H{"code": "OK"})
 }

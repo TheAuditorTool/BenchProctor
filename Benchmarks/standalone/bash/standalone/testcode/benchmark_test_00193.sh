@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00193() {
-  user_input="$(cat /dev/stdin)"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  rm -f "/var/app/data/$data"
+rank_ratings() {
+  user_input="$HTTP_HOST"
+  data="${user_input:0:1048576}"
+  echo -n "$data" | sha256sum
 }
 
-benchmark_test_00193 "$@"
+rank_ratings "$@"

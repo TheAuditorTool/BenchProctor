@@ -1,10 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00077() {
-  user_input="$APP_INPUT"
-  data="${user_input//$'\x00'/}"
-  eval echo "~$data"
+track_events() {
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  data="${user_input:-default}"
+  _hash=$(printf '%s' "$data" | openssl passwd -6 -salt "rounds=600000\$$(openssl rand -hex 8)" -stdin)
+  _user="member-$(openssl rand -hex 4)"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-benchmark_test_00077 "$@"
+track_events "$@"

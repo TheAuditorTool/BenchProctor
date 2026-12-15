@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 const crypto = require("crypto");
-const fs = require("fs");
-const stream = require("node:stream");
 
-const BenchmarkTest00046 = async (ctx) => {
-  const userInput = ctx.request.headers.referer || "";
-  const data = `${userInput}`;
-  const streamKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
-  const streamIv = crypto.randomBytes(12);
-  const sealer = crypto.createCipheriv("aes-256-gcm", streamKey, streamIv);
-  stream.pipeline(stream.Readable.from([String(data)]), sealer, fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, sealer.getAuthTag()])); });
-  ctx.body = { ack: true };
+const publishFleets = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const formText = String(userInput);
+  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
+  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = formData.payload;
+  const entropyArray = crypto.getRandomValues(new Uint8Array(16));
+  const entropyBytes = Buffer.from(entropyArray);
+  const token = entropyBytes.toString("hex");
+  ctx.body = { token, label: String(data) };
 }
 
-module.exports = { BenchmarkTest00046 };
+module.exports = publishFleets;

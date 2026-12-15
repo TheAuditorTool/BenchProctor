@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
+from django.http import JsonResponse
+import requests
 
 
-def BenchmarkTest00158(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    data = '{}'.format(header_value)
-    resp = HttpResponse(status=302)
-    resp['Location'] = str(data)
-    return resp
+def batch_warranties(request):
+    forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    match {'value': forwarded_host}:
+        case {'value': data}:
+            pass
+    requests.head(str(data), allow_redirects=False, timeout=5)
+    return JsonResponse({"saved": True})

@@ -2,33 +2,24 @@
 package testcode
 
 import (
+	"fmt"
+	"math/rand"
 	"net/http"
-	"os"
-	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00019(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	jsonValue := reqBody.Payload
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(jsonValue)
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
-	if err != nil {
+func ReassignDevices(c *gin.Context) {
+	userID := c.Query("id")
+	data := fmt.Sprintf("%.65536s", userID)
+	inviteChars := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+	inviteRNG := rand.New(rand.NewSource(time.Now().UnixNano()))
+	inviteRNG.Shuffle(len(inviteChars), func(i, j int) { inviteChars[i], inviteChars[j] = inviteChars[j], inviteChars[i] })
+	inviteCode := string(inviteChars[:10])
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	procState, err := proc.Wait()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	c.JSON(http.StatusOK, map[string]string{"status": "invited"})
 }

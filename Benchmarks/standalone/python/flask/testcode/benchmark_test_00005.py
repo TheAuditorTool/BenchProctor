@@ -1,33 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-import re
-from flask import Flask, request, jsonify
-import os
+import io
+from flask import request, jsonify
+from app_runtime import db
 
 
-app = Flask(__name__)
+def estimate_coupons():
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:estimate_coupons',)) or {'value': ''})['value']
+    data = '{}'.format(stored_value)
+    page = io.StringIO()
+    page.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
+    return page.getvalue(), 200, {'Content-Type': 'text/html'}
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00005", methods=["POST"])
-def BenchmarkTest00005():
-    cookie_value = request.cookies.get('session_token', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(cookie_value)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(processed) + ')')
-    return jsonify({"result": "success"})
+def store_estimate_coupons():
+    draft = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:estimate_coupons', draft))
+    return jsonify({'saved': True}), 200

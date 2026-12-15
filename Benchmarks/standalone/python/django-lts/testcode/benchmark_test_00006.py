@@ -1,16 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ctypes
+import jsonschema
+from pydantic import Field, ValidationError, create_model
 
 
-def BenchmarkTest00006(request):
-    upload_name = request.FILES['upload'].name
-    data, _sep, _rest = str(upload_name).partition('\x00')
+def prioritize_trainings(request):
+    raw_body = request.body.decode('utf-8')
+    _request_doc = {'value': raw_body}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    raw_body = _request_doc['value']
+    if raw_body:
+        data = raw_body
+    else:
+        data = ''
+    page = request.GET.get('page', '1')
     try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid integer'}, status=400)
-    processed = _bounded
-    count = int(processed)
-    records = ctypes.create_string_buffer(min(count, 65536) * 64)
-    return JsonResponse({'allocated': len(records)}, status=200)
+        create_model('_InputModel', value=(str, Field(pattern="^[0-9]{1,4}$")))(value=str(page))
+    except ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return JsonResponse({"saved": True, "page": page})

@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00335 < Sinatra::Base
+class FinalizeTrainings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,17 +12,21 @@ class BenchmarkTest00335 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00335" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    data = "%s" % user_input
-    content_type :html
-    stream do |out|
-      out << "<div>" + Rack::Utils.escape_html(data) + "</div>"
+  post Mustermann.new("/trainings/finalize") do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    data, = user_input.to_s.partition("\0")
+    resolved = File.realpath(File.join("/var/app/data", data)) rescue nil
+    unless resolved && (resolved == "/var/app/data" || resolved.start_with?("/var/app/data/"))
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
     end
+    checked_path = resolved
+    File.write(checked_path, "data")
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

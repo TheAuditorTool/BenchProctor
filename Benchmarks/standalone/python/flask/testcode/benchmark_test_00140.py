@@ -1,26 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from lxml import etree
-from flask import Flask, request, jsonify
+from flask import request, jsonify
+import requests
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00140", methods=["POST"])
-def BenchmarkTest00140():
-    xml_value = request.get_data(as_text=True)
-    for _event, element in etree.iterparse(io.BytesIO(str(xml_value).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
+def restore_dispatches():
+    accept_value = request.headers.get('Accept', '')
+    data, _sep, _rest = str(accept_value).partition('\x00')
+    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
     return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/dispatches/restore", view_func=restore_dispatches, methods=["POST"])

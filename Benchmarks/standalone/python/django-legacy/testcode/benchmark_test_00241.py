@@ -1,16 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import os
-from pathlib import Path
+from django.views import View
+from django.http import HttpResponseRedirect
+from pydantic import create_model
 
 
-def BenchmarkTest00241(request):
-    host_value = request.META.get('HTTP_HOST', '')
-    pending = list(str(host_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    checked_path = os.path.join('/var/app/data', os.path.basename(data))
-    Path(checked_path).write_text('data')
-    return JsonResponse({"saved": True})
+class CreateSegments(View):
+    def post(self, request):
+        accept_value = request.META.get('HTTP_ACCEPT', '')
+        accept_value = create_model('_RequestModel', value=(str | None, None))(value=accept_value).value
+        strip_value = lambda v: v.strip()
+        data = strip_value(accept_value)
+        return HttpResponseRedirect(str(data))

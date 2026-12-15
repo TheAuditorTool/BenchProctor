@@ -1,28 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, jsonify
+from flask.views import MethodView
+import ldap
+import re
+from flask import request, jsonify
+import os
+from pydantic import create_model
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00093/<path_param>", methods=["POST"])
-def BenchmarkTest00093(path_param):
-    path_value = path_param
-    pending = list(str(path_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    eval(str(data))
-    return jsonify({"result": "success"})
+class TallyBudgets(MethodView):
+    def post(self):
+        tag_value = (request.form.getlist('tags') or [''])[0]
+        tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
+        def values(item):
+            yield item
+        data = next(values(tag_value))
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        processed = data
+        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+        conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(processed) + ')')
+        return jsonify({"result": "success"})

@@ -2,19 +2,27 @@
 require "json"
 require "uri"
 require "openssl"
-require "cgi"
+require "base64"
+require "active_support"
+require "active_support/message_encryptor"
 
-class BenchmarkTest00018Controller < ApplicationController
+class ExtendBranchesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00018
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    data = CGI.unescape(user_input)
-    Object.new.instance_eval(data.to_s)
-    render json: { status: "ok" }
+  def extend_branches
+    user_input = request.host.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    parts = []
+    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
+    data = parts.join(',')
+    key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("des-ede3-cbc")]
+    encryptor = ActiveSupport::MessageEncryptor.new(key, cipher: "des-ede3-cbc")
+    sealed = encryptor.encrypt_and_sign(data.to_s)
+    render json: { sealed: sealed }
   end
 end

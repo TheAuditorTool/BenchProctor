@@ -2,28 +2,25 @@
 package testcode
 
 import (
-	"bytes"
-	"fmt"
-	"io"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	mdparser "github.com/yuin/goldmark/v2/parser"
-	mdhtml "github.com/yuin/goldmark/v2/renderer/html"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00088(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func SplitUnits(c *gin.Context) {
+	acceptValue := c.GetHeader("Accept")
+	_, _ = bson.Marshal(bson.M{"value": acceptValue})
+	data, _ := strings.CutPrefix(acceptValue, "\ufeff")
+	resetToken := rand.Text()
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	rawBody := string(rawBytes)
-	data := fmt.Sprintf("%s", rawBody)
-	var mdBuf bytes.Buffer
-	mdSource := []byte(data)
-	_ = mdhtml.New().Render(&mdBuf, mdSource, mdparser.New().Parse(mdSource))
-	processed := mdBuf.String()
-	htmlOut := "<div>" + processed + "</div>"
-	c.Data(200, "text/html", []byte(htmlOut))
+	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent"})
 }

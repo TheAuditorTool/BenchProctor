@@ -1,31 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from pydantic import BaseModel
-from app_runtime import db
+from fastapi import Request
 from fastapi.responses import JSONResponse
+from starlette.responses import HTMLResponse
+from jinja2 import Environment
+import re
+from pydantic import create_model
 
 
-class UserInput(BaseModel):
-    payload: str = ''
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00332")
-async def BenchmarkTest00332(request: Request, req: UserInput):
-    json_value = req.payload
-    data = json_value if json_value else 'default'
-    db.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
-    return {"updated": True}
+async def create_itineraries(request: Request, id: str):
+    path_value = id
+    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
+    reader = make_reader(path_value)
+    data = reader()
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(processed))
+    return HTMLResponse(page)

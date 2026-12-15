@@ -6,17 +6,15 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00190', methods: ['POST'])]
-class BenchmarkTest00190Controller
+#[Route(name: 'suppliers_', path: '/suppliers')]
+class ReopenSuppliersController
 {
-    public function __invoke(Request $request)
+    #[Route('/reopen', methods: ['POST'])]
+    public function reopenSuppliers(Request $request)
     {
-        $userInput = $request->getContent();
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $hashCtx = hash_init('sha256');
-        hash_update($hashCtx, (string)$data);
-        $digest = hash_final($hashCtx);
+        $userInput = $request->headers->get('Accept', '');
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
+        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]));
         return new JsonResponse(["committed" => true]);
     }
 }

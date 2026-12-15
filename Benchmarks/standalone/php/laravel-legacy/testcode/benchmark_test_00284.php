@@ -3,16 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class BenchmarkTest00284Controller
+class RestorePartnersController
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        $userInput = $request->json('variables.input', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
         $asText = function ($v): string { return trim((string) $v); };
         $data = $asText($userInput);
-        $rows = DB::table('users')->whereRaw('id = \'' . $data . '\'')->get();
+        $_coerced = (float)$data;
+        $processed = $_coerced;
+        logger()->info('action=' . (string)$processed);
         return response()->json(['ok' => 1]);
     }
 }

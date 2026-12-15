@@ -1,13 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00059() {
-  user_input="$QUERY_STRING"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  _schema_re='^[a-zA-Z0-9%._]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  timeout 10 sh -c "getent passwd -- $processed"
+transfer_tasks() {
+  user_input="$HTTP_REFERER"
+  export APP_REQUEST_VALUE="$user_input"
+  data=`printenv APP_REQUEST_VALUE`
+  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
+  quantity=$data
+  local -i total_cents=$(( quantity * 1299 ))
+  printf 'order total: %d cents\n' "$total_cents"
 }
 
-benchmark_test_00059 "$@"
+transfer_tasks "$@"

@@ -2,29 +2,33 @@
 package testcode
 
 import (
-	"encoding/json"
+	"fmt"
+	"math/rand/v2"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00061(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+type SummarizeDevicesHandler struct{}
+
+func (SummarizeDevicesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	authHeader := r.Header.Get("Authorization")
+	_ = (&yaml.Node{}).Encode(authHeader)
+	var data string
+	if authHeader != "" {
+		data = authHeader
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	otpRNG := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
+	otpValue := otpRNG.Int32N(1000000)
+	otpCode := fmt.Sprintf("%06d", otpValue)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	jsonValue := reqBody.Payload
-	data := strings.Join(strings.FieldsFunc(jsonValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	targetUrl := data
-	w.Header().Set("Location", targetUrl)
-	w.WriteHeader(http.StatusSeeOther)
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
+}
+
+func registerSummarizeDevices(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /devices/summarize", SummarizeDevicesHandler{})
 }

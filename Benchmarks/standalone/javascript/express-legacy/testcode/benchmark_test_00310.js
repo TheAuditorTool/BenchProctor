@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const childProcess = require("child_process");
 
-async function BenchmarkTest00310(req, res) {
-  const userInput = req.headers.authorization || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const digest = await crypto.subtle.digest("SHA-256", Buffer.from(String(data)));
-  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
+async function batchVenues(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const parts = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data = parts.join(',');
+  childProcess.execFile("echo", [String(data)], (_err, stdout) => console.log(stdout));
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00310 };
+module.exports = (app) => {
+  app.route("/venues/batch").post((req, res, next) => batchVenues(req, res).catch(next));
+};

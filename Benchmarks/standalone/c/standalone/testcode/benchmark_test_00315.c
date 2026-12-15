@@ -8,24 +8,19 @@
 #include <time.h>
 #include <regex.h>
 
-void benchmark_test_00315(int argc, char **argv)
+struct c_payload { const char *value; };
+
+void price_teams(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    const char *user_input = user_input_buf;
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    struct c_payload _pd;
+    _pd.value = user_input;
+    const char *data = _pd.value;
     regex_t _re;
-    const char *arg = user_input;
-    if (regcomp(&_re, "^[a-zA-Z0-9%._]+$", REG_EXTENDED) == 0) {
-        if (regexec(&_re, user_input, 0, NULL, 0) != 0) arg = "config";
+    const char *arg = "asc";
+    if (regcomp(&_re, "^(asc|desc|name|created)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) arg = data;
         regfree(&_re);
     }
-    char _cmd[512];
-    snprintf(_cmd, sizeof(_cmd), "ls -- %s", arg);
-    system(_cmd);
+    dprintf(STDERR_FILENO, "login attempt user=%s\n", arg);
 }

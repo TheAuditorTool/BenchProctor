@@ -4,17 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00063Controller
+class ReserveDiscountsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
-        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
-        ldap_bind($ldap, getenv('LDAP_BIND_DN'), getenv('LDAP_BIND_PASS'));
-        $entries = ldap_list($ldap, 'ou=people,dc=example,dc=com', '(mail=' . $data . ')', ['uid', 'cn']);
-        return response()->json(['ok' => 1]);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $data = (!empty($userInput)) ? $userInput : '';
+        $sealed = base64_decode((string)$data, true) ?: '';
+        $macKey = hash_hmac('sha256', 'mac', (string) getenv('DATA_ENC_KEY'), true);
+        $encKey = hash_hmac('sha256', 'enc', (string) getenv('DATA_ENC_KEY'), true);
+        $sealedBody = substr($sealed, 0, -32);
+        $claims = hash_equals(hash_hmac('sha256', $sealedBody, $macKey, true), substr($sealed, -32)) ? openssl_decrypt(substr($sealedBody, 16), 'aes-256-cbc', $encKey, OPENSSL_RAW_DATA, substr($sealedBody, 0, 16)) : false;
+        return response()->json(['claims' => $claims === false ? null : json_decode($claims, true)], 200);
     }
 }

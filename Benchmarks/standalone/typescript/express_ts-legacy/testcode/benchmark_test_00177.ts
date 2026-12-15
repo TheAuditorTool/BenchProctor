@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as fs from "fs";
 
-export const BenchmarkTest00177 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.origin as string) || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  res.location(String(data)).sendStatus(303); return;
+export const batchParcels = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.authorization as string) || "";
+  const received = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = received;
+  const recordId = Number.parseInt(String(data), 10);
+  const owned = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [recordId, String((req.session && req.session.user) || "")])).rows[0];
+  if (!owned) { res.status(403).json({ error: "forbidden" }); return; }
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  res.json({ size: attachment.length }); return;
 }

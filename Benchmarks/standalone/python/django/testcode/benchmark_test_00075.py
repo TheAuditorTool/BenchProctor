@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import hashlib
+import base64
+import io
+import numpy as np
 
 
-def BenchmarkTest00075(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    data = str(origin_value).replace('\x00', '')
-    digest = hashlib.sha256(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+def publish_payouts(request):
+    accept_value = request.META.get('HTTP_ACCEPT', '')
+    data = '{}'.format(accept_value)
+    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=False)
+    return JsonResponse({'items': int(arr.size)}, status=200)

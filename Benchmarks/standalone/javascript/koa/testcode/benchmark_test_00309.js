@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const nodeUtil = require("util");
+const Router = require("@koa/router");
 
-const BenchmarkTest00309 = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = data;
-  childProcess.exec("echo " + processed, (_err, stdout) => console.log(stdout));
-  ctx.body = { ack: true };
+const reassignDeliveries = async (ctx) => {
+  const userInput = ctx.query.id || "";
+  const data = nodeUtil.format("%s", userInput);
+  const lodash = require("lodash");
+  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { BenchmarkTest00309 };
+const router = new Router();
+router.post("/deliveries/reassign", reassignDeliveries);
+module.exports = router;

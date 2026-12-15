@@ -3,8 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "sequel"
 
-class BenchmarkTest00058 < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class SuspendTerms < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,21 +15,17 @@ class BenchmarkTest00058 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00058" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    _prefix = user_input[0,1].downcase
-    data = case _prefix
-           when 'h' then user_input.downcase
-           when 'f' then user_input.upcase
-           else user_input.strip
-           end
-    content = File.read("/var/app/data/" + data)
+  post Mustermann.new("/terms/suspend") do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    DB[:users].where(id: :$id).prepare(:select, :user_lookup).call(id: data)
     content_type :json
-    JSON.generate({ content: content })
+    JSON.generate({ status: "ok" })
   end
 end

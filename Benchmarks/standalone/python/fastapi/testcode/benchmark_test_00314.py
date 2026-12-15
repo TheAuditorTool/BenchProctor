@@ -1,27 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import json
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import subprocess
+import sys
+from fastapi.responses import JSONResponse
+import re
+import jsonschema
 
 
-app = FastAPI()
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00314")
-async def BenchmarkTest00314(request: Request):
-    origin_value = request.headers.get('origin', '')
-    data = '{}'.format(origin_value)
-    parsed = json.loads(data)
-    return JSONResponse({'parsed': str(parsed)}, status_code=200)
+@router.api_route("/prices/approve", methods=["POST"])
+async def approve_prices(request: Request):
+    referer_value = request.headers.get('referer', '')
+    _request_doc = {'value': referer_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    referer_value = _request_doc['value']
+    reader = make_reader(referer_value)
+    data = reader()
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    subprocess.run([sys.executable, '-c', str(processed)], timeout=5, check=False)
+    return {"updated": True}

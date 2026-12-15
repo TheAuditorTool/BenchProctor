@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const jsonwebtoken = require("jsonwebtoken");
 
-const BenchmarkTest00138 = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
-  ctx.body = { token };
+const planTerms = async (ctx) => {
+  const requestValue = ctx.request.headers["user-agent"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const [data] = String(userInput).split(',');
+  const claims = jsonwebtoken.decode(String(data));
+  ctx.body = { sub: claims && claims.sub }; return;
 }
 
-module.exports = { BenchmarkTest00138 };
+module.exports = { planTerms };

@@ -1,21 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <regex>
+#include <stdexcept>
 
-void benchmark_test_00269(int, char **)
+void summarize_teams(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    char _fmt_buf[512];
-    std::snprintf(_fmt_buf, sizeof(_fmt_buf), "%s", user_input.c_str());
-    std::string data = _fmt_buf;
-    static const std::regex _re("^[a-zA-Z0-9_.%]+$");
-    std::string arg = std::regex_match(data, _re) ? data : std::string("default");
-    std::string _cmd = std::string("grep -- ") + arg + " /var/log/app.log";
-    FILE *_p = popen(_cmd.c_str(), "r");
-    if (_p) pclose(_p);
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    char _name[16] = "";
+    if (std::sscanf(data.c_str(), "%15s", _name) == 1) std::cout << _name << std::endl;
 }

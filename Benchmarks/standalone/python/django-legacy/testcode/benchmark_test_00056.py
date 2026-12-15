@@ -1,13 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-from django.contrib.auth.models import User
+from django.http import HttpResponse
+from django.template import Template, Context
+import bleach
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00056(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    if ua_value:
-        data = ua_value
-    else:
-        data = ''
-    matches = len(User.objects.raw('SELECT * FROM auth_user WHERE id = %s', [data]))
-    return JsonResponse({'matches': matches}, status=200)
+def summarize_jobs(request):
+    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
+    data, _sep, _rest = str(upload_text).partition('\x00')
+    display_name = request.GET.get('display_name', '')
+    if display_name:
+        request.session['display_name'] = bleach.clean(display_name)
+    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
+    return HttpResponse(page)

@@ -1,26 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import socket
-import urllib.parse
+from flask.views import MethodView
+from lxml import etree
+from flask import request, jsonify
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00342", methods=["POST"])
-def BenchmarkTest00342():
-    header_value = request.headers.get('X-Custom-Header', '')
-    s = socket.create_connection((urllib.parse.urlparse(str(header_value)).hostname, 80))
-    s.close()
-    return jsonify({"result": "success"})
+class PinTrips(MethodView):
+    def post(self):
+        referer_value = request.headers.get('Referer', '')
+        strip_value = lambda v: v.strip()
+        data = strip_value(referer_value)
+        try:
+            _coerced = float(data)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'invalid number'}), 400
+        processed = _coerced
+        tree = etree.fromstring(b'<users><user name="admin"/></users>')
+        etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
+        return jsonify({"result": "success"})

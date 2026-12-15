@@ -3,18 +3,24 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00048Controller < ApplicationController
+class ResumeProductsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00048
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    response.set_cookie("session", { value: data, httponly: true, same_site: :strict })
-    render json: { status: "ok" }
+  def resume_products
+    user_input = request.host.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = [user_input, nil].compact.first
+    resolved = File.realpath(File.join("/var/app/data", data)) rescue nil
+    unless resolved && (resolved == "/var/app/data" || resolved.start_with?("/var/app/data/"))
+      render json: { error: "forbidden" }, status: 403
+      return
+    end
+    checked_path = resolved
+    send_file(checked_path.to_s)
   end
 end

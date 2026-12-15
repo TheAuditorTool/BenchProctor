@@ -4,15 +4,13 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00116Controller
+class SubmitQuotesController
 {
-    public function __invoke(Request $request)
+    public function submitQuotes(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $errno = 0; $errstr = '';
-        fsockopen((string) parse_url((string)$data, PHP_URL_HOST), 80, $errno, $errstr, 30);
+        $userInput = $request->input('multipart_field', '');
+        $data = str_replace("\0", '', $userInput);
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
         return response()->json(['ok' => 1]);
     }
 }

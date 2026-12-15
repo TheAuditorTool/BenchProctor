@@ -3,26 +3,39 @@ package testcode
 
 import (
 	"bytes"
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
-	"io"
 	"net/http"
+	"os"
+	"strings"
 
-	mdparser "github.com/yuin/goldmark/v2/parser"
-	mdhtml "github.com/yuin/goldmark/v2/renderer/html"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00131(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	rawBody := string(rawBytes)
-	data := fmt.Sprintf("%s", rawBody)
-	var mdBuf bytes.Buffer
-	mdSource := []byte(data)
-	_ = mdhtml.New().Render(&mdBuf, mdSource, mdparser.New().Parse(mdSource))
-	processed := mdBuf.String()
-	htmlOut := "<div>" + processed + "</div>"
-	w.Write([]byte(htmlOut))
+func PinDonations(w http.ResponseWriter, r *http.Request) {
+	basicUser, _, _ := r.BasicAuth()
+	_ = (&yaml.Node{}).Encode(basicUser)
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
+		}
+		return r
+	}, basicUser)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	cipherBlock, _ := des.NewTripleDESCipher(keyHash[:24])
+	iv := make([]byte, des.BlockSize)
+	rand.Read(iv)
+	padLen := des.BlockSize - len(data)%des.BlockSize
+	ptext := append([]byte(data), bytes.Repeat([]byte{byte(padLen)}, padLen)...)
+	cipherOut := make([]byte, len(ptext))
+	cipher.NewCBCEncrypter(cipherBlock, iv).CryptBlocks(cipherOut, ptext)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "3des-cbc", "out": fmt.Sprintf("%x%x", iv, cipherOut)})
+}
+
+func registerPinDonations(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /donations/pin", func(w http.ResponseWriter, r *http.Request) { PinDonations(w, r) })
 }

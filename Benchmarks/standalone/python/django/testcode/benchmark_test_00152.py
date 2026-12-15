@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
-from django.contrib.auth.models import User
+import jsonschema
 
 
-def BenchmarkTest00152(request):
-    field_value = request.POST.get('field', '')
-    data = ' '.join(str(field_value).split())
-    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    User.objects.extra(where=["username = '" + str(processed) + "'"]).first()
+def settle_jobs(request):
+    multipart_value = request.POST.get('multipart_field', '')
+    _request_doc = {'value': multipart_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    multipart_value = _request_doc['value']
+    data = '%s' % (multipart_value,)
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    request.session['data'] = str(processed)
     return JsonResponse({"saved": True})

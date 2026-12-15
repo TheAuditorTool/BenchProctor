@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
+import logging
+import re
 
 
-def BenchmarkTest00073(request):
-    field_value = request.POST.get('field', '')
-    try:
-        data = json.loads(field_value).get('value', field_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = field_value
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    eval(str(processed))
+logging.basicConfig(level=logging.INFO)
+
+def lock_transfers(request):
+    tag_value = (request.POST.getlist('tags') or [''])[0]
+    data = '%s' % (tag_value,)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    processed = data
+    logging.info('User action: ' + str(processed))
     return JsonResponse({"saved": True})

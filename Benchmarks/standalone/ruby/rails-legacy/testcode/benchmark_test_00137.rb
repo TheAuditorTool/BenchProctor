@@ -3,18 +3,21 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00137Controller < ApplicationController
+class SplitProductsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00137
-    user_input = request.body.read
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    system("echo", data)
-    render json: { status: "ok" }
+  def split_products
+    user_input = request.query_parameters[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "%s" % user_input
+    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    parsed_bool = _coerced
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + parsed_bool.to_s) }
+    render json: { logged: true }
   end
 end

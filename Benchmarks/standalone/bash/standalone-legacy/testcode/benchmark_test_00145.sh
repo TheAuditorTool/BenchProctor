@@ -1,14 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00145() {
-  user_input="$QUERY_STRING"
-  if _parsed=`printf "%d" "${user_input}" 2>/dev/null`; then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
+reconcile_categories() {
+  user_input="$1"
+  data=`printf "%s" "${user_input}" | tr -s " "`
+  _schema_re='^[a-zA-Z0-9#._-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  processed="$data"
+  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = '$processed'; EXECUTE user_lookup;"
 }
 
-benchmark_test_00145 "$@"
+reconcile_categories "$@"

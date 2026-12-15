@@ -1,36 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+import logging
 import re
+from flask import jsonify
+from marshmallow import Schema, fields
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+logging.basicConfig(level=logging.INFO)
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00073", methods=["POST"])
-def BenchmarkTest00073():
-    cookie_value = request.cookies.get('session_token', '')
-    data = RequestPayload(cookie_value).value
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    with open('/var/app/data/' + str(processed), 'r') as fh:
-        content = fh.read()
-    return content
+def merge_credits(path_param):
+    path_value = path_param
+    path_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': path_value})['value']
+    data = re.fullmatch(r'(.*)', str(path_value), re.DOTALL).group(1)
+    processed = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(data))
+    logging.info('User action: ' + str(processed))
+    return jsonify({"result": "success"})

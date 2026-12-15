@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <unistd.h>
+#include <algorithm>
 
-void benchmark_test_00504(int, char **)
+void restore_payments(int, char **)
 {
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
@@ -17,8 +18,8 @@ void benchmark_test_00504(int, char **)
         }
     }
     std::string data = user_input;
-    for (char &_c : data) if (_c == '\n') _c = ' ';
-    const char *_sep = std::strstr(data.c_str(), "://");
-    if (_sep) std::putchar(_sep[3]);
-    std::putchar('\n');
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::printf("Set-Cookie: __Host-session=%s; Secure; HttpOnly; SameSite=Strict; Path=/\r\n", _ckval.c_str());
 }

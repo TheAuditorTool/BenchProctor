@@ -1,12 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const stream = require("node:stream");
+const { db } = require("./shared");
+const isoDompurify = require("isomorphic-dompurify");
+const marked = require("marked");
+const nunjucks = require("nunjucks");
 
-const BenchmarkTest00127 = async (ctx) => {
-  const userInput = ctx.request.headers.referer || "";
-  const data = decodeURIComponent(userInput);
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("sha256")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
-  ctx.body = { ack: true };
+const summarizeDrivers = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:summarizeDrivers"])).rows[0]?.value ?? "");
+  const caption = String(ctx.query.caption ?? "");
+  if (caption) { ctx.body = isoDompurify.sanitize(String(marked.parse(String(caption)))); return; }
+  const data = String(userInput).replace(/\u0000/g, "");
+  const processed = isoDompurify.sanitize(String(marked.parse(String(data))));
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
+  ctx.body = page;
 }
 
-module.exports = { BenchmarkTest00127 };
+const storeSummarizeDrivers = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:summarizeDrivers", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = { summarizeDrivers, storeSummarizeDrivers };

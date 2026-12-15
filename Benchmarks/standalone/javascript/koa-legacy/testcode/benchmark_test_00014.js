@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const https = require("https");
+const zod = require("zod");
 
-const BenchmarkTest00014 = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data = parts.join(',');
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const targetUrl = data;
-  ctx.respond = false;
-  return ctx.res.writeHead(303, { Location: String(targetUrl) }).end();
+const approveAgreements = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const received = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = received;
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00014 };
+module.exports = approveAgreements;

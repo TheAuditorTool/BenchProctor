@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import socket
+import requests
 import urllib.parse
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00019(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    parts = []
-    for token in str(cookie_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    s = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
-    s.close()
-    return JsonResponse({"saved": True})
+class PlanBenefits(View):
+    def post(self, request):
+        user_id = request.GET.get('id', '')
+        user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
+        data = str(user_id)[:1048576]
+        processed = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
+        requests.post(str(processed), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
+        return JsonResponse({"saved": True})

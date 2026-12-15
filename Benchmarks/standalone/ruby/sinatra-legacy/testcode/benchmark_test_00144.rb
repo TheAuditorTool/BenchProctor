@@ -3,8 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "yaml"
+require "sequel"
 
-class BenchmarkTest00144 < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class SubmitMemberships < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,22 +16,21 @@ class BenchmarkTest00144 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00144" do
-    user_input = request.body.read
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      halt 403, JSON.generate({ error: "forbidden host" })
-      return
-    end
-    target_url = data
-    headers["Location"] = target_url
-    halt 302
+  post "/" do
+    user_input = DB[:kv_cache].where(k: "draft:submit_memberships").get(:value).to_s
+    data = user_input.gsub("\u0000", "")
+    YAML.unsafe_load(data)
+    content_type :json
+    JSON.generate({ status: "ok" })
+  end
+
+  post "/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:submit_memberships", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

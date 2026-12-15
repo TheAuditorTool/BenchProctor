@@ -3,14 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00294Controller
+class ReconcileParcelsController
 {
-    public function __invoke(Request $request)
+    public function reconcileParcels(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $data = "{$userInput}";
-        unlink('/var/app/data/' . $data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Custom-Header', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        [$data] = explode("\0", (string) $userInput, 2);
+        $_coerced = (int)$data;
+        $parsedId = $_coerced;
+        DB::unprepared('UPDATE users SET locked = 0 WHERE name = \'' . (string)$parsedId . '\'; ANALYZE users;');
+        return response()->json(['refreshed' => true], 200);
     }
 }

@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const stream = require("node:stream");
+const joi = require("joi");
+const vm = require("node:vm");
 
-async function BenchmarkTest00232(req, res) {
-  const userInput = req.headers.authorization || "";
-  stream.Readable.from([String(userInput)]).pipe(crypto.createHash("sha256")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+async function finalizeWorkorders(req, res) {
+  const requestValue = req.params.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+  const { Script } = vm;
+  new Script(String(data)).runInNewContext({ Math });
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00232 };
+module.exports = finalizeWorkorders;

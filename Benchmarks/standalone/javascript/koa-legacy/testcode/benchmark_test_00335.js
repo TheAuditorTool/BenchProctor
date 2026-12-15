@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const BenchmarkTest00335 = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data = parts.join(',');
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  if (!row) { ctx.status = 404; ctx.body = {error:"not found"}; return; }
-  const value = row.name;
+const duplicateAllocations = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const _coerced = parseFloat(String(userInput));
+  const parsedNum = _coerced;
+  const { createClient } = require("redis");
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:verified-role", 900, String(parsedNum));
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00335 };
+const router = new Router();
+router.post("/allocations/duplicate", duplicateAllocations);
+module.exports = router;

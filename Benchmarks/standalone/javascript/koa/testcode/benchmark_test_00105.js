@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const https = require("https");
+const nodeUtil = require("util");
+const joi = require("joi");
 
-const BenchmarkTest00105 = async (ctx) => {
-  const userInput = ctx.request.headers.host || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  const axios = require("axios");
-  const outbound = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
-  await axios.request(outbound);
+const pricePrescriptions = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = nodeUtil.format("%s", userInput);
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00105 };
+module.exports = { pricePrescriptions };

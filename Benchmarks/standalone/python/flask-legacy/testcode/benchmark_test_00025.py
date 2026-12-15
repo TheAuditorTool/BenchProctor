@@ -1,30 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
-from flask import Flask, request, jsonify
+import urllib.request
+from flask import request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
+class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
 
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00025", methods=["POST"])
-def BenchmarkTest00025():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    pending = list(str(forwarded_ip).split(','))
+def track_segments():
+    origin_value = request.headers.get('Origin', '')
+    _request_doc = {'value': origin_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    origin_value = _request_doc['value']
+    pending = list(str(origin_value).split(','))
     collected = []
     while pending:
         collected.append(pending.pop(0).strip())
     data = ','.join(collected)
-    quantity = int(str(data))
-    total_cents = np.int32(quantity) * np.int32(1999)
-    return jsonify({'total_cents': int(total_cents)}), 200
+    processed = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
+    outbound = urllib.request.Request(str(processed), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(outbound, timeout=10) as upstream:
+        upstream.read()
+    return jsonify({"result": "success"})

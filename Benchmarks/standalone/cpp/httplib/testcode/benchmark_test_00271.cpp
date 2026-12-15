@@ -2,42 +2,23 @@
 #include <iostream>
 #include <string>
 #include <cstring>
-#include <unordered_map>
+#include <map>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
+void schedule_subscriptions(const httplib::Request &req, httplib::Response &res)
+{
+    std::string user_input = req.get_param_value("id");
+    std::map<std::string, std::string> _options = {{"value", user_input}};
+    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
+    _options.insert(_defaults.begin(), _defaults.end());
+    std::string data = _options["value"];
+    char _dst[32] = "greeting: ";
+    std::strcat(_dst, data.c_str());
+    std::cout << _dst << std::endl;
+    res.set_content("ok", "text/plain");
 }
 
-void benchmark_test_00271(const httplib::Request &req, httplib::Response &res)
+void register_schedule_subscriptions(httplib::Server &svr)
 {
-    std::string user_input = req.body;
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    const char *_found = std::strchr(data.c_str(), '=');
-    if (_found) std::cout << *_found << std::endl;
-    res.set_content("ok", "text/plain");
+    svr.Post("/subscriptions/schedule", [](const httplib::Request &req, httplib::Response &res) { schedule_subscriptions(req, res); });
 }

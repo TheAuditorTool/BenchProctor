@@ -2,25 +2,37 @@
 package testcode
 
 import (
-	"net"
 	"net/http"
 	"net/url"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00261(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	form := submissionForm{payload: authHeader}
-	data := form.payload
-	dialURL, dialErr := url.Parse(data)
-	if dialErr != nil {
-		c.String(http.StatusBadRequest, "invalid url")
+func ReviewCourses(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(headerValue)
+	parsedURL, parseErr := url.Parse(headerValue)
+	if parseErr != nil || parsedURL.User != nil || strings.ContainsAny(headerValue, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	targetUrl := headerValue
+	c.Header("Location", targetUrl)
+	c.Status(http.StatusSeeOther)
 }

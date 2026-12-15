@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 const nodeUtil = require("util");
-const ldapjs = require("ldapjs");
+const express = require("express");
 
-async function BenchmarkTest00285(req, res) {
-  const userInput = req.body.field || "";
+async function confirmCustomers(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
   const data = nodeUtil.format("%s", userInput);
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  const password = String(req.body.password ?? "");
-  if (!password) { res.status(400).json({ error: "password required" }); return; }
-  const authenticated = await new Promise((resolve) => {
-    ldapClient.bind("uid=" + processed + ",ou=people,dc=example,dc=com", password, (err) => { ldapClient.unbind(); resolve(!err); });
-  });
-  res.json({ authenticated }); return;
+  const cell = String(data);
+  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cell + ",active\r\n"); return;
 }
 
-module.exports = { BenchmarkTest00285 };
+const router = express.Router();
+router.post("/confirm", (req, res, next) => confirmCustomers(req, res).catch(next));
+module.exports = router;

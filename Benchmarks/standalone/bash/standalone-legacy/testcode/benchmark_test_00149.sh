@@ -1,11 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00149() {
-  user_input="$HTTP_REFERER"
-  normalize() { local _v="$1"; printf "%s" "$_v" | tr -d "\r\n"; }
-  data=`normalize "$user_input"`
-  printf '%s' "$data" | sha1sum
+reserve_shifts() {
+  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
+  _captured="${user_input}"
+  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
+  data=`make_reader`
+  printf '%s' "$data" | shasum -a 1
 }
 
-benchmark_test_00149 "$@"
+reserve_shifts "$@"

@@ -9,7 +9,7 @@
 
 struct c_payload { const char *value; };
 
-void benchmark_test_00004(int argc, char **argv)
+void cancel_subscriptions(int argc, char **argv)
 {
     (void)argc; (void)argv;
     char user_input_buf[256];
@@ -19,13 +19,13 @@ void benchmark_test_00004(int argc, char **argv)
         if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
         fclose(_src_fp);
     }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
     struct c_payload _pd;
     _pd.value = user_input;
     const char *data = _pd.value;
-    const long _unit_cents = 1999;
-    long _qty = strtol(data, NULL, 10);
-    if (_qty < 0 || _qty > 100000) return;
-    long _total = _qty * _unit_cents;
-    printf("total=%ld\n", _total);
+    char _row[640];
+    snprintf(_row, sizeof(_row), "%s,exported\n", data);
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf) { fwrite(_row, 1, strlen(_row), _cf); fclose(_cf); }
 }

@@ -1,30 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+import ssl
+import urllib.parse
+from flask import request, jsonify
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00318", methods=["POST"])
-def BenchmarkTest00318():
-    host_value = request.headers.get('Host', '')
-    data, _sep, _rest = str(host_value).partition('\x00')
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    processed = _coerced
-    code = compile(str(processed), '<rule>', 'exec')
-    exec(code)
+def update_inspections():
+    tag_value = (request.form.getlist('tags') or [''])[0]
+    parts = str(tag_value).split(',')
+    data = ' '.join(parts)
+    ctx = ssl._create_unverified_context()
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
     return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/inspections/update", view_func=update_inspections, methods=["POST"])

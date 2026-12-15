@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const fs = require("fs");
+const path = require("path");
 
-async function BenchmarkTest00006(req, res) {
-  const userInput = req.body.payload || "";
-  const data = nodeUtil.format("%s", userInput);
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const orderColumn = '"' + String(data).replace(/"/g, '""') + '"';
-  appDb.prepare("SELECT id, name FROM users ORDER BY " + orderColumn).all();
-  res.json({ done: true });
+async function submitLeads(req, res) {
+  const userInput = req.body || "";
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  const checkedPath = "/var/app/data/" + path.basename(data);
+  const fileContent = fs.readFileSync(checkedPath, "utf8");
+  res.send(fileContent);
 }
 
-module.exports = { BenchmarkTest00006 };
+module.exports = { submitLeads };

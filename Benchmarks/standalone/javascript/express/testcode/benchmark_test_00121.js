@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const jsYaml = require("js-yaml");
+const joi = require("joi");
 
-async function BenchmarkTest00121(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
-  res.json({ token });
+async function assignContracts(req, res) {
+  const requestValue = req.body?.multipart_field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
 }
 
-module.exports = { BenchmarkTest00121 };
+module.exports = (app) => {
+  app.route("/contracts/assign").post(assignContracts);
+};

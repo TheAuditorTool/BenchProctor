@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as net from "net";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,15 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00115")
-  async BenchmarkTest00115(@Body("multipart_field") mf: string): Promise<unknown> {
-    const userInput = mf || "";
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    net.connect(80, new URL(String(data)).hostname);
-    return { created: true };
+export class TransferDepositsController {
+  @Post()
+  async transferDeposits(@Headers("authorization") auth: string): Promise<unknown> {
+    const userInput = auth || "";
+    const data = String(userInput).replace(/\u0000/g, "");
+    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+    const userDb = drizzle(appDb);
+    const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'")) as { id: number; name: string } | undefined;
+    return { name: userRow ? userRow.name : null };
   }
 }
+
+@Module({ controllers: [TransferDepositsController] })
+export class TransferDepositsModule {}

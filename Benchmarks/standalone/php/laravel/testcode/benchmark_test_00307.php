@@ -3,14 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class BenchmarkTest00307Controller
+class ExtendPledgesController
 {
-    public function __invoke(Request $request)
+    public function extendPledges(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $data = "{$userInput}";
-        $digest = hash('sha256', (string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Custom-Header', '');
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $tokenBytes = random_bytes(16);
+        $token = bin2hex($tokenBytes);
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

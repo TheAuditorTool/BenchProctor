@@ -1,17 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from Crypto.Hash import MD4
-from dataclasses import dataclass
+from django.contrib import messages
+import re
+import io
+from marshmallow import Schema, fields
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-def BenchmarkTest00185(request):
-    xml_value = request.body.decode('utf-8')
-    form = FormData(payload=xml_value)
-    data = form.payload
-    digest = MD4.new(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+def hold_batches(request):
+    cookie_value = request.COOKIES.get('session_token', '')
+    cookie_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cookie_value})['value']
+    buffer = io.StringIO()
+    buffer.write(str(cookie_value))
+    data = buffer.getvalue()
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    processed = data
+    messages.info(request, str(processed))
+    return JsonResponse({'queued': True}, status=200)

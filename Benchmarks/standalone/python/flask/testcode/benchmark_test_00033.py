@@ -1,31 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-from flask import Flask, request, jsonify
-import re
+from flask import request
 
 
-app = Flask(__name__)
+def estimate_budgets():
+    xml_value = request.get_data(as_text=True)
+    data = [item for item in [xml_value, None] if item is not None][0]
+    return '', 200, {'Refresh': '0; url=' + str(data)}
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00033", methods=["POST"])
-def BenchmarkTest00033():
-    field_value = request.form.get('field', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(field_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    subprocess.Popen('echo ' + str(processed), shell=True).wait()
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/budgets/estimate", view_func=estimate_budgets, methods=["POST"])

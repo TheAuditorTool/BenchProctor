@@ -1,16 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import requests
-from urllib.parse import urlparse
+from lxml import etree
 import re
 
 
-def BenchmarkTest00014(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    data = f'{auth_header!s}'
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    target_url = data
-    requests.get(str(target_url), allow_redirects=False)
+def settle_grants(request):
+    xml_value = request.body.decode('utf-8')
+    data = '%s' % (xml_value,)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    processed = data
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
+    find_user(tree)
     return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("grants/settle", settle_grants, name="grants-settle"),
+]

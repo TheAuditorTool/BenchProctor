@@ -3,16 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\JsonResponse;
 
-#[Route('/BenchmarkTest00211', methods: ['POST'])]
-class BenchmarkTest00211Controller
+class ConfirmOrdersController
 {
-    public function __invoke(Request $request)
+    public function confirmOrders(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        $data = hex2bin($userInput);
-        return new Response('', 302, ['Location' => (string)$data]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $parts = [];
+        $parts[] = (string) $userInput;
+        $data = implode('', $parts);
+        $processed = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
+        $outbound = new \GuzzleHttp\Psr7\Request('GET', (string)$processed);
+        $http = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
+        $upstream = $http->send($outbound);
+        return new JsonResponse(['status' => $upstream->getStatusCode()], 200);
     }
 }

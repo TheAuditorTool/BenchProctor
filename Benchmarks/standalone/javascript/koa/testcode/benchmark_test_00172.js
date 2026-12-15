@@ -1,10 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
+const fs = require("fs");
 
-const BenchmarkTest00172 = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const minstd = { state: (Date.now() % 2147483646) + 1, next() { this.state = (this.state * 48271) % 2147483647; return this.state; } };
-  const token = minstd.next().toString(36) + minstd.next().toString(36) + "-" + String(userInput).slice(0, 8);
-  ctx.body = { token }; return;
+const publishClinics = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:publishClinics"])).rows[0]?.value ?? "");
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = data;
+  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + processed);
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00172 };
+const storePublishClinics = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:publishClinics", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = { publishClinics, storePublishClinics };

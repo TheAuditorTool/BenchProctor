@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "dry/schema"
 
-class BenchmarkTest00042 < Sinatra::Base
+class ActivateQuotes < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,16 +13,23 @@ class BenchmarkTest00042 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00042" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    data = user_input ? user_input : ''
-    digest = Digest::SHA256.base64digest(data.to_s)
+  post Mustermann.new("/quotes/activate") do
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    checked_path = "/var/app/data/" + File.basename(data)
+    requested = checked_path.to_s
+    unless File.file?(requested) && File.readable?(requested)
+      halt 404, JSON.generate({ error: "not found" })
+      return
+    end
+    preview = File.open(requested, "rb") { |file| file.read(65_536) }
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ preview: preview.to_s })
   end
 end

@@ -1,21 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.core.cache import cache
-import jsonschema
+import os
+from django.http import FileResponse
+import io
+from app_runtime import db
 
 
-def BenchmarkTest00125(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    kind = 'json' if str(referer_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(referer_value).strip()
-        case _:
-            data = str(referer_value)
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.\\-]+$"})
-    except jsonschema.ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    processed = data
-    cache.set('active_tenant', str(processed), None)
-    return JsonResponse({"saved": True})
+def review_positions(request, path_param):
+    path_value = path_param
+    buffer = io.StringIO()
+    buffer.write(str(path_value))
+    data = buffer.getvalue()
+    record_id = int(str(data))
+    record = db.fetch_one('SELECT id, owner FROM documents WHERE id = ?', (record_id,))
+    if record is None or record['owner'] != request.session.get('user'):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return JsonResponse({'error': 'not found'}, status=404)
+    return FileResponse(open(f'/var/app/documents/{record_id}.pdf', 'rb'), content_type='application/pdf')

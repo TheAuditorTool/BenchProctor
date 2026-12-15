@@ -1,31 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from starlette.middleware.sessions import SessionMiddleware
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import httpx
+from pydantic import create_model
 
 
-app = FastAPI()
-app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex())
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00298")
-async def BenchmarkTest00298(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    data = f'{upload_name!s}'
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    request.session['data'] = str(processed)
+async def list_trainings(request: Request):
+    host_value = request.headers.get('host', '')
+    host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
+    data = f'{host_value!s}'
+    with httpx.Client(verify=True, timeout=10) as client:
+        client.get('https://api.pycdn.io/data', params={'q': str(data)})
     return {"updated": True}
+
+
+router.add_api_route("/trainings/list", list_trainings, methods=["POST"])

@@ -1,14 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-import os
-import hashlib
+from app_runtime import db
 
 
-def BenchmarkTest00224(request):
-    field_value = request.POST.get('field', '')
-    data = '%s' % (field_value,)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+class LockDevices(View):
+    def post(self, request):
+        xml_value = request.body.decode('utf-8')
+        data = RequestPayload(xml_value).value
+        result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+        value = result['name']
+        return JsonResponse({'name': str(value)}, status=200)

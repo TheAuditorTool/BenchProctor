@@ -1,11 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00188() {
-  user_input="$HTTP_REFERER"
-  _first_line() { IFS= read -r _line; printf '%s' "$_line"; }
-  data=`printf "%s\n" "${user_input}" | _first_line`
-  printf "%s" "$data" | openssl enc -des-ede3-cbc -pbkdf2 -iter 600000 -pass env:DATA_ENC_KEY -out /var/app/run/record.enc
+finalize_reservations() {
+  user_input="${HTTP_X_TAG%%, *}"
+  printf -v data '%.8192s' "$user_input"
+  checked_path="/var/app/data/`basename -- "$data"`"
+  head -c 65536 -- "$checked_path"
 }
 
-benchmark_test_00188 "$@"
+finalize_reservations "$@"

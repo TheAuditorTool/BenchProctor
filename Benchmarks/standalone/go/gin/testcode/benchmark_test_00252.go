@@ -2,32 +2,50 @@
 package testcode
 
 import (
+	"net"
 	"net/http"
-	"regexp"
-	"strings"
+	"net/url"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00252(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	data := strings.Join(strings.FieldsFunc(multipartValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	validate := validator.New()
-	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(fl.Field().String())
-	})
-	if err := validate.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+func BatchChannels(c *gin.Context) {
+	acceptValue := c.GetHeader("Accept")
+	_ = validator.New().Var(acceptValue, "omitempty")
+	data := acceptValue
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	beaconURL, err := url.Parse(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid url")
 		return
 	}
-	processed := data
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
+	beaconPort := beaconURL.Port()
+	if beaconPort == "" {
+		switch beaconURL.Scheme {
+		case "https":
+			beaconPort = "443"
+		case "http":
+			beaconPort = "80"
+		}
+	}
+	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+processed+"']")
+	beacon, err := net.DialUDP("udp", nil, beaconAddr)
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	defer beacon.Close()
+	beacon.Write([]byte("export.ready"))
 	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerBatchChannels(r gin.IRouter) {
+	r.Group("/channels").POST("/batch", BatchChannels)
 }

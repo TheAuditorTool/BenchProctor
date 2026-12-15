@@ -4,13 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00247Controller
+class DuplicateRegistrationsController
 {
-    public function __invoke(Request $request)
+    public function duplicateRegistrations(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $content = file_get_contents('/var/app/data/' . (string)$data);
+        $userInput = $request->header('X-Custom-Header', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $kind = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($kind) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        file_put_contents('/var/uploads/' . $data, 'data');
         return response()->json(['ok' => 1]);
     }
 }

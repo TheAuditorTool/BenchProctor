@@ -1,10 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00005() {
-  user_input="$HTTP_REFERER"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  timeout 10 sh -c "getent passwd -- $data"
+tally_carts() {
+  user_input="$QUERY_STRING"
+  data=""
+  data+="${user_input}"
+  _enum_re='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
+  processed="$data"
+  printf '%s\n' "$processed" "active" | paste -sd, - >> /var/data/output.csv
 }
 
-benchmark_test_00005 "$@"
+tally_carts "$@"

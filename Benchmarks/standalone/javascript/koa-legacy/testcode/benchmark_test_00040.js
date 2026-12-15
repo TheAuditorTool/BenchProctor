@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 const nodeSerialize = require("node-serialize");
+const joi = require("joi");
 
-const BenchmarkTest00040 = async (ctx) => {
-  const userInput = ctx.request.headers["x-custom-header"] || "";
-  nodeSerialize.unserialize(userInput);
+const publishLeads = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = options.value;
+  nodeSerialize.unserialize(data);
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00040 };
+module.exports = { publishLeads };

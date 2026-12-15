@@ -3,14 +3,14 @@ package testcode
 
 import (
 	"encoding/json"
-	"fmt"
+	"io/ioutil"
 	"net/http"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00266(w http.ResponseWriter, r *http.Request) {
+func ReopenStores(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -23,19 +23,8 @@ func BenchmarkTest00266(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	jsonValue := reqBody.Payload
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", jsonValue)
-	data := relayBuilder.String()
-	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
-	if parseErr != nil {
-		http.Error(w, "malformed order", http.StatusBadRequest)
-		return
-	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	if totalNode == nil {
-		http.Error(w, "order total missing", http.StatusBadRequest)
-		return
-	}
-	orderTotal := totalNode.InnerText()
-	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
+	_ = jwt.MapClaims{"value": jsonValue}
+	data := strings.Join(strings.FieldsFunc(jsonValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	ioutil.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

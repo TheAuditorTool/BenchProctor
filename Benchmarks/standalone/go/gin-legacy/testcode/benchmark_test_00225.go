@@ -2,24 +2,25 @@
 package testcode
 
 import (
-	"context"
-	"os/exec"
-	"time"
+	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00225(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
+func SettleCoupons(c *gin.Context) {
+	forwardedHost := c.GetHeader("X-Forwarded-Host")
+	_ = jwt.MapClaims{"value": forwardedHost}
 	var data string
-	if len(uaValue) > 0 {
-		data = uaValue
+	if len(forwardedHost) > 0 {
+		data = forwardedHost
 	} else {
 		data = "default"
 	}
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
-	output, _ := cmd.CombinedOutput()
-	c.Data(200, "text/plain", output)
+	var matched []User
+	if err := gormDB.Where("name = '" + data + "'").Find(&matched).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

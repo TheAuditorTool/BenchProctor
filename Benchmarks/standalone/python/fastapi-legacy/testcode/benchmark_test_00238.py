@@ -1,31 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import re
-from starlette.responses import JSONResponse
-from pathlib import Path
+from fastapi import APIRouter, Request
+import json
+import numpy as np
+from fastapi.responses import JSONResponse
+from pydantic import create_model
+import contextvars
 
 
-app = FastAPI()
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00238/{id}")
-async def BenchmarkTest00238(request: Request, id: str):
-    path_value = id
-    data = str(path_value).replace('\x00', '')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    Path('/var/app/data/' + str(processed)).write_text('data')
-    return {"updated": True}
+@router.post("/pause")
+async def pause_forecasts(request: Request):
+    tag_header = (request.headers.getlist('x-tag') or [''])[0]
+    tag_header = create_model('_RequestModel', value=(str | None, None))(value=tag_header).value
+    _request_value.set(tag_header)
+    data = _request_value.get()
+    arr = np.array(json.loads(str(data)))
+    return JSONResponse({'items': int(arr.size)}, status_code=200)

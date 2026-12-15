@@ -5,17 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route('/BenchmarkTest00198', methods: ['POST'])]
-class BenchmarkTest00198Controller
+class ScheduleCartsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/carts/schedule', name: 'carts_schedule', methods: ['POST'])]
+    public function scheduleCarts(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('session', (string)$data, 0, '/', null, false, true, false, 'Strict'));
-        return $resp;
+        $userInput = $request->request->get('field', '');
+        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
+        $pageNumber = (string) $request->query->get('page', '1');
+        $pageViolations = Validation::createValidator()->validate($pageNumber, [new Assert\Regex(pattern: '#^[0-9]{1,4}$#D')]);
+        if (count($pageViolations) > 0) { return new JsonResponse(['error' => 'invalid page'], 400); }
+        $request->getSession()->set('data', (string) $data);
+        return new JsonResponse(["page" => (int) $pageNumber, "committed" => true]);
     }
 }

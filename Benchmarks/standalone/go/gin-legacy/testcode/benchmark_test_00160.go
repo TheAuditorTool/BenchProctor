@@ -2,21 +2,22 @@
 package testcode
 
 import (
+	"encoding/hex"
 	"net/http"
-	"strconv"
+	"os"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00160(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseInt(refererValue, 10, 32)
+func AssignPrograms(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	hexBytes, _ := hex.DecodeString(authHeader)
+	data := string(hexBytes)
+	reportFile, err := os.Open("/var/app/data/" + data)
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid record count")
+		c.String(http.StatusNotFound, "not found")
 		return
 	}
-	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
-	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
-	c.JSON(200, gin.H{"code": "OK"})
+	defer reportFile.Close()
+	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
 }

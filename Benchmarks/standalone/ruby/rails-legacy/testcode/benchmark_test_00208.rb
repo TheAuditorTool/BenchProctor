@@ -3,17 +3,20 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00208Controller < ApplicationController
+class PauseProgramsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00208
-    user_input = cookies[:session_token].to_s
-    data = format("%<value>s", value: user_input)
-    RubyVM::InstructionSequence.compile(data.to_s).eval
+  def pause_programs
+    user_input = request.body.read
+    data = user_input.to_s[0, 1_048_576]
+    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    parsed_bool = _coerced
+    Rails.logger.info("Action: " + parsed_bool)
     render json: { status: "ok" }
   end
 end

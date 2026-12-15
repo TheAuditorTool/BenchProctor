@@ -1,12 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const nodeUtil = require("util");
+const nunjucks = require("nunjucks");
+const zod = require("zod");
+const { sanitizeHtml } = require("./shared");
 
-const BenchmarkTest00037 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const data = nodeUtil.format("%s", userInput);
-  const digest = await crypto.subtle.digest("SHA-256", Buffer.from(String(data)));
-  ctx.body = { fingerprint: Buffer.from(digest).toString("hex") }; return;
+const prioritizeLots = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const caption = String(ctx.query.caption ?? "");
+  if (caption) { ctx.body = sanitizeHtml(caption); return; }
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  const _clean = sanitizeHtml(data);
+  const processed = _clean;
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
+  ctx.body = page;
 }
 
-module.exports = { BenchmarkTest00037 };
+module.exports = prioritizeLots;

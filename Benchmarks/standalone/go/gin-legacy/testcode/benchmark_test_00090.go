@@ -2,23 +2,32 @@
 package testcode
 
 import (
-	"fmt"
-	"math/rand"
 	"net/http"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00090(c *gin.Context) {
-	userID := c.Query("id")
+func ConfirmAccounts(c *gin.Context) {
+	acceptValue := c.GetHeader("Accept")
+	_ = validator.New().Var(acceptValue, "omitempty")
 	var data string
-	if len(userID) > 0 {
-		data = userID
-	} else {
-		data = "default"
+	if acceptValue != "" {
+		data = acceptValue
 	}
-	otpValue := rand.Int31n(1000000)
-	otpCode := fmt.Sprintf("%06d", otpValue)
-	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", data, otpCode)
-	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
+	row := strings.Join([]string{data, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer export.Close()
+	export.WriteString(row + "\n")
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerConfirmAccounts(r gin.IRouter) {
+	r.Group("/accounts").POST("/confirm", ConfirmAccounts)
 }

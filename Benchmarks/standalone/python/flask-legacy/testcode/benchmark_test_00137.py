@@ -1,31 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request
-from flask import jsonify
+import urllib.request
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
+class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
+
+bp = Blueprint("rate_budgets", __name__)
 
 
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00137", methods=["POST"])
-def BenchmarkTest00137():
-    referer_value = request.headers.get('Referer', '')
-    kind = 'json' if str(referer_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(referer_value).strip()
-        case _:
-            data = str(referer_value)
-    with open('/var/app/data/' + str(data), 'r') as fh:
-        content = fh.read()
-    return content
+@bp.post("/rate", endpoint="budgets_rate")
+def rate_budgets():
+    host_value = request.headers.get('Host', '')
+    host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
+    data = ','.join(map(str.strip, str(host_value).split(',')))
+    processed = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
+    outbound = urllib.request.Request(str(processed), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(outbound, timeout=10) as upstream:
+        upstream.read()
+    return jsonify({"result": "success"})

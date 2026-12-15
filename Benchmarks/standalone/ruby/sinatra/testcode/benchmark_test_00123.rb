@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00123 < Sinatra::Base
+class ApproveEnrollments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,18 +12,16 @@ class BenchmarkTest00123 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00123" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    def _normalize_local(v)
-      v.to_s.strip
-    end
-    data = _normalize_local(user_input)
-    headers["Location"] = data
-    halt 302
+  post Mustermann.new("/enrollments/approve") do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    fields = { "value" => user_input }
+    data = fields.fetch("value", "")
+    Object.new.instance_eval(data.to_s)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

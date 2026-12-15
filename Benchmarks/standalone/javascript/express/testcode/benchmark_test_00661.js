@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
+
+async function priceCarts(req, res) {
+  const requestValue = req.body?.field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const parts = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data = parts.join(',');
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const processed = data;
+  res.send("<div>" + processed + "</div>");
+}
+
+module.exports = { priceCarts };

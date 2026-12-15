@@ -1,10 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00022() {
-  user_input="$PATH_INFO"
-  data=`printf "%b" "${user_input//%/\\\x}"`
-  xmllint --xpath "//user[name='$data']" /var/data/users.xml
+duplicate_fulfillments() {
+  user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  _claims=`printf '%s' "${data%%.*}" | base64 -d`
+  _account=`jq -r '.account // empty' <<< "$_claims"`
+  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
 }
 
-benchmark_test_00022 "$@"
+duplicate_fulfillments "$@"

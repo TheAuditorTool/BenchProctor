@@ -1,28 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, redirect
-from flask import request
-from flask import jsonify
+from flask import Blueprint, make_response
+from flask import request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
+bp = Blueprint("publish_appointments", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00201", methods=["POST"])
-def BenchmarkTest00201():
-    header_value = request.headers.get('X-Custom-Header', '')
-    if header_value:
-        data = header_value
-    else:
-        data = ''
-    return redirect(str(data))
+@bp.post("/appointments/publish")
+def publish_appointments():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    _request_doc = {'value': json_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    json_value = _request_doc['value']
+    data = str(json_value)[:1048576]
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('__Host-session', str(data), secure=True, httponly=True, samesite='Strict')
+    return resp

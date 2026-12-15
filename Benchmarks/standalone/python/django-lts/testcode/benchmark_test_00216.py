@@ -1,12 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.utils.safestring import mark_safe
 from django.http import HttpResponse
+import json
+from pydantic import create_model
 
 
-def BenchmarkTest00216(request, path_param):
-    path_value = path_param
-    if path_value:
-        data = path_value
-    else:
-        data = ''
-    return HttpResponse(mark_safe('<div>' + str(data) + '</div>'))
+def restore_returns(request):
+    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
+    data = '%s' % str(nested_value)
+    return HttpResponse('name,status\r\n' + str(data) + ',active\r\n', content_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

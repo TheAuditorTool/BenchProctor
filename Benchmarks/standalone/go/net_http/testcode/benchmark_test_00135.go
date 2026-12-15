@@ -3,26 +3,28 @@ package testcode
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
-	"strings"
+	"os"
+	"time"
 
-	"github.com/antchfx/xmlquery"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00135(w http.ResponseWriter, r *http.Request) {
+func RescheduleDeliveries(w http.ResponseWriter, r *http.Request) {
 	var gqlReq struct {
 		Variables map[string]string `json:"variables"`
 	}
 	json.NewDecoder(r.Body).Decode(&gqlReq)
 	graphqlVar := gqlReq.Variables["input"]
-	trimField := func(v string) string { return strings.TrimSpace(v) }
-	data := trimField(graphqlVar)
-	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
-	if parseErr != nil {
-		http.Error(w, "malformed order", http.StatusBadRequest)
+	_, _ = bson.Marshal(bson.M{"value": graphqlVar})
+	data := fmt.Sprintf("%.65536s", graphqlVar)
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	orderTotal := totalNode.InnerText()
-	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

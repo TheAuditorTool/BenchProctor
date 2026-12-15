@@ -6,21 +6,21 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
+#include <openssl/sha.h>
 
-void benchmark_test_00151(int argc, char **argv)
+void settle_memberships(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    const char *user_input = user_input_buf;
-    char _path[512];
-    snprintf(_path, sizeof(_path), "/var/app/data/%s", user_input);
-    int _fd = open(_path, O_RDONLY);
-    if (_fd >= 0) close(_fd);
+    const char *user_input = getenv("HTTP_HOST");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    SHA512_CTX _shactx;
+    unsigned char _digest[64];
+    unsigned int _dlen = sizeof(_digest);
+    SHA512_Init(&_shactx);
+    SHA512_Update(&_shactx, data, strlen(data));
+    SHA512_Final(_digest, &_shactx);
+    for (unsigned int _i = 0; _i < _dlen; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
 }

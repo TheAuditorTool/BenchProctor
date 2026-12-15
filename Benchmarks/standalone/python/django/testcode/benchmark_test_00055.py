@@ -1,18 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
 import json
+from django.contrib.auth.models import User
 
 
-def BenchmarkTest00055(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    try:
-        data = json.loads(header_value).get('value', header_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = header_value
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    processed = _coerced
-    eval(str(processed))
+def assign_pickups(request):
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    parts = str(json_value).split(',')
+    data = ' '.join(parts)
+    User.objects.filter(id=data).first()
     return JsonResponse({"saved": True})

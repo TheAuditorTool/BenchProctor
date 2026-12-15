@@ -2,22 +2,24 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
+	"net/url"
+	"strings"
 )
 
-func BenchmarkTest00215(w http.ResponseWriter, r *http.Request) {
+type ClosePickupsHandler struct{}
+
+func (ClosePickupsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	var data string
-	if len(uaValue) > 0 {
-		data = uaValue
-	} else {
-		data = "default"
-	}
-	redisClient.HSet(context.Background(), "session:"+ctxString(r, ctxKeyUser), map[string]interface{}{"display_name": data, "locale": "en"})
+	acceptValue := r.Header.Get("Accept")
+	data := strings.ReplaceAll(acceptValue, "\x00", "")
+	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerClosePickups(serveMux *http.ServeMux) {
+	serveMux.Handle("/pickups/close", ClosePickupsHandler{})
 }

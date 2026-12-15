@@ -3,18 +3,15 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\JsonResponse;
 
-#[Route('/BenchmarkTest00001', methods: ['POST'])]
-class BenchmarkTest00001Controller
+class DuplicateProductsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = base64_decode($userInput);
-        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['comment.html.twig' => '<div class="comment">{{ comment|raw }}</div>']));
-        $html = $twig->render('comment.html.twig', ['comment' => $data]);
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->query->get('id', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        putenv('TENANT_DISPLAY_NAME=' . (string) $userInput);
+        return new JsonResponse(["committed" => true]);
     }
 }

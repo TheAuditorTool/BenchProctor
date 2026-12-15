@@ -1,28 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, make_response
 from flask import request, jsonify
+from pydantic import create_model
+from pathlib import Path
 
 
-app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00062", methods=["POST"])
-def BenchmarkTest00062():
-    raw_body = request.get_data(as_text=True)
-    data = '%s' % (raw_body,)
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
-    return resp
+def reassign_parcels():
+    multipart_value = request.form.get('multipart_field', '')
+    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+    options = {'value': '', 'mode': 'plain'} | {'value': multipart_value}
+    data = options['value']
+    Path('/var/app/data/' + str(data)).write_text('data')
+    return jsonify({"result": "success"})

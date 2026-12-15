@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
 
-const BenchmarkTest00242 = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const targetUrl = data;
-  ctx.respond = false;
-  return ctx.res.writeHead(303, { Location: String(targetUrl) }).end();
+const tallyKits = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = `${userInput}`;
+  fs.unlinkSync("/var/app/data/" + data);
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00242 };
+module.exports = { tallyKits };

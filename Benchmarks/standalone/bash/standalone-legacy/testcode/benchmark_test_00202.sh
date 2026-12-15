@@ -1,13 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00202() {
-  user_input="$HTTP_REFERER"
+archive_appointments() {
+  user_input="$HTTP_ORIGIN"
   data=""
-  while IFS= read -r line || [ -n "$line" ]; do data+="$line"$'\n'; done <<< "$user_input"
-  data="${data%$'\n'}"
-  _rest="${data#*://}"
-  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
+  data+="${user_input}"
+  printf '%s' "$data" | openssl dgst -sha3-256
 }
 
-benchmark_test_00202 "$@"
+archive_appointments "$@"

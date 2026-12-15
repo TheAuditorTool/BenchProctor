@@ -1,13 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import io
-import xml.sax
+import os
+import re
+import jsonschema
 
 
-def BenchmarkTest00059(request):
-    raw_body = request.body.decode('utf-8')
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(raw_body)))
+def publish_listings(request):
+    origin_value = request.META.get('HTTP_ORIGIN', '')
+    _request_doc = {'value': origin_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    origin_value = _request_doc['value']
+    data = re.fullmatch(r'(.*)', str(origin_value), re.DOTALL).group(1)
+    checked_path = os.path.join('/var/app/data', os.path.basename(data))
+    os.unlink(checked_path)
     return JsonResponse({"saved": True})

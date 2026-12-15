@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <regex>
+#include <algorithm>
 
-void benchmark_test_00467(int, char **)
+void close_coupons(int, char **)
 {
-    std::string user_input;
-    std::getline(std::cin, user_input);
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    char _dst[16];
-    size_t _n = data.size();
-    if (_n >= sizeof(_dst)) _n = sizeof(_dst) - 1;
-    std::memcpy(_dst, data.c_str(), _n);
-    _dst[_n] = '\0';
-    std::cout << _dst << std::endl;
+    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    std::string arg = data.size() <= 256 && std::regex_match(data, std::regex("^(public|internal|confidential|restricted)$")) ? data : std::string("public");
+    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
+    _csv << "user," << arg << ",exported" << std::endl;
 }

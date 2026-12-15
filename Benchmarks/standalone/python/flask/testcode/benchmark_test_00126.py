@@ -1,28 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import re
+import sys
+from flask import Blueprint, request, jsonify
 
 
-app = Flask(__name__)
+bp = Blueprint("list_surveys", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00126", methods=["POST"])
-def BenchmarkTest00126():
-    multipart_value = request.form.get('multipart_field', '')
-    data = str(multipart_value).replace('\x00', '')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    eval(str(processed))
+@bp.post("/surveys/list")
+def list_surveys():
+    tag_value = (request.form.getlist('tags') or [''])[0]
+    data = '%s' % (tag_value,)
+    try:
+        _coerced = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    processed = _coerced
+    print('user action: ' + str(processed), file=sys.stderr)
     return jsonify({"result": "success"})

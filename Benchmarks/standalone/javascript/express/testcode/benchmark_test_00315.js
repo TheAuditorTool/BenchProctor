@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
 
-async function BenchmarkTest00315(req, res) {
-  const userInput = req.params.id || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const { DataSource } = require("typeorm");
-  const _dataSource = new DataSource({ type: "sqlite", database: ":memory:" });
-  await _dataSource.initialize();
-  await _dataSource.createQueryBuilder().select("u.id").from("users", "u").where("u.name = '" + data + "'").getRawMany();
+async function summarizeBranches(req, res) {
+  const userInput = req.body?.item?.value || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00315 };
+module.exports = { summarizeBranches };

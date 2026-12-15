@@ -4,14 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00084Controller
+class BatchTrainingsController
 {
-    public function __invoke(Request $request)
+    public function batchTrainings(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        exec('tar -czf /tmp/backup.tgz -- ' . (string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Custom-Header', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $userInput . "']");
+        return response()->json(['matches' => $nodes === false ? 0 : $nodes->length], 200);
     }
 }

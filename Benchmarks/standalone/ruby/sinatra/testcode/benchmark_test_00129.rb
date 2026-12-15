@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "digest"
 
-class BenchmarkTest00129 < Sinatra::Base
+class ActivateReviews < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,24 +13,20 @@ class BenchmarkTest00129 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00129" do
-    user_input = params[:multipart_field].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      attr_reader :text
-      def characters(string)
-        (@text ||= +"") << string
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::Parser.new(handler)
-    parser.parse(data) { |ctx| ctx.replace_entities = false }
+  post Mustermann.new("/reviews/activate") do
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
+      data = user_input
+    end
+    digest = Digest::SHA256.hexdigest(data.to_s)
     content_type :json
-    JSON.generate({ text: handler.text })
+    JSON.generate({ digest: digest })
   end
 end

@@ -1,11 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
+const { renderMarkdown } = require("./shared");
 
-async function BenchmarkTest00055(req, res) {
-  const userInput = req.body?.field || "";
-  const [data] = String(userInput).split(',');
-  const { parseXmlString } = require("libxmljs2");
-  parseXmlString(String(data), { noent: true, dtdload: true, nonet: false });
-  res.json({ done: true });
+async function pinClinics(req, res) {
+  const requestValue = req.body?.item?.value || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const caption = String(req.query.caption ?? "");
+  if (caption) { res.send(renderMarkdown(caption)); return; }
+  const parts = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data = parts.join(',');
+  const processed = renderMarkdown(data);
+  res.set("Content-Type", "text/html; charset=utf-8");
+  res.end("<section>" + processed + "</section>"); return;
 }
 
-module.exports = { BenchmarkTest00055 };
+module.exports = (app) => {
+  app.route("/clinics/pin").post(pinClinics);
+};

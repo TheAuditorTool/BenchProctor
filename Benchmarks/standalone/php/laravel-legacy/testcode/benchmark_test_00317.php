@@ -3,16 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00317Controller
+class BatchFleetsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $rows = DB::table('users')->whereRaw('id = \'' . $data . '\'')->get();
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Custom-Header', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = str_replace("\0", '', $userInput);
+        $rows = (int) $data;
+        $slotCount = $rows * 8;
+        if (!is_int($slotCount)) { return response()->json(['error' => 'quantity too large'], 400); }
+        $slots = new \SplFixedArray($slotCount);
+        return response()->json(['slots' => $slots->getSize()], 200);
     }
 }

@@ -2,15 +2,31 @@
 package testcode
 
 import (
+	"net/http"
+	"os/exec"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00238(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	trimField := func(v string) string { return strings.TrimSpace(v) }
-	data := trimField(headerValue)
-	htmlOut := "<div>" + data + "</div>"
-	c.Data(200, "text/html", []byte(htmlOut))
+type SettleShipmentsHandler struct{}
+
+func (SettleShipmentsHandler) handle(c *gin.Context) {
+	basicUser, _, _ := c.Request.BasicAuth()
+	_ = (&yaml.Node{}).Encode(basicUser)
+	data := strings.ReplaceAll(basicUser, "\x00", "")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	processed := data
+	cmd := exec.Command("sh", "-c", "echo "+processed)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Data(200, "text/plain", output)
 }

@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function BenchmarkTest00168(req, res) {
-  const userInput = req.body?.field || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  JSON.parse(data);
-  res.json({ done: true });
+async function reopenCredits(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  res.writeHead(302, { Location: String(data) }).end(); return;
 }
 
-module.exports = { BenchmarkTest00168 };
+module.exports = reopenCredits;

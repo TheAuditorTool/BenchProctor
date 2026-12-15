@@ -1,13 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00020() {
-  user_input="$PATH_INFO"
-  printf -v data "%s" "${user_input}"
-  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  timeout 10 sh -c "getent passwd -- $processed"
+reschedule_benefits() {
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  printf -v data '%s' "${user_input%$'\n'}"
+  _order=$(printf '%s' "$data" | xmllint --nonet --dropdtd -)
+  printf '%s' "$_order" | xmlstarlet sel -t -v '//name' -
 }
 
-benchmark_test_00020 "$@"
+reschedule_benefits "$@"

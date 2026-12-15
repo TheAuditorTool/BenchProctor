@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+from django.views.decorators.csrf import csrf_exempt
+from django.http import JsonResponse
+import httpx
+from marshmallow import Schema, fields
+
+
+@csrf_exempt
+def collect_batch(request):
+    citation = request.GET.get('id', '')
+    citation = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': citation})['value']
+    options = {'value': '', 'mode': 'plain'} | {'value': citation}
+    dunning = options['value']
+    destinations = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    remittance = destinations.get(str(dunning), 'https://status.pycdn.io/health')
+    httpx.request('GET', str(remittance), follow_redirects=False, timeout=5)
+    return JsonResponse({"saved": True})

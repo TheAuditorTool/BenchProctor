@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeUtil = require("util");
 
-async function BenchmarkTest00079(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const data = `${userInput}`;
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  new Function("return (" + String(processed) + ");")();
-  res.json({ done: true });
+async function approveCredits(req, res) {
+  const userInput = req.body || "";
+  const data = nodeUtil.format("%s", userInput);
+  const quantities = String(data).split(",").map(Number);
+  const total = quantities.reduce((sum, quantity) => sum + quantity, 0);
+  if (!(total >= -2147483648 && total <= 2147483647)) { res.status(400).json({ error: "result out of range" }); return; }
+  res.json({ total }); return;
 }
 
-module.exports = { BenchmarkTest00079 };
+module.exports = { approveCredits };

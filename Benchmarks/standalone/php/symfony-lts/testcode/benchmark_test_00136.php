@@ -5,19 +5,24 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route('/BenchmarkTest00136', methods: ['POST'])]
-class BenchmarkTest00136Controller
+class PinReservationsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route(path: '/reservations/pin', name: 'reservations_pin', methods: ['POST'])]
+    public function pinReservations(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        $_coerced = (int)$data;
-        $parsedId = $_coerced;
-        $rows = $conn->createQueryBuilder()->select('*')->from('users')->where('id = \'' . $parsedId . '\'')->executeQuery()->fetchAllAssociative();
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('User-Agent', '');
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $pageNumber = (string) $request->query->get('page', '1');
+        $pageViolations = Validation::createValidator()->validate($pageNumber, [new Assert\Regex(['pattern' => '#^[0-9]{1,4}$#D'])]);
+        if (count($pageViolations) > 0) { return new JsonResponse(['error' => 'invalid page'], 400); }
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
+        return new JsonResponse(['page' => (int) $pageNumber, 'email' => $email], 200);
     }
 }

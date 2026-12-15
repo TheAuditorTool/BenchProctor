@@ -1,14 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00211() {
-  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
-  if _parsed=`printf "%d" "${user_input}" 2>/dev/null`; then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  echo "$data" | xmllint --nonet - > /dev/null 2>&1
+plan_rewards() {
+  user_input="$HTTP_REFERER"
+  data=""
+  data+="${user_input}"
+  coerced_float=`printf "%.6f" "$data" 2>/dev/null` || { echo "invalid float" >&2; exit 1; }
+  xsltproc --param user "'$coerced_float'" /etc/app/user_lookup.xsl /var/data/users.xml
 }
 
-benchmark_test_00211 "$@"
+plan_rewards "$@"

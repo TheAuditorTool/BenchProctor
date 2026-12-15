@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
 
-const BenchmarkTest00282 = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
-  ctx.body = { ack: true };
+const priceStores = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const parts = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data = parts.join(',');
+  const destinations = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const processed = destinations.get(String(data));
+  if (processed === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  ctx.redirect(processed);
 }
 
-module.exports = { BenchmarkTest00282 };
+module.exports = priceStores;

@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdlib>
 #include <cstring>
+#include <map>
 
-void benchmark_test_00202(int, char **)
+void rate_clinics(int, char **)
 {
-    std::string user_input;
-    std::getline(std::cin, user_input);
-    char _dst[16];
-    size_t _n = user_input.size();
-    std::memcpy(_dst, user_input.c_str(), _n + 1);
-    std::cout << _dst << std::endl;
+    const char *user_input_env = std::getenv("PATH_INFO");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
+    const auto _found_value = _lookup.find("value");
+    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    delete[] _p;
+    delete[] _p;
 }

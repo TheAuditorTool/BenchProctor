@@ -1,34 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import os
-from urllib.parse import unquote
-from starlette.responses import JSONResponse
-from pathlib import Path
+from fastapi import APIRouter, Request
+import base64
+import json
+from fastapi.responses import JSONResponse
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding as asym_padding
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00161/{id}")
-async def BenchmarkTest00161(request: Request, id: str):
-    path_value = id
-    data = unquote(path_value)
-    base_dir = '/var/app/data'
-    full_path = os.path.realpath(os.path.join(base_dir, data))
-    if not full_path.startswith(base_dir + os.sep):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    checked_path = full_path
-    Path(checked_path).write_text('data')
-    return {"updated": True}
+@router.api_route("/rewards/rate", methods=["POST"])
+async def rate_rewards(request: Request):
+    multipart_value = (await request.form()).get('multipart_field', '')
+    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+    pending = list(str(multipart_value).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    header_b64, payload_b64, signature_b64 = str(data).split('.')
+    with open('/etc/app/keys/issuer.pub', 'rb') as fh:
+        issuer_key = serialization.load_pem_public_key(fh.read())
+    signature = base64.urlsafe_b64decode(signature_b64 + '=' * (-len(signature_b64) % 4))
+    issuer_key.verify(signature, (header_b64 + '.' + payload_b64).encode(), asym_padding.PKCS1v15(), hashes.SHA256())
+    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
+    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

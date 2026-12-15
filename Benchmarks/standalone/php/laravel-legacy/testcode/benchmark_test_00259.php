@@ -3,18 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class BenchmarkTest00259Controller
+class BatchBudgetsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
+        $userInput = $request->json('payload', '');
         $asText = function ($v): string { return trim((string) $v); };
         $data = $asText($userInput);
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        $price = $item->getAttribute('price');
+        $_coerced = (int)$data;
+        $parsedId = $_coerced;
+        DB::select('SELECT * FROM users WHERE id = \'' . $parsedId . '\'');
         return response()->json(['ok' => 1]);
     }
 }

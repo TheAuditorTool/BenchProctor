@@ -1,35 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, jsonify
-import os
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
+from flask.views import MethodView
+from flask import request, jsonify
+import functools
+from pydantic import create_model
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00242/<path_param>", methods=["POST"])
-def BenchmarkTest00242(path_param):
-    path_value = path_param
-    reader = make_reader(path_value)
-    data = reader()
-    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
-    return jsonify({'length': len(ciphertext)}), 200
+class FinalizeShifts(MethodView):
+    def post(self):
+        tag_value = (request.form.getlist('tags') or [''])[0]
+        tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
+        assemble = functools.partial(''.join, [str(tag_value)])
+        data = assemble()
+        code = compile(str(data), '<rule>', 'exec')
+        exec(code)
+        return jsonify({"result": "success"})

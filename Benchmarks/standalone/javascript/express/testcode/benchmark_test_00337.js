@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-async function BenchmarkTest00337(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  const data = `${userInput}`;
-  const token = crypto.randomBytes(16).toString("hex");
-  res.json({ token, label: String(data) });
+async function planKits(req, res) {
+  const userInput = req.headers.origin || "";
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
+  xpath.select("//user[name='" + data + "']", xmlDoc);
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00337 };
+module.exports = { planKits };

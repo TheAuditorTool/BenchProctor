@@ -1,29 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, jsonify
-import re
+from flask.views import MethodView
+import jwt
+from flask import request, jsonify
 
 
-app = Flask(__name__)
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00255/<path_param>", methods=["POST"])
-def BenchmarkTest00255(path_param):
-    path_value = path_param
-    data = '%s' % (path_value,)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    os.system('echo ' + str(processed))
-    return jsonify({"result": "success"})
+class AssignCourses(MethodView):
+    def post(self):
+        tag_header = (request.headers.getlist('X-Tag') or [''])[0]
+        data = RequestPayload(tag_header).value
+        with open('/etc/app/keys/issuer.pub') as fh:
+            token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
+        claims = token['payload']
+        return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

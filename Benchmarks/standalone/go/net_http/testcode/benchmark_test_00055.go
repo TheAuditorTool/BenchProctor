@@ -2,20 +2,31 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"fmt"
+	"bytes"
+	"html/template"
 	"net/http"
+	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00055(w http.ResponseWriter, r *http.Request) {
-	hostValue := r.Host
-	var data string
-	if len(hostValue) > 0 {
-		data = hostValue
-	} else {
-		data = "default"
+func ActivateDonations(w http.ResponseWriter, r *http.Request) {
+	tagValues := r.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
 	}
-	sum := sha256.Sum256([]byte(data))
-	hashStr := fmt.Sprintf("%x", sum)
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	_ = validator.New().Var(tagHeader, "omitempty")
+	data := strings.TrimFunc(tagHeader, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Write(bioPage.Bytes())
+}
+
+func registerActivateDonations(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /donations/activate", func(w http.ResponseWriter, r *http.Request) { ActivateDonations(w, r) })
 }

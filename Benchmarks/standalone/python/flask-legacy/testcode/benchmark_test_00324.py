@@ -1,25 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-from flask import Flask, request, jsonify
+import requests
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
+bp = Blueprint("rank_shipments", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00324", methods=["POST"])
-def BenchmarkTest00324():
-    user_id = request.args.get('id', '')
-    data = str(user_id).replace('\x00', '')
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
+@bp.post("/shipments/rank")
+def rank_shipments():
+    accept_value = request.headers.get('Accept', '')
+    _request_doc = {'value': accept_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    accept_value = _request_doc['value']
+    requests.get(str(accept_value), allow_redirects=False)
     return jsonify({"result": "success"})

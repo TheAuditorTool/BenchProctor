@@ -2,22 +2,23 @@
 package testcode
 
 import (
-	"crypto/sha256"
+	"crypto/md5"
 	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00275(c *gin.Context) {
-	header, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
-		return
-	}
-	uploadName := header.Filename
-	data := fmt.Sprintf("%s", uploadName)
-	sum := sha256.Sum256([]byte(data))
-	hashStr := fmt.Sprintf("%x", sum)
+func SummarizeInspections(c *gin.Context) {
+	acceptValue := c.GetHeader("Accept")
+	_ = (&yaml.Node{}).Encode(acceptValue)
+	data := acceptForm(submissionForm{payload: acceptValue, size: len(acceptValue)})
+	hash := md5.Sum([]byte(data))
+	hashStr := fmt.Sprintf("%x", hash)
 	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerSummarizeInspections(r gin.IRouter) {
+	r.Group("/inspections").POST("/summarize", SummarizeInspections)
 }

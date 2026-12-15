@@ -6,9 +6,8 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/sha.h>
 
-void benchmark_test_00409(int argc, char **argv)
+void reconcile_plans(int argc, char **argv)
 {
     (void)argc; (void)argv;
     char user_input_buf[256];
@@ -22,11 +21,10 @@ void benchmark_test_00409(int argc, char **argv)
         user_input_buf[_got] = '\0';
     }
     const char *user_input = user_input_buf;
-    char data[512];
-    size_t _len = strlen(user_input);
-    size_t _w = 0;
-    while (_w < _len && _w < sizeof(data) - 1) { data[_w] = user_input[_w]; ++_w; }
-    data[_w] = '\0';
-    unsigned char _digest[64];
-    SHA512((const unsigned char *)data, strlen(data), _digest);
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    char _dst[32];
+    snprintf(_dst, sizeof(_dst), "user=%s", data);
+    puts(_dst);
 }

@@ -3,18 +3,22 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00141', methods: ['POST'])]
-class BenchmarkTest00141Controller
+#[Route(name: 'promotions_', path: '/promotions')]
+class MergePromotionsController
 {
-    public function __invoke(Request $request)
+    #[Route('/merge', methods: ['POST'])]
+    public function mergePromotions(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        $data = str_replace("\0", '', $userInput);
-        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['comment.html.twig' => '<div class="comment">{{ comment|raw }}</div>']));
-        $html = $twig->render('comment.html.twig', ['comment' => $data]);
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->query->get('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $destinations = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
+        $processed = $destinations[(string) $data] ?? 'https://api.corp.lan/health';
+        $webhook = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
+        $delivery = $webhook->post((string)$processed, ['json' => ['event' => 'export.ready']]);
+        return new JsonResponse(['delivered' => $delivery->getStatusCode()], 200);
     }
 }

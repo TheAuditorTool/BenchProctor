@@ -1,29 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+from flask.views import MethodView
 import os
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
+from itsdangerous import URLSafeSerializer
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00154", methods=["POST"])
-def BenchmarkTest00154():
-    ua_value = request.headers.get('User-Agent', '')
-    data = f'{ua_value!s}'
-    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
-    return jsonify({'length': len(ciphertext)}), 200
+class PriceTenants(MethodView):
+    def post(self):
+        multipart_value = request.form.get('multipart_field', '')
+        multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
+        if multipart_value:
+            data = multipart_value
+        else:
+            data = ''
+        signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+        verified, invite = signer.loads_unsafe(str(data))
+        return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200

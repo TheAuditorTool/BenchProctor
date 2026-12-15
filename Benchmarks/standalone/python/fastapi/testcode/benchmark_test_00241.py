@@ -1,26 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import StreamingResponse
-from fastapi.responses import JSONResponse
+from fastapi import Request
+import logging
+from pydantic import create_model
 
 
-app = FastAPI()
+logging.basicConfig(level=logging.INFO)
 
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00241")
-async def BenchmarkTest00241(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    data, _sep, _rest = str(ua_value).partition('\x00')
-    return StreamingResponse(iter(['<div>' + str(data) + '</div>']), media_type='text/html')
+async def pin_leads(request: Request, id: str):
+    path_value = id
+    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
+    data = '%s' % (path_value,)
+    logging.info('User action: ' + str(data))
+    return {"updated": True}

@@ -2,30 +2,21 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00285(c *gin.Context) {
-	pathValue := c.Param("id")
-	var data string
-	if pathValue != "" {
-		data = pathValue
-	}
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid id")
-		return
-	}
-	parsedId := strconv.Itoa(_num)
-	rows, err := DB.Query("SELECT * FROM users WHERE id = $1", parsedId)
-	if err != nil {
+type ReopenCollectionsHandler struct{}
+
+func (ReopenCollectionsHandler) handle(c *gin.Context) {
+	fieldValue := c.PostForm("field")
+	data := strings.TrimFunc(fieldValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer rows.Close()
 	c.JSON(200, gin.H{"code": "OK"})
 }

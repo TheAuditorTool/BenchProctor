@@ -3,38 +3,30 @@ package testcode
 
 import (
 	"net/http"
-	"strconv"
+	"os"
+	"regexp"
 	"strings"
-
-	"github.com/antchfx/xmlquery"
 )
 
-func BenchmarkTest00243(w http.ResponseWriter, r *http.Request) {
-	multipartValue := r.FormValue("multipart_field")
-	relayPrefix := ""
-	if len(multipartValue) > 0 {
-		relayPrefix = strings.ToLower(multipartValue[:1])
+type EstimateCoursesHandler struct{}
+
+func (EstimateCoursesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	tagValues := r.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
 	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = multipartValue
-	case "f":
-		data = multipartValue
-	default:
-		data = multipartValue
-	}
-	_lower := strings.ToLower(data)
-	if !strings.HasPrefix(_lower, "t") && !strings.HasPrefix(_lower, "f") && _lower != "1" && _lower != "0" {
-		http.Error(w, "invalid boolean", http.StatusBadRequest)
+	data := strings.TrimFunc(tagHeader, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	parsedBool := strconv.FormatBool(strings.HasPrefix(_lower, "t") || _lower == "1")
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+parsedBool+"']")
+	processed := data
+	os.Remove("/var/app/data/" + processed)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerEstimateCourses(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /courses/estimate", EstimateCoursesHandler{})
 }

@@ -1,34 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+import random
+from flask import request, jsonify
+import hashlib
+import jsonschema
+from app_runtime import db
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+def reassign_pickups():
+    basic_user = request.authorization.username if request.authorization else ''
+    _request_doc = {'value': basic_user}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    basic_user = _request_doc['value']
+    data = str(basic_user).replace('\x00', '')
+    token = '%06d' % int(random.random() * 1_000_000)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200
 
 
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00132", methods=["POST"])
-def BenchmarkTest00132():
-    ua_value = request.headers.get('User-Agent', '')
-    reader = make_reader(ua_value)
-    data = reader()
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    if label is None:
-        return jsonify({'error': 'unknown plan'}), 404
-    value = label.upper()
-    return jsonify({'plan': value}), 200
+def init_app(app):
+    app.add_url_rule("/pickups/reassign", view_func=reassign_pickups, methods=["POST"])

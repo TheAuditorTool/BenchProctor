@@ -1,18 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import ctypes
+from django.http import HttpResponseRedirect
+from pydantic import create_model
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def BenchmarkTest00125(request):
-    host_value = request.META.get('HTTP_HOST', '')
-    data = RequestPayload(host_value).value
-    requested = int(str(data))
-    wrapped = ctypes.c_int32(requested + 1).value
-    return JsonResponse({'wrapped': wrapped}, status=200)
+def publish_warehouses(request):
+    origin_value = request.META.get('HTTP_ORIGIN', '')
+    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
+    data = ' '.join(str(origin_value).split())
+    destinations = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    processed = destinations.get(str(data), '/')
+    return HttpResponseRedirect(str(processed))

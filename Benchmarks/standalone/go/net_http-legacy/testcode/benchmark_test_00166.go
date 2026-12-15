@@ -2,36 +2,27 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
-	"os"
-	"strings"
-
-	"golang.org/x/crypto/chacha20poly1305"
+	"net/url"
+	"strconv"
 )
 
-func BenchmarkTest00166(w http.ResponseWriter, r *http.Request) {
+type UpdateDeliveriesHandler struct{}
+
+func (UpdateDeliveriesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	pending := strings.Split(multipartValue, ",")
-	var data string
-	for len(pending) > 0 {
-		data = pending[0]
-		pending = pending[1:]
+	basicUser, _, _ := r.BasicAuth()
+	data, unquoteErr := strconv.Unquote(basicUser)
+	if unquoteErr != nil {
+		data = basicUser
 	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	aead, err := chacha20poly1305.NewX(keyHash[:])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	nonce := make([]byte, aead.NonceSize())
-	rand.Read(nonce)
-	cipherOut := aead.Seal(nonce, nonce, []byte(data), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "xchacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
+	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerUpdateDeliveries(serveMux *http.ServeMux) {
+	serveMux.Handle("/deliveries/update", UpdateDeliveriesHandler{})
 }

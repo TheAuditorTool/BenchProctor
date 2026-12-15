@@ -2,16 +2,16 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <ctime>
+#include <unistd.h>
 
-void benchmark_test_00509(int, char **)
+void rate_agreements(int, char **)
 {
     const char *user_input_env = std::getenv("HTTP_REFERER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
     std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) data.push_back(_c);
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::cout << "Set-Cookie: session=" << _ckval << "; HttpOnly; SameSite=Strict; Path=/\r\n";
+    if (!user_input.empty()) data = user_input;
+    unsigned short _xsubi[3] = {static_cast<unsigned short>(std::time(nullptr)), static_cast<unsigned short>(getpid()), 0x330E};
+    long _token = nrand48(_xsubi);
+    std::cout << "token for " << data << ": " << _token << std::endl;
 }

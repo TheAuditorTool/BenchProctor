@@ -1,10 +1,19 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00114() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  data="${user_input:-default}"
-  sqlite3 /var/app/data/app.db "SELECT * FROM users WHERE id = '$data'"
+cancel_budgets() {
+  user_input="$HTTP_ORIGIN"
+  data=""
+  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
+  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
+  case "$data" in
+    status) target_url="https://api.example.com/status";;
+    catalog) target_url="https://cdn.example.com/catalog";;
+    *) echo "unknown destination" >&2; exit 1;;
+  esac
+  _metrics_host="${target_url#*://}"
+  _metrics_host="${_metrics_host%%[/:]*}"
+  printf 'orders.created:1|c' > "/dev/udp/$_metrics_host/8125"
 }
 
-benchmark_test_00114 "$@"
+cancel_budgets "$@"

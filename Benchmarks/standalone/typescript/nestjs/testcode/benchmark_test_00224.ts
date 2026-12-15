@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as nodeUtil from "util";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,14 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00224")
-  async BenchmarkTest00224(@Body("multipart_field") mf: string, @Req() req: Request): Promise<unknown> {
-    const userInput = mf || "";
-    const data = nodeUtil.format("%s", userInput);
-    Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+export class ActivateDiscountsController {
+  @RequestMapping({ path: "discounts/activate", method: RequestMethod.POST })
+  async activateDiscounts(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const chunks: string[] = [];
+    chunks.push(String(userInput));
+    const data = chunks.join("");
+    fs.writeFileSync("/var/uploads/" + data, "data");
     return { created: true };
   }
 }

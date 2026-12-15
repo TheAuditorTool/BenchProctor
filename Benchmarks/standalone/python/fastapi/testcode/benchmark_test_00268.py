@@ -1,28 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-import ctypes
+from fastapi import APIRouter, Request
+import os
+from dataclasses import dataclass
+from fastapi.responses import JSONResponse
+import re
 
 
-app = FastAPI()
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def confirm_reservations(request: Request, id: str):
+    path_value = id
+    form = FormData(payload=path_value)
+    data = form.payload
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    processed = data
+    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(processed))
+    return {"updated": True}
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00268")
-async def BenchmarkTest00268(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    data = str(raw_body).replace('\x00', '')
-    requested = int(str(data))
-    wrapped = ctypes.c_int32(requested + 1).value
-    return JSONResponse({'wrapped': wrapped}, status_code=200)
+router.add_api_route("/reservations/confirm/{id:path}", confirm_reservations, methods=["POST"])

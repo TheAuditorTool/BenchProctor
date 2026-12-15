@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const nodeUtil = require("util");
+const vm = require("node:vm");
 
-async function BenchmarkTest00236(req, res) {
-  const userInput = req.body.multipart_field || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.ANY_TYPE, null);
+async function notifyLeads(req, res) {
+  const requestValue = (req.body.item && req.body.item.value) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = nodeUtil.format("%s", userInput);
+  const { Script } = vm;
+  new Script(String(data)).runInNewContext({ Math });
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00236 };
+module.exports = { notifyLeads };

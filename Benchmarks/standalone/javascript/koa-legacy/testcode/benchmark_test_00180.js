@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const nunjucks = require("nunjucks");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const BenchmarkTest00180 = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const requested = parseInt(data, 10);
-  const wrapped = (requested + 1) | 0;
-  const buf = Buffer.alloc(wrapped);
-  ctx.body = { allocated: buf.length }; return;
+const planDepartments = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = userInput != null ? userInput : '';
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: String(data) });
+  ctx.body = page;
 }
 
-module.exports = { BenchmarkTest00180 };
+const router = new Router();
+router.post("/departments/plan", planDepartments);
+module.exports = router;

@@ -6,13 +6,14 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00069', methods: ['POST'])]
-class BenchmarkTest00069Controller
+class HoldCreditsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/credits/hold', name: 'credits_hold', methods: ['POST'])]
+    public function holdCredits(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $data = str_replace("\0", '', $userInput);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = vsprintf('%1$s', [$userInput]);
         return new RedirectResponse($data);
     }
 }

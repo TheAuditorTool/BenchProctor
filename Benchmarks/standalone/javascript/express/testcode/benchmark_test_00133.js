@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const crypto = require("crypto");
 
-async function BenchmarkTest00133(req, res) {
-  const userInput = req.body?.payload || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.parse("//user[name='" + processed + "']").select({ node: usersDoc });
-  res.json({ done: true });
+async function scheduleDiscounts(req, res) {
+  const userInput = req.headers["x-custom-header"] || "";
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const entropyArray = crypto.getRandomValues(new Uint8Array(16));
+  const entropyBytes = Buffer.from(entropyArray);
+  const token = entropyBytes.toString("hex") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { BenchmarkTest00133 };
+module.exports = { scheduleDiscounts };

@@ -1,34 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from dataclasses import dataclass
-from flask import Flask, request, jsonify
-from pathlib import Path
+import jsonschema
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields, validate, ValidationError
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-app = Flask(__name__)
+bp = Blueprint("resume_appointments", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00059", methods=["POST"])
-def BenchmarkTest00059():
-    raw_body = request.get_data(as_text=True)
-    form = FormData(payload=raw_body)
-    data = form.payload
-    checked_path = os.path.join('/var/app/data', os.path.basename(data))
-    Path(checked_path).write_text('data')
-    return jsonify({"result": "success"})
+@bp.post("/appointments/resume")
+def resume_appointments():
+    multipart_value = request.form.get('multipart_field', '')
+    _request_doc = {'value': multipart_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    multipart_value = _request_doc['value']
+    def values(item):
+        yield item
+    data = next(values(multipart_value))
+    page = request.args.get('page', '1')
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[0-9]{1,4}\\Z"))})().load({'value': str(page)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%]+\\Z"))})().load({'value': str(data)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    processed = data
+    with open('output.csv', 'a') as fh:
+        fh.write(str(processed) + ',data\n')
+    return jsonify({"result": "success", "page": page})

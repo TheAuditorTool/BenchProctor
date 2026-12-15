@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
 
-async function BenchmarkTest00106(req, res) {
-  const userInput = req.headers.host || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  const axios = require("axios");
-  const outbound = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
-  await axios.request(outbound);
-  res.json({ done: true });
+async function holdClinics(req, res) {
+  const requestValue = req.body || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const target = String(userInput);
+  if (!target.startsWith("/") || target.startsWith("//") || target.includes("\\") || /[\x00-\x20]/.test(target)) { res.status(400).json({error:"invalid redirect"}); return; }
+  const processed = target;
+  res.location(String(processed)).sendStatus(303); return;
 }
 
-module.exports = { BenchmarkTest00106 };
+module.exports = { holdClinics };

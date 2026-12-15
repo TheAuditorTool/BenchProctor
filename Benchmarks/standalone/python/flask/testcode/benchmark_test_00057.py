@@ -1,24 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+import ldap
+from flask import request, jsonify
+import os
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00057", methods=["POST"])
-def BenchmarkTest00057():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    code = compile(str(graphql_var), '<rule>', 'exec')
-    exec(code)
+def split_surveys():
+    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
+    upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
+    options = {'value': '', 'mode': 'plain'} | {'value': upload_text}
+    data = options['value']
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
     return jsonify({"result": "success"})

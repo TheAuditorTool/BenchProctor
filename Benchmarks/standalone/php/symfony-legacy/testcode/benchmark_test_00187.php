@@ -4,19 +4,28 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00187', methods: ['POST'])]
-class BenchmarkTest00187Controller
+enum ReopenSubscriptionsBillingCycle: string
 {
-    public function __invoke(Request $request)
+    case Monthly = 'monthly';
+    case Annual = 'annual';
+
+    public function label(): string
     {
-        $userInput = $request->headers->get('Host', '');
-        $pending = explode(',', $userInput);
-        $data = '';
-        while (count($pending)) { $data = array_shift($pending); }
-        $checkedPath = '/var/app/data/' . basename($data);
-        file_put_contents((string)$checkedPath, 'data');
-        return new JsonResponse(["committed" => true]);
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+class ReopenSubscriptionsController
+{
+    public function reopenSubscriptions(Request $request)
+    {
+        $userInput = $request->getContent();
+        $data = str_replace("\0", '', $userInput);
+        $cycle = ReopenSubscriptionsBillingCycle::tryFrom((string)$data);
+        if ($cycle !== null) {
+            $cycleLabel = $cycle->label();
+        } else { return new JsonResponse(['error' => 'unknown billing cycle'], 400); }
+        return new JsonResponse(['cycle' => $cycleLabel], 200);
     }
 }

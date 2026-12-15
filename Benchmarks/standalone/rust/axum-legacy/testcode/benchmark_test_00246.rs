@@ -1,21 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Path;
 use axum::response::IntoResponse;
-use axum::response::Json;
 
-pub async fn benchmark_test_00246(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let upload_name = {
-        let mut _fname = String::new();
-        while let Ok(Some(_field)) = multipart.next_field().await {
-            if let Some(_f) = _field.file_name() { _fname = _f.to_string(); break; }
-        }
-        _fname
-    };
-    let (payload, _origin) = (upload_name.clone(), "http");
-    let data = payload;
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        let _ = _ldap.compare(&format!("uid={},ou=people,dc=example,dc=com", data), "employeeType", "manager").await;
-        let _ = _ldap.unbind().await;
-    }
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn update_vouchers(Path(path_id): Path<String>) -> impl IntoResponse {
+    let path_value = path_id.clone();
+    fn normalize(value: String) -> String { value.trim().to_string() }
+    let data = normalize(path_value.clone());
+    let processed = ammonia::clean(&data);
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
+    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => processed })).unwrap_or_default();
+    return ([("content-type", "text/html")], _page).into_response();
 }

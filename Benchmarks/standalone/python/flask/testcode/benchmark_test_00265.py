@@ -1,28 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+from flask.views import MethodView
+import io
+from flask import request, jsonify
+import defusedxml.ElementTree
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00265", methods=["POST"])
-def BenchmarkTest00265():
-    field_value = request.form.get('field', '')
-    data = str(field_value).replace('\x00', '')
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    if label is None:
-        return jsonify({'error': 'unknown plan'}), 404
-    value = label.upper()
-    return jsonify({'plan': value}), 200
+class BatchSuppliers(MethodView):
+    def post(self):
+        field_value = request.form.get('field', '')
+        field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
+        data, _sep, _rest = str(field_value).partition('\x00')
+        doc = defusedxml.ElementTree.parse(io.BytesIO(str(data).encode()), forbid_dtd=True)
+        return jsonify({'root': doc.getroot().tag}), 200

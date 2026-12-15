@@ -1,31 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Flask, request, jsonify
-import json
+import httpx
+from flask import Blueprint, request, jsonify
 
 
-app = Flask(__name__)
+bp = Blueprint("resume_carriers", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00307", methods=["POST"])
-def BenchmarkTest00307():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    try:
-        data = json.loads(forwarded_ip).get('value', forwarded_ip)
-    except (json.JSONDecodeError, AttributeError):
-        data = forwarded_ip
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    find_user(tree)
+@bp.post("/resume", endpoint="carriers_resume")
+def resume_carriers():
+    auth_header = request.headers.get('Authorization', '')
+    httpx.request('GET', str(auth_header), follow_redirects=False, timeout=5)
     return jsonify({"result": "success"})

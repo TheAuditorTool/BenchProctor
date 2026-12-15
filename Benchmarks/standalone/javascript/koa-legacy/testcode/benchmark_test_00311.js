@@ -1,11 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
+const http = require("http");
+const Router = require("@koa/router");
 
-const BenchmarkTest00311 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.multipart_field) || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  ctx.respond = false;
-  return ctx.res.writeHead(303, { Location: String(data) }).end();
+const rateQuotes = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  const processed = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+  http.get(processed);
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00311 };
+const router = new Router();
+router.post("/rate", rateQuotes);
+module.exports = router;

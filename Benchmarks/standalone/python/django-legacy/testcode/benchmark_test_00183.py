@@ -1,13 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import random
-from app_runtime import db
+import logging
+import re
+from pydantic import create_model
 
 
-def BenchmarkTest00183(request, path_param):
-    path_value = path_param
-    parts = str(path_value).split(',')
-    data = ' '.join(parts)
-    token = '%032x' % random.getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JsonResponse({'reset': 'sent'}, status=200)
+logging.basicConfig(level=logging.INFO)
+
+def list_packages(request):
+    upload_name = request.FILES['upload'].name
+    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
+    data = re.fullmatch(r'(.*)', str(upload_name), re.DOTALL).group(1)
+    try:
+        _coerced = float(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    processed = _coerced
+    logging.info('User action: ' + str(processed))
+    return JsonResponse({"saved": True})

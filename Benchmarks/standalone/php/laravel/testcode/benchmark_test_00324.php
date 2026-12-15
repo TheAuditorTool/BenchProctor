@@ -4,14 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00324Controller
+class ApproveMilestonesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        $data = sprintf('%s', $userInput);
-        $records = (int) $data;
-        $frame = str_repeat("\0", (int) ($records * 16));
-        return response()->json(['frame_bytes' => strlen($frame)], 200);
+        $userInput = $request->header('Origin', '');
+        $data = "{$userInput}";
+        $blowfish = new \phpseclib4\Crypt\Blowfish('cbc');
+        $blowfish->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $blowfish->setIV($iv = random_bytes(8));
+        $ciphertext = $iv . $blowfish->encrypt((string)$data);
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

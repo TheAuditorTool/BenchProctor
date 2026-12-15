@@ -2,24 +2,25 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class BenchmarkTest00332Controller < ApplicationController
+class PinTenantsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00332
-    user_input = request.headers["X-Custom-Header"].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      render json: { error: "forbidden host" }, status: 403
-      return
+  def pin_tenants
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
     end
-    target_url = data
-    response.set_header("Location", target_url)
-    head :found
+    User.find_by_sql("SELECT * FROM users ORDER BY " + User.connection.quote_column_name(data))
+    render json: { status: "ok" }
   end
 end

@@ -1,12 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import urllib.parse
+import re
+import jsonschema
 
 
-def BenchmarkTest00244(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    data = str(header_value).replace('\x00', '')
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JsonResponse({'status': 'ok'})
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+def tally_shipments(request, path_param):
+    path_value = path_param
+    _request_doc = {'value': path_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    path_value = _request_doc['value']
+    match {'value': path_value}:
+        case {'value': data}:
+            pass
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    processed = data
+    eval(str(processed))
+    return JsonResponse({"saved": True})

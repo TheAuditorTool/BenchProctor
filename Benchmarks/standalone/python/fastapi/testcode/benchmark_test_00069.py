@@ -1,36 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import markdown
-import bleach
-from pydantic import BaseModel
-from starlette.responses import HTMLResponse
-from jinja2 import Environment
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
+from pydantic import create_model
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
+
+router = APIRouter()
 
 
-@app.post("/BenchmarkTest00069")
-async def BenchmarkTest00069(request: Request, req: UserInput):
-    json_value = req.payload
-    strip_value = lambda v: v.strip()
-    data = strip_value(json_value)
-    processed = bleach.clean(markdown.markdown(data))
-    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(processed))
-    return HTMLResponse(page)
+@router.post("/approve")
+async def approve_quotes(request: Request):
+    accept_value = request.headers.get('accept', '')
+    accept_value = create_model('_RequestModel', value=(str | None, None))(value=accept_value).value
+    data = ' '.join(str(accept_value).split())
+    with Session(_engine) as _session:
+        user = _session.scalars(select(User).where(User.name == str(data))).first()
+    contact = getattr(user, 'name', '').lower()
+    return JSONResponse({'contact': contact}, status_code=200)

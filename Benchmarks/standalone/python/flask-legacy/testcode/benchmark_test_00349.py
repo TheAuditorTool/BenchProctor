@@ -1,26 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request
-from flask import render_template_string
-from flask import jsonify
+from flask.views import MethodView
+import io
+import xml.sax
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00349", methods=["POST"])
-def BenchmarkTest00349():
-    referer_value = request.headers.get('Referer', '')
-    parts = str(referer_value).split(',')
-    data = ' '.join(parts)
-    return render_template_string('<div>{{ value|safe }}</div>', value=str(data))
+class ExtendLots(MethodView):
+    def post(self):
+        xml_value = request.get_data(as_text=True)
+        xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
+        data = '%s' % str(xml_value)
+        parser = xml.sax.make_parser()
+        parser.setFeature(xml.sax.handler.feature_external_ges, True)
+        parser.setContentHandler(xml.sax.ContentHandler())
+        parser.parse(io.StringIO(str(data)))
+        return jsonify({"result": "success"})

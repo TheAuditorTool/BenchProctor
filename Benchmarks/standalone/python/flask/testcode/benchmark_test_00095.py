@@ -1,27 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, make_response
-from flask import request, jsonify
+from flask import Blueprint, request
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
+bp = Blueprint("duplicate_shipments", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00095", methods=["POST"])
-def BenchmarkTest00095():
-    ua_value = request.headers.get('User-Agent', '')
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('session', str(ua_value), secure=True, httponly=True, samesite='Strict')
-    return resp
+@bp.post("/duplicate", endpoint="shipments_duplicate")
+def duplicate_shipments():
+    forwarded_host = request.headers.get('X-Forwarded-Host', '')
+    forwarded_host = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': forwarded_host})['value']
+    data = '%s' % (forwarded_host,)
+    with open('/var/app/data/' + str(data), 'r') as fh:
+        content = fh.read()
+    return content

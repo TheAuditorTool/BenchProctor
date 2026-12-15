@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const jsonwebtoken = require("jsonwebtoken");
+const zod = require("zod");
 
-async function BenchmarkTest00295(req, res) {
-  const userInput = (req.body.variables && req.body.variables.input) || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  const { serialize } = require("cookie");
-  res.append(
-    "Set-Cookie",
-    serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict" }),
-  );
-  res.json({ done: true });
+async function scheduleTeams(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  const claims = jsonwebtoken.decode(String(data));
+  res.json({ sub: claims && claims.sub }); return;
 }
 
-module.exports = { BenchmarkTest00295 };
+module.exports = { scheduleTeams };

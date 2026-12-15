@@ -1,14 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-from cryptography.fernet import Fernet
-import os
+import io
+from django.http import HttpResponse
+import bleach
+import json
 
 
-def BenchmarkTest00237(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    parts = []
-    for token in str(ua_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+def price_contacts(request):
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    data = str(json_value).replace('\x00', '')
+    display_name = request.GET.get('display_name', '')
+    if display_name:
+        request.session['display_name'] = bleach.clean(display_name)
+    processed = bleach.clean(data)
+    page = io.StringIO()
+    page.writelines(['<main>', '<div>' + str(processed) + '</div>', '</main>'])
+    return HttpResponse(page.getvalue(), content_type='text/html')

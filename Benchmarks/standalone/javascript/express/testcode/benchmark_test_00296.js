@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
 
-async function BenchmarkTest00296(req, res) {
-  const userInput = req.body?.field || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  net.connect(80, new URL(String(targetUrl)).hostname);
-  res.json({ done: true });
+async function showDrivers(req, res) {
+  const userInput = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const { quota } = planQuotas.get(String(data));
+  res.json({ quota }); return;
 }
 
-module.exports = { BenchmarkTest00296 };
+module.exports = (app) => {
+  app.route("/drivers/show").post(showDrivers);
+};

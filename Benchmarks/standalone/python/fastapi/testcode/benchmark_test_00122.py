@@ -1,31 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import Response
-from urllib.parse import urlparse
-from starlette.responses import JSONResponse
-import re
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00122")
-async def BenchmarkTest00122(request: Request):
+async def summarize_departments(request: Request):
     xml_value = (await request.body()).decode('utf-8')
-    parsed = urlparse(xml_value)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", xml_value) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = xml_value
-    return Response(status_code=302, headers={'Location': str(target_url)})
+    def values(item):
+        yield item
+    data = next(values(xml_value))
+    try:
+        _coerced = float(data)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    processed = _coerced
+    request.session.update({'data': str(processed)})
+    return {"updated": True}
+
+
+router.add_api_route("/departments/summarize", summarize_departments, methods=["POST"])

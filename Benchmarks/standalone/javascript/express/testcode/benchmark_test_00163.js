@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
 
-async function BenchmarkTest00163(req, res) {
-  const userInput = req.body?.variables?.input || "";
-  const [data] = String(userInput).split(',');
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.JSON_SCHEMA });
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+async function cancelPrograms(req, res) {
+  const requestValue = req.headers.accept || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const lodash = require("lodash");
+  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { BenchmarkTest00163 };
+module.exports = (app) => {
+  app.route("/programs/cancel").post(cancelPrograms);
+};

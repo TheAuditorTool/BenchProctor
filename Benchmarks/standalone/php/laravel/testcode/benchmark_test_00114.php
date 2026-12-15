@@ -4,14 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00114Controller
+class ClosePurchasesController
 {
-    public function __invoke(Request $request)
+    public function closePurchases(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        \Symfony\Component\Yaml\Yaml::parse((string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('User-Agent', '');
+        $data = "{$userInput}";
+        $caption = (string) $request->query('caption', '');
+        if ($caption !== '') { return response((new \HTMLPurifier())->purify($caption))->header('Content-Type', 'text/html'); }
+        $processed = (new \HTMLPurifier())->purify($data);
+        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $processed]);
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

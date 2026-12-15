@@ -2,42 +2,35 @@
 package testcode
 
 import (
+	"fmt"
+	"math"
 	"net/http"
-	"os"
-	"regexp"
 	"strconv"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00202(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(uaValue)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func CancelListings(c *gin.Context) {
+	basicUser, _, _ := c.Request.BasicAuth()
+	_ = (&yaml.Node{}).Encode(basicUser)
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", basicUser)
+	data := relayBuilder.String()
+	requested, err := strconv.ParseUint(data, 10, 32)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid size")
 		return
 	}
-	processed := data
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
+	allocated := uint64(requested) + 1
+	if allocated > math.MaxUint32 {
+		c.String(http.StatusBadRequest, "size too large")
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
-	}
-	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+processed+"']")
-	if queryErr != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Header("X-Alloc-Size", strconv.FormatUint(allocated, 10))
+}
+
+func registerCancelListings(r gin.IRouter) {
+	r.Group("/listings").POST("/cancel", CancelListings)
 }

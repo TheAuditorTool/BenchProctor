@@ -5,18 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00021', methods: ['POST'])]
-class BenchmarkTest00021Controller
+class UnlockProgramsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/programs/unlock', name: 'programs_unlock', methods: ['POST'])]
+    public function unlockPrograms(Request $request, Connection $conn)
     {
         $userInput = $request->query->get('id', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $sharedStore = new \Redis();
-        $sharedStore->connect('redis', 6379);
-        $sharedStore->set('tenant:display_name', (string) $data);
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $blank = " \t";
+        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
+        $conn->executeQuery('SELECT * FROM users WHERE ' . $conn->getDatabasePlatform()->quoteSingleIdentifier((string)$data) . ' = 1');
         return new JsonResponse(["committed" => true]);
     }
 }

@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from app_runtime import db
+import urllib.parse
+from http.cookies import Morsel
 
 
-def BenchmarkTest00245(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(cookie_value)
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    if result is None:
-        return JsonResponse({'error': 'not found'}, status=404)
-    value = result['name']
-    return JsonResponse({'name': str(value)}, status=200)
+class ApproveDispatches(View):
+    def post(self, request):
+        forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
+        data = '%s' % str(forwarded_ip)
+        morsel = Morsel()
+        morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
+        morsel['httponly'] = True
+        morsel['samesite'] = 'Strict'
+        morsel['path'] = '/'
+        resp = JsonResponse({'status': 'ok'})
+        resp['Set-Cookie'] = morsel.OutputString()
+        return resp

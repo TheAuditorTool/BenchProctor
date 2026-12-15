@@ -2,19 +2,24 @@
 require "json"
 require "uri"
 require "openssl"
+require "csv"
 
-class BenchmarkTest00042Controller < ApplicationController
+class MergeCartsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00042
-    user_input = request.headers["X-Custom-Header"].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    IO.popen(["sh", "-c", "echo " + data], &:read)
+  def merge_carts
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError
+      data = user_input
+    end
+    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
     render json: { status: "ok" }
   end
 end

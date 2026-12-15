@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "active_model"
+require "base64"
 
-class BenchmarkTest00064 < Sinatra::Base
+class ArchiveTasks < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,16 +14,19 @@ class BenchmarkTest00064 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00064" do
+  post "/" do
     user_input = params[:q].to_s
-    data = "#{user_input}"
-    digest = Digest::SHA256.base64digest(data.to_s)
+    ActiveModel::Type::String.new.cast(user_input)
+    data, = user_input.to_s.partition("\0")
+    aes = OpenSSL::Cipher::AES.new(256, :ECB)
+    aes.encrypt
+    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    ciphertext = aes.update(data.to_s) + aes.final
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ ciphertext: Base64.strict_encode64(ciphertext) })
   end
 end

@@ -1,25 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import base64
-import pickle
+from flask.views import MethodView
+import os
+from flask import send_file
+from flask import request, jsonify
+from flask import session
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00288", methods=["POST"])
-def BenchmarkTest00288():
-    header_value = request.headers.get('X-Custom-Header', '')
-    pickle.loads(base64.b64decode(header_value))
-    return jsonify({"result": "success"})
+class ReconcileDiscounts(MethodView):
+    def post(self):
+        upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
+        data = ' '.join(str(upload_text).split())
+        if session.get('role') != 'admin':
+            return jsonify({'error': 'forbidden'}), 403
+        record_id = int(str(data))
+        if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+            return jsonify({'error': 'not found'}), 404
+        return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')

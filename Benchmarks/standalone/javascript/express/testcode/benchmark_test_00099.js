@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
 
-async function BenchmarkTest00099(req, res) {
-  const userInput = req.query.id || "";
-  const data = decodeURIComponent(userInput);
-  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  fs.writeFileSync("/var/uploads/" + processed, "data");
-  res.json({ done: true });
+async function reviewJobs(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = `${userInput}`;
+  fs.appendFileSync("report.csv", data + ",ok\n");
+  res.json({ status: "ok" });
 }
 
-module.exports = { BenchmarkTest00099 };
+module.exports = { reviewJobs };

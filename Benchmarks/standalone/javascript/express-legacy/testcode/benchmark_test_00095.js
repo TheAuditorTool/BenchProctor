@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const stream = require("node:stream");
+const zod = require("zod");
+const express = require("express");
 
-async function BenchmarkTest00095(req, res) {
-  const userInput = req.headers.origin || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
-  res.json({ done: true });
+async function extendVenues(req, res) {
+  const requestValue = req.headers.referer || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const [data] = String(userInput).split(',');
+  const recordCount = parseInt(String(data), 10);
+  const table = new ArrayBuffer((recordCount * 64) >>> 0);
+  res.json({ allocated: table.byteLength }); return;
 }
 
-module.exports = { BenchmarkTest00095 };
+const router = express.Router();
+router.post("/extend", (req, res, next) => extendVenues(req, res).catch(next));
+module.exports = router;

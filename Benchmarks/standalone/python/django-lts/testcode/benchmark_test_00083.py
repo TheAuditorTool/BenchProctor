@@ -1,10 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.utils.safestring import mark_safe
-from django.http import HttpResponse
+from django.http import JsonResponse
+from lxml import etree
+import re
 
 
-def BenchmarkTest00083(request):
-    user_id = request.GET.get('id', '')
-    parts = str(user_id).split(',')
-    data = ' '.join(parts)
-    return HttpResponse(mark_safe('<div>' + str(data) + '</div>'))
+def activate_invoices(request):
+    referer_value = request.META.get('HTTP_REFERER', '')
+    data = str(referer_value)[:1048576]
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    processed = data
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
+    find_user(tree)
+    return JsonResponse({"saved": True})

@@ -1,37 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <unordered_map>
+#include <cstdlib>
+#include <algorithm>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
-
-void benchmark_test_00467(const httplib::Request &req, httplib::Response &res)
+void resume_discounts(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.body;
-    std::string data = !user_input.empty() ? user_input : std::string();
-    char _dst[16];
-    if (data.size() < sizeof(_dst)) std::strcpy(_dst, data.c_str());
-    else _dst[0] = '\0';
-    std::cout << _dst << std::endl;
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
+    std::string _cmd = std::string("ls -- ") + data;
+    std::system(_cmd.c_str());
     res.set_content("ok", "text/plain");
+}
+
+void register_resume_discounts(httplib::Server &svr)
+{
+    svr.Post("/discounts/resume", [](const httplib::Request &req, httplib::Response &res) { resume_discounts(req, res); });
 }

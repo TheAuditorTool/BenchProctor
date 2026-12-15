@@ -3,20 +3,24 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00233Controller < ApplicationController
+class HoldProductsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00233
-    user_input = request.headers["X-Custom-Header"].to_s
-    def _normalize_local(v)
-      v.to_s.strip
+  def hold_products
+    user_input = request.user_agent.to_s
+    fields = { "value" => user_input }
+    data = fields.fetch("value", "")
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    data = _normalize_local(user_input)
-    response.set_header("Location", data)
-    head :found
+    processed = data
+    output = IO.popen(["ruby", "-e", processed.to_s], &:read)
+    render json: { output: output }
   end
 end

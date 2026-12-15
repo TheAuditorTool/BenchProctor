@@ -6,15 +6,14 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00027', methods: ['POST'])]
-class BenchmarkTest00027Controller
+class SchedulePackagesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/packages/schedule', name: 'packages_schedule', methods: ['POST'])]
+    public function schedulePackages(Request $request)
     {
-        $userInput = $request->getContent();
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        $userInput = $request->headers->get('Accept', '');
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
+        json_decode($data, true);
         return new JsonResponse(["committed" => true]);
     }
 }

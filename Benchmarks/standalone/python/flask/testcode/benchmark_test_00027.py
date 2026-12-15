@@ -1,38 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
-from cryptography.hazmat.primitives.ciphers import Cipher
-from dataclasses import dataclass
-from flask import Flask, request, jsonify
-import os
-import hashlib
+from flask.views import MethodView
+import numpy as np
+from flask import request, jsonify
+import jsonschema
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00027", methods=["POST"])
-def BenchmarkTest00027():
-    host_value = request.headers.get('Host', '')
-    form = FormData(payload=host_value)
-    data = form.payload
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    algorithm = ARC4(key)
-    encryptor = Cipher(algorithm, mode=None).encryptor()
-    ciphertext = encryptor.update(str(data).encode()) + encryptor.finalize()
-    return jsonify({'length': len(ciphertext)}), 200
+class PriceWishlists(MethodView):
+    def post(self):
+        header_value = request.headers.get('X-Custom-Header', '')
+        _request_doc = {'value': header_value}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        header_value = _request_doc['value']
+        pending = list(str(header_value).split(','))
+        collected = []
+        while pending:
+            collected.append(pending.pop(0).strip())
+        data = ','.join(collected)
+        quantities = [int(q) for q in str(data).split(',')]
+        exact = sum(quantities)
+        if not -2147483648 <= exact <= 2147483647:
+            return jsonify({'error': 'total too large'}), 400
+        total = np.add.reduce(np.array(quantities, dtype=np.int64), dtype=np.int64)
+        return jsonify({'total': int(total)}), 200

@@ -2,27 +2,28 @@
 package testcode
 
 import (
-	"context"
-	"fmt"
+	"crypto"
+	_ "crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"os/exec"
-	"regexp"
-	"time"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00089(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	data := fmt.Sprintf("%s", headerValue)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
+func ReserveSubscriptions(c *gin.Context) {
+	multipartValue := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(multipartValue)
+	data := multipartValue
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	processed := data
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+processed+"'))")
-	output, _ := cmd.CombinedOutput()
-	c.Data(200, "text/plain", output)
+	fingerprint := crypto.SHA256.New()
+	fingerprint.Write([]byte(data))
+	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerReserveSubscriptions(r gin.IRouter) {
+	r.Group("/subscriptions").POST("/reserve", ReserveSubscriptions)
 }

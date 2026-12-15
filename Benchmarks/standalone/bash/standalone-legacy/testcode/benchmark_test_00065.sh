@@ -1,12 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00065() {
-  user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=`make_reader`
-  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
+split_tickets() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  data="${user_input//$'\t'/ }"
+  echo "$data" | xmllint --nonet - > /dev/null 2>&1
 }
 
-benchmark_test_00065 "$@"
+split_tickets "$@"

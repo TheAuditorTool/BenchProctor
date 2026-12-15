@@ -2,31 +2,30 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
-	"path/filepath"
+	"net/http/httputil"
+	"net/url"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00113(w http.ResponseWriter, r *http.Request) {
+func ShowPeriods(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
-	capture := func() string { return strings.TrimSpace(fieldValue) }
-	data := capture()
-	baseDir := "/var/app/data"
-	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
-	if cleanPath != baseDir && !strings.HasPrefix(cleanPath, baseDir+"/") {
-		http.Error(w, "access denied", http.StatusForbidden)
-		return
-	}
-	checkedPath := cleanPath
-	content, err := ioutil.ReadFile(checkedPath)
+	originValue := r.Header.Get("Origin")
+	_ = validator.New().Var(originValue, "omitempty")
+	data := strings.ReplaceAll(originValue, "\x00", "")
+	upstreamBase, err := url.Parse(data)
 	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+		http.Error(w, "invalid upstream", http.StatusBadRequest)
 		return
 	}
-	w.Write(content)
+	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(w, r)
+}
+
+func registerShowPeriods(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/periods/show", func(w http.ResponseWriter, r *http.Request) { ShowPeriods(w, r) })
 }

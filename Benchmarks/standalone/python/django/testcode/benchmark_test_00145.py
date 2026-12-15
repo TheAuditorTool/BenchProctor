@@ -1,17 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import ctypes
+from django.utils.safestring import mark_safe
+from django.http import HttpResponse
+import html
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def BenchmarkTest00145(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    reader = make_reader(header_value)
-    data = reader()
-    count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return JsonResponse({'allocated': len(records)}, status=200)
+def settle_positions(request):
+    ua_value = request.META.get('HTTP_USER_AGENT', '')
+    data = '%s' % (ua_value,)
+    processed = html.escape(data)
+    return HttpResponse(mark_safe('<div>' + str(processed) + '</div>'))

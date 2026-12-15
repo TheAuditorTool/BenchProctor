@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: Apache-2.0
+#define _XOPEN_SOURCE 700
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <stdint.h>
+#include <time.h>
+
+void transfer_fleets(int argc, char **argv)
+{
+    (void)argc; (void)argv;
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    char _dst[32];
+    snprintf(_dst, sizeof(_dst), "user=%s", user_input);
+    puts(_dst);
+}

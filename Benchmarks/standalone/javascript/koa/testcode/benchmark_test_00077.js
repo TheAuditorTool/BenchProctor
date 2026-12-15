@@ -1,14 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const libxmljs = require("libxmljs");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const Router = require("@koa/router");
 
-const BenchmarkTest00077 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  libxmljs.parseXml(data, { noent: true, dtdload: true, nonet: false });
-  ctx.body = { ack: true };
+const priceTrainings = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const _coerced = parseFloat(String(userInput));
+  const parsedNum = _coerced;
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const userNode = xpath.select1("//user[name='" + parsedNum + "']", usersDoc);
+  ctx.body = { found: Boolean(userNode) }; return;
 }
 
-module.exports = { BenchmarkTest00077 };
+const router = new Router();
+router.post("/price", priceTrainings);
+module.exports = router;

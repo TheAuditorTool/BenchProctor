@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from django.http import HttpResponseRedirect
-from urllib.parse import urlparse
-import re
+import json
+import yaml
+from pydantic import create_model
 
 
-def BenchmarkTest00163(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    data = ' '.join(str(cookie_value).split())
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    target_url = data
-    return HttpResponseRedirect(str(target_url))
+class ReopenReviews(View):
+    def post(self, request):
+        nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+        nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
+        data = nested_value if nested_value else 'default'
+        documents = [doc for doc in yaml.safe_load_all(str(data))]
+        return JsonResponse({'documents': len(documents)}, status=200)

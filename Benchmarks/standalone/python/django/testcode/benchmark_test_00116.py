@@ -1,16 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import requests
-from urllib.parse import urlparse
-import re
+import numpy as np
+import io
+import jsonschema
 
 
-def BenchmarkTest00116(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    data = '%s' % (origin_value,)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    target_url = data
-    requests.get(str(target_url), allow_redirects=False)
-    return JsonResponse({"saved": True})
+def summarize_addresses(request):
+    field_value = request.POST.get('field', '')
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    buffer = io.StringIO()
+    buffer.write(str(field_value))
+    data = buffer.getvalue()
+    items = str(data).split(',')[:10000]
+    count = np.int16(0)
+    for _item in items:
+        count += np.int16(1)
+    return JsonResponse({'count': int(count)}, status=200)

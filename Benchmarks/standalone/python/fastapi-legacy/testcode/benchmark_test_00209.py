@@ -1,38 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import requests
-from urllib.parse import urlparse
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import timeit
 import re
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00209")
-async def BenchmarkTest00209(request: Request):
-    referer_value = request.headers.get('referer', '')
-    kind = 'json' if str(referer_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(referer_value).strip()
-        case _:
-            data = str(referer_value)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    target_url = data
-    requests.get(str(target_url), allow_redirects=False)
+@router.post("/finalize")
+async def finalize_payouts(request: Request):
+    auth_header = request.headers.get('authorization', '')
+    auth_header = create_model('_RequestModel', value=(str | None, None))(value=auth_header).value
+    data = re.fullmatch(r'(.*)', str(auth_header), re.DOTALL).group(1)
+    timeit.timeit(stmt=str(data), number=1)
     return {"updated": True}

@@ -1,14 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00112")]
-pub async fn benchmark_test_00112(body: web::Bytes) -> HttpResponse {
-    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data: String = graphql_var.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| graphql_var.clone());
-    use md5::Digest;
-    let mut _hasher = md5::Md5::new();
-    _hasher.update(data.as_bytes());
-    let _ = _hasher.finalize();
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+#[actix_web::post("/trainings/finalize")]
+pub async fn finalize_trainings(req: HttpRequest) -> HttpResponse {
+    let accept_value = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &accept_value });
+    let mut data = String::with_capacity(accept_value.len());
+    for ch in accept_value.chars() {
+        if ch != '\0' { data.push(ch); }
+    }
+    let mut cell = data.clone();
+    if cell.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        cell = format!("'{}", cell);
+    }
+    let mut export = csv::Writer::from_writer(Vec::new());
+    if export.write_record(["name", "status"]).is_err() || export.write_record([cell.as_str(), "active"]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    let Ok(export_bytes) = export.into_inner() else { return HttpResponse::InternalServerError().finish(); };
+    return HttpResponse::Ok().content_type("text/csv").insert_header(("Content-Disposition", "attachment; filename=\"contacts.csv\"")).body(export_bytes);
 }

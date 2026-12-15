@@ -2,40 +2,33 @@
 package testcode
 
 import (
+	"bytes"
+	"html/template"
 	"net/http"
-	"strconv"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
+	mdparser "github.com/yuin/goldmark/v2/parser"
+	mdhtml "github.com/yuin/goldmark/v2/renderer/html"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00130(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	relayPrefix := ""
-	if len(multipartValue) > 0 {
-		relayPrefix = strings.ToLower(multipartValue[:1])
-	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = multipartValue
-	case "f":
-		data = multipartValue
-	default:
-		data = multipartValue
-	}
-	_lower := strings.ToLower(data)
-	if !strings.HasPrefix(_lower, "t") && !strings.HasPrefix(_lower, "f") && _lower != "1" && _lower != "0" {
-		c.String(http.StatusBadRequest, "invalid boolean")
+func PinDiscounts(c *gin.Context) {
+	forwardedHost := c.GetHeader("X-Forwarded-Host")
+	_, _ = bson.Marshal(bson.M{"value": forwardedHost})
+	data := strings.Join(strings.FieldsFunc(forwardedHost, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	var mdBuf bytes.Buffer
+	mdSource := []byte(data)
+	if err := mdhtml.New().Render(&mdBuf, mdSource, mdparser.New().Parse(mdSource)); err != nil {
+		c.String(http.StatusInternalServerError, "render failed")
 		return
 	}
-	parsedBool := strconv.FormatBool(strings.HasPrefix(_lower, "t") || _lower == "1")
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
+	processed := mdBuf.String()
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+parsedBool+"']")
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "text/html", bioPage.Bytes())
 }

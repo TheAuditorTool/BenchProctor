@@ -1,14 +1,9 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00144() {
-  user_input="$HTTP_AUTHORIZATION"
-  if _parsed=$(printf "%d" "${user_input}" 2>/dev/null); then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
+close_tours() {
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
+  printf '%s' "$user_input" | xmlstarlet sel -t -v '//name' -
 }
 
-benchmark_test_00144 "$@"
+close_tours "$@"

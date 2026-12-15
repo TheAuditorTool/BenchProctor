@@ -3,18 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00159Controller
+class CreatePromotionsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $rows = DB::table('users')->orderByRaw((string)$processed)->get();
-        return response()->json(['ok' => 1]);
+        $userInput = $request->json('variables.input', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $outbound = new \GuzzleHttp\Psr7\Request('GET', (string)$data);
+        $http = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
+        $upstream = $http->send($outbound);
+        return response()->json(['status' => $upstream->getStatusCode()], 200);
     }
 }

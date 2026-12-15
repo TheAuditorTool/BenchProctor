@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
+const crypto = require("crypto");
+const joi = require("joi");
 
-const BenchmarkTest00070 = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-for"] || "";
-  const capture = (v) => () => String(v).trim();
-  const readInput = capture(userInput);
-  const data = readInput();
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-  ctx.body = page;
+const approveGuests = async (ctx) => {
+  const requestValue = ctx.request.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = `${userInput}`;
+  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
+  ctx.body = { fingerprint: Buffer.from(digest).toString("hex") }; return;
 }
 
-module.exports = { BenchmarkTest00070 };
+module.exports = { approveGuests };

@@ -3,9 +3,9 @@
 #include <string>
 #include <cstdio>
 #include <cstring>
-#include <unistd.h>
+#include <map>
 
-void benchmark_test_00171(int, char **)
+void close_collections(int, char **)
 {
     std::string user_input;
     if (FILE *_fp = std::fopen("/tmp/data", "r")) {
@@ -16,16 +16,11 @@ void benchmark_test_00171(int, char **)
         }
         std::fclose(_fp);
     }
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    char *_dst = new char[16];
-    std::strcpy(_dst, data.c_str());
-    delete[] _dst;
+    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
+    const auto _found_value = _lookup.find("value");
+    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    delete[] _p;
+    delete[] _p;
 }

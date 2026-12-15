@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const zod = require("zod");
+const express = require("express");
 
-async function BenchmarkTest00013(req, res) {
-  const userInput = req.body?.field || "";
-  const capture = (v) => () => String(v).trim();
-  const readInput = capture(userInput);
-  const data = readInput();
-  childProcess.execFileSync("echo", [data]);
+async function publishUnits(req, res) {
+  const requestValue = req.body || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const axios = require("axios");
+  await axios.create({ baseURL: String(data), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00013 };
+const router = express.Router();
+router.post("/publish", publishUnits);
+module.exports = router;

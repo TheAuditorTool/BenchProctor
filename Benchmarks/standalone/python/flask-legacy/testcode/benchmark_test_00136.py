@@ -1,28 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+from flask.views import MethodView
+from flask import request, jsonify
+import jsonschema
 from app_runtime import db
 
 
-app = Flask(__name__)
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00136", methods=["POST"])
-def BenchmarkTest00136():
-    header_value = request.headers.get('X-Custom-Header', '')
-    if header_value:
-        data = header_value
-    else:
-        data = ''
-    db.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
-    return jsonify({"result": "success"})
+class TrackMilestones(MethodView):
+    def post(self):
+        origin_value = request.headers.get('Origin', '')
+        _request_doc = {'value': origin_value}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        origin_value = _request_doc['value']
+        reader = make_reader(origin_value)
+        data = reader()
+        db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(data),))
+        return jsonify({"result": "success"})

@@ -1,10 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00125() {
-  user_input="$PATH_INFO"
-  data=`printf "%b" "${user_input//%/\\\x}"`
-  wget -q -O - -T 10 --max-redirect=0 -- "$data"
+restore_proposals() {
+  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
+  if _parsed=`printf "%d" "${user_input}" 2>/dev/null`; then
+    data="$_parsed"
+  else
+    data="${user_input}"
+  fi
+  printf '%s' "$data" | shasum -a 1
 }
 
-benchmark_test_00125 "$@"
+restore_proposals "$@"

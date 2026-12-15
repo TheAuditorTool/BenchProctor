@@ -6,13 +6,17 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00279(c *gin.Context) {
-	userID := c.Query("id")
-	var data string
-	for _, token := range strings.Split(userID, ",") {
-		data = token
+func BatchPartners(c *gin.Context) {
+	basicUser, _, _ := c.Request.BasicAuth()
+	_ = jwt.MapClaims{"value": basicUser}
+	data := strings.TrimFunc(basicUser, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	var matched []User
+	if err := gormDB.Where("name = '" + data + "'").Find(&matched).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	c.Redirect(http.StatusFound, data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

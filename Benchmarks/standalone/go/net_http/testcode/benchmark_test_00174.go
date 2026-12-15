@@ -4,42 +4,30 @@ package testcode
 import (
 	"io"
 	"net/http"
-	"strings"
+	"os"
+	"strconv"
 )
 
-func BenchmarkTest00174(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
+func LockPickups(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	cookieValue := cookieObj.Value
-	relayPrefix := ""
-	if len(cookieValue) > 0 {
-		relayPrefix = strings.ToLower(cookieValue[:1])
+	rawBody := string(rawBytes)
+	data, unquoteErr := strconv.Unquote(rawBody)
+	if unquoteErr != nil {
+		data = rawBody
 	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = cookieValue
-	case "f":
-		data = cookieValue
-	default:
-		data = cookieValue
-	}
-	upstreamReq, err := http.NewRequest(http.MethodGet, data, nil)
+	reportFile, err := os.Open("/var/app/data/" + data)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	upstreamReq.Header.Set("Accept", "application/json")
-	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := upstreamClient.Do(upstreamReq)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	defer reportFile.Close()
+	io.Copy(w, reportFile)
+}
+
+func registerLockPickups(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /pickups/lock", func(w http.ResponseWriter, r *http.Request) { LockPickups(w, r) })
 }

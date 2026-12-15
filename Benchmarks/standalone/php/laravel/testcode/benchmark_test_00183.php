@@ -3,14 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00183Controller
+class PinVenuesController
 {
-    public function __invoke(Request $request)
+    public function pinVenues(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        return response('', 302)->header('Location', (string)$data);
+        $userInput = $request->header('Origin', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $parts = [];
+        $parts[] = (string) $userInput;
+        $data = implode('', $parts);
+        unserialize($data);
+        return response()->json(['ok' => 1]);
     }
 }

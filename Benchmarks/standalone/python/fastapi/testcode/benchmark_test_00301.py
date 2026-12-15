@@ -1,31 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
+from fastapi import APIRouter, Request
+from http.cookies import SimpleCookie
 from starlette.responses import JSONResponse
-import re
+import json
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00301")
-async def BenchmarkTest00301(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    data = auth_header if auth_header else 'default'
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    code = compile(str(processed), '<rule>', 'exec')
-    exec(code)
-    return {"updated": True}
+@router.api_route("/lessons/transfer", methods=["POST"])
+async def transfer_lessons(request: Request):
+    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    fields = {'value': nested_value}
+    data = fields.get('value', '')
+    cookie = SimpleCookie()
+    cookie['__Secure-session'] = str(data)
+    cookie['__Secure-session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers.append('set-cookie', cookie['__Secure-session'].OutputString())
+    return resp

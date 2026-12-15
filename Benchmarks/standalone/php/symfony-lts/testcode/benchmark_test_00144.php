@@ -6,17 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00144', methods: ['POST'])]
-class BenchmarkTest00144Controller
+class SummarizeDeliveriesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/deliveries/summarize', name: 'deliveries_summarize', methods: ['POST'])]
+    public function summarizeDeliveries(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        [$data] = [$userInput, 'http'];
+        $userInput = $request->getContent();
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
         $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        $price = $item->getAttribute('price');
-        return new JsonResponse(["committed" => true]);
+        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
+        $plan = $catalog->getElementById((string)$userInput);
+        $quota = (int) $plan->getAttributeNode('quota')->value;
+        return new JsonResponse(['quota' => $quota], 200);
     }
 }

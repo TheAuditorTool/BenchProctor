@@ -2,26 +2,32 @@
 package testcode
 
 import (
-	"bytes"
-	"fmt"
-	"html"
-	"html/template"
+	"encoding/json"
+	"log"
 	"net/http"
+	"regexp"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00283(w http.ResponseWriter, r *http.Request) {
+type CreatePickupsHandler struct{}
+
+func (CreatePickupsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	data := fmt.Sprintf("%s", userID)
-	processed := html.EscapeString(data)
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	w.Write(bioPage.Bytes())
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = jwt.MapClaims{"value": graphqlVar}
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(graphqlVar)[1]
+	log.Printf("User action: %s", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerCreatePickups(serveMux *http.ServeMux) {
+	serveMux.Handle("/pickups/create", CreatePickupsHandler{})
 }

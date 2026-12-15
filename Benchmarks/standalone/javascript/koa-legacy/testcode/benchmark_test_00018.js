@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const crypto = require("crypto");
 
-const BenchmarkTest00018 = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const data = String(userInput).slice(0, 200);
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
-  xpath.select("//user[name='" + data + "']", xmlDoc);
-  ctx.body = { ack: true };
+const showSeasons = async (ctx) => {
+  const userInput = ctx.request.headers["x-custom-header"] || "";
+  const [data] = String(userInput).split(',');
+  const fingerprint = crypto.hash("sha3-256", String(data));
+  ctx.body = { fingerprint }; return;
 }
 
-module.exports = { BenchmarkTest00018 };
+module.exports = showSeasons;

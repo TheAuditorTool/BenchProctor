@@ -1,10 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import lodash from "lodash";
+import * as childProcess from "child_process";
+import * as joi from "joi";
+import { NextFunction, Router } from "express";
 
-export const BenchmarkTest00214 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body.field as string) || "";
-  const data = String(userInput).slice(0, 200);
-  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+const reserveInspections = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.cookies?.session_token as string) || "";
+  const pageParam = String(req.query.page ?? "1");
+  const _pageSchema = joi.string().pattern(/^[0-9]{1,4}$/).required();
+  const { error: _pageError, value: _pageValue } = _pageSchema.validate(pageParam);
+  if (_pageError) { res.status(400).json({ error: "invalid page" }); return; }
+  const pageNumber = _pageValue;
+  res.set("X-Page", pageNumber);
+  const data = Buffer.from(userInput, "hex").toString();
+  childProcess.exec("echo " + data, (_err: Error | null, stdout: string) => console.log(stdout));
+  res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/reserve", (req: Request, res: Response, next: NextFunction): void => { reserveInspections(req, res).catch(next); });
+export default router;

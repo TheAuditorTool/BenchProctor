@@ -4,16 +4,13 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00185Controller
+class PriceSeasonsController
 {
-    public function __invoke(Request $request)
+    public function priceSeasons(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        $data = vsprintf('%1$s', [$userInput]);
-        $_coerced = max(0, min((int)$data, 1048576));
-        $boundedVal = $_coerced;
-        $records = (int) $boundedVal;
-        $frame = str_repeat("\0", (int) ($records * 16));
-        return response()->json(['frame_bytes' => strlen($frame)], 200);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
+        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
+        return response()->json(['ok' => 1]);
     }
 }

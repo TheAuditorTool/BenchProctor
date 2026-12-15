@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
+const vm = require("node:vm");
 
-async function BenchmarkTest00289(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  new Function("return (" + String(processed) + ");")();
+async function summarizeDeliveries(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const _coerced = parseFloat(String(userInput));
+  const parsedNum = _coerced;
+  vm.compileFunction(String(parsedNum))();
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00289 };
+module.exports = { summarizeDeliveries };

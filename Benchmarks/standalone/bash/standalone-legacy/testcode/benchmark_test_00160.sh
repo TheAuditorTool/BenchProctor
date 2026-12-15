@@ -1,13 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00160() {
+batch_agreements() {
   user_input="`cat /dev/stdin`"
-  data=""
-  while IFS= read -r line || [ -n "$line" ]; do data+="$line"$'\n'; done <<< "$user_input"
-  data="${data%$'\n'}"
-  reset_code="$RANDOM$RANDOM"
-  redis-cli -s /var/run/redis.sock SETEX "reset:$data" 900 "$reset_code" >/dev/null
+  data="${user_input//$'\t'/ }"
+  _order=`printf '%s' "$data" | xmllint --nonet --dropdtd -`
+  printf '%s' "$_order" | xsltproc --nonet /etc/app/order_summary.xsl -
 }
 
-benchmark_test_00160 "$@"
+batch_agreements "$@"

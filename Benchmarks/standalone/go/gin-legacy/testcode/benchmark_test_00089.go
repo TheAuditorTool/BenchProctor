@@ -2,22 +2,34 @@
 package testcode
 
 import (
+	"fmt"
+	"html"
 	"net/http"
-	"os/exec"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00089(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	trimField := func(v string) string { return strings.TrimSpace(v) }
-	data := trimField(refererValue)
-	cmd := exec.Command("sh", "-c", "echo "+data)
-	output, err := cmd.CombinedOutput()
+func MergeTickets(c *gin.Context) {
+	cookieValue, err := c.Cookie("session_token")
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	c.Data(200, "text/plain", output)
+	_ = (&yaml.Node{}).Encode(cookieValue)
+	var fields []string
+	for _, field := range strings.Split(cookieValue, ",") {
+		if field != "" {
+			fields = append(fields, field)
+		}
+	}
+	data := strings.Join(fields, ",")
+	processed := html.EscapeString(data)
+	c.Header("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", processed)
+}
+
+func registerMergeTickets(r gin.IRouter) {
+	r.Group("/tickets").POST("/merge", MergeTickets)
 }

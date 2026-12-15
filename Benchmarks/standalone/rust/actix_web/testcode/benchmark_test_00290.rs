@@ -1,13 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00290")]
-pub async fn benchmark_test_00290(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let captured = raw_body.clone();
-    let reader = move || captured.trim().to_string();
-    let data = reader();
-    use sha2::Digest;
-    let _ = sha2::Sha256::new().chain_update(data.as_bytes()).finalize();
+pub async fn rate_rentals(req: HttpRequest) -> HttpResponse {
+    let host_value = req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = match host_value.chars().next() { Some(_) => host_value.clone(), None => "default".to_string() };
+    crate::shared::write_csv(&[&*data, "data"]);
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

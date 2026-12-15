@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as net from "net";
+import * as crypto from "crypto";
 
-export const BenchmarkTest00287 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body?.field as string) || "";
-  const transform = (v: string): string => v.trim();
-  const data: string = transform(userInput);
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  net.connect(80, new URL(String(targetUrl)).hostname);
+export const createOrders = async (req: Request, res: Response): Promise<void> => {
+  const userInput = ((req.body?.variables?.input) as string) || "";
+  const [data] = String(userInput).split(',');
+  crypto.createHash("md5").update(data).digest("hex");
   res.json({ accepted: true });
 }

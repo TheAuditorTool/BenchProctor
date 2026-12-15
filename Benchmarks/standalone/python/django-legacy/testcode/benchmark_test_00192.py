@@ -1,14 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
-import json
+import uuid
+import hashlib
+import jsonschema
+from app_runtime import db
 
 
-def BenchmarkTest00192(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(graphql_var)
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    domain = match.group(1)
-    return JsonResponse({'domain': domain}, status=200)
+def plan_contracts(request):
+    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': upload_text}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    upload_text = _request_doc['value']
+    data = '%s' % str(upload_text)
+    token = uuid.uuid1().hex
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

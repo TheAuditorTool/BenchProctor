@@ -8,67 +8,63 @@
     "symfony-lts"
   ],
   "language": "php",
-  "scorer": {
-    "file": "score_sarif.py",
-    "sha256": "1419ac1af7a9dd9551aba9a2cc2ae6fb093abc8727b6c13e8c1b79a52d90d937"
-  },
   "suites": {
     "laravel": {
-      "categories": 18,
-      "csv_sha256": "0bb43222b72a950a1876f7cebc598efb52be36c2fbda8841ef93bb139f8e5745",
-      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "categories": 24,
+      "csv_sha256": "cbaab22c1ecd1ee28d798a6246b2540874ff96521cf46412872535a754060070",
+      "expectedresults_csv": "expectedresults-2026.12.15.csv",
       "generation": "modern",
       "line": "Laravel 13, PHP 8.5",
-      "published_files": 360,
-      "safe": 180,
-      "total": 360,
-      "vulnerable": 180
+      "published_files": 816,
+      "safe": 408,
+      "total": 816,
+      "vulnerable": 408
     },
     "laravel-legacy": {
-      "categories": 18,
-      "csv_sha256": "d046b131d3c4659be6c63254093bd097334b7c95c3f5a2f724ef8e5f1540fd9d",
-      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "categories": 24,
+      "csv_sha256": "ccc4e621a7584df65e326e597454018c8a7ac926c425a92174ae507b101c1b4a",
+      "expectedresults_csv": "expectedresults-2026.12.15.csv",
       "generation": "legacy",
-      "line": "Laravel 10, PHP 8.1",
-      "published_files": 360,
-      "safe": 180,
-      "total": 360,
-      "vulnerable": 180
+      "line": "Laravel 10, PHP 8.2",
+      "published_files": 864,
+      "safe": 432,
+      "total": 864,
+      "vulnerable": 432
     },
     "symfony": {
-      "categories": 18,
-      "csv_sha256": "99a312849b036170ba4e0567133fb23db470a6d2d19d39ad56237321f5eaad0f",
-      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "categories": 24,
+      "csv_sha256": "9486bffcc66e03003e5dcb7d9bd3ef740645d9f67f5068ac5ec14a23582a860c",
+      "expectedresults_csv": "expectedresults-2026.12.15.csv",
       "generation": "modern",
       "line": "Symfony 8.1",
-      "published_files": 216,
-      "safe": 108,
-      "total": 216,
-      "vulnerable": 108
+      "published_files": 528,
+      "safe": 264,
+      "total": 528,
+      "vulnerable": 264
     },
     "symfony-legacy": {
-      "categories": 18,
-      "csv_sha256": "574e8a63208f9a69a987abb4e50b8d12bfe4cbf75fe66104a41cd1da044d87f5",
-      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "categories": 24,
+      "csv_sha256": "3eda616773211926bb42b2fee79e959a7585e0c1885afadae983e51c2a5eb575",
+      "expectedresults_csv": "expectedresults-2026.12.15.csv",
       "generation": "legacy",
       "line": "Symfony 5.4",
-      "published_files": 252,
-      "safe": 126,
-      "total": 252,
-      "vulnerable": 126
+      "published_files": 576,
+      "safe": 288,
+      "total": 576,
+      "vulnerable": 288
     },
     "symfony-lts": {
-      "categories": 18,
-      "csv_sha256": "b1d90a97ccdf70a87410f8234bf0372b08f4b95c6d75b76138a1421beece4cd6",
-      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "categories": 24,
+      "csv_sha256": "ae806c76d914bc513cc55bc7209bd7d1d4a5d19ef6bf738572c6558efd4bb478",
+      "expectedresults_csv": "expectedresults-2026.12.15.csv",
       "generation": "lts",
       "line": "Symfony 7.4 LTS",
-      "published_files": 252,
-      "safe": 126,
-      "total": 252,
-      "vulnerable": 126
+      "published_files": 576,
+      "safe": 288,
+      "total": 576,
+      "vulnerable": 288
     }
   },
   "tier": "curated",
-  "version": "2026.12.01"
+  "version": "2026.12.15"
 }

@@ -1,35 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, make_response
-from flask import request, jsonify
+import hashlib
+from flask import Blueprint, request, jsonify
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
+bp = Blueprint("cancel_guests", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00214", methods=["POST"])
-def BenchmarkTest00214():
-    referer_value = request.headers.get('Referer', '')
-    data = RequestPayload(referer_value).value
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
-    return resp
+@bp.post("/guests/cancel")
+def cancel_guests():
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    data = ' '.join(str(graphql_var).split())
+    digest = hashlib.blake2b(str(data).encode(), digest_size=32).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

@@ -1,34 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap3
-from flask import Flask, request, jsonify
-import os
+from lxml import etree
+from flask import request, jsonify
+import jsonschema
+from pydantic import Field, ValidationError, create_model
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00232", methods=["POST"])
-def BenchmarkTest00232():
-    cookie_value = request.cookies.get('session_token', '')
-    data = RequestPayload(cookie_value).value
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-    return jsonify({"result": "success"})
+def notify_carts():
+    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': upload_text}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    upload_text = _request_doc['value']
+    page = request.args.get('page', '1')
+    try:
+        create_model('_InputModel', value=(str, Field(pattern="^[0-9]{1,4}$")))(value=str(page))
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    tree.xpath('/users/user[@name="' + str(upload_text) + '"]')
+    return jsonify({"result": "success", "page": page})

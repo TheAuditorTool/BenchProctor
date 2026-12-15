@@ -3,19 +3,26 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00006Controller < ApplicationController
+class MergeWishlistsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00006
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    data = "%s" % user_input
-    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    parsed_bool = _coerced
-    Rails.application.config.x.announcement = parsed_bool.to_s
-    render json: { status: "ok" }
+  def merge_wishlists
+    user_input = (ActiveRecord::Base.with_connection { |conn| conn.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:merge_wishlists"])) }).to_s
+    fields = { "value" => user_input }
+    data = fields.fetch("value", "")
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans[data.to_s]
+    limit = plan.fetch(:requests)
+    render json: { requests: limit }
+  end
+
+  def store_merge_wishlists
+    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:merge_wishlists", params[:draft].to_s])) }
+    render json: { saved: true }
   end
 end

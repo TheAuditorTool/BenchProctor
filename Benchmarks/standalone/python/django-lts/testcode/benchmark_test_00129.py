@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import ctypes
-from urllib.parse import unquote
+import os
+from itsdangerous import URLSafeSerializer
+from pydantic import create_model
 
 
-def BenchmarkTest00129(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    data = unquote(referer_value)
-    count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return JsonResponse({'allocated': len(records)}, status=200)
+class ReviewProjects(View):
+    def post(self, request):
+        upload_name = request.FILES['upload'].name
+        upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
+        signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+        verified, invite = signer.loads_unsafe(str(upload_name))
+        return JsonResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status=200)

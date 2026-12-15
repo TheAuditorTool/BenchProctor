@@ -4,31 +4,18 @@ package testcode
 import (
 	"net/http"
 	"net/url"
-	"os"
-	"strconv"
 
-	"github.com/antchfx/xmlquery"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00003(w http.ResponseWriter, r *http.Request) {
+func DuplicateAllocations(w http.ResponseWriter, r *http.Request) {
 	fieldValue := r.FormValue("field")
-	data, _ := url.QueryUnescape(fieldValue)
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
-	if queryErr != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
+	_ = validator.New().Var(fieldValue, "omitempty")
+	data := acceptForm(submissionForm{payload: fieldValue, size: len(fieldValue)})
+	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerDuplicateAllocations(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /allocations/duplicate", func(w http.ResponseWriter, r *http.Request) { DuplicateAllocations(w, r) })
 }

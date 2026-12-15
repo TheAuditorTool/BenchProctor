@@ -3,26 +3,26 @@ package testcode
 
 import (
 	"net/http"
-	"net/url"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00108(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	pending := strings.Split(refererValue, ",")
-	var data string
-	for len(pending) > 0 {
-		data = pending[0]
-		pending = pending[1:]
-	}
-	parsedURL, parseErr := url.Parse(data)
-	if parseErr != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") || !regexp.MustCompile("^(api\\.svc\\.cluster|cdn\\.gocdn\\.net)$").MatchString(parsedURL.Hostname()) {
-		c.String(http.StatusForbidden, "forbidden host")
+func LockDeposits(c *gin.Context) {
+	fieldValue := c.PostForm("field")
+	_ = (&yaml.Node{}).Encode(fieldValue)
+	data := strings.ReplaceAll(fieldValue, "\x00", "")
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	targetUrl := data
-	c.Redirect(http.StatusFound, targetUrl)
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
+	c.Header("X-Record", docName)
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerLockDeposits(r gin.IRouter) {
+	r.Group("/deposits").POST("/lock", LockDeposits)
 }

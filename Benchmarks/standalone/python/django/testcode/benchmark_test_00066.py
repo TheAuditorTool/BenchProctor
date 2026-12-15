@@ -1,13 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import re
+from django.contrib.auth.models import User
+from django.db.models.expressions import RawSQL
 
 
-def BenchmarkTest00066(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(ua_value)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = ua_value
-    code = compile(str(processed), '<rule>', 'exec')
-    exec(code)
+def hold_carriers(request):
+    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    if upload_text:
+        data = upload_text
+    else:
+        data = ''
+    User.objects.filter(id__in=RawSQL("SELECT id FROM auth_user WHERE username = '" + str(data) + "'", [])).first()
     return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("carriers/hold", hold_carriers, name="carriers-hold"),
+]

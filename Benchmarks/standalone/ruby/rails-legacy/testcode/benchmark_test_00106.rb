@@ -2,19 +2,23 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 require "nokogiri"
 
-class BenchmarkTest00106Controller < ApplicationController
+class DuplicateInstallmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00106
-    user_input = request.body.read
-    data = sprintf("%s", user_input)
-    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + data + "']")
-    render json: { status: "ok" }
+  def duplicate_installments
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + user_input.to_s + "']/role")
+    render json: { roles: roles.map(&:text) }
   end
 end

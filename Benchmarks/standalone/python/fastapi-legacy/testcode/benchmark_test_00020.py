@@ -1,35 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from dataclasses import dataclass
-import base64
-import pickle
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import re
+import jsonschema
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00020")
-async def BenchmarkTest00020(request: Request):
-    user_id = request.query_params.get('id', '')
-    form = FormData(payload=user_id)
-    data = form.payload
-    pickle.loads(base64.b64decode(data))
+@router.post("/schedule")
+async def schedule_guests(request: Request):
+    accept_value = request.headers.get('accept', '')
+    _request_doc = {'value': accept_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    accept_value = _request_doc['value']
+    data = re.fullmatch(r'(.*)', str(accept_value), re.DOTALL).group(1)
+    request.session['data'] = str(data)
     return {"updated": True}

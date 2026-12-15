@@ -2,24 +2,22 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class BenchmarkTest00126Controller < ApplicationController
+class DuplicateKitsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00126
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    processed = data
-    system("echo " + processed)
-    render json: { status: "ok" }
+  def duplicate_kits
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    limit = Integer(user_input.to_s, exception: false)
+    return render json: { error: "not found" }, status: 404 if limit.nil?
+    page_size = limit.clamp(1, 100)
+    render json: { page_size: page_size }
   end
 end

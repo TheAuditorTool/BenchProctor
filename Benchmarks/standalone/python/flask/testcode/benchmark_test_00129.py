@@ -1,25 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-from flask import Flask, request, jsonify
+import bleach
+from flask import request
+from flask import render_template_string
+from flask import session
 
 
-app = Flask(__name__)
+def pin_carts():
+    tag_value = (request.form.getlist('tags') or [''])[0]
+    data = '%s' % (tag_value,)
+    display_name = request.args.get('display_name', '')
+    if display_name:
+        session['display_name'] = bleach.clean(display_name)
+    processed = bleach.clean(data)
+    return render_template_string('<div>{{ value|safe }}</div>', value=str(processed))
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00129", methods=["POST"])
-def BenchmarkTest00129():
-    referer_value = request.headers.get('Referer', '')
-    data = referer_value if referer_value else 'default'
-    subprocess.run('echo ' + str(data), shell=True)
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/carts/pin", view_func=pin_carts, methods=["POST"])

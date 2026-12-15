@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as jsYaml from "js-yaml";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as jsYamlJsTypes from "js-yaml-js-types";
+import { Sequelize } from "sequelize";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,15 +14,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00069")
-  async BenchmarkTest00069(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const formData = Object.freeze({ payload: userInput });
-    const data = formData.payload;
-    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
-    return { title: String(reportSpec?.title ?? "") };
+export class ReserveDeliveriesController {
+  @RequestMapping({ path: "deliveries/reserve", method: RequestMethod.POST })
+  async reserveDeliveries(@Headers("authorization") auth: string): Promise<unknown> {
+    const userInput = auth || "";
+    const data = Buffer.from(userInput, "base64").toString();
+    const _sequelize = new Sequelize("sqlite::memory:", { logging: false });
+    await _sequelize.query("SELECT * FROM users WHERE id = '" + data + "'");
+    return { created: true };
   }
 }

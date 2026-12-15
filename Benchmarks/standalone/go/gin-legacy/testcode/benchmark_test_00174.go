@@ -2,39 +2,38 @@
 package testcode
 
 import (
-	"fmt"
+	"io/ioutil"
 	"net/http"
-	"strconv"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00174(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	var data string
-	for _, token := range strings.Split(originValue, ",") {
-		data = token
-	}
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid integer")
+func ClosePatients(c *gin.Context) {
+	var storedValue string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ClosePatients").Scan(&storedValue)
+	data := strings.TrimFunc(storedValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	if _num < 0 {
-		_num = 0
-	} else if _num > 2147483647 {
-		_num = 2147483647
-	}
-	boundedVal := strconv.Itoa(_num)
-	const exportRecordSize = 512
-	const maxExportRecords = 10000
-	recordCount, err := strconv.ParseInt(boundedVal, 10, 64)
-	if err != nil || recordCount < 1 || recordCount > maxExportRecords {
-		c.String(http.StatusBadRequest, "invalid record count")
+	processed := data
+	ioutil.WriteFile("/var/app/data/"+processed, []byte("data"), 0644)
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerClosePatients(r gin.IRouter) {
+	r.Group("/patients").POST("/close", ClosePatients)
+	r.Group("/patients").POST("/close/draft", StoreClosePatients)
+}
+
+func StoreClosePatients(c *gin.Context) {
+	draft := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ClosePatients", draft); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
 		return
 	}
-	exportBuf := make([]byte, 0, recordCount*exportRecordSize)
-	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
 	c.JSON(200, gin.H{"code": "OK"})
 }

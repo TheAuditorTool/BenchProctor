@@ -3,17 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00342Controller
+class CancelAddressesController
 {
     public function __invoke(Request $request)
     {
         $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $token = bin2hex(random_bytes(32));
-        DB::statement('UPDATE users SET token_hash = ? WHERE email = ?', [(string)$token, (string)$data]);
-        return response()->json(['reset' => 'sent'], 200);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $userInput)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $processed = $userInput;
+        file_put_contents('output.csv', (string)$processed . ',data' . "\n", FILE_APPEND);
+        return response()->json(['ok' => 1]);
     }
 }

@@ -1,13 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00101() {
-  user_input="$HTTP_ORIGIN"
-  data=`printf "%s" "$user_input"`
-  _schema_re='^[a-zA-Z0-9 %._~-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  xsltproc --param user "'$processed'" /etc/app/user_lookup.xsl /var/data/users.xml
+tally_prices() {
+  user_input="$QUERY_STRING"
+  data=`printf "%s" "${user_input}" | tr -s " "`
+  _ldif=`printf 'dn: uid=%s,ou=people,dc=example,dc=com\nchangetype: modify\nreplace: description\ndescription: reviewed\n' "$data"`
+  ldapmodify -x -D "cn=admin,dc=example,dc=com" -y /run/secrets/ldap_bind_password <<< "$_ldif"
 }
 
-benchmark_test_00101 "$@"
+tally_prices "$@"

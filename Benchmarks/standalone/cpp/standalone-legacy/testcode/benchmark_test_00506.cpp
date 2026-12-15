@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
+#include <vector>
 
-void benchmark_test_00506(int, char **)
+void reserve_positions(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::cout << "Content-Type: text/html\r\n\r\n" << (std::string("<div class=\"comment\" data-author=\"") + user_input + "\">" + user_input + "</div>") << std::endl;
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
+    std::vector<char> _name(user_input.size() + 1);
+    if (std::sscanf(user_input.c_str(), "%s", _name.data()) == 1) std::cout << _name.data() << std::endl;
 }

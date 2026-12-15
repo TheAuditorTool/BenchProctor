@@ -1,31 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-import markdown
-import bleach
-from flask import Flask, request
-from flask import render_template_string
-from flask import jsonify
+from flask.views import MethodView
+import hashlib
+import io
+from flask import request, jsonify
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00147", methods=["POST"])
-def BenchmarkTest00147():
-    header_value = request.headers.get('X-Custom-Header', '')
-    if header_value:
-        data = header_value
-    else:
-        data = ''
-    processed = bleach.clean(markdown.markdown(data))
-    return render_template_string('<div>{{ value|safe }}</div>', value=str(processed))
+class CreateReviews(MethodView):
+    def post(self):
+        graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+        data = '%s' % (graphql_var,)
+        digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'md5').hexdigest()
+        return jsonify({'digest': str(digest)}), 200

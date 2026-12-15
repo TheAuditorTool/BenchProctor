@@ -3,20 +3,29 @@ package testcode
 
 import (
 	"net/http"
+	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00056(c *gin.Context) {
-	userID := c.Query("id")
-	var data string
-	if userID != "" {
-		data = userID
+func PublishEstimates(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	var matched []User
-	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	jsonValue := reqBody.Payload
+	_ = (&yaml.Node{}).Encode(jsonValue)
+	data := strings.ReplaceAll(jsonValue, "\x00", "")
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
+	}
+	upstream := upstreams[data]
+	upstreamHost := upstream.Host
+	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
 }

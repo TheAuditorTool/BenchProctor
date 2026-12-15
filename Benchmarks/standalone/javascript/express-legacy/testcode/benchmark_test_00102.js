@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
 
-async function BenchmarkTest00102(req, res) {
-  const userInput = req.body || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const { PrismaClient } = require("@prisma/client");
-  const _prisma = new PrismaClient();
-  await _prisma.user.findUnique({ where: { id: data } });
+async function transferTrips(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
+  fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00102 };
+module.exports = (app) => {
+  app.route("/trips/transfer").post((req, res, next) => transferTrips(req, res).catch(next));
+};

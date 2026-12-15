@@ -2,30 +2,27 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
+require "sanitize"
+require "stringio"
 
-class BenchmarkTest00161Controller < ApplicationController
+class PriceGuestsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00161
-    user_input = request.body.read
-    payload, _origin = user_input, 'http'
-    data = payload
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      render json: { error: "forbidden host" }, status: 403
+  def price_guests
+    user_input = request.headers["X-Custom-Header"].to_s
+    data = "#{user_input}"
+    caption = request.query_parameters[:caption].to_s
+    unless caption.empty?
+      render html: Sanitize.fragment(caption, Sanitize::Config::BASIC).html_safe
       return
     end
-    target_url = data
-    uri = URI.parse(target_url.to_s)
-    outbound = Net::HTTP::Get.new(uri)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = uri.scheme == "https"
-    reply = http.request(outbound)
-    render json: { upstream_status: reply.code.to_i }
+    page = StringIO.new
+    page.write("<section class=\"bio\">", data.to_s, "</section>")
+    render html: (page.string).html_safe
   end
 end

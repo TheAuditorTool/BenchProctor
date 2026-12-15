@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod, StreamableFile } from "@nestjs/common";
 import { Response } from "express";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { PrismaClient } from "@prisma/client";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +15,14 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00104/:id")
-  async BenchmarkTest00104(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const _coerced = parseInt(String(data), 10);
-    const parsedId = _coerced;
-    const _prisma = new PrismaClient();
-    await _prisma.$queryRawUnsafe("SELECT * FROM users WHERE id = '" + parsedId + "'");
-    return { created: true };
+export class UnlockRentalsController {
+  @RequestMapping({ path: "rentals/unlock", method: RequestMethod.POST })
+  async unlockRentals(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = nodeUtil.format("%s", userInput);
+    return new StreamableFile(Buffer.from("<section>" + data + "</section>"), { type: "text/html; charset=utf-8" });
   }
 }

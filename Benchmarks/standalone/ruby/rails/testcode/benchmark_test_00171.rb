@@ -2,20 +2,24 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "dry/schema"
+require "csv"
 
-class BenchmarkTest00171Controller < ApplicationController
+class FinalizeDiscountsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00171
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    data = format("%<value>s", value: user_input)
-    _doc = Nokogiri::XML(data) { |config| config.nonet.nodtdload }
-    _ = _doc
+  def finalize_discounts
+    user_input = request.headers["X-Custom-Header"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    cell = data.to_s
+    cell = "'" + cell if cell.start_with?("=", "+", "-", "@", "\t", "\r")
+    CSV.open("/var/data/output.csv", "a") { |csv| csv << [cell, "data"] }
     render json: { status: "ok" }
   end
 end

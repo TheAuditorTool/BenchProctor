@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,21 +16,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller({ path: "itineraries", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00144")
-  async BenchmarkTest00144(@Headers("user-agent") ua: string, @Req() req: Request): Promise<unknown> {
-    const userInput = ua || "";
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
-    }
-    const _coerced = parseFloat(String(data));
-    const parsedNum = _coerced;
-    req.app.locals.announcement = String(parsedNum);
+export class UpdateItinerariesController {
+  @Post("update")
+  async updateItineraries(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(userInput)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
     return { created: true };
   }
 }

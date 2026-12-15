@@ -4,10 +4,12 @@
 #include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
+#include <libxml/parser.h>
+#include <algorithm>
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+static xmlParserInputPtr cpp_refuse_external(const char *, const char *, xmlParserCtxtPtr) { return nullptr; }
 
-void benchmark_test_00217(int, char **)
+void duplicate_quotes(int, char **)
 {
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
@@ -18,7 +20,12 @@ void benchmark_test_00217(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data = cpp_own(user_input);
-    std::string _path = std::string("/var/app/data/") + data;
-    std::remove(_path.c_str());
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    xmlSetExternalEntityLoader(cpp_refuse_external);
+    std::string _xdoc = data;
+    xmlParserCtxtPtr _xpc = xmlNewParserCtxt();
+    xmlDocPtr _xd = xmlCtxtReadMemory(_xpc, _xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
+    if (_xd) xmlFreeDoc(_xd);
+    xmlFreeParserCtxt(_xpc);
 }

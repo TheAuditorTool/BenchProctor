@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
+const Router = require("@koa/router");
 
-const BenchmarkTest00048 = async (ctx) => {
+const reopenLoans = async (ctx) => {
   const userInput = ctx.cookies.get("session_token") || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  ctx.set("Location", String(data));
-  ctx.status = 302;
+  if (!/^[a-zA-Z0-9_.%]+$/.test(userInput)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = userInput;
+  childProcess.execFile("/bin/sh", ["-c", "ls -l " + processed], (_err, stdout) => console.log(stdout));
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00048 };
+const router = new Router();
+router.post("/reopen", reopenLoans);
+module.exports = router;

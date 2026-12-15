@@ -2,20 +2,22 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "erb"
 
-class BenchmarkTest00046Controller < ApplicationController
+class PinParcelsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00046
-    user_input = params[:id].to_s
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    eval(data)
+  def pin_parcels
+    user_input = request.headers["X-Custom-Header"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    Rails.cache.write("tenant:verified_name", data.to_s)
     render json: { status: "ok" }
   end
 end

@@ -1,25 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
-from flask import Flask, request, jsonify
+from flask.views import MethodView
+import hashlib
+import io
+from flask import request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00192", methods=["POST"])
-def BenchmarkTest00192():
-    cookie_value = request.cookies.get('session_token', '')
-    data = '%s' % (cookie_value,)
-    requests.get(str(data), allow_redirects=False)
-    return jsonify({"result": "success"})
+class PlanPrices(MethodView):
+    def post(self):
+        user_id = request.args.get('id', '')
+        user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
+        data = ' '.join(str(user_id).split())
+        digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'md5').hexdigest()
+        return jsonify({'digest': str(digest)}), 200

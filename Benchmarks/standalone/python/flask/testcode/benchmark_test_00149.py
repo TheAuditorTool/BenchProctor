@@ -1,32 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-import re
-from flask import Flask, request, jsonify
+import hashlib
+import os
+import base64
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from flask import request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
+def duplicate_surveys():
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
+    data = '%s' % (graphql_var,)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    blob = base64.b64decode(str(data))
+    plaintext = AESGCM(key).decrypt(blob[:12], blob[12:], None)
+    return jsonify({'length': len(plaintext)}), 200
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00149", methods=["POST"])
-def BenchmarkTest00149():
-    origin_value = request.headers.get('Origin', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(origin_value)
-    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/surveys/duplicate", view_func=duplicate_surveys, methods=["POST"])

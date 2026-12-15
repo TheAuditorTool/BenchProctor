@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const https = require("https");
+const zod = require("zod");
 
-async function BenchmarkTest00154(req, res) {
-  const userInput = req.body?.variables?.input || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const token = crypto.randomUUID() + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function restoreSubscriptions(req, res) {
+  const requestValue = req.body?.item?.value || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = `${userInput}`;
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00154 };
+module.exports = (app) => {
+  app.route("/subscriptions/restore").post(restoreSubscriptions);
+};

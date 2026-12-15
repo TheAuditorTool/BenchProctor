@@ -1,446 +1,1047 @@
 const Koa = require('koa');
 const Router = require('@koa/router');
 const bodyParser = require('koa-bodyparser');
-const benchmark_test_00001 = require('./benchmark_test_00001');
-const { BenchmarkTest00009 } = require('./benchmark_test_00009');
-const { BenchmarkTest00010 } = require('./benchmark_test_00010');
-const { BenchmarkTest00013 } = require('./benchmark_test_00013');
-const { BenchmarkTest00015 } = require('./benchmark_test_00015');
-const benchmark_test_00018 = require('./benchmark_test_00018');
-const benchmark_test_00020 = require('./benchmark_test_00020');
-const benchmark_test_00022 = require('./benchmark_test_00022');
-const benchmark_test_00023 = require('./benchmark_test_00023');
-const { BenchmarkTest00024 } = require('./benchmark_test_00024');
-const { BenchmarkTest00025 } = require('./benchmark_test_00025');
-const benchmark_test_00027 = require('./benchmark_test_00027');
-const benchmark_test_00028 = require('./benchmark_test_00028');
-const benchmark_test_00030 = require('./benchmark_test_00030');
-const { BenchmarkTest00033 } = require('./benchmark_test_00033');
-const { BenchmarkTest00035 } = require('./benchmark_test_00035');
-const benchmark_test_00036 = require('./benchmark_test_00036');
-const benchmark_test_00038 = require('./benchmark_test_00038');
-const benchmark_test_00043 = require('./benchmark_test_00043');
-const benchmark_test_00047 = require('./benchmark_test_00047');
-const benchmark_test_00050 = require('./benchmark_test_00050');
-const { BenchmarkTest00052 } = require('./benchmark_test_00052');
-const benchmark_test_00056 = require('./benchmark_test_00056');
-const { BenchmarkTest00057 } = require('./benchmark_test_00057');
-const benchmark_test_00059 = require('./benchmark_test_00059');
-const benchmark_test_00060 = require('./benchmark_test_00060');
-const benchmark_test_00061 = require('./benchmark_test_00061');
-const { BenchmarkTest00063 } = require('./benchmark_test_00063');
-const { BenchmarkTest00064 } = require('./benchmark_test_00064');
-const { BenchmarkTest00065 } = require('./benchmark_test_00065');
-const { BenchmarkTest00070 } = require('./benchmark_test_00070');
-const { BenchmarkTest00071 } = require('./benchmark_test_00071');
-const benchmark_test_00073 = require('./benchmark_test_00073');
-const benchmark_test_00074 = require('./benchmark_test_00074');
-const benchmark_test_00076 = require('./benchmark_test_00076');
-const benchmark_test_00079 = require('./benchmark_test_00079');
-const { BenchmarkTest00080 } = require('./benchmark_test_00080');
-const { BenchmarkTest00082 } = require('./benchmark_test_00082');
-const { BenchmarkTest00084 } = require('./benchmark_test_00084');
-const { BenchmarkTest00087 } = require('./benchmark_test_00087');
-const benchmark_test_00090 = require('./benchmark_test_00090');
-const { BenchmarkTest00092 } = require('./benchmark_test_00092');
-const { BenchmarkTest00093 } = require('./benchmark_test_00093');
-const { BenchmarkTest00097 } = require('./benchmark_test_00097');
-const { BenchmarkTest00099 } = require('./benchmark_test_00099');
-const { BenchmarkTest00100 } = require('./benchmark_test_00100');
-const { BenchmarkTest00104 } = require('./benchmark_test_00104');
-const { BenchmarkTest00109 } = require('./benchmark_test_00109');
-const { BenchmarkTest00112 } = require('./benchmark_test_00112');
-const { BenchmarkTest00115 } = require('./benchmark_test_00115');
-const benchmark_test_00117 = require('./benchmark_test_00117');
-const { BenchmarkTest00119 } = require('./benchmark_test_00119');
-const benchmark_test_00127 = require('./benchmark_test_00127');
-const { BenchmarkTest00128 } = require('./benchmark_test_00128');
-const benchmark_test_00129 = require('./benchmark_test_00129');
-const benchmark_test_00135 = require('./benchmark_test_00135');
-const { BenchmarkTest00136 } = require('./benchmark_test_00136');
-const benchmark_test_00138 = require('./benchmark_test_00138');
-const benchmark_test_00152 = require('./benchmark_test_00152');
-const { BenchmarkTest00158 } = require('./benchmark_test_00158');
-const benchmark_test_00161 = require('./benchmark_test_00161');
-const benchmark_test_00163 = require('./benchmark_test_00163');
-const { BenchmarkTest00165 } = require('./benchmark_test_00165');
-const { BenchmarkTest00166 } = require('./benchmark_test_00166');
-const benchmark_test_00167 = require('./benchmark_test_00167');
-const benchmark_test_00168 = require('./benchmark_test_00168');
-const { BenchmarkTest00171 } = require('./benchmark_test_00171');
-const benchmark_test_00173 = require('./benchmark_test_00173');
-const benchmark_test_00177 = require('./benchmark_test_00177');
-const benchmark_test_00178 = require('./benchmark_test_00178');
-const { BenchmarkTest00179 } = require('./benchmark_test_00179');
-const benchmark_test_00180 = require('./benchmark_test_00180');
-const benchmark_test_00183 = require('./benchmark_test_00183');
-const benchmark_test_00184 = require('./benchmark_test_00184');
-const { BenchmarkTest00185 } = require('./benchmark_test_00185');
-const benchmark_test_00186 = require('./benchmark_test_00186');
-const { BenchmarkTest00188 } = require('./benchmark_test_00188');
-const { BenchmarkTest00189 } = require('./benchmark_test_00189');
-const benchmark_test_00191 = require('./benchmark_test_00191');
-const { BenchmarkTest00192 } = require('./benchmark_test_00192');
-const benchmark_test_00195 = require('./benchmark_test_00195');
-const benchmark_test_00197 = require('./benchmark_test_00197');
-const benchmark_test_00201 = require('./benchmark_test_00201');
-const { BenchmarkTest00205 } = require('./benchmark_test_00205');
-const { BenchmarkTest00208 } = require('./benchmark_test_00208');
-const benchmark_test_00209 = require('./benchmark_test_00209');
-const { BenchmarkTest00211 } = require('./benchmark_test_00211');
-const benchmark_test_00212 = require('./benchmark_test_00212');
-const benchmark_test_00214 = require('./benchmark_test_00214');
-const { BenchmarkTest00215 } = require('./benchmark_test_00215');
-const { BenchmarkTest00218 } = require('./benchmark_test_00218');
-const { BenchmarkTest00219 } = require('./benchmark_test_00219');
-const benchmark_test_00220 = require('./benchmark_test_00220');
-const { BenchmarkTest00221 } = require('./benchmark_test_00221');
-const benchmark_test_00222 = require('./benchmark_test_00222');
-const benchmark_test_00223 = require('./benchmark_test_00223');
-const { BenchmarkTest00225 } = require('./benchmark_test_00225');
-const { BenchmarkTest00227 } = require('./benchmark_test_00227');
-const { BenchmarkTest00234 } = require('./benchmark_test_00234');
-const { BenchmarkTest00235 } = require('./benchmark_test_00235');
-const benchmark_test_00237 = require('./benchmark_test_00237');
-const benchmark_test_00240 = require('./benchmark_test_00240');
-const { BenchmarkTest00241 } = require('./benchmark_test_00241');
-const benchmark_test_00248 = require('./benchmark_test_00248');
-const benchmark_test_00250 = require('./benchmark_test_00250');
-const { BenchmarkTest00252 } = require('./benchmark_test_00252');
-const { BenchmarkTest00258 } = require('./benchmark_test_00258');
-const benchmark_test_00261 = require('./benchmark_test_00261');
-const { BenchmarkTest00263 } = require('./benchmark_test_00263');
-const { BenchmarkTest00266 } = require('./benchmark_test_00266');
-const { BenchmarkTest00271 } = require('./benchmark_test_00271');
-const benchmark_test_00272 = require('./benchmark_test_00272');
-const { BenchmarkTest00275 } = require('./benchmark_test_00275');
-const { BenchmarkTest00276 } = require('./benchmark_test_00276');
-const { BenchmarkTest00278 } = require('./benchmark_test_00278');
-const { BenchmarkTest00282 } = require('./benchmark_test_00282');
-const benchmark_test_00284 = require('./benchmark_test_00284');
-const { BenchmarkTest00290 } = require('./benchmark_test_00290');
-const benchmark_test_00293 = require('./benchmark_test_00293');
-const benchmark_test_00294 = require('./benchmark_test_00294');
-const benchmark_test_00299 = require('./benchmark_test_00299');
-const benchmark_test_00301 = require('./benchmark_test_00301');
-const { BenchmarkTest00304 } = require('./benchmark_test_00304');
-const benchmark_test_00305 = require('./benchmark_test_00305');
-const { BenchmarkTest00308 } = require('./benchmark_test_00308');
-const benchmark_test_00309 = require('./benchmark_test_00309');
-const benchmark_test_00316 = require('./benchmark_test_00316');
-const benchmark_test_00318 = require('./benchmark_test_00318');
-const benchmark_test_00321 = require('./benchmark_test_00321');
-const { BenchmarkTest00323 } = require('./benchmark_test_00323');
-const benchmark_test_00324 = require('./benchmark_test_00324');
-const benchmark_test_00326 = require('./benchmark_test_00326');
-const { BenchmarkTest00330 } = require('./benchmark_test_00330');
-const { BenchmarkTest00332 } = require('./benchmark_test_00332');
-const benchmark_test_00333 = require('./benchmark_test_00333');
-const benchmark_test_00335 = require('./benchmark_test_00335');
-const { BenchmarkTest00338 } = require('./benchmark_test_00338');
-const { BenchmarkTest00339 } = require('./benchmark_test_00339');
-const { BenchmarkTest00345 } = require('./benchmark_test_00345');
-const benchmark_test_00348 = require('./benchmark_test_00348');
-const benchmark_test_00349 = require('./benchmark_test_00349');
-const { BenchmarkTest00353 } = require('./benchmark_test_00353');
-const benchmark_test_00355 = require('./benchmark_test_00355');
-const { BenchmarkTest00358 } = require('./benchmark_test_00358');
+const session = require('koa-session');
+const { tallyVendors } = require('./benchmark_test_00009');
+const rescheduleArticlesModule = require('./benchmark_test_00013');
+const resumeCustomersModule = require('./benchmark_test_00020');
+const { scheduleProposals } = require('./benchmark_test_00022');
+const extendToursModule = require('./benchmark_test_00030');
+const { finalizeSuppliers } = require('./benchmark_test_00033');
+const { listLeads } = require('./benchmark_test_00038');
+const { priceAllocations } = require('./benchmark_test_00043');
+const { reopenLots } = require('./benchmark_test_00054');
+const estimateDispatchesModule = require('./benchmark_test_00060');
+const { submitPlans } = require('./benchmark_test_00061');
+const splitContractsModule = require('./benchmark_test_00062');
+const { ratePromotions } = require('./benchmark_test_00064');
+const tallyMembershipsModule = require('./benchmark_test_00065');
+const rateBadgesModule = require('./benchmark_test_00068');
+const submitPositionsModule = require('./benchmark_test_00069');
+const estimateVehiclesModule = require('./benchmark_test_00081');
+const { detailCarriers } = require('./benchmark_test_00082');
+const reviewBenefitsModule = require('./benchmark_test_00083');
+const { pinTransfers } = require('./benchmark_test_00089');
+const { reserveBranches } = require('./benchmark_test_00090');
+const priceLotsModule = require('./benchmark_test_00094');
+const settleTimesheetsModule = require('./benchmark_test_00095');
+const { reopenCustomers } = require('./benchmark_test_00098');
+const { prioritizeWishlists } = require('./benchmark_test_00100');
+const createReservationsModule = require('./benchmark_test_00103');
+const restoreToursModule = require('./benchmark_test_00104');
+const planDriversModule = require('./benchmark_test_00106');
+const { settleAccounts } = require('./benchmark_test_00107');
+const { rankAddresses } = require('./benchmark_test_00110');
+const { archiveListings } = require('./benchmark_test_00114');
+const pinUnitsModule = require('./benchmark_test_00115');
+const summarizeLeasesModule = require('./benchmark_test_00116');
+const { holdAgreements } = require('./benchmark_test_00120');
+const createPickupsModule = require('./benchmark_test_00122');
+const lockTimesheetsModule = require('./benchmark_test_00124');
+const prioritizeGuestsModule = require('./benchmark_test_00125');
+const approvePromotionsModule = require('./benchmark_test_00126');
+const transferProgramsModule = require('./benchmark_test_00128');
+const assignToursModule = require('./benchmark_test_00131');
+const { detailArticles } = require('./benchmark_test_00135');
+const { settleUnits } = require('./benchmark_test_00141');
+const { scheduleContracts } = require('./benchmark_test_00143');
+const listSuppliersModule = require('./benchmark_test_00150');
+const reviewProjectsModule = require('./benchmark_test_00153');
+const finalizeTrainingsModule = require('./benchmark_test_00156');
+const assignEnrollmentsModule = require('./benchmark_test_00157');
+const { approveDispatches } = require('./benchmark_test_00160');
+const reconcileDiscountsModule = require('./benchmark_test_00166');
+const publishTripsModule = require('./benchmark_test_00168');
+const { suspendPurchases } = require('./benchmark_test_00169');
+const { rankBatches, storeRankBatches } = require('./benchmark_test_00177');
+const summarizePurchasesModule = require('./benchmark_test_00178');
+const closeAccountsModule = require('./benchmark_test_00179');
+const reassignVisitsModule = require('./benchmark_test_00181');
+const { estimateTransfers } = require('./benchmark_test_00183');
+const reserveSurveysModule = require('./benchmark_test_00187');
+const notifyInspectionsModule = require('./benchmark_test_00190');
+const { batchVisits } = require('./benchmark_test_00192');
+const cancelWarrantiesModule = require('./benchmark_test_00194');
+const pinReviewsModule = require('./benchmark_test_00197');
+const { showCategories } = require('./benchmark_test_00198');
+const { detailVouchers } = require('./benchmark_test_00200');
+const rankSubscriptionsModule = require('./benchmark_test_00201');
+const reconcileCoursesModule = require('./benchmark_test_00203');
+const transferPrescriptionsModule = require('./benchmark_test_00206');
+const reconcilePositionsModule = require('./benchmark_test_00210');
+const suspendTrainingsModule = require('./benchmark_test_00211');
+const { lockTransfers } = require('./benchmark_test_00212');
+const { archiveLots } = require('./benchmark_test_00213');
+const approvePickupsModule = require('./benchmark_test_00217');
+const duplicateTimesheetsModule = require('./benchmark_test_00220');
+const lockToursModule = require('./benchmark_test_00222');
+const { reassignTerms } = require('./benchmark_test_00225');
+const settleForecastsModule = require('./benchmark_test_00226');
+const { estimateUnits } = require('./benchmark_test_00228');
+const cancelTeamsModule = require('./benchmark_test_00229');
+const resumeRegistrationsModule = require('./benchmark_test_00232');
+const approveMembershipsModule = require('./benchmark_test_00233');
+const planContractsModule = require('./benchmark_test_00239');
+const archivePeriodsModule = require('./benchmark_test_00242');
+const publishSeasonsModule = require('./benchmark_test_00247');
+const pinListingsModule = require('./benchmark_test_00250');
+const splitDevicesModule = require('./benchmark_test_00255');
+const publishDispatchesModule = require('./benchmark_test_00256');
+const summarizeFleetsModule = require('./benchmark_test_00261');
+const listFulfillmentsModule = require('./benchmark_test_00268');
+const rankPortfoliosModule = require('./benchmark_test_00272');
+const trackChannelsModule = require('./benchmark_test_00275');
+const { archiveEstimates } = require('./benchmark_test_00276');
+const { archiveTrainings } = require('./benchmark_test_00278');
+const { publishPrescriptions } = require('./benchmark_test_00284');
+const submitKitsModule = require('./benchmark_test_00286');
+const { estimateVisits, storeEstimateVisits } = require('./benchmark_test_00289');
+const splitPositionsModule = require('./benchmark_test_00297');
+const createDriversModule = require('./benchmark_test_00304');
+const { restorePrescriptions } = require('./benchmark_test_00305');
+const assignPlansModule = require('./benchmark_test_00312');
+const restoreVisitsModule = require('./benchmark_test_00313');
+const rankChannelsModule = require('./benchmark_test_00314');
+const { extendSegments } = require('./benchmark_test_00317');
+const reschedulePickupsModule = require('./benchmark_test_00318');
+const { settleLocations } = require('./benchmark_test_00321');
+const pinProductsModule = require('./benchmark_test_00325');
+const pinCampaignsModule = require('./benchmark_test_00329');
+const holdLeadsModule = require('./benchmark_test_00331');
+const settleClaimsModule = require('./benchmark_test_00332');
+const { reconcileAccounts } = require('./benchmark_test_00333');
+const estimateKitsModule = require('./benchmark_test_00335');
+const approveArticlesModule = require('./benchmark_test_00336');
+const holdLeasesModule = require('./benchmark_test_00346');
+const closeSuppliersModule = require('./benchmark_test_00347');
+const resumeFulfillmentsModule = require('./benchmark_test_00348');
+const resumeVisitsModule = require('./benchmark_test_00350');
+const confirmLocationsModule = require('./benchmark_test_00351');
+const resumeLocationsModule = require('./benchmark_test_00352');
+const reconcileEnrollmentsModule = require('./benchmark_test_00356');
+const finalizeParcelsModule = require('./benchmark_test_00358');
+const assignWarehousesModule = require('./benchmark_test_00359');
+const showProjectsModule = require('./benchmark_test_00361');
+const updateJobsModule = require('./benchmark_test_00366');
+const closeQuotesModule = require('./benchmark_test_00368');
+const { rescheduleDrivers } = require('./benchmark_test_00369');
+const { closePartners } = require('./benchmark_test_00370');
+const { reopenPrices } = require('./benchmark_test_00371');
+const { splitCustomers } = require('./benchmark_test_00372');
+const { prioritizeListings } = require('./benchmark_test_00374');
+const resumePledgesModule = require('./benchmark_test_00375');
+const reopenCoursesModule = require('./benchmark_test_00378');
+const batchPeriodsModule = require('./benchmark_test_00379');
+const trackRentalsModule = require('./benchmark_test_00382');
+const rankWarrantiesModule = require('./benchmark_test_00385');
+const { reassignMenus } = require('./benchmark_test_00387');
+const { suspendCustomers } = require('./benchmark_test_00388');
+const suspendInspectionsModule = require('./benchmark_test_00390');
+const { reserveCarriers } = require('./benchmark_test_00392');
+const summarizeAgreementsModule = require('./benchmark_test_00399');
+const reassignStoresModule = require('./benchmark_test_00400');
+const activatePeriodsModule = require('./benchmark_test_00402');
+const extendMembershipsModule = require('./benchmark_test_00404');
+const { splitTeams } = require('./benchmark_test_00405');
+const detailPricesModule = require('./benchmark_test_00406');
+const { trackTrainings } = require('./benchmark_test_00408');
+const cancelPricesModule = require('./benchmark_test_00409');
+const { reopenFacilities } = require('./benchmark_test_00410');
+const rankCreditsModule = require('./benchmark_test_00411');
+const detailTenantsModule = require('./benchmark_test_00413');
+const prioritizeBalancesModule = require('./benchmark_test_00415');
+const suspendProgramsModule = require('./benchmark_test_00418');
+const rateContractsModule = require('./benchmark_test_00421');
+const prioritizeDepositsModule = require('./benchmark_test_00423');
+const approveWarehousesModule = require('./benchmark_test_00424');
+const confirmFleetsModule = require('./benchmark_test_00425');
+const transferPackagesModule = require('./benchmark_test_00431');
+const extendPositionsModule = require('./benchmark_test_00435');
+const restoreVenuesModule = require('./benchmark_test_00437');
+const showAssetsModule = require('./benchmark_test_00442');
+const submitPickupsModule = require('./benchmark_test_00443');
+const suspendAccountsModule = require('./benchmark_test_00444');
+const reassignReturnsModule = require('./benchmark_test_00449');
+const listCouponsModule = require('./benchmark_test_00452');
+const { duplicateContacts } = require('./benchmark_test_00453');
+const { summarizeTransfers } = require('./benchmark_test_00454');
+const detailGrantsModule = require('./benchmark_test_00459');
+const cancelGrantsModule = require('./benchmark_test_00461');
+const tallyTripsModule = require('./benchmark_test_00466');
+const confirmLoansModule = require('./benchmark_test_00467');
+const splitReservationsModule = require('./benchmark_test_00469');
+const { confirmDeliveries, storeConfirmDeliveries } = require('./benchmark_test_00470');
+const reviewPricesModule = require('./benchmark_test_00473');
+const mergePrescriptionsModule = require('./benchmark_test_00474');
+const showProductsModule = require('./benchmark_test_00475');
+const restoreListingsModule = require('./benchmark_test_00477');
+const batchVenuesModule = require('./benchmark_test_00479');
+const holdBadgesModule = require('./benchmark_test_00482');
+const reopenPortfoliosModule = require('./benchmark_test_00483');
+const notifyItinerariesModule = require('./benchmark_test_00486');
+const { extendGuests, storeExtendGuests } = require('./benchmark_test_00489');
+const restoreFleetsModule = require('./benchmark_test_00491');
+const { approveContacts } = require('./benchmark_test_00494');
+const { resumeBenefits } = require('./benchmark_test_00496');
+const mergeCoursesModule = require('./benchmark_test_00497');
+const duplicateAddressesModule = require('./benchmark_test_00498');
+const resumeSeasonsModule = require('./benchmark_test_00499');
+const { splitEstimates } = require('./benchmark_test_00503');
+const { rateClinics } = require('./benchmark_test_00510');
+const notifyDriversModule = require('./benchmark_test_00512');
+const confirmArticlesModule = require('./benchmark_test_00520');
+const rescheduleChannelsModule = require('./benchmark_test_00525');
+const extendProgramsModule = require('./benchmark_test_00527');
+const { batchPackages } = require('./benchmark_test_00529');
+const pauseRegistrationsModule = require('./benchmark_test_00532');
+const { reviewUnits } = require('./benchmark_test_00533');
+const { suspendFulfillments } = require('./benchmark_test_00535');
+const { resumeLots } = require('./benchmark_test_00539');
+const batchPromotionsModule = require('./benchmark_test_00542');
+const settleParcelsModule = require('./benchmark_test_00543');
+const settleCoursesModule = require('./benchmark_test_00544');
+const rescheduleCampaignsModule = require('./benchmark_test_00549');
+const splitReviewsModule = require('./benchmark_test_00553');
+const { duplicateMilestones } = require('./benchmark_test_00558');
+const { updatePrograms } = require('./benchmark_test_00559');
+const publishProjectsModule = require('./benchmark_test_00560');
+const finalizeFleetsModule = require('./benchmark_test_00563');
+const transferSubscriptionsModule = require('./benchmark_test_00564');
+const { finalizeShifts } = require('./benchmark_test_00565');
+const archiveStoresModule = require('./benchmark_test_00566');
+const updateReturnsModule = require('./benchmark_test_00567');
+const pauseOrdersModule = require('./benchmark_test_00568');
+const resumeAllocationsModule = require('./benchmark_test_00569');
+const { batchCarts } = require('./benchmark_test_00573');
+const priceEnrollmentsModule = require('./benchmark_test_00575');
+const assignReturnsModule = require('./benchmark_test_00577');
+const resumeBatchesModule = require('./benchmark_test_00580');
+const rateTermsModule = require('./benchmark_test_00581');
+const { reconcileTerms } = require('./benchmark_test_00582');
+const submitRefundsModule = require('./benchmark_test_00584');
+const mergeTimesheetsModule = require('./benchmark_test_00588');
+const mergeTermsModule = require('./benchmark_test_00590');
+const rateEnrollmentsModule = require('./benchmark_test_00591');
+const { holdPayments } = require('./benchmark_test_00592');
+const reserveGrantsModule = require('./benchmark_test_00593');
+const listWarehousesModule = require('./benchmark_test_00595');
+const { updateCollections } = require('./benchmark_test_00596');
+const { reopenTickets } = require('./benchmark_test_00600');
+const reserveDepositsModule = require('./benchmark_test_00603');
+const batchRewardsModule = require('./benchmark_test_00604');
+const { approveStores, storeApproveStores } = require('./benchmark_test_00606');
+const { lockProducts } = require('./benchmark_test_00609');
+const resumePlansModule = require('./benchmark_test_00610');
+const resumeExpensesModule = require('./benchmark_test_00614');
+const { archiveLocations } = require('./benchmark_test_00616');
+const rescheduleItinerariesModule = require('./benchmark_test_00617');
+const listExpensesModule = require('./benchmark_test_00619');
+const archiveProposalsModule = require('./benchmark_test_00621');
+const showQuotesModule = require('./benchmark_test_00622');
+const transferContractsModule = require('./benchmark_test_00625');
+const rateTrainingsModule = require('./benchmark_test_00628');
+const unlockRewardsModule = require('./benchmark_test_00630');
+const { planAssets } = require('./benchmark_test_00635');
+const updateQuotesModule = require('./benchmark_test_00636');
+const { showListings } = require('./benchmark_test_00637');
+const { extendPromotions } = require('./benchmark_test_00640');
+const { priceInstallments } = require('./benchmark_test_00642');
+const { assignSeasons } = require('./benchmark_test_00649');
+const { transferWarehouses } = require('./benchmark_test_00651');
+const pauseTimesheetsModule = require('./benchmark_test_00654');
+const transferTrainingsModule = require('./benchmark_test_00656');
+const showEventsModule = require('./benchmark_test_00660');
+const closeDriversModule = require('./benchmark_test_00661');
+const pauseBranchesModule = require('./benchmark_test_00662');
+const mergeSegmentsModule = require('./benchmark_test_00663');
+const reservePositionsModule = require('./benchmark_test_00665');
+const confirmVouchersModule = require('./benchmark_test_00670');
+const { summarizePartners } = require('./benchmark_test_00673');
+const submitTenantsModule = require('./benchmark_test_00676');
+const { planMilestones } = require('./benchmark_test_00680');
+const { unlockReturns } = require('./benchmark_test_00681');
+const { summarizeLessons } = require('./benchmark_test_00686');
+const archiveVisitsModule = require('./benchmark_test_00689');
+const { reviewSurveys } = require('./benchmark_test_00690');
+const createCustomersModule = require('./benchmark_test_00694');
+const estimateTasksModule = require('./benchmark_test_00695');
+const reassignWarehousesModule = require('./benchmark_test_00698');
+const { rateSurveys } = require('./benchmark_test_00701');
+const submitLocationsModule = require('./benchmark_test_00704');
+const rateRostersModule = require('./benchmark_test_00706');
+const holdEnrollmentsModule = require('./benchmark_test_00707');
+const { createWorkorders } = require('./benchmark_test_00708');
+const { publishTickets } = require('./benchmark_test_00710');
+const cancelMenusModule = require('./benchmark_test_00711');
+const splitBudgetsModule = require('./benchmark_test_00713');
+const { detailPledges, storeDetailPledges } = require('./benchmark_test_00716');
+const reserveRegistrationsModule = require('./benchmark_test_00718');
+const duplicateTeamsModule = require('./benchmark_test_00720');
+const { cancelChannels } = require('./benchmark_test_00723');
+const restoreRefundsModule = require('./benchmark_test_00725');
+const summarizeDepartmentsModule = require('./benchmark_test_00727');
+const pauseFulfillmentsModule = require('./benchmark_test_00729');
+const lockKitsModule = require('./benchmark_test_00730');
+const estimateShipmentsModule = require('./benchmark_test_00731');
+const submitPatientsModule = require('./benchmark_test_00737');
+const scheduleShiftsModule = require('./benchmark_test_00739');
+const activateToursModule = require('./benchmark_test_00740');
+const trackPortfoliosModule = require('./benchmark_test_00741');
+const priceFleetsModule = require('./benchmark_test_00744');
+const scheduleDispatchesModule = require('./benchmark_test_00745');
+const cancelContactsModule = require('./benchmark_test_00750');
+const estimatePartnersModule = require('./benchmark_test_00751');
+const rateRegistrationsModule = require('./benchmark_test_00753');
+const transferChannelsModule = require('./benchmark_test_00755');
+const showExpensesModule = require('./benchmark_test_00756');
+const { rateVouchers } = require('./benchmark_test_00758');
+const resumeVouchersModule = require('./benchmark_test_00762');
+const summarizeDeliveriesModule = require('./benchmark_test_00763');
+const mergeGrantsModule = require('./benchmark_test_00765');
+const { reschedulePayments } = require('./benchmark_test_00766');
+const rankPromotionsModule = require('./benchmark_test_00768');
+const assignListingsModule = require('./benchmark_test_00771');
+const prioritizeLoansModule = require('./benchmark_test_00774');
+const { rescheduleStores } = require('./benchmark_test_00778');
+const settleVehiclesModule = require('./benchmark_test_00779');
+const sessionSecret = process.env.SESSION_SECRET;
+if (!sessionSecret) { throw new Error('SESSION_SECRET is not set'); }
 const app = new Koa();
+app.keys = [sessionSecret];
+app.use(session(app));
 app.use(bodyParser({ enableTypes: ['json', 'form', 'text'], extendTypes: { text: ['application/xml', 'text/xml'] } }));
 const router = new Router();
 app.use(async (ctx, next) => {
   await next();
   ctx.set('X-Content-Type-Options', 'nosniff');
 });
-router.post('/BenchmarkTest00001/:id', benchmark_test_00001.BenchmarkTest00001);
-router.post('/BenchmarkTest00004', require('./benchmark_test_00004').BenchmarkTest00004);
-router.post('/BenchmarkTest00005', require('./benchmark_test_00005').BenchmarkTest00005);
-router.post('/BenchmarkTest00006/:id', require('./benchmark_test_00006').BenchmarkTest00006);
-router.post('/BenchmarkTest00009', BenchmarkTest00009);
-router.post('/BenchmarkTest00010', BenchmarkTest00010);
-router.post('/BenchmarkTest00011', require('./benchmark_test_00011').BenchmarkTest00011);
-router.post('/BenchmarkTest00013', BenchmarkTest00013);
-router.post('/BenchmarkTest00015', BenchmarkTest00015);
-router.post('/BenchmarkTest00017', require('./benchmark_test_00017').BenchmarkTest00017);
-router.post('/BenchmarkTest00018', benchmark_test_00018.BenchmarkTest00018);
-router.post('/BenchmarkTest00020', benchmark_test_00020.BenchmarkTest00020);
-router.post('/BenchmarkTest00022', benchmark_test_00022.BenchmarkTest00022);
-router.post('/BenchmarkTest00023', benchmark_test_00023.BenchmarkTest00023);
-router.post('/BenchmarkTest00024', BenchmarkTest00024);
-router.post('/BenchmarkTest00025', BenchmarkTest00025);
-router.post('/BenchmarkTest00026', require('./benchmark_test_00026').BenchmarkTest00026);
-router.post('/BenchmarkTest00027', benchmark_test_00027.BenchmarkTest00027);
-router.post('/BenchmarkTest00028', benchmark_test_00028.BenchmarkTest00028);
-router.post('/BenchmarkTest00030', benchmark_test_00030.BenchmarkTest00030);
-router.post('/BenchmarkTest00031', require('./benchmark_test_00031').BenchmarkTest00031);
-router.post('/BenchmarkTest00033', BenchmarkTest00033);
-router.post('/BenchmarkTest00035', BenchmarkTest00035);
-router.post('/BenchmarkTest00036', benchmark_test_00036.BenchmarkTest00036);
-router.post('/BenchmarkTest00038', benchmark_test_00038.BenchmarkTest00038);
-router.post('/BenchmarkTest00043', benchmark_test_00043.BenchmarkTest00043);
-router.post('/BenchmarkTest00045', require('./benchmark_test_00045').BenchmarkTest00045);
-router.post('/BenchmarkTest00046', require('./benchmark_test_00046').BenchmarkTest00046);
-router.post('/BenchmarkTest00047/:id', benchmark_test_00047.BenchmarkTest00047);
-router.post('/BenchmarkTest00048', require('./benchmark_test_00048').BenchmarkTest00048);
-router.post('/BenchmarkTest00050', benchmark_test_00050.BenchmarkTest00050);
-router.post('/BenchmarkTest00052', BenchmarkTest00052);
-router.post('/BenchmarkTest00053', require('./benchmark_test_00053').BenchmarkTest00053);
-router.post('/BenchmarkTest00054', require('./benchmark_test_00054').BenchmarkTest00054);
-router.post('/BenchmarkTest00056', benchmark_test_00056.BenchmarkTest00056);
-router.post('/BenchmarkTest00057', BenchmarkTest00057);
-router.post('/BenchmarkTest00059', benchmark_test_00059.BenchmarkTest00059);
-router.post('/BenchmarkTest00060', benchmark_test_00060.BenchmarkTest00060);
-router.post('/BenchmarkTest00061', benchmark_test_00061.BenchmarkTest00061);
-router.post('/BenchmarkTest00062', require('./benchmark_test_00062').BenchmarkTest00062);
-router.post('/BenchmarkTest00063', BenchmarkTest00063);
-router.post('/BenchmarkTest00064', BenchmarkTest00064);
-router.post('/BenchmarkTest00065', BenchmarkTest00065);
-router.post('/BenchmarkTest00066/:id', require('./benchmark_test_00066').BenchmarkTest00066);
-router.post('/BenchmarkTest00070', BenchmarkTest00070);
-router.post('/BenchmarkTest00071', BenchmarkTest00071);
-router.post('/BenchmarkTest00072', require('./benchmark_test_00072').BenchmarkTest00072);
-router.post('/BenchmarkTest00073/:id', benchmark_test_00073.BenchmarkTest00073);
-router.post('/BenchmarkTest00074', benchmark_test_00074.BenchmarkTest00074);
-router.post('/BenchmarkTest00076', benchmark_test_00076.BenchmarkTest00076);
-router.post('/BenchmarkTest00078', require('./benchmark_test_00078').BenchmarkTest00078);
-router.post('/BenchmarkTest00079', benchmark_test_00079.BenchmarkTest00079);
-router.post('/BenchmarkTest00080/:id', BenchmarkTest00080);
-router.post('/BenchmarkTest00082', BenchmarkTest00082);
-router.post('/BenchmarkTest00083', require('./benchmark_test_00083').BenchmarkTest00083);
-router.post('/BenchmarkTest00084', BenchmarkTest00084);
-router.post('/BenchmarkTest00087', BenchmarkTest00087);
-router.post('/BenchmarkTest00089', require('./benchmark_test_00089').BenchmarkTest00089);
-router.post('/BenchmarkTest00090', benchmark_test_00090.BenchmarkTest00090);
-router.post('/BenchmarkTest00092', BenchmarkTest00092);
-router.post('/BenchmarkTest00093', BenchmarkTest00093);
-router.post('/BenchmarkTest00097', BenchmarkTest00097);
-router.post('/BenchmarkTest00099', BenchmarkTest00099);
-router.post('/BenchmarkTest00100', BenchmarkTest00100);
-router.post('/BenchmarkTest00103', require('./benchmark_test_00103').BenchmarkTest00103);
-router.post('/BenchmarkTest00104', BenchmarkTest00104);
-router.post('/BenchmarkTest00109', BenchmarkTest00109);
-router.post('/BenchmarkTest00110', require('./benchmark_test_00110').BenchmarkTest00110);
-router.post('/BenchmarkTest00112', BenchmarkTest00112);
-router.post('/BenchmarkTest00113', require('./benchmark_test_00113').BenchmarkTest00113);
-router.post('/BenchmarkTest00114', require('./benchmark_test_00114').BenchmarkTest00114);
-router.post('/BenchmarkTest00115/:id', BenchmarkTest00115);
-router.post('/BenchmarkTest00117', benchmark_test_00117.BenchmarkTest00117);
-router.post('/BenchmarkTest00119', BenchmarkTest00119);
-router.post('/BenchmarkTest00120', require('./benchmark_test_00120').BenchmarkTest00120);
-router.post('/BenchmarkTest00121', require('./benchmark_test_00121').BenchmarkTest00121);
-router.post('/BenchmarkTest00127', benchmark_test_00127.BenchmarkTest00127);
-router.post('/BenchmarkTest00128', BenchmarkTest00128);
-router.post('/BenchmarkTest00129', benchmark_test_00129.BenchmarkTest00129);
-router.post('/BenchmarkTest00130', require('./benchmark_test_00130').BenchmarkTest00130);
-router.post('/BenchmarkTest00133', require('./benchmark_test_00133').BenchmarkTest00133);
-router.post('/BenchmarkTest00134', require('./benchmark_test_00134').BenchmarkTest00134);
-router.post('/BenchmarkTest00135', benchmark_test_00135.BenchmarkTest00135);
-router.post('/BenchmarkTest00136', BenchmarkTest00136);
-router.post('/BenchmarkTest00137', require('./benchmark_test_00137').BenchmarkTest00137);
-router.post('/BenchmarkTest00138', benchmark_test_00138.BenchmarkTest00138);
-router.post('/BenchmarkTest00141', require('./benchmark_test_00141').BenchmarkTest00141);
-router.post('/BenchmarkTest00143', require('./benchmark_test_00143').BenchmarkTest00143);
-router.post('/BenchmarkTest00149', require('./benchmark_test_00149').BenchmarkTest00149);
-router.post('/BenchmarkTest00152', benchmark_test_00152.BenchmarkTest00152);
-router.post('/BenchmarkTest00155', require('./benchmark_test_00155').BenchmarkTest00155);
-router.post('/BenchmarkTest00156', require('./benchmark_test_00156').BenchmarkTest00156);
-router.post('/BenchmarkTest00158', BenchmarkTest00158);
-router.post('/BenchmarkTest00161', benchmark_test_00161.BenchmarkTest00161);
-router.post('/BenchmarkTest00162', require('./benchmark_test_00162').BenchmarkTest00162);
-router.post('/BenchmarkTest00163', benchmark_test_00163.BenchmarkTest00163);
-router.post('/BenchmarkTest00165', BenchmarkTest00165);
-router.post('/BenchmarkTest00166', BenchmarkTest00166);
-router.post('/BenchmarkTest00167', benchmark_test_00167.BenchmarkTest00167);
-router.post('/BenchmarkTest00168', benchmark_test_00168.BenchmarkTest00168);
-router.post('/BenchmarkTest00171', BenchmarkTest00171);
-router.post('/BenchmarkTest00172', require('./benchmark_test_00172').BenchmarkTest00172);
-router.post('/BenchmarkTest00173', benchmark_test_00173.BenchmarkTest00173);
-router.post('/BenchmarkTest00177', benchmark_test_00177.BenchmarkTest00177);
-router.post('/BenchmarkTest00178', benchmark_test_00178.BenchmarkTest00178);
-router.post('/BenchmarkTest00179', BenchmarkTest00179);
-router.post('/BenchmarkTest00180', benchmark_test_00180.BenchmarkTest00180);
-router.post('/BenchmarkTest00181', require('./benchmark_test_00181').BenchmarkTest00181);
-router.post('/BenchmarkTest00183', benchmark_test_00183.BenchmarkTest00183);
-router.post('/BenchmarkTest00184/:id', benchmark_test_00184.BenchmarkTest00184);
-router.post('/BenchmarkTest00185', BenchmarkTest00185);
-router.post('/BenchmarkTest00186', benchmark_test_00186.BenchmarkTest00186);
-router.post('/BenchmarkTest00188', BenchmarkTest00188);
-router.post('/BenchmarkTest00189', BenchmarkTest00189);
-router.post('/BenchmarkTest00191', benchmark_test_00191.BenchmarkTest00191);
-router.post('/BenchmarkTest00192', BenchmarkTest00192);
-router.post('/BenchmarkTest00194', require('./benchmark_test_00194').BenchmarkTest00194);
-router.post('/BenchmarkTest00195', benchmark_test_00195.BenchmarkTest00195);
-router.post('/BenchmarkTest00196', require('./benchmark_test_00196').BenchmarkTest00196);
-router.post('/BenchmarkTest00197', benchmark_test_00197.BenchmarkTest00197);
-router.post('/BenchmarkTest00200', require('./benchmark_test_00200').BenchmarkTest00200);
-router.post('/BenchmarkTest00201', benchmark_test_00201.BenchmarkTest00201);
-router.post('/BenchmarkTest00203', require('./benchmark_test_00203').BenchmarkTest00203);
-router.post('/BenchmarkTest00205', BenchmarkTest00205);
-router.post('/BenchmarkTest00207', require('./benchmark_test_00207').BenchmarkTest00207);
-router.post('/BenchmarkTest00208', BenchmarkTest00208);
-router.post('/BenchmarkTest00209', benchmark_test_00209.BenchmarkTest00209);
-router.post('/BenchmarkTest00211', BenchmarkTest00211);
-router.post('/BenchmarkTest00212', benchmark_test_00212.BenchmarkTest00212);
-router.post('/BenchmarkTest00213', require('./benchmark_test_00213').BenchmarkTest00213);
-router.post('/BenchmarkTest00214', benchmark_test_00214.BenchmarkTest00214);
-router.post('/BenchmarkTest00215/:id', BenchmarkTest00215);
-router.post('/BenchmarkTest00217', require('./benchmark_test_00217').BenchmarkTest00217);
-router.post('/BenchmarkTest00218/:id', BenchmarkTest00218);
-router.post('/BenchmarkTest00219', BenchmarkTest00219);
-router.post('/BenchmarkTest00220', benchmark_test_00220.BenchmarkTest00220);
-router.post('/BenchmarkTest00221', BenchmarkTest00221);
-router.post('/BenchmarkTest00222', benchmark_test_00222.BenchmarkTest00222);
-router.post('/BenchmarkTest00223', benchmark_test_00223.BenchmarkTest00223);
-router.post('/BenchmarkTest00225', BenchmarkTest00225);
-router.post('/BenchmarkTest00226', require('./benchmark_test_00226').BenchmarkTest00226);
-router.post('/BenchmarkTest00227', BenchmarkTest00227);
-router.post('/BenchmarkTest00228', require('./benchmark_test_00228').BenchmarkTest00228);
-router.post('/BenchmarkTest00234', BenchmarkTest00234);
-router.post('/BenchmarkTest00235', BenchmarkTest00235);
-router.post('/BenchmarkTest00237', benchmark_test_00237.BenchmarkTest00237);
-router.post('/BenchmarkTest00240', benchmark_test_00240.BenchmarkTest00240);
-router.post('/BenchmarkTest00241', BenchmarkTest00241);
-router.post('/BenchmarkTest00242', require('./benchmark_test_00242').BenchmarkTest00242);
-router.post('/BenchmarkTest00244', require('./benchmark_test_00244').BenchmarkTest00244);
-router.post('/BenchmarkTest00245', require('./benchmark_test_00245').BenchmarkTest00245);
-router.post('/BenchmarkTest00248', benchmark_test_00248.BenchmarkTest00248);
-router.post('/BenchmarkTest00249', require('./benchmark_test_00249').BenchmarkTest00249);
-router.post('/BenchmarkTest00250', benchmark_test_00250.BenchmarkTest00250);
-router.post('/BenchmarkTest00252', BenchmarkTest00252);
-router.post('/BenchmarkTest00253', require('./benchmark_test_00253').BenchmarkTest00253);
-router.post('/BenchmarkTest00258/:id', BenchmarkTest00258);
-router.post('/BenchmarkTest00261', benchmark_test_00261.BenchmarkTest00261);
-router.post('/BenchmarkTest00263', BenchmarkTest00263);
-router.post('/BenchmarkTest00266', BenchmarkTest00266);
-router.post('/BenchmarkTest00268', require('./benchmark_test_00268').BenchmarkTest00268);
-router.post('/BenchmarkTest00269', require('./benchmark_test_00269').BenchmarkTest00269);
-router.post('/BenchmarkTest00271', BenchmarkTest00271);
-router.post('/BenchmarkTest00272', benchmark_test_00272.BenchmarkTest00272);
-router.post('/BenchmarkTest00275', BenchmarkTest00275);
-router.post('/BenchmarkTest00276', BenchmarkTest00276);
-router.post('/BenchmarkTest00278', BenchmarkTest00278);
-router.post('/BenchmarkTest00282/:id', BenchmarkTest00282);
-router.post('/BenchmarkTest00283', require('./benchmark_test_00283').BenchmarkTest00283);
-router.post('/BenchmarkTest00284', benchmark_test_00284.BenchmarkTest00284);
-router.post('/BenchmarkTest00286', require('./benchmark_test_00286').BenchmarkTest00286);
-router.post('/BenchmarkTest00288', require('./benchmark_test_00288').BenchmarkTest00288);
-router.post('/BenchmarkTest00289', require('./benchmark_test_00289').BenchmarkTest00289);
-router.post('/BenchmarkTest00290', BenchmarkTest00290);
-router.post('/BenchmarkTest00291', require('./benchmark_test_00291').BenchmarkTest00291);
-router.post('/BenchmarkTest00293', benchmark_test_00293.BenchmarkTest00293);
-router.post('/BenchmarkTest00294', benchmark_test_00294.BenchmarkTest00294);
-router.post('/BenchmarkTest00296', require('./benchmark_test_00296').BenchmarkTest00296);
-router.post('/BenchmarkTest00298', require('./benchmark_test_00298').BenchmarkTest00298);
-router.post('/BenchmarkTest00299', benchmark_test_00299.BenchmarkTest00299);
-router.post('/BenchmarkTest00300', require('./benchmark_test_00300').BenchmarkTest00300);
-router.post('/BenchmarkTest00301', benchmark_test_00301.BenchmarkTest00301);
-router.post('/BenchmarkTest00304', BenchmarkTest00304);
-router.post('/BenchmarkTest00305', benchmark_test_00305.BenchmarkTest00305);
-router.post('/BenchmarkTest00308', BenchmarkTest00308);
-router.post('/BenchmarkTest00309', benchmark_test_00309.BenchmarkTest00309);
-router.post('/BenchmarkTest00310', require('./benchmark_test_00310').BenchmarkTest00310);
-router.post('/BenchmarkTest00312', require('./benchmark_test_00312').BenchmarkTest00312);
-router.post('/BenchmarkTest00313', require('./benchmark_test_00313').BenchmarkTest00313);
-router.post('/BenchmarkTest00314', require('./benchmark_test_00314').BenchmarkTest00314);
-router.post('/BenchmarkTest00315', require('./benchmark_test_00315').BenchmarkTest00315);
-router.post('/BenchmarkTest00316', benchmark_test_00316.BenchmarkTest00316);
-router.post('/BenchmarkTest00318', benchmark_test_00318.BenchmarkTest00318);
-router.post('/BenchmarkTest00321', benchmark_test_00321.BenchmarkTest00321);
-router.post('/BenchmarkTest00322', require('./benchmark_test_00322').BenchmarkTest00322);
-router.post('/BenchmarkTest00323', BenchmarkTest00323);
-router.post('/BenchmarkTest00324', benchmark_test_00324.BenchmarkTest00324);
-router.post('/BenchmarkTest00326', benchmark_test_00326.BenchmarkTest00326);
-router.post('/BenchmarkTest00330', BenchmarkTest00330);
-router.post('/BenchmarkTest00332', BenchmarkTest00332);
-router.post('/BenchmarkTest00333', benchmark_test_00333.BenchmarkTest00333);
-router.post('/BenchmarkTest00334', require('./benchmark_test_00334').BenchmarkTest00334);
-router.post('/BenchmarkTest00335', benchmark_test_00335.BenchmarkTest00335);
-router.post('/BenchmarkTest00336', require('./benchmark_test_00336').BenchmarkTest00336);
-router.post('/BenchmarkTest00338', BenchmarkTest00338);
-router.post('/BenchmarkTest00339', BenchmarkTest00339);
-router.post('/BenchmarkTest00343', require('./benchmark_test_00343').BenchmarkTest00343);
-router.post('/BenchmarkTest00344', require('./benchmark_test_00344').BenchmarkTest00344);
-router.post('/BenchmarkTest00345', BenchmarkTest00345);
-router.post('/BenchmarkTest00346', require('./benchmark_test_00346').BenchmarkTest00346);
-router.post('/BenchmarkTest00348', benchmark_test_00348.BenchmarkTest00348);
-router.post('/BenchmarkTest00349', benchmark_test_00349.BenchmarkTest00349);
-router.post('/BenchmarkTest00353', BenchmarkTest00353);
-router.post('/BenchmarkTest00354', require('./benchmark_test_00354').BenchmarkTest00354);
-router.post('/BenchmarkTest00355', benchmark_test_00355.BenchmarkTest00355);
-router.post('/BenchmarkTest00358', BenchmarkTest00358);
+router.use('/carriers', require('./benchmark_test_00001').routes());
+router.use('/addresses', require('./benchmark_test_00002').routes());
+router.use('/projects', require('./benchmark_test_00003').routes());
+router.use('/periods', require('./benchmark_test_00004').routes());
+router.use('/venues', require('./benchmark_test_00005').routes());
+router.use('/pickups', require('./benchmark_test_00006').routes());
+router.use('/lots', require('./benchmark_test_00007').routes());
+router.use('/pickups', require('./benchmark_test_00008').routes());
+router.post('tallyVendors', '/vendors/tally', tallyVendors);
+router.use('/locations', require('./benchmark_test_00010').routes());
+router.use('/enrollments', require('./benchmark_test_00011').routes());
+router.use('/inspections', require('./benchmark_test_00012').routes());
+router.post('rescheduleArticles', '/articles/reschedule', rescheduleArticlesModule.rescheduleArticles);
+router.use('/pledges', require('./benchmark_test_00014').routes());
+router.use('/lessons', require('./benchmark_test_00015').routes());
+router.post('/timesheets/publish/:id', require('./benchmark_test_00016').publishTimesheets);
+router.use('/bookings', require('./benchmark_test_00017').routes());
+router.post('/budgets/assign', require('./benchmark_test_00018').assignBudgets);
+router.use('/programs', require('./benchmark_test_00019').routes());
+router.post('/badges/track', require('./benchmark_test_00021').trackBadges);
+router.post('scheduleProposals', '/proposals/schedule/:id', scheduleProposals);
+router.post('/guests/approve', require('./benchmark_test_00023'));
+router.use('/coupons', require('./benchmark_test_00024').routes());
+router.post('/trainings/lock', require('./benchmark_test_00025'));
+router.post('/ratings/plan', require('./benchmark_test_00026'));
+router.use('/projects', require('./benchmark_test_00027').routes());
+router.use('/facilities', require('./benchmark_test_00028').routes());
+router.use('/listings', require('./benchmark_test_00029').routes());
+router.use('/enrollments', require('./benchmark_test_00031').routes());
+router.post('/agreements/lock', require('./benchmark_test_00032'));
+router.post('finalizeSuppliers', '/suppliers/finalize', finalizeSuppliers);
+router.use('/claims', require('./benchmark_test_00034').routes());
+router.use('/estimates', require('./benchmark_test_00035').routes());
+router.use('/workorders', require('./benchmark_test_00036').routes());
+router.post('/tasks/tally', require('./benchmark_test_00037'));
+router.post('listLeads', '/leads/list', listLeads);
+router.use('/warranties', require('./benchmark_test_00039').routes());
+router.use('/forecasts', require('./benchmark_test_00040').routes());
+router.use('/trips', require('./benchmark_test_00041').routes());
+router.use('/kits', require('./benchmark_test_00042').routes());
+router.post('priceAllocations', '/allocations/price', priceAllocations);
+router.post('/devices/archive', require('./benchmark_test_00044'));
+router.post('/itineraries/update', require('./benchmark_test_00045'));
+router.post('/fleets/publish', require('./benchmark_test_00046'));
+router.post('/clinics/duplicate', require('./benchmark_test_00047'));
+router.use('/categories', require('./benchmark_test_00048').routes());
+router.post('/partners/lock', require('./benchmark_test_00049').lockPartners);
+router.post('/contracts/lock', require('./benchmark_test_00050').lockContracts);
+router.post('/locations/reopen', require('./benchmark_test_00051').reopenLocations);
+router.post('/locations/reopen/draft', require('./benchmark_test_00051').storeReopenLocations);
+router.post('/promotions/reopen', require('./benchmark_test_00052'));
+router.post('/coupons/duplicate', require('./benchmark_test_00053'));
+router.post('reopenLots', '/lots/reopen', reopenLots);
+router.post('/warranties/close', require('./benchmark_test_00055').closeWarranties);
+router.post('/reservations/reopen', require('./benchmark_test_00056').reopenReservations);
+router.use('/receipts', require('./benchmark_test_00057').routes());
+router.use('/milestones', require('./benchmark_test_00058').routes());
+router.post('/returns/finalize', require('./benchmark_test_00059').finalizeReturns);
+router.post('submitPlans', '/plans/submit', submitPlans);
+router.post('/locations/batch', require('./benchmark_test_00063').batchLocations);
+router.post('ratePromotions', '/promotions/rate', ratePromotions);
+router.post('/assets/detail', require('./benchmark_test_00066'));
+router.use('/badges', require('./benchmark_test_00067').routes());
+router.use('/credits', require('./benchmark_test_00070').routes());
+router.post('/balances/publish', require('./benchmark_test_00071'));
+router.use('/bookings', require('./benchmark_test_00072').routes());
+router.post('/leases/pin', require('./benchmark_test_00073').pinLeases);
+router.use(require('./benchmark_test_00074').routes());
+router.post('/shifts/reschedule', require('./benchmark_test_00075'));
+router.post('/warranties/track/:id', require('./benchmark_test_00076').trackWarranties);
+router.use('/trainings', require('./benchmark_test_00077').routes());
+router.post('/batches/reserve', require('./benchmark_test_00078').reserveBatches);
+router.post('/assets/summarize', require('./benchmark_test_00079'));
+router.post('/rentals/pin', require('./benchmark_test_00080').pinRentals);
+router.post('detailCarriers', '/carriers/detail', detailCarriers);
+router.use(require('./benchmark_test_00084').routes());
+router.post('/vouchers/schedule', require('./benchmark_test_00086').scheduleVouchers);
+router.use(require('./benchmark_test_00087').routes());
+router.post('/appointments/pause', require('./benchmark_test_00088').pauseAppointments);
+router.post('pinTransfers', '/transfers/pin', pinTransfers);
+router.post('reserveBranches', '/branches/reserve', reserveBranches);
+router.use('/suppliers', require('./benchmark_test_00091').routes());
+router.post('/trips/notify', require('./benchmark_test_00092').notifyTrips);
+router.use('/branches', require('./benchmark_test_00093').routes());
+router.post('/expenses/extend', require('./benchmark_test_00096').extendExpenses);
+router.post('/carriers/assign', require('./benchmark_test_00097'));
+router.post('reopenCustomers', '/customers/reopen', reopenCustomers);
+router.post('/memberships/create', require('./benchmark_test_00099'));
+router.post('prioritizeWishlists', '/wishlists/prioritize', prioritizeWishlists);
+router.post('/segments/tally', require('./benchmark_test_00101'));
+router.use(require('./benchmark_test_00102').routes());
+router.post('/prescriptions/price', require('./benchmark_test_00105').pricePrescriptions);
+router.post('settleAccounts', '/accounts/settle', settleAccounts);
+router.post('/carriers/lock/:id', require('./benchmark_test_00108').lockCarriers);
+router.post('/itineraries/reopen', require('./benchmark_test_00109').reopenItineraries);
+router.post('rankAddresses', '/addresses/rank', rankAddresses);
+router.use('/donations', require('./benchmark_test_00111').routes());
+router.post('/lots/pause', require('./benchmark_test_00112').pauseLots);
+router.post('/inspections/review', require('./benchmark_test_00113'));
+router.post('archiveListings', '/listings/archive/:id', archiveListings);
+router.post('/milestones/pause', require('./benchmark_test_00117').pauseMilestones);
+router.post('/orders/publish', require('./benchmark_test_00119').publishOrders);
+router.post('holdAgreements', '/agreements/hold', holdAgreements);
+router.post('/dispatches/split', require('./benchmark_test_00121').splitDispatches);
+router.post('/categories/notify', require('./benchmark_test_00123').notifyCategories);
+router.post('lockTimesheets', '/timesheets/lock', lockTimesheetsModule.lockTimesheets);
+router.post('prioritizeGuests', '/guests/prioritize', prioritizeGuestsModule.prioritizeGuests);
+router.post('/vehicles/restore', require('./benchmark_test_00127').restoreVehicles);
+router.post('/reviews/tally', require('./benchmark_test_00130'));
+router.use(require('./benchmark_test_00132').routes());
+router.post('/assets/merge', require('./benchmark_test_00133').mergeAssets);
+router.post('/channels/rate', require('./benchmark_test_00134').rateChannels);
+router.post('detailArticles', '/articles/detail', detailArticles);
+router.post('/shipments/notify', require('./benchmark_test_00136'));
+router.post('/reviews/schedule', require('./benchmark_test_00137').scheduleReviews);
+router.use('/allocations', require('./benchmark_test_00138').routes());
+router.post('/vehicles/assign', require('./benchmark_test_00140'));
+router.post('settleUnits', '/units/settle/:id', settleUnits);
+router.post('/carriers/reopen', require('./benchmark_test_00142').reopenCarriers);
+router.post('scheduleContracts', '/contracts/schedule', scheduleContracts);
+router.post('/clinics/merge', require('./benchmark_test_00144'));
+router.post('/estimates/hold', require('./benchmark_test_00145'));
+router.post('/donations/lock', require('./benchmark_test_00146').lockDonations);
+router.post('/projects/restore', require('./benchmark_test_00147'));
+router.post('/bids/assign', require('./benchmark_test_00148'));
+router.use(require('./benchmark_test_00149').routes());
+router.use(require('./benchmark_test_00152').routes());
+router.use(require('./benchmark_test_00154').routes());
+router.use(require('./benchmark_test_00158').routes());
+router.post('approveDispatches', '/dispatches/approve', approveDispatches);
+router.use(require('./benchmark_test_00161').routes());
+router.use(require('./benchmark_test_00162').routes());
+router.use(require('./benchmark_test_00163').routes());
+router.post('suspendPurchases', '/purchases/suspend', suspendPurchases);
+router.post('/listings/update', require('./benchmark_test_00170').updateListings);
+router.post('/listings/update/draft', require('./benchmark_test_00170').storeUpdateListings);
+router.post('/clinics/publish', require('./benchmark_test_00172').publishClinics);
+router.post('/clinics/publish/draft', require('./benchmark_test_00172').storePublishClinics);
+router.post('/refunds/update', require('./benchmark_test_00174'));
+router.post('/programs/duplicate', require('./benchmark_test_00175'));
+router.use(require('./benchmark_test_00176').routes());
+router.post('rankBatches', '/batches/rank', rankBatches);
+router.post('storeRankBatches', '/batches/rank/draft', storeRankBatches);
+router.post('/appointments/update', require('./benchmark_test_00180'));
+router.post('reassignVisits', '/visits/reassign', reassignVisitsModule.reassignVisits);
+router.post('estimateTransfers', '/transfers/estimate', estimateTransfers);
+router.use('/balances', require('./benchmark_test_00184').routes());
+router.use(require('./benchmark_test_00186').routes());
+router.use('/addresses', require('./benchmark_test_00188').routes());
+router.post('/drivers/finalize', require('./benchmark_test_00189'));
+router.post('batchVisits', '/visits/batch', batchVisits);
+router.use(require('./benchmark_test_00193').routes());
+router.post('/warehouses/update', require('./benchmark_test_00195'));
+router.post('showCategories', '/categories/show', showCategories);
+router.use(require('./benchmark_test_00199').routes());
+router.post('detailVouchers', '/vouchers/detail', detailVouchers);
+router.post('/shipments/plan', require('./benchmark_test_00202').planShipments);
+router.use('/stores', require('./benchmark_test_00204').routes());
+router.use(require('./benchmark_test_00205').routes());
+router.post('transferPrescriptions', '/prescriptions/transfer', transferPrescriptionsModule.transferPrescriptions);
+router.use(require('./benchmark_test_00207').routes());
+router.use('/visits', require('./benchmark_test_00208').routes());
+router.post('reconcilePositions', '/positions/reconcile', reconcilePositionsModule.reconcilePositions);
+router.post('suspendTrainings', '/trainings/suspend', suspendTrainingsModule.suspendTrainings);
+router.post('lockTransfers', '/transfers/lock', lockTransfers);
+router.post('archiveLots', '/lots/archive', archiveLots);
+router.post('/guests/cancel', require('./benchmark_test_00214').cancelGuests);
+router.use(require('./benchmark_test_00215').routes());
+router.use(require('./benchmark_test_00216').routes());
+router.post('/branches/close', require('./benchmark_test_00218').closeBranches);
+router.post('/claims/finalize', require('./benchmark_test_00219').finalizeClaims);
+router.post('duplicateTimesheets', '/timesheets/duplicate', duplicateTimesheetsModule.duplicateTimesheets);
+router.post('lockTours', '/tours/lock', lockToursModule.lockTours);
+router.use(require('./benchmark_test_00223').routes());
+router.use('/registrations', require('./benchmark_test_00224').routes());
+router.post('reassignTerms', '/terms/reassign', reassignTerms);
+router.post('/kits/restore', require('./benchmark_test_00227').restoreKits);
+router.post('estimateUnits', '/units/estimate', estimateUnits);
+router.post('cancelTeams', '/teams/cancel', cancelTeamsModule.cancelTeams);
+router.use('/pledges', require('./benchmark_test_00231').routes());
+router.use(require('./benchmark_test_00234').routes());
+router.post('/payouts/hold', require('./benchmark_test_00235'));
+router.use(require('./benchmark_test_00237').routes());
+router.post('planContracts', '/contracts/plan', planContractsModule.planContracts);
+router.post('storePlanContracts', '/contracts/plan/draft', planContractsModule.storePlanContracts);
+router.post('/periods/merge', require('./benchmark_test_00241'));
+router.post('/periods/merge/draft', require('./benchmark_test_00241').storeMergePeriods);
+router.post('archivePeriods', '/periods/archive', archivePeriodsModule.archivePeriods);
+router.use('/products', require('./benchmark_test_00243').routes());
+router.use('/forecasts', require('./benchmark_test_00244').routes());
+router.use('/campaigns', require('./benchmark_test_00245').routes());
+router.post('/refunds/detail', require('./benchmark_test_00246'));
+router.post('publishSeasons', '/seasons/publish', publishSeasonsModule.publishSeasons);
+router.post('/grants/reassign', require('./benchmark_test_00249'));
+router.use(require('./benchmark_test_00251').routes());
+router.use(require('./benchmark_test_00252').routes());
+router.use(require('./benchmark_test_00254').routes());
+router.post('splitDevices', '/devices/split', splitDevicesModule.splitDevices);
+router.post('publishDispatches', '/dispatches/publish', publishDispatchesModule.publishDispatches);
+router.post('/trips/extend', require('./benchmark_test_00257'));
+router.post('/positions/transfer', require('./benchmark_test_00258').transferPositions);
+router.use(require('./benchmark_test_00262').routes());
+router.post('/visits/close', require('./benchmark_test_00263').closeVisits);
+router.use(require('./benchmark_test_00264').routes());
+router.use(require('./benchmark_test_00266').routes());
+router.post('/subscriptions/duplicate', require('./benchmark_test_00267'));
+router.post('/subscriptions/duplicate/draft', require('./benchmark_test_00267').storeDuplicateSubscriptions);
+router.post('listFulfillments', '/fulfillments/list', listFulfillmentsModule.listFulfillments);
+router.post('/stores/reconcile', require('./benchmark_test_00271').reconcileStores);
+router.post('trackChannels', '/channels/track', trackChannelsModule.trackChannels);
+router.post('archiveEstimates', '/estimates/archive', archiveEstimates);
+router.post('/workorders/reopen', require('./benchmark_test_00277'));
+router.post('archiveTrainings', '/trainings/archive', archiveTrainings);
+router.use(require('./benchmark_test_00279').routes());
+router.post('/portfolios/confirm', require('./benchmark_test_00281').confirmPortfolios);
+router.post('/stores/price', require('./benchmark_test_00282'));
+router.post('publishPrescriptions', '/prescriptions/publish', publishPrescriptions);
+router.use(require('./benchmark_test_00285').routes());
+router.post('submitKits', '/kits/submit', submitKitsModule.submitKits);
+router.post('estimateVisits', '/visits/estimate', estimateVisits);
+router.post('storeEstimateVisits', '/visits/estimate/draft', storeEstimateVisits);
+router.use('/coupons', require('./benchmark_test_00290').routes());
+router.use(require('./benchmark_test_00291').routes());
+router.post('/carts/notify', require('./benchmark_test_00292'));
+router.use(require('./benchmark_test_00293').routes());
+router.use(require('./benchmark_test_00295').routes());
+router.post('splitPositions', '/positions/split', splitPositionsModule.splitPositions);
+router.post('/events/submit', require('./benchmark_test_00298').submitEvents);
+router.use(require('./benchmark_test_00299').routes());
+router.post('/positions/tally', require('./benchmark_test_00300').tallyPositions);
+router.use('/payments', require('./benchmark_test_00301').routes());
+router.post('/clinics/detail', require('./benchmark_test_00302'));
+router.use(require('./benchmark_test_00303').routes());
+router.post('restorePrescriptions', '/prescriptions/restore', restorePrescriptions);
+router.use(require('./benchmark_test_00306').routes());
+router.post('/units/publish', require('./benchmark_test_00307'));
+router.post('/invoices/reserve', require('./benchmark_test_00308'));
+router.use(require('./benchmark_test_00309').routes());
+router.use(require('./benchmark_test_00310').routes());
+router.use(require('./benchmark_test_00311').routes());
+router.post('assignPlans', '/plans/assign', assignPlansModule.assignPlans);
+router.post('restoreVisits', '/visits/restore', restoreVisitsModule.restoreVisits);
+router.post('rankChannels', '/channels/rank', rankChannelsModule.rankChannels);
+router.use(require('./benchmark_test_00316').routes());
+router.post('extendSegments', '/segments/extend', extendSegments);
+router.use(require('./benchmark_test_00320').routes());
+router.post('settleLocations', '/locations/settle', settleLocations);
+router.post('/pickups/track', require('./benchmark_test_00323').trackPickups);
+router.post('/transfers/reassign', require('./benchmark_test_00324').reassignTransfers);
+router.post('pinProducts', '/products/pin', pinProductsModule.pinProducts);
+router.post('storePinProducts', '/products/pin/draft', pinProductsModule.storePinProducts);
+router.use('/lots', require('./benchmark_test_00326').routes());
+router.post('/grants/archive', require('./benchmark_test_00328'));
+router.post('pinCampaigns', '/campaigns/pin/:id', pinCampaignsModule.pinCampaigns);
+router.use('/enrollments', require('./benchmark_test_00330').routes());
+router.post('holdLeads', '/leads/hold', holdLeadsModule.holdLeads);
+router.post('settleClaims', '/claims/settle', settleClaimsModule.settleClaims);
+router.post('reconcileAccounts', '/accounts/reconcile', reconcileAccounts);
+router.post('/seasons/unlock', require('./benchmark_test_00334').unlockSeasons);
+router.post('approveArticles', '/articles/approve', approveArticlesModule.approveArticles);
+router.post('storeApproveArticles', '/articles/approve/draft', approveArticlesModule.storeApproveArticles);
+router.use(require('./benchmark_test_00337').routes());
+router.use(require('./benchmark_test_00338').routes());
+router.post('/warehouses/reopen', require('./benchmark_test_00344'));
+router.post('holdLeases', '/leases/hold', holdLeasesModule.holdLeases);
+router.post('closeSuppliers', '/suppliers/close', closeSuppliersModule.closeSuppliers);
+router.post('resumeFulfillments', '/fulfillments/resume', resumeFulfillmentsModule.resumeFulfillments);
+router.use(require('./benchmark_test_00349').routes());
+router.post('resumeVisits', '/visits/resume', resumeVisitsModule.resumeVisits);
+router.post('storeResumeVisits', '/visits/resume/draft', resumeVisitsModule.storeResumeVisits);
+router.post('confirmLocations', '/locations/confirm', confirmLocationsModule.confirmLocations);
+router.post('resumeLocations', '/locations/resume', resumeLocationsModule.resumeLocations);
+router.post('/purchases/split', require('./benchmark_test_00353'));
+router.use('/jobs', require('./benchmark_test_00354').routes());
+router.use(require('./benchmark_test_00355').routes());
+router.post('reconcileEnrollments', '/enrollments/reconcile', reconcileEnrollmentsModule.reconcileEnrollments);
+router.use(require('./benchmark_test_00357').routes());
+router.post('finalizeParcels', '/parcels/finalize', finalizeParcelsModule.finalizeParcels);
+router.post('assignWarehouses', '/warehouses/assign', assignWarehousesModule.assignWarehouses);
+router.use(require('./benchmark_test_00360').routes());
+router.post('showProjects', '/projects/show', showProjectsModule.showProjects);
+router.use('/claims', require('./benchmark_test_00362').routes());
+router.use('/transfers', require('./benchmark_test_00363').routes());
+router.post('/purchases/unlock', require('./benchmark_test_00364'));
+router.post('/branches/plan', require('./benchmark_test_00365'));
+router.post('updateJobs', '/jobs/update', updateJobsModule.updateJobs);
+router.post('storeUpdateJobs', '/jobs/update/draft', updateJobsModule.storeUpdateJobs);
+router.post('/claims/extend/:id', require('./benchmark_test_00367').extendClaims);
+router.post('closeQuotes', '/quotes/close/:id', closeQuotesModule.closeQuotes);
+router.post('rescheduleDrivers', '/drivers/reschedule', rescheduleDrivers);
+router.post('closePartners', '/partners/close', closePartners);
+router.post('reopenPrices', '/prices/reopen', reopenPrices);
+router.post('splitCustomers', '/customers/split', splitCustomers);
+router.use(require('./benchmark_test_00373').routes());
+router.post('prioritizeListings', '/listings/prioritize', prioritizeListings);
+router.post('resumePledges', '/pledges/resume', resumePledgesModule.resumePledges);
+router.use('/agreements', require('./benchmark_test_00376').routes());
+router.use('/promotions', require('./benchmark_test_00377').routes());
+router.post('reopenCourses', '/courses/reopen', reopenCoursesModule.reopenCourses);
+router.post('batchPeriods', '/periods/batch/:id', batchPeriodsModule.batchPeriods);
+router.use(require('./benchmark_test_00381').routes());
+router.post('/installments/update', require('./benchmark_test_00383'));
+router.post('/installments/update/draft', require('./benchmark_test_00383').storeUpdateInstallments);
+router.use(require('./benchmark_test_00384').routes());
+router.post('rankWarranties', '/warranties/rank', rankWarrantiesModule.rankWarranties);
+router.post('/prescriptions/unlock/:id', require('./benchmark_test_00386').unlockPrescriptions);
+router.post('reassignMenus', '/menus/reassign', reassignMenus);
+router.post('suspendCustomers', '/customers/suspend', suspendCustomers);
+router.post('/installments/publish', require('./benchmark_test_00389'));
+router.use(require('./benchmark_test_00391').routes());
+router.post('reserveCarriers', '/carriers/reserve', reserveCarriers);
+router.post('/packages/estimate', require('./benchmark_test_00393'));
+router.use('/campaigns', require('./benchmark_test_00394').routes());
+router.use('/jobs', require('./benchmark_test_00395').routes());
+router.use('/trips', require('./benchmark_test_00396').routes());
+router.post('/events/lock', require('./benchmark_test_00397'));
+router.post('/vouchers/update', require('./benchmark_test_00398').updateVouchers);
+router.post('/vouchers/update/draft', require('./benchmark_test_00398').storeUpdateVouchers);
+router.post('summarizeAgreements', '/agreements/summarize', summarizeAgreementsModule.summarizeAgreements);
+router.post('reassignStores', '/stores/reassign', reassignStoresModule.reassignStores);
+router.use(require('./benchmark_test_00401').routes());
+router.post('activatePeriods', '/periods/activate', activatePeriodsModule.activatePeriods);
+router.post('/coupons/detail', require('./benchmark_test_00403'));
+router.post('splitTeams', '/teams/split', splitTeams);
+router.use(require('./benchmark_test_00407').routes());
+router.post('trackTrainings', '/trainings/track', trackTrainings);
+router.post('cancelPrices', '/prices/cancel', cancelPricesModule.cancelPrices);
+router.post('reopenFacilities', '/facilities/reopen', reopenFacilities);
+router.post('rankCredits', '/credits/rank', rankCreditsModule.rankCredits);
+router.post('/categories/reconcile', require('./benchmark_test_00412'));
+router.post('/inspections/submit', require('./benchmark_test_00414'));
+router.post('prioritizeBalances', '/balances/prioritize', prioritizeBalancesModule.prioritizeBalances);
+router.use(require('./benchmark_test_00417').routes());
+router.post('suspendPrograms', '/programs/suspend', suspendProgramsModule.suspendPrograms);
+router.use('/surveys', require('./benchmark_test_00419').routes());
+router.post('/estimates/transfer', require('./benchmark_test_00420'));
+router.post('rateContracts', '/contracts/rate', rateContractsModule.rateContracts);
+router.use('/agreements', require('./benchmark_test_00422').routes());
+router.post('prioritizeDeposits', '/deposits/prioritize', prioritizeDepositsModule.prioritizeDeposits);
+router.post('confirmFleets', '/fleets/confirm/:id', confirmFleetsModule.confirmFleets);
+router.use(require('./benchmark_test_00426').routes());
+router.use(require('./benchmark_test_00427').routes());
+router.use('/refunds', require('./benchmark_test_00428').routes());
+router.post('transferPackages', '/packages/transfer', transferPackagesModule.transferPackages);
+router.post('/units/show', require('./benchmark_test_00432'));
+router.use('/wishlists', require('./benchmark_test_00433').routes());
+router.post('extendPositions', '/positions/extend', extendPositionsModule.extendPositions);
+router.use(require('./benchmark_test_00436').routes());
+router.use(require('./benchmark_test_00438').routes());
+router.post('/channels/schedule', require('./benchmark_test_00440'));
+router.use('/contacts', require('./benchmark_test_00441').routes());
+router.post('showAssets', '/assets/show', showAssetsModule.showAssets);
+router.post('submitPickups', '/pickups/submit', submitPickupsModule.submitPickups);
+router.post('suspendAccounts', '/accounts/suspend', suspendAccountsModule.suspendAccounts);
+router.use(require('./benchmark_test_00445').routes());
+router.use('/returns', require('./benchmark_test_00446').routes());
+router.post('/campaigns/create/:id', require('./benchmark_test_00447').createCampaigns);
+router.use('/drivers', require('./benchmark_test_00448').routes());
+router.use('/courses', require('./benchmark_test_00450').routes());
+router.use(require('./benchmark_test_00451').routes());
+router.post('listCoupons', '/coupons/list', listCouponsModule.listCoupons);
+router.post('storeListCoupons', '/coupons/list/draft', listCouponsModule.storeListCoupons);
+router.post('duplicateContacts', '/contacts/duplicate', duplicateContacts);
+router.post('summarizeTransfers', '/transfers/summarize', summarizeTransfers);
+router.post('/installments/finalize', require('./benchmark_test_00455').finalizeInstallments);
+router.post('/installments/finalize/draft', require('./benchmark_test_00455').storeFinalizeInstallments);
+router.post('/workorders/reassign', require('./benchmark_test_00456'));
+router.post('/trainings/settle', require('./benchmark_test_00457').settleTrainings);
+router.post('/trainings/settle/draft', require('./benchmark_test_00457').storeSettleTrainings);
+router.post('detailGrants', '/grants/detail', detailGrantsModule.detailGrants);
+router.post('/contracts/summarize', require('./benchmark_test_00460').summarizeContracts);
+router.post('cancelGrants', '/grants/cancel', cancelGrantsModule.cancelGrants);
+router.post('/segments/activate', require('./benchmark_test_00462').activateSegments);
+router.post('/seasons/reconcile', require('./benchmark_test_00463'));
+router.use('/drivers', require('./benchmark_test_00465').routes());
+router.post('tallyTrips', '/trips/tally', tallyTripsModule.tallyTrips);
+router.post('confirmLoans', '/loans/confirm', confirmLoansModule.confirmLoans);
+router.use('/programs', require('./benchmark_test_00468').routes());
+router.post('splitReservations', '/reservations/split', splitReservationsModule.splitReservations);
+router.post('confirmDeliveries', '/deliveries/confirm', confirmDeliveries);
+router.post('storeConfirmDeliveries', '/deliveries/confirm/draft', storeConfirmDeliveries);
+router.use('/appointments', require('./benchmark_test_00472').routes());
+router.post('reviewPrices', '/prices/review', reviewPricesModule.reviewPrices);
+router.post('mergePrescriptions', '/prescriptions/merge', mergePrescriptionsModule.mergePrescriptions);
+router.post('/rewards/confirm', require('./benchmark_test_00476').confirmRewards);
+router.post('restoreListings', '/listings/restore', restoreListingsModule.restoreListings);
+router.use(require('./benchmark_test_00478').routes());
+router.post('batchVenues', '/venues/batch', batchVenuesModule.batchVenues);
+router.use(require('./benchmark_test_00480').routes());
+router.post('/segments/publish/:id', require('./benchmark_test_00481').publishSegments);
+router.post('holdBadges', '/badges/hold', holdBadgesModule.holdBadges);
+router.post('reopenPortfolios', '/portfolios/reopen', reopenPortfoliosModule.reopenPortfolios);
+router.use(require('./benchmark_test_00484').routes());
+router.use('/vehicles', require('./benchmark_test_00485').routes());
+router.post('notifyItineraries', '/itineraries/notify', notifyItinerariesModule.notifyItineraries);
+router.use(require('./benchmark_test_00487').routes());
+router.post('extendGuests', '/guests/extend', extendGuests);
+router.post('storeExtendGuests', '/guests/extend/draft', storeExtendGuests);
+router.use(require('./benchmark_test_00490').routes());
+router.post('restoreFleets', '/fleets/restore/:id', restoreFleetsModule.restoreFleets);
+router.use('/drivers', require('./benchmark_test_00493').routes());
+router.post('approveContacts', '/contacts/approve/:id', approveContacts);
+router.post('/milestones/lock', require('./benchmark_test_00495'));
+router.post('resumeBenefits', '/benefits/resume', resumeBenefits);
+router.post('duplicateAddresses', '/addresses/duplicate', duplicateAddressesModule.duplicateAddresses);
+router.use('/warranties', require('./benchmark_test_00500').routes());
+router.use('/bookings', require('./benchmark_test_00501').routes());
+router.use(require('./benchmark_test_00502').routes());
+router.post('splitEstimates', '/estimates/split', splitEstimates);
+router.use('/claims', require('./benchmark_test_00504').routes());
+router.use(require('./benchmark_test_00505').routes());
+router.use('/branches', require('./benchmark_test_00508').routes());
+router.post('/listings/approve', require('./benchmark_test_00509'));
+router.post('rateClinics', '/clinics/rate', rateClinics);
+router.post('notifyDrivers', '/drivers/notify', notifyDriversModule.notifyDrivers);
+router.use('/quotes', require('./benchmark_test_00513').routes());
+router.post('/jobs/create', require('./benchmark_test_00514').createJobs);
+router.use(require('./benchmark_test_00515').routes());
+router.use('/collections', require('./benchmark_test_00516').routes());
+router.post('/promotions/submit', require('./benchmark_test_00517'));
+router.post('/menus/duplicate', require('./benchmark_test_00519'));
+router.post('confirmArticles', '/articles/confirm', confirmArticlesModule.confirmArticles);
+router.use('/payouts', require('./benchmark_test_00521').routes());
+router.use('/bookings', require('./benchmark_test_00522').routes());
+router.use('/batches', require('./benchmark_test_00523').routes());
+router.post('/suppliers/create/:id', require('./benchmark_test_00524'));
+router.post('rescheduleChannels', '/channels/reschedule', rescheduleChannelsModule.rescheduleChannels);
+router.post('extendPrograms', '/programs/extend', extendProgramsModule.extendPrograms);
+router.post('batchPackages', '/packages/batch', batchPackages);
+router.use('/payments', require('./benchmark_test_00530').routes());
+router.use('/customers', require('./benchmark_test_00531').routes());
+router.post('pauseRegistrations', '/registrations/pause', pauseRegistrationsModule.pauseRegistrations);
+router.post('reviewUnits', '/units/review', reviewUnits);
+router.post('/tasks/finalize', require('./benchmark_test_00534'));
+router.post('suspendFulfillments', '/fulfillments/suspend', suspendFulfillments);
+router.use('/allocations', require('./benchmark_test_00536').routes());
+router.use('/plans', require('./benchmark_test_00537').routes());
+router.use(require('./benchmark_test_00538').routes());
+router.post('resumeLots', '/lots/resume', resumeLots);
+router.post('/balances/hold', require('./benchmark_test_00541').holdBalances);
+router.post('batchPromotions', '/promotions/batch', batchPromotionsModule.batchPromotions);
+router.post('settleParcels', '/parcels/settle', settleParcelsModule.settleParcels);
+router.post('settleCourses', '/courses/settle', settleCoursesModule.settleCourses);
+router.use('/warranties', require('./benchmark_test_00545').routes());
+router.use('/appointments', require('./benchmark_test_00546').routes());
+router.post('/vouchers/tally', require('./benchmark_test_00547'));
+router.use('/vehicles', require('./benchmark_test_00548').routes());
+router.post('rescheduleCampaigns', '/campaigns/reschedule', rescheduleCampaignsModule.rescheduleCampaigns);
+router.use('/shipments', require('./benchmark_test_00550').routes());
+router.use('/receipts', require('./benchmark_test_00551').routes());
+router.post('/milestones/archive/:id', require('./benchmark_test_00552').archiveMilestones);
+router.post('splitReviews', '/reviews/split', splitReviewsModule.splitReviews);
+router.use('/seasons', require('./benchmark_test_00554').routes());
+router.use('/guests', require('./benchmark_test_00555').routes());
+router.use('/workorders', require('./benchmark_test_00556').routes());
+router.use(require('./benchmark_test_00557').routes());
+router.post('duplicateMilestones', '/milestones/duplicate', duplicateMilestones);
+router.post('updatePrograms', '/programs/update', updatePrograms);
+router.post('publishProjects', '/projects/publish', publishProjectsModule.publishProjects);
+router.use('/memberships', require('./benchmark_test_00561').routes());
+router.use('/courses', require('./benchmark_test_00562').routes());
+router.post('finalizeFleets', '/fleets/finalize', finalizeFleetsModule.finalizeFleets);
+router.post('finalizeShifts', '/shifts/finalize', finalizeShifts);
+router.post('archiveStores', '/stores/archive', archiveStoresModule.archiveStores);
+router.post('updateReturns', '/returns/update', updateReturnsModule.updateReturns);
+router.post('pauseOrders', '/orders/pause', pauseOrdersModule.pauseOrders);
+router.use(require('./benchmark_test_00570').routes());
+router.post('/segments/show', require('./benchmark_test_00571'));
+router.post('/rosters/batch/:id', require('./benchmark_test_00572'));
+router.post('batchCarts', '/carts/batch', batchCarts);
+router.post('priceEnrollments', '/enrollments/price', priceEnrollmentsModule.priceEnrollments);
+router.use('/shifts', require('./benchmark_test_00576').routes());
+router.post('assignReturns', '/returns/assign', assignReturnsModule.assignReturns);
+router.use('/estimates', require('./benchmark_test_00578').routes());
+router.post('resumeBatches', '/batches/resume', resumeBatchesModule.resumeBatches);
+router.post('rateTerms', '/terms/rate', rateTermsModule.rateTerms);
+router.post('reconcileTerms', '/terms/reconcile/:id', reconcileTerms);
+router.post('/contracts/suspend', require('./benchmark_test_00583'));
+router.use('/rosters', require('./benchmark_test_00585').routes());
+router.use('/dispatches', require('./benchmark_test_00586').routes());
+router.post('/reviews/notify', require('./benchmark_test_00587'));
+router.post('/accounts/plan', require('./benchmark_test_00589').planAccounts);
+router.post('mergeTerms', '/terms/merge/:id', mergeTermsModule.mergeTerms);
+router.post('holdPayments', '/payments/hold', holdPayments);
+router.post('reserveGrants', '/grants/reserve', reserveGrantsModule.reserveGrants);
+router.use('/reviews', require('./benchmark_test_00594').routes());
+router.post('listWarehouses', '/warehouses/list', listWarehousesModule.listWarehouses);
+router.post('updateCollections', '/collections/update', updateCollections);
+router.use('/dispatches', require('./benchmark_test_00597').routes());
+router.post('/packages/summarize', require('./benchmark_test_00598'));
+router.post('/discounts/activate', require('./benchmark_test_00599'));
+router.post('reopenTickets', '/tickets/reopen', reopenTickets);
+router.use('/visits', require('./benchmark_test_00601').routes());
+router.use('/stores', require('./benchmark_test_00602').routes());
+router.use('/shipments', require('./benchmark_test_00605').routes());
+router.post('approveStores', '/stores/approve', approveStores);
+router.post('storeApproveStores', '/stores/approve/draft', storeApproveStores);
+router.post('/tenants/prioritize', require('./benchmark_test_00607'));
+router.post('/tenants/prioritize/draft', require('./benchmark_test_00607').storePrioritizeTenants);
+router.use(require('./benchmark_test_00608').routes());
+router.post('lockProducts', '/products/lock', lockProducts);
+router.post('resumePlans', '/plans/resume', resumePlansModule.resumePlans);
+router.post('/badges/activate', require('./benchmark_test_00611'));
+router.post('/timesheets/tally', require('./benchmark_test_00612'));
+router.use('/assets', require('./benchmark_test_00613').routes());
+router.post('resumeExpenses', '/expenses/resume', resumeExpensesModule.resumeExpenses);
+router.post('/drivers/batch', require('./benchmark_test_00615').batchDrivers);
+router.post('archiveLocations', '/locations/archive', archiveLocations);
+router.post('rescheduleItineraries', '/itineraries/reschedule', rescheduleItinerariesModule.rescheduleItineraries);
+router.use('/shipments', require('./benchmark_test_00618').routes());
+router.post('listExpenses', '/expenses/list', listExpensesModule.listExpenses);
+router.use('/budgets', require('./benchmark_test_00620').routes());
+router.post('archiveProposals', '/proposals/archive', archiveProposalsModule.archiveProposals);
+router.post('showQuotes', '/quotes/show', showQuotesModule.showQuotes);
+router.use('/promotions', require('./benchmark_test_00623').routes());
+router.post('/credits/batch', require('./benchmark_test_00624').batchCredits);
+router.use(require('./benchmark_test_00626').routes());
+router.use('/agreements', require('./benchmark_test_00627').routes());
+router.post('rateTrainings', '/trainings/rate', rateTrainingsModule.rateTrainings);
+router.post('/packages/split', require('./benchmark_test_00629'));
+router.post('unlockRewards', '/rewards/unlock', unlockRewardsModule.unlockRewards);
+router.post('/parcels/unlock', require('./benchmark_test_00631').unlockParcels);
+router.post('/payouts/reserve', require('./benchmark_test_00632').reservePayouts);
+router.use('/promotions', require('./benchmark_test_00633').routes());
+router.post('/tenants/finalize', require('./benchmark_test_00634').finalizeTenants);
+router.post('planAssets', '/assets/plan', planAssets);
+router.post('updateQuotes', '/quotes/update', updateQuotesModule.updateQuotes);
+router.post('showListings', '/listings/show/:id', showListings);
+router.use('/events', require('./benchmark_test_00638').routes());
+router.post('/visits/review', require('./benchmark_test_00639'));
+router.post('extendPromotions', '/promotions/extend', extendPromotions);
+router.use('/memberships', require('./benchmark_test_00641').routes());
+router.post('priceInstallments', '/installments/price', priceInstallments);
+router.post('/tours/create/:id', require('./benchmark_test_00643').createTours);
+router.post('/subscriptions/estimate', require('./benchmark_test_00644').estimateSubscriptions);
+router.use('/transfers', require('./benchmark_test_00645').routes());
+router.use('/deliveries', require('./benchmark_test_00646').routes());
+router.use(require('./benchmark_test_00647').routes());
+router.use('/loans', require('./benchmark_test_00648').routes());
+router.post('assignSeasons', '/seasons/assign', assignSeasons);
+router.use('/units', require('./benchmark_test_00650').routes());
+router.post('transferWarehouses', '/warehouses/transfer', transferWarehouses);
+router.post('/projects/rate', require('./benchmark_test_00652'));
+router.post('/rentals/price', require('./benchmark_test_00653'));
+router.post('pauseTimesheets', '/timesheets/pause', pauseTimesheetsModule.pauseTimesheets);
+router.use(require('./benchmark_test_00655').routes());
+router.post('transferTrainings', '/trainings/transfer', transferTrainingsModule.transferTrainings);
+router.use('/inspections', require('./benchmark_test_00658').routes());
+router.use('/addresses', require('./benchmark_test_00659').routes());
+router.post('showEvents', '/events/show', showEventsModule.showEvents);
+router.post('closeDrivers', '/drivers/close/:id', closeDriversModule.closeDrivers);
+router.post('pauseBranches', '/branches/pause', pauseBranchesModule.pauseBranches);
+router.post('mergeSegments', '/segments/merge', mergeSegmentsModule.mergeSegments);
+router.post('reservePositions', '/positions/reserve', reservePositionsModule.reservePositions);
+router.post('/contracts/submit', require('./benchmark_test_00666'));
+router.post('/contracts/submit/draft', require('./benchmark_test_00666').storeSubmitContracts);
+router.post('/refunds/merge', require('./benchmark_test_00667').mergeRefunds);
+router.post('/lessons/plan', require('./benchmark_test_00668').planLessons);
+router.post('/promotions/split', require('./benchmark_test_00669'));
+router.post('confirmVouchers', '/vouchers/confirm', confirmVouchersModule.confirmVouchers);
+router.post('/positions/archive', require('./benchmark_test_00671'));
+router.post('/installments/close', require('./benchmark_test_00672'));
+router.post('summarizePartners', '/partners/summarize', summarizePartners);
+router.use('/batches', require('./benchmark_test_00674').routes());
+router.post('submitTenants', '/tenants/submit', submitTenantsModule.submitTenants);
+router.post('/tickets/estimate', require('./benchmark_test_00677').estimateTickets);
+router.post('/claims/reassign', require('./benchmark_test_00678').reassignClaims);
+router.post('planMilestones', '/milestones/plan', planMilestones);
+router.post('unlockReturns', '/returns/unlock', unlockReturns);
+router.post('/partners/cancel', require('./benchmark_test_00683'));
+router.use(require('./benchmark_test_00684').routes());
+router.post('/tasks/transfer', require('./benchmark_test_00685').transferTasks);
+router.post('summarizeLessons', '/lessons/summarize', summarizeLessons);
+router.use(require('./benchmark_test_00688').routes());
+router.post('reviewSurveys', '/surveys/review', reviewSurveys);
+router.post('/menus/summarize', require('./benchmark_test_00691').summarizeMenus);
+router.post('/menus/summarize/draft', require('./benchmark_test_00691').storeSummarizeMenus);
+router.use('/suppliers', require('./benchmark_test_00693').routes());
+router.post('createCustomers', '/customers/create', createCustomersModule.createCustomers);
+router.post('estimateTasks', '/tasks/estimate', estimateTasksModule.estimateTasks);
+router.use('/kits', require('./benchmark_test_00697').routes());
+router.post('reassignWarehouses', '/warehouses/reassign', reassignWarehousesModule.reassignWarehouses);
+router.use(require('./benchmark_test_00699').routes());
+router.use(require('./benchmark_test_00700').routes());
+router.post('rateSurveys', '/surveys/rate', rateSurveys);
+router.post('/forecasts/extend', require('./benchmark_test_00702'));
+router.post('submitLocations', '/locations/submit', submitLocationsModule.submitLocations);
+router.use('/forecasts', require('./benchmark_test_00705').routes());
+router.post('rateRosters', '/rosters/rate/:id', rateRostersModule.rateRosters);
+router.post('holdEnrollments', '/enrollments/hold', holdEnrollmentsModule.holdEnrollments);
+router.post('createWorkorders', '/workorders/create', createWorkorders);
+router.post('publishTickets', '/tickets/publish', publishTickets);
+router.post('splitBudgets', '/budgets/split', splitBudgetsModule.splitBudgets);
+router.post('/budgets/reopen', require('./benchmark_test_00715'));
+router.post('detailPledges', '/pledges/detail', detailPledges);
+router.post('storeDetailPledges', '/pledges/detail/draft', storeDetailPledges);
+router.post('/stores/extend', require('./benchmark_test_00719'));
+router.post('/pledges/summarize', require('./benchmark_test_00721'));
+router.use(require('./benchmark_test_00722').routes());
+router.post('cancelChannels', '/channels/cancel', cancelChannels);
+router.use('/ratings', require('./benchmark_test_00724').routes());
+router.post('restoreRefunds', '/refunds/restore', restoreRefundsModule.restoreRefunds);
+router.use('/invoices', require('./benchmark_test_00726').routes());
+router.post('summarizeDepartments', '/departments/summarize', summarizeDepartmentsModule.summarizeDepartments);
+router.post('/installments/reopen', require('./benchmark_test_00728').reopenInstallments);
+router.post('pauseFulfillments', '/fulfillments/pause', pauseFulfillmentsModule.pauseFulfillments);
+router.post('lockKits', '/kits/lock', lockKitsModule.lockKits);
+router.post('storeLockKits', '/kits/lock/draft', lockKitsModule.storeLockKits);
+router.post('estimateShipments', '/shipments/estimate', estimateShipmentsModule.estimateShipments);
+router.post('storeEstimateShipments', '/shipments/estimate/draft', estimateShipmentsModule.storeEstimateShipments);
+router.post('/credits/create', require('./benchmark_test_00732').createCredits);
+router.post('/shipments/archive', require('./benchmark_test_00733').archiveShipments);
+router.use('/contracts', require('./benchmark_test_00734').routes());
+router.use(require('./benchmark_test_00735').routes());
+router.post('/venues/summarize', require('./benchmark_test_00736'));
+router.post('/facilities/update', require('./benchmark_test_00738').updateFacilities);
+router.post('scheduleShifts', '/shifts/schedule', scheduleShiftsModule.scheduleShifts);
+router.post('activateTours', '/tours/activate', activateToursModule.activateTours);
+router.post('trackPortfolios', '/portfolios/track', trackPortfoliosModule.trackPortfolios);
+router.post('/agreements/show', require('./benchmark_test_00742'));
+router.post('/inspections/activate', require('./benchmark_test_00743'));
+router.post('scheduleDispatches', '/dispatches/schedule', scheduleDispatchesModule.scheduleDispatches);
+router.use('/assets', require('./benchmark_test_00746').routes());
+router.use('/terms', require('./benchmark_test_00747').routes());
+router.post('/bids/merge', require('./benchmark_test_00748'));
+router.use('/ratings', require('./benchmark_test_00749').routes());
+router.post('cancelContacts', '/contacts/cancel', cancelContactsModule.cancelContacts);
+router.post('estimatePartners', '/partners/estimate', estimatePartnersModule.estimatePartners);
+router.post('/carts/close', require('./benchmark_test_00752').closeCarts);
+router.post('rateRegistrations', '/registrations/rate', rateRegistrationsModule.rateRegistrations);
+router.post('/vouchers/cancel', require('./benchmark_test_00754').cancelVouchers);
+router.post('transferChannels', '/channels/transfer', transferChannelsModule.transferChannels);
+router.post('showExpenses', '/expenses/show', showExpensesModule.showExpenses);
+router.post('/accounts/estimate', require('./benchmark_test_00757').estimateAccounts);
+router.post('rateVouchers', '/vouchers/rate', rateVouchers);
+router.post('/receipts/detail', require('./benchmark_test_00760'));
+router.use('/enrollments', require('./benchmark_test_00761').routes());
+router.post('summarizeDeliveries', '/deliveries/summarize', summarizeDeliveriesModule.summarizeDeliveries);
+router.post('mergeGrants', '/grants/merge', mergeGrantsModule.mergeGrants);
+router.post('reschedulePayments', '/payments/reschedule', reschedulePayments);
+router.post('/visits/create', require('./benchmark_test_00767'));
+router.post('rankPromotions', '/promotions/rank', rankPromotionsModule.rankPromotions);
+router.post('/seasons/reschedule', require('./benchmark_test_00769'));
+router.post('/bids/activate', require('./benchmark_test_00772').activateBids);
+router.post('/stores/pause', require('./benchmark_test_00773').pauseStores);
+router.post('prioritizeLoans', '/loans/prioritize', prioritizeLoansModule.prioritizeLoans);
+router.use('/kits', require('./benchmark_test_00775').routes());
+router.use(require('./benchmark_test_00776').routes());
+router.use('/promotions', require('./benchmark_test_00777').routes());
+router.post('rescheduleStores', '/stores/reschedule', rescheduleStores);
+router.use(require('./benchmark_test_00780').routes());
+router.use('/locations', require('./benchmark_test_00782').routes());
 const routeTable = [
-  { path: '/BenchmarkTest00003', handler: require('./benchmark_test_00003').BenchmarkTest00003 },
-  { path: '/BenchmarkTest00007', handler: require('./benchmark_test_00007').BenchmarkTest00007 },
-  { path: '/BenchmarkTest00008', handler: require('./benchmark_test_00008').BenchmarkTest00008 },
-  { path: '/BenchmarkTest00034', handler: require('./benchmark_test_00034').BenchmarkTest00034 },
-  { path: '/BenchmarkTest00037', handler: require('./benchmark_test_00037').BenchmarkTest00037 },
-  { path: '/BenchmarkTest00040', handler: require('./benchmark_test_00040').BenchmarkTest00040 },
-  { path: '/BenchmarkTest00041', handler: require('./benchmark_test_00041').BenchmarkTest00041 },
-  { path: '/BenchmarkTest00042', handler: require('./benchmark_test_00042').BenchmarkTest00042 },
-  { path: '/BenchmarkTest00049/:id', handler: require('./benchmark_test_00049').BenchmarkTest00049 },
-  { path: '/BenchmarkTest00051', handler: require('./benchmark_test_00051').BenchmarkTest00051 },
-  { path: '/BenchmarkTest00058', handler: require('./benchmark_test_00058').BenchmarkTest00058 },
-  { path: '/BenchmarkTest00069', handler: require('./benchmark_test_00069').BenchmarkTest00069 },
-  { path: '/BenchmarkTest00075', handler: require('./benchmark_test_00075').BenchmarkTest00075 },
-  { path: '/BenchmarkTest00081', handler: require('./benchmark_test_00081').BenchmarkTest00081 },
-  { path: '/BenchmarkTest00085', handler: require('./benchmark_test_00085').BenchmarkTest00085 },
-  { path: '/BenchmarkTest00096', handler: require('./benchmark_test_00096').BenchmarkTest00096 },
-  { path: '/BenchmarkTest00102', handler: require('./benchmark_test_00102').BenchmarkTest00102 },
-  { path: '/BenchmarkTest00105', handler: require('./benchmark_test_00105').BenchmarkTest00105 },
-  { path: '/BenchmarkTest00106', handler: require('./benchmark_test_00106').BenchmarkTest00106 },
-  { path: '/BenchmarkTest00111', handler: require('./benchmark_test_00111').BenchmarkTest00111 },
-  { path: '/BenchmarkTest00123', handler: require('./benchmark_test_00123').BenchmarkTest00123 },
-  { path: '/BenchmarkTest00124', handler: require('./benchmark_test_00124').BenchmarkTest00124 },
-  { path: '/BenchmarkTest00125', handler: require('./benchmark_test_00125').BenchmarkTest00125 },
-  { path: '/BenchmarkTest00126', handler: require('./benchmark_test_00126').BenchmarkTest00126 },
-  { path: '/BenchmarkTest00131', handler: require('./benchmark_test_00131').BenchmarkTest00131 },
-  { path: '/BenchmarkTest00132', handler: require('./benchmark_test_00132').BenchmarkTest00132 },
-  { path: '/BenchmarkTest00140', handler: require('./benchmark_test_00140').BenchmarkTest00140 },
-  { path: '/BenchmarkTest00146', handler: require('./benchmark_test_00146').BenchmarkTest00146 },
-  { path: '/BenchmarkTest00150', handler: require('./benchmark_test_00150').BenchmarkTest00150 },
-  { path: '/BenchmarkTest00157', handler: require('./benchmark_test_00157').BenchmarkTest00157 },
-  { path: '/BenchmarkTest00159', handler: require('./benchmark_test_00159').BenchmarkTest00159 },
-  { path: '/BenchmarkTest00164', handler: require('./benchmark_test_00164').BenchmarkTest00164 },
-  { path: '/BenchmarkTest00169', handler: require('./benchmark_test_00169').BenchmarkTest00169 },
-  { path: '/BenchmarkTest00174', handler: require('./benchmark_test_00174').BenchmarkTest00174 },
-  { path: '/BenchmarkTest00175', handler: require('./benchmark_test_00175').BenchmarkTest00175 },
-  { path: '/BenchmarkTest00176/:id', handler: require('./benchmark_test_00176').BenchmarkTest00176 },
-  { path: '/BenchmarkTest00182', handler: require('./benchmark_test_00182').BenchmarkTest00182 },
-  { path: '/BenchmarkTest00190', handler: require('./benchmark_test_00190').BenchmarkTest00190 },
-  { path: '/BenchmarkTest00193', handler: require('./benchmark_test_00193').BenchmarkTest00193 },
-  { path: '/BenchmarkTest00198/:id', handler: require('./benchmark_test_00198').BenchmarkTest00198 },
-  { path: '/BenchmarkTest00199', handler: require('./benchmark_test_00199').BenchmarkTest00199 },
-  { path: '/BenchmarkTest00224', handler: require('./benchmark_test_00224').BenchmarkTest00224 },
-  { path: '/BenchmarkTest00231', handler: require('./benchmark_test_00231').BenchmarkTest00231 },
-  { path: '/BenchmarkTest00232', handler: require('./benchmark_test_00232').BenchmarkTest00232 },
-  { path: '/BenchmarkTest00243', handler: require('./benchmark_test_00243').BenchmarkTest00243 },
-  { path: '/BenchmarkTest00254', handler: require('./benchmark_test_00254').BenchmarkTest00254 },
-  { path: '/BenchmarkTest00256', handler: require('./benchmark_test_00256').BenchmarkTest00256 },
-  { path: '/BenchmarkTest00260', handler: require('./benchmark_test_00260').BenchmarkTest00260 },
-  { path: '/BenchmarkTest00262', handler: require('./benchmark_test_00262').BenchmarkTest00262 },
-  { path: '/BenchmarkTest00265/:id', handler: require('./benchmark_test_00265').BenchmarkTest00265 },
-  { path: '/BenchmarkTest00267', handler: require('./benchmark_test_00267').BenchmarkTest00267 },
-  { path: '/BenchmarkTest00270', handler: require('./benchmark_test_00270').BenchmarkTest00270 },
-  { path: '/BenchmarkTest00273', handler: require('./benchmark_test_00273').BenchmarkTest00273 },
-  { path: '/BenchmarkTest00279', handler: require('./benchmark_test_00279').BenchmarkTest00279 },
-  { path: '/BenchmarkTest00281', handler: require('./benchmark_test_00281').BenchmarkTest00281 },
-  { path: '/BenchmarkTest00287', handler: require('./benchmark_test_00287').BenchmarkTest00287 },
-  { path: '/BenchmarkTest00292', handler: require('./benchmark_test_00292').BenchmarkTest00292 },
-  { path: '/BenchmarkTest00303', handler: require('./benchmark_test_00303').BenchmarkTest00303 },
-  { path: '/BenchmarkTest00306', handler: require('./benchmark_test_00306').BenchmarkTest00306 },
-  { path: '/BenchmarkTest00307', handler: require('./benchmark_test_00307').BenchmarkTest00307 },
-  { path: '/BenchmarkTest00319', handler: require('./benchmark_test_00319').BenchmarkTest00319 },
-  { path: '/BenchmarkTest00320', handler: require('./benchmark_test_00320').BenchmarkTest00320 },
-  { path: '/BenchmarkTest00325', handler: require('./benchmark_test_00325').BenchmarkTest00325 },
-  { path: '/BenchmarkTest00327', handler: require('./benchmark_test_00327').BenchmarkTest00327 },
-  { path: '/BenchmarkTest00331', handler: require('./benchmark_test_00331').BenchmarkTest00331 },
-  { path: '/BenchmarkTest00340', handler: require('./benchmark_test_00340').BenchmarkTest00340 },
-  { path: '/BenchmarkTest00342', handler: require('./benchmark_test_00342').BenchmarkTest00342 },
-  { path: '/BenchmarkTest00350', handler: require('./benchmark_test_00350').BenchmarkTest00350 },
-  { path: '/BenchmarkTest00351', handler: require('./benchmark_test_00351').BenchmarkTest00351 },
-  { path: '/BenchmarkTest00352', handler: require('./benchmark_test_00352').BenchmarkTest00352 },
-  { path: '/BenchmarkTest00357', handler: require('./benchmark_test_00357').BenchmarkTest00357 },
-  { path: '/BenchmarkTest00360', handler: require('./benchmark_test_00360').BenchmarkTest00360 },
+  { path: '/customers/resume', handler: resumeCustomersModule.resumeCustomers },
+  { path: '/tours/extend/:id', handler: extendToursModule.extendTours },
+  { path: '/dispatches/estimate', handler: estimateDispatchesModule.estimateDispatches },
+  { path: '/contracts/split', handler: splitContractsModule.splitContracts },
+  { path: '/memberships/tally/:id', handler: tallyMembershipsModule.tallyMemberships },
+  { path: '/badges/rate', handler: rateBadgesModule.rateBadges },
+  { path: '/positions/submit', handler: submitPositionsModule.submitPositions },
+  { path: '/vehicles/estimate', handler: estimateVehiclesModule.estimateVehicles },
+  { path: '/benefits/review', handler: reviewBenefitsModule.reviewBenefits },
+  { path: '/lots/price', handler: priceLotsModule.priceLots },
+  { path: '/timesheets/settle', handler: settleTimesheetsModule.settleTimesheets },
+  { path: '/reservations/create', handler: createReservationsModule.createReservations },
+  { path: '/tours/restore', handler: restoreToursModule.restoreTours },
+  { path: '/drivers/plan', handler: planDriversModule.planDrivers },
+  { path: '/units/pin', handler: pinUnitsModule.pinUnits },
+  { path: '/leases/summarize', handler: summarizeLeasesModule.summarizeLeases },
+  { path: '/pickups/create', handler: createPickupsModule.createPickups },
+  { path: '/promotions/approve', handler: approvePromotionsModule.approvePromotions },
+  { path: '/programs/transfer', handler: transferProgramsModule.transferPrograms },
+  { path: '/tours/assign', handler: assignToursModule.assignTours },
+  { path: '/suppliers/list', handler: listSuppliersModule.listSuppliers },
+  { path: '/projects/review', handler: reviewProjectsModule.reviewProjects },
+  { path: '/trainings/finalize/:id', handler: finalizeTrainingsModule.finalizeTrainings },
+  { path: '/enrollments/assign', handler: assignEnrollmentsModule.assignEnrollments },
+  { path: '/discounts/reconcile', handler: reconcileDiscountsModule.reconcileDiscounts },
+  { path: '/trips/publish', handler: publishTripsModule.publishTrips },
+  { path: '/purchases/summarize', handler: summarizePurchasesModule.summarizePurchases },
+  { path: '/accounts/close', handler: closeAccountsModule.closeAccounts },
+  { path: '/surveys/reserve', handler: reserveSurveysModule.reserveSurveys },
+  { path: '/inspections/notify', handler: notifyInspectionsModule.notifyInspections },
+  { path: '/warranties/cancel', handler: cancelWarrantiesModule.cancelWarranties },
+  { path: '/reviews/pin', handler: pinReviewsModule.pinReviews },
+  { path: '/subscriptions/rank', handler: rankSubscriptionsModule.rankSubscriptions },
+  { path: '/courses/reconcile', handler: reconcileCoursesModule.reconcileCourses },
+  { path: '/pickups/approve', handler: approvePickupsModule.approvePickups },
+  { path: '/forecasts/settle', handler: settleForecastsModule.settleForecasts },
+  { path: '/registrations/resume', handler: resumeRegistrationsModule.resumeRegistrations },
+  { path: '/memberships/approve', handler: approveMembershipsModule.approveMemberships },
+  { path: '/listings/pin', handler: pinListingsModule.pinListings },
+  { path: '/fleets/summarize/:id', handler: summarizeFleetsModule.summarizeFleets },
+  { path: '/portfolios/rank', handler: rankPortfoliosModule.rankPortfolios },
+  { path: '/drivers/create', handler: createDriversModule.createDrivers },
+  { path: '/pickups/reschedule', handler: reschedulePickupsModule.reschedulePickups },
+  { path: '/kits/estimate', handler: estimateKitsModule.estimateKits },
+  { path: '/rentals/track/:id', handler: trackRentalsModule.trackRentals },
+  { path: '/inspections/suspend', handler: suspendInspectionsModule.suspendInspections },
+  { path: '/memberships/extend', handler: extendMembershipsModule.extendMemberships },
+  { path: '/memberships/extend/draft', handler: extendMembershipsModule.storeExtendMemberships },
+  { path: '/prices/detail/:id', handler: detailPricesModule.detailPrices },
+  { path: '/tenants/detail', handler: detailTenantsModule.detailTenants },
+  { path: '/warehouses/approve', handler: approveWarehousesModule.approveWarehouses },
+  { path: '/venues/restore', handler: restoreVenuesModule.restoreVenues },
+  { path: '/returns/reassign', handler: reassignReturnsModule.reassignReturns },
+  { path: '/products/show', handler: showProductsModule.showProducts },
+  { path: '/courses/merge', handler: mergeCoursesModule.mergeCourses },
+  { path: '/seasons/resume', handler: resumeSeasonsModule.resumeSeasons },
+  { path: '/subscriptions/transfer', handler: transferSubscriptionsModule.transferSubscriptions },
+  { path: '/allocations/resume', handler: resumeAllocationsModule.resumeAllocations },
+  { path: '/refunds/submit', handler: submitRefundsModule.submitRefunds },
+  { path: '/timesheets/merge', handler: mergeTimesheetsModule.mergeTimesheets },
+  { path: '/enrollments/rate', handler: rateEnrollmentsModule.rateEnrollments },
+  { path: '/deposits/reserve', handler: reserveDepositsModule.reserveDeposits },
+  { path: '/rewards/batch', handler: batchRewardsModule.batchRewards },
+  { path: '/contracts/transfer', handler: transferContractsModule.transferContracts },
+  { path: '/visits/archive', handler: archiveVisitsModule.archiveVisits },
+  { path: '/menus/cancel', handler: cancelMenusModule.cancelMenus },
+  { path: '/menus/cancel/draft', handler: cancelMenusModule.storeCancelMenus },
+  { path: '/registrations/reserve', handler: reserveRegistrationsModule.reserveRegistrations },
+  { path: '/teams/duplicate/:id', handler: duplicateTeamsModule.duplicateTeams },
+  { path: '/patients/submit', handler: submitPatientsModule.submitPatients },
+  { path: '/fleets/price', handler: priceFleetsModule.priceFleets },
+  { path: '/vouchers/resume', handler: resumeVouchersModule.resumeVouchers },
+  { path: '/listings/assign', handler: assignListingsModule.assignListings },
+  { path: '/vehicles/settle', handler: settleVehiclesModule.settleVehicles },
 ];
 for (const route of routeTable) {
   router.post(route.path, route.handler);
@@ -449,7 +1050,7 @@ router.use(require('./router_1').routes());
 router.use(require('./router_2').routes());
 router.use(require('./router_3').routes());
 app.use(router.routes()).use(router.allowedMethods());
-app.on('error', (err, ctx) => {
-  ctx.res.statusCode = 500;
+app.on('error', (err) => {
+  if (!err.expose) console.error(err);
 });
 module.exports = app;

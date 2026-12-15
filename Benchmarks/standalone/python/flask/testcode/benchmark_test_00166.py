@@ -1,30 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+from flask.views import MethodView
+import logging
+from flask import request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
+logging.basicConfig(level=logging.INFO)
 
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00166", methods=["POST"])
-def BenchmarkTest00166():
-    xml_value = request.get_data(as_text=True)
-    data = '{}'.format(xml_value)
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    processed = _bounded
-    requested = int(processed)
-    allocated = min(requested + 1, 2147483647)
-    return jsonify({'allocated': allocated}), 200
+class LockSurveys(MethodView):
+    def post(self):
+        upload_name = request.files['upload'].filename
+        upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
+        options = {'value': '', 'mode': 'plain'} | {'value': upload_name}
+        data = options['value']
+        logging.info('User action: ' + str(data))
+        return jsonify({"result": "success"})

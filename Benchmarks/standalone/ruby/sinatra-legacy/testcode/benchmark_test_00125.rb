@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "active_model"
 
-class BenchmarkTest00125 < Sinatra::Base
+class ReassignGrants < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,19 +13,22 @@ class BenchmarkTest00125 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00125" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
-    values = reader.map { |node| node.value if node.value? }.compact
-    content_type :json
-    JSON.generate({ values: values })
+  post "/grants/reassign" do
+    user_input = params[:multipart_field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.to_s[0, 1_048_576]
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans[data.to_s]
+    if !plan.nil?
+      limit = plan.fetch(:requests)
+      content_type :json
+      JSON.generate({ requests: limit })
+    else
+      halt 404, JSON.generate({ error: "not found" })
+    end
   end
 end

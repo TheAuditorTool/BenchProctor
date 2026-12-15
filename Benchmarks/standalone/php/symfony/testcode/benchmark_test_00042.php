@@ -5,17 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00042', methods: ['POST'])]
-class BenchmarkTest00042Controller
+#[Route(name: 'deposits_', path: '/deposits')]
+class ActivateDepositsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route('/activate', methods: ['POST'])]
+    public function activateDeposits(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $rows = $conn->createQueryBuilder()->select('*')->from('users')->where('id = \'' . $data . '\'')->executeQuery()->fetchAllAssociative();
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        [$data] = explode("\0", (string) $userInput, 2);
+        putenv('TENANT_DISPLAY_NAME=' . (string) $data);
         return new JsonResponse(["committed" => true]);
     }
 }

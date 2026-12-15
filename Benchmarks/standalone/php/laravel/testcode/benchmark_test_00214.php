@@ -4,13 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00214Controller
+class AssignToursController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        $data = str_replace("\0", '', $userInput);
-        \Illuminate\Support\Facades\Session::put(['data' => (string) $data, 'data_updated_at' => time()]);
+        $userInput = $request->json('variables.input', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = json_decode($userInput, true)['value'] ?? '';
+        logger()->info('action=' . (string)$data);
         return response()->json(['ok' => 1]);
     }
 }

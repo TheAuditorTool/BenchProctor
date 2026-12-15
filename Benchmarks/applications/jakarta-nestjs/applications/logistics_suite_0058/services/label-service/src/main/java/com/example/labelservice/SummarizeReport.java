@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.example.labelservice;
+import jakarta.ws.rs.*;
+import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+@Path("/SummarizeReport")
+public class SummarizeReport {
+
+
+    @GET
+    @Path("/{pathId: .+}")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response summarizeReport(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String phrase = pathId;
+        String parcel = phrase.isEmpty() ? "default" : phrase;
+        return Response.ok("<div>" + parcel + "</div>", MediaType.TEXT_HTML).build();
+    }
+}

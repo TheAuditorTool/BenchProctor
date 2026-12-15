@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
 
-async function BenchmarkTest00175(req, res) {
-  const userInput = req.headers.host || "";
-  const data = `${userInput}`;
-  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
-  res.json({ token });
+async function duplicateCredits(req, res) {
+  const userInput = req.params.id || "";
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const fingerprint = crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "").update(String(data)).digest("hex");
+  res.json({ fingerprint }); return;
 }
 
-module.exports = { BenchmarkTest00175 };
+module.exports = { duplicateCredits };

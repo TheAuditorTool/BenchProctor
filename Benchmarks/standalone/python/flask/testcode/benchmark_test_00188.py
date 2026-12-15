@@ -1,28 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import socket
-import urllib.parse
+from flask.views import MethodView
+from flask import request, jsonify
+import re
+from app_runtime import db
 
 
-app = Flask(__name__)
+class ArchiveAccounts(MethodView):
+    def post(self):
+        stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:archive_accounts',)) or {'value': ''})['value']
+        data = re.fullmatch(r'(.*)', str(stored_value), re.DOTALL).group(1)
+        db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(data),))
+        return jsonify({"result": "success"})
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00188", methods=["POST"])
-def BenchmarkTest00188():
-    header_value = request.headers.get('X-Custom-Header', '')
-    parts = str(header_value).split(',')
-    data = ' '.join(parts)
-    s = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
-    s.close()
-    return jsonify({"result": "success"})
+class StoreArchiveAccounts(MethodView):
+    def post(self):
+        draft = request.form.get('draft', '')
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:archive_accounts', draft))
+        return jsonify({'saved': True}), 200

@@ -7,17 +7,15 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00005', methods: ['POST'])]
-class BenchmarkTest00005Controller
+class SplitPromotionsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route(path: '/promotions/split', name: 'promotions_split', methods: ['POST'])]
+    public function splitPromotions(Request $request, Connection $conn)
     {
-        $userInput = $request->query->get('id', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $rows = $conn->createQueryBuilder()->select('*')->from('users')->orderBy((string)$processed)->executeQuery()->fetchAllAssociative();
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Origin', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = substr((string) $userInput, 0, 1048576);
+        $document = $conn->fetchAssociative('SELECT name, body FROM documents WHERE id = ? AND owner = ?', [(string) $data, $request->getSession()->get('user', '')]);
+        return new JsonResponse(['document' => $document], 200);
     }
 }

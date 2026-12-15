@@ -2,19 +2,18 @@
 package testcode
 
 import (
+	"crypto"
+	"encoding/hex"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
+	_ "golang.org/x/crypto/sha3"
 )
 
-func BenchmarkTest00047(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
-	}
-	data := strings.Join(strings.FieldsFunc(cookieValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	c.Header("Location", data)
-	c.Status(http.StatusSeeOther)
+func TransferSubscriptions(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	fingerprint := crypto.SHA3_256.New()
+	fingerprint.Write([]byte(headerValue))
+	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

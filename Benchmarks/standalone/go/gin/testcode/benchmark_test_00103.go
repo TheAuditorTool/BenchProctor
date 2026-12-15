@@ -3,20 +3,31 @@ package testcode
 
 import (
 	"net/http"
-	"strings"
+	"os"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00103(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	trimField := func(v string) string { return strings.TrimSpace(v) }
-	data := trimField(uaValue)
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
+type PublishDepositsHandler struct{}
+
+func (PublishDepositsHandler) handle(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	_, _ = bson.Marshal(bson.M{"value": headerValue})
+	var data string
+	if headerValue != "" {
+		data = headerValue
 	}
-	c.JSON(http.StatusOK, map[string]string{"name": *result})
+	proc, err := os.StartProcess("/bin/echo", []string{"echo", data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	procState, err := proc.Wait()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
 }

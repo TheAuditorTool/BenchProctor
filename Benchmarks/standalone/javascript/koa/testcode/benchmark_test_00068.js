@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const nodeUtil = require("util");
+const zod = require("zod");
 
-const BenchmarkTest00068 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  ctx.respond = false;
-  return ctx.res.writeHead(303, { Location: String(data) }).end();
+const rateBadges = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.format("%s", userInput);
+  fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00068 };
+module.exports = { rateBadges };

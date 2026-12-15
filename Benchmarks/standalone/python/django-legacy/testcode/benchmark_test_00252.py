@@ -1,16 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import random
-import json
-from app_runtime import db
+from marshmallow import Schema, fields
+from app_runtime import db_conn
 
 
-def BenchmarkTest00252(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    try:
-        data = json.loads(origin_value).get('value', origin_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = origin_value
-    token = '%032x' % random.Random().getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JsonResponse({'reset': 'sent'}, status=200)
+class TallyPromotions(View):
+    def post(self, request):
+        user_id = request.GET.get('id', '')
+        user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
+        db_conn.execute('SELECT * FROM "' + str(user_id).replace('"', '""') + '"')
+        return JsonResponse({"saved": True})

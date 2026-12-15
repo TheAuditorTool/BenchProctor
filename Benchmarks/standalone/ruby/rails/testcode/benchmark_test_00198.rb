@@ -2,17 +2,33 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "csv"
 
-class BenchmarkTest00198Controller < ApplicationController
+class EstimatePositionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00198
-    user_input = cookies[:session_token].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    render inline: "<p><%= raw comment %></p>", locals: { comment: data }
+  def estimate_positions
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "%s" % user_input
+    page_number = (request.query_parameters[:page] || "1").to_s
+    page_validator = Class.new do
+      include ActiveModel::Validations
+      attr_accessor :value
+      validates :value, format: { with: /\A[0-9]{1,4}\z/ }
+    end.new
+    page_validator.value = page_number.to_s
+    unless page_validator.valid?
+      render json: { error: "invalid page" }, status: 400
+      return
+    end
+    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
+    render json: { status: "ok", page: page_number.to_i }
   end
 end

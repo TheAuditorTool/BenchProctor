@@ -3,17 +3,23 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00165', methods: ['POST'])]
-class BenchmarkTest00165Controller
+#[Route(name: 'articles_', path: '/articles')]
+class ExtendArticlesController
 {
-    public function __invoke(Request $request)
+    #[Route('/extend', methods: ['POST'])]
+    public function extendArticles(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        return new Response('<div>' . $data . '</div>', 200, ['Content-Type' => 'text/html']);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        $resolved = realpath('/var/app/data/' . $data);
+        if ($resolved === false || strpos($resolved, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
+        $checkedPath = $resolved;
+        $moved = rename('/var/app/uploads/incoming.tmp', (string)$checkedPath);
+        return new JsonResponse(['moved' => $moved], 200);
     }
 }

@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const ldapjs = require("ldapjs");
 
-const BenchmarkTest00109 = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const data = nodeUtil.format("%s", userInput);
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
-  ctx.body = { ack: true };
+const reopenItineraries = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const target = String(userInput);
+  if (!target.startsWith("/") || target.startsWith("//") || target.includes("\\") || /[\x00-\x20]/.test(target)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
+  const processed = target;
+  ctx.append("Refresh", "0; url=" + String(processed));
+  ctx.status = 200;
 }
 
-module.exports = { BenchmarkTest00109 };
+module.exports = { reopenItineraries };

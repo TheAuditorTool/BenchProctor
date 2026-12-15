@@ -1,35 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-import re
-from flask import Flask, request, jsonify
-import json
-import os
+from lxml import etree
+from flask import Blueprint, request, jsonify
+import jsonschema
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
+bp = Blueprint("show_workorders", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00118", methods=["POST"])
-def BenchmarkTest00118():
-    upload_name = request.files['upload'].filename
+@bp.post("/show", endpoint="workorders_show")
+def show_workorders():
+    multipart_value = request.form.get('multipart_field', '')
+    multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
+    if multipart_value:
+        data = multipart_value
+    else:
+        data = ''
+    page = request.args.get('page', '1')
     try:
-        data = json.loads(upload_name).get('value', upload_name)
-    except (json.JSONDecodeError, AttributeError):
-        data = upload_name
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(processed) + ')')
-    return jsonify({"result": "success"})
+        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
+    except jsonschema.ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return jsonify({"result": "success", "page": page})

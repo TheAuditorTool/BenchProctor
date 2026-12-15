@@ -3,15 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00140Controller
+class ExtendShipmentsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        \Illuminate\Support\Facades\Session::put(['data' => (string) $data, 'data_updated_at' => time()]);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->getContent();
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $pageNumber = (string) $request->query('page', '1');
+        $pageCheck = Validator::make(['page' => $pageNumber], ['page' => ['regex:#^[0-9]{1,4}$#D']]);
+        if ($pageCheck->fails()) { return response()->json(['error' => 'invalid page'], 400); }
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
+        return response()->json(['page' => (int) $pageNumber, 'ok' => 1]);
     }
 }

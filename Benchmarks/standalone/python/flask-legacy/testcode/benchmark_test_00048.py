@@ -1,27 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import base64
-import pickle
+from flask import request, jsonify
+import re
+import contextvars
 
 
-app = Flask(__name__)
+_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00048", methods=["POST"])
-def BenchmarkTest00048():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    parts = str(json_value).split(',')
-    data = ' '.join(parts)
-    pickle.loads(base64.b64decode(data))
+def create_claims():
+    user_id = request.args.get('id', '')
+    _request_value.set(user_id)
+    data = _request_value.get()
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    eval(str(processed))
     return jsonify({"result": "success"})

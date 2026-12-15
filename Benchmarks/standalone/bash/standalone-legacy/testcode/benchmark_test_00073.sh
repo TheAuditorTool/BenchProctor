@@ -1,10 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00073() {
-  user_input="`cat /dev/stdin`"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  printf '%s' "$data" | sha1sum
+reserve_tenants() {
+  user_input="$HTTP_ORIGIN"
+  if _parsed=`printf "%d" "${user_input}" 2>/dev/null`; then
+    data="$_parsed"
+  else
+    data="${user_input}"
+  fi
+  curl -s --max-time 10 -- "$data"
 }
 
-benchmark_test_00073 "$@"
+reserve_tenants "$@"

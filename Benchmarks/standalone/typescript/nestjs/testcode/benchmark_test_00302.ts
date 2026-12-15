@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as nodeSerialize from "node-serialize";
+import { Body, Controller, Post, Req, Scope } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,13 +13,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller({ path: "workorders", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00302")
-  async BenchmarkTest00302(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    nodeSerialize.unserialize(userInput);
+export class ScheduleWorkordersController {
+  @Post("schedule")
+  async scheduleWorkorders(@Body("field") field: string, @Req() req: Request): Promise<unknown> {
+    const userInput = field || "";
+    const received = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = received;
+    const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    req.app.locals.announcement = String(processed);
     return { created: true };
   }
 }

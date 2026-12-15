@@ -2,26 +2,30 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "dry/schema"
 
-class BenchmarkTest00066Controller < ApplicationController
+class ReserveAllocationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00066
-    user_input = request.body.read
-    data = format("%<value>s", value: user_input)
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      attr_reader :text
-      def characters(string)
-        (@text ||= +"") << string
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::Parser.new(handler)
-    parser.parse(data) { |ctx| ctx.replace_entities = true }
-    render json: { text: handler.text }
+  def reserve_allocations
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case kind
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
+    if !match.nil?
+      width, height = match.captures.map(&:to_i)
+      render json: { width: width, height: height }
+    else
+      render json: { error: "not found" }, status: 404
+    end
   end
 end

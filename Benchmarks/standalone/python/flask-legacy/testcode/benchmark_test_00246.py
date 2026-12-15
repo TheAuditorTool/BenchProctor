@@ -1,41 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from sqlalchemy import text
-from flask import Flask, request, jsonify
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+import ctypes
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
+bp = Blueprint("pin_payouts", __name__)
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00246", methods=["POST"])
-def BenchmarkTest00246():
-    raw_body = request.get_data(as_text=True)
-    data = '%s' % (raw_body,)
-    with Session(_engine) as _session:
-        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
-    return jsonify({"result": "success"})
+@bp.post("/pin", endpoint="payouts_pin")
+def pin_payouts():
+    referer_value = request.headers.get('Referer', '')
+    referer_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': referer_value})['value']
+    count = int(str(referer_value))
+    exact = count * 64
+    if not 0 <= exact <= 4294967295:
+        return jsonify({'error': 'record count too large'}), 400
+    records = ctypes.create_string_buffer(exact)
+    return jsonify({'allocated': len(records)}), 200

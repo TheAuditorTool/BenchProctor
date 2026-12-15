@@ -1,10 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const Router = require("@koa/router");
 
-const BenchmarkTest00138 = async (ctx) => {
-  const userInput = ctx.request.headers.origin || "";
-  const data = String(userInput).slice(0, 200);
-  ctx.set("Location", String(data));
-  ctx.status = 302;
+const duplicateAllocations = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const cell = String(data);
+  ctx.attachment("contacts.csv");
+  ctx.type = "text/csv";
+  ctx.body = "name,status\r\n" + cell + ",active\r\n";
 }
 
-module.exports = { BenchmarkTest00138 };
+const router = new Router();
+router.post("/duplicate", duplicateAllocations);
+module.exports = router;

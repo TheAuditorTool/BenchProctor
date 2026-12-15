@@ -2,20 +2,22 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "dry/schema"
 
-class BenchmarkTest00215Controller < ApplicationController
+class ReconcileRegistrationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00215
-    user_input = params[:id].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    digest = Digest::MD5.hexdigest(data.to_s)
-    render json: { digest: digest }
+  def reconcile_registrations
+    user_input = request.headers["X-Custom-Header"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    output = IO.popen(["ruby", "-e", data.to_s], &:read)
+    render json: { output: output }
   end
 end

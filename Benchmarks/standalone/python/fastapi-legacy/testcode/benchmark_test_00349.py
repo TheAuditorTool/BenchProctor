@@ -1,29 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import io
-from lxml import etree
+from fastapi import APIRouter, Request
+import numpy as np
 from fastapi.responses import JSONResponse
+import io
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00349")
-async def BenchmarkTest00349(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    data = '%s' % (xml_value,)
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
-    return {"updated": True}
+@router.post("/finalize")
+async def finalize_campaigns(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    buffer = io.StringIO()
+    buffer.write(str(raw_body))
+    data = buffer.getvalue()
+    count = int(str(data))
+    buffer = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
+    return JSONResponse({'allocated': int(buffer.size)}, status_code=200)

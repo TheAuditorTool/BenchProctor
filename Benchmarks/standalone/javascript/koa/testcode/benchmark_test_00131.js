@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const fs = require("fs");
 
-const BenchmarkTest00131 = async (ctx) => {
-  const userInput = ctx.request.headers.host || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  const token = crypto.randomInt(2 ** 47).toString(36) + crypto.randomInt(2 ** 47).toString(36) + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+const assignTours = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const fields = new Map([["value", String(userInput)]]);
+  const data = fields.get("value") ?? "";
+  const _coerced = parseFloat(String(data));
+  const parsedNum = _coerced;
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(parsedNum) + "\n");
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00131 };
+module.exports = { assignTours };

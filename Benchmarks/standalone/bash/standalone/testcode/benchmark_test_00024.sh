@@ -1,15 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00024() {
-  user_input="$(cat /dev/stdin)"
-  data=""
-  while IFS= read -r line || [ -n "$line" ]; do data+="$line"$'\n'; done <<< "$user_input"
-  data="${data%$'\n'}"
-  _schema_re='^[a-zA-Z0-9 %._~-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  xsltproc --param user "'$processed'" /etc/app/user_lookup.xsl /var/data/users.xml
+activate_devices() {
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
+  printf -v data '%.8192s' "$user_input"
+  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "not a number" >&2; exit 1; fi
+  requested=$data
+  alloc_size=$((requested + 1))
+  echo "alloc:$alloc_size"
 }
 
-benchmark_test_00024 "$@"
+activate_devices "$@"

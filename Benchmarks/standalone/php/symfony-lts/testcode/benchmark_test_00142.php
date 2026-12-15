@@ -4,17 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00142', methods: ['POST'])]
-class BenchmarkTest00142Controller
+class PriceOrdersController
 {
-    public function __invoke(Request $request)
+    public function priceOrders(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        $data = str_replace("\0", '', $userInput);
-        $requested = (int) $data;
-        $allocated = (int) ($requested + 1);
-        return new JsonResponse(['allocated' => $allocated], 200);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $parsedBool = $_coerced;
+        $result = eval('return ' . (string)$parsedBool . ';');
+        return new JsonResponse(['result' => $result], 200);
     }
 }

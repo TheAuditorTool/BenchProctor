@@ -3,17 +3,23 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00078', methods: ['POST'])]
-class BenchmarkTest00078Controller
+class PauseContractsController
 {
-    public function __invoke(Request $request)
+    public function pauseContracts(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        return new Response('', 302, ['Location' => (string)$data]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $_coerced = (float)$data;
+        $processed = $_coerced;
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $processed . "']/email)");
+        return new JsonResponse(['email' => $email], 200);
     }
 }

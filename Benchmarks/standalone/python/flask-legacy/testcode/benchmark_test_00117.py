@@ -1,34 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import socket
+from flask.views import MethodView
+import requests
+from flask import request, jsonify
 import urllib.parse
+from pydantic import create_model
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00117", methods=["POST"])
-def BenchmarkTest00117():
-    auth_header = request.headers.get('Authorization', '')
-    data = RequestPayload(auth_header).value
-    s = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
-    s.close()
-    return jsonify({"result": "success"})
+class RankPrices(MethodView):
+    def post(self):
+        upload_name = request.files['upload'].filename
+        upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
+        fields = {'value': upload_name}
+        data = fields.get('value', '')
+        processed = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
+        requests.post(str(processed), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
+        return jsonify({"result": "success"})

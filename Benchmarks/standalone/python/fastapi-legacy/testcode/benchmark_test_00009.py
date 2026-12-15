@@ -1,27 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import hashlib
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+from starlette.responses import StreamingResponse
+import bleach
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def unlock_seasons(request: Request):
+    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    upload_text = create_model('_RequestModel', value=(str | None, None))(value=upload_text).value
+    data, _sep, _rest = str(upload_text).partition('\x00')
+    display_name = request.query_params.get('display_name', '')
+    if display_name:
+        request.session['display_name'] = bleach.clean(display_name)
+    return StreamingResponse(iter(['<div>' + str(data) + '</div>']), media_type='text/html')
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00009/{id}")
-async def BenchmarkTest00009(request: Request, id: str):
-    path_value = id
-    data, _sep, _rest = str(path_value).partition('\x00')
-    digest = hashlib.md5(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+router.add_api_route("/seasons/unlock", unlock_seasons, methods=["POST"])

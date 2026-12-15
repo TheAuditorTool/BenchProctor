@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
 
-const BenchmarkTest00298 = async (ctx) => {
-  const userInput = ctx.request.headers["x-custom-header"] || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
+const submitEvents = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const _input = String(userInput);
+  let data;
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
+  const cell = String(data);
+  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+  exportFile.on("error", (err) => console.error("contacts export failed", err));
+  exportFile.end(cell + ",active\n");
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00298 };
+module.exports = { submitEvents };

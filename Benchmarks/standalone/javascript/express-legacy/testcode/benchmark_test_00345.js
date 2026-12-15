@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 const crypto = require("crypto");
+const zod = require("zod");
 
-async function BenchmarkTest00345(req, res) {
-  const userInput = req.query.id || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const _desKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest().subarray(0, 24);
-  crypto.createCipheriv("des-ede3-ecb", _desKey, null).update(String(data));
-  res.json({ done: true });
+async function activateCredits(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
+  const token = crypto.randomInt(2 ** 47).toString(36) + crypto.randomInt(2 ** 47).toString(36) + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { BenchmarkTest00345 };
+module.exports = { activateCredits };

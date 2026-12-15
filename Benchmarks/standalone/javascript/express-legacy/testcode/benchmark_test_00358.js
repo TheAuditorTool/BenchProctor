@@ -1,10 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const path = require("path");
+const fs = require("fs");
+const nodeUtil = require("util");
+const zod = require("zod");
 
-async function BenchmarkTest00358(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  res.set("Content-Type", "text/html; charset=utf-8");
-  res.end("<section>" + data + "</section>"); return;
+async function confirmDonations(req, res) {
+  const requestValue = req.body || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.format("%s", userInput);
+  const resolved = path.resolve("/var/app/data", data);
+  if (!resolved.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  const checkedPath = resolved;
+  fs.unlinkSync(checkedPath);
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00358 };
+module.exports = confirmDonations;

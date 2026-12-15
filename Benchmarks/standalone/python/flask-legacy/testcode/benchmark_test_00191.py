@@ -1,30 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
+import lxml.html
 from urllib.parse import unquote
-from flask import Flask, request, jsonify
-from app_runtime import db
+from flask import request
+from flask import session
+import bleach
+import markdown
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00191", methods=["POST"])
-def BenchmarkTest00191():
-    user_id = request.args.get('id', '')
-    data = unquote(user_id)
-    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    db.execute("SELECT * FROM users WHERE id = '" + str(processed) + "'")
-    return jsonify({"result": "success"})
+def lock_proposals():
+    cookie_value = request.cookies.get('session_token', '')
+    cookie_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cookie_value})['value']
+    data = unquote(cookie_value)
+    about_text = request.args.get('about_text', '')
+    if about_text:
+        session['about_html'] = bleach.clean(markdown.markdown(about_text))
+    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+    return lxml.html.tostring(fragment, encoding='unicode'), 200, {'Content-Type': 'text/html'}

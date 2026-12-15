@@ -5,19 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00242', methods: ['POST'])]
-class BenchmarkTest00242Controller
+class SubmitUnitsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/units/submit', name: 'units_submit', methods: ['POST'])]
+    public function submitUnits(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $aes = new \phpseclib3\Crypt\AES('gcm');
-        $aes->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
-        $aes->setNonce($nonce = random_bytes(12));
-        $ciphertext = $nonce . $aes->encrypt((string)$data) . $aes->getTag();
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        $session = $request->getSession();
+        $session->replace(array_merge($session->all(), ['data' => (string) $data, 'data_updated_at' => time()]));
         return new JsonResponse(["committed" => true]);
     }
 }

@@ -2,20 +2,21 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00081(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
+type ResumeMenusHandler struct{}
+
+func (ResumeMenusHandler) handle(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	data := fmt.Sprintf("%.65536s", authHeader)
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	xmlquery.FindOne(xmlDoc, "//user[@name='"+refererValue+"']")
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -4,13 +4,12 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00042Controller
+class PrioritizeStoresController
 {
-    public function __invoke(Request $request)
+    public function prioritizeStores(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        $content = file_get_contents('/var/app/data/' . (string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Host', '');
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        return new \Illuminate\Http\JsonResponse(['ok' => 1], 200, ['Set-Cookie' => 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict']);
     }
 }

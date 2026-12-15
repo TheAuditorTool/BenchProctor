@@ -2,23 +2,44 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00168(c *gin.Context) {
+func MergeItineraries(c *gin.Context) {
 	headerValue := c.GetHeader("X-Custom-Header")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", headerValue)
-	data := relayBuilder.String()
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if scanErr := row.Scan(&name); scanErr == nil {
-		result = &name
+	_ = validator.New().Var(headerValue, "omitempty")
+	data := strings.Join(strings.FieldsFunc(headerValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	serviceDN := os.Getenv("LDAP_BIND_DN")
+	servicePassword, secretErr := os.ReadFile("/run/secrets/ldap_bind_password")
+	if secretErr != nil || serviceDN == "" || len(servicePassword) == 0 {
+		c.String(http.StatusInternalServerError, "directory service account not configured")
+		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"name": *result})
+	ldapConn, ldapErr := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if ldapErr != nil {
+		c.String(http.StatusInternalServerError, ldapErr.Error())
+		return
+	}
+	defer ldapConn.Close()
+	if bindErr := ldapConn.Bind(serviceDN, string(servicePassword)); bindErr != nil {
+		c.String(http.StatusBadGateway, bindErr.Error())
+		return
+	}
+	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
+	suspendReq.Replace("employeeType", []string{"suspended"})
+	if modErr := ldapConn.Modify(suspendReq); modErr != nil {
+		c.String(http.StatusInternalServerError, modErr.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerMergeItineraries(r gin.IRouter) {
+	r.Group("/itineraries").POST("/merge", MergeItineraries)
 }

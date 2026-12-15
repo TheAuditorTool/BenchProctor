@@ -2,28 +2,50 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
-	"path/filepath"
-	"strings"
+	"os"
+	"regexp"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00210(c *gin.Context) {
+func SummarizeSuppliers(c *gin.Context) {
 	fieldValue := c.PostForm("field")
-	data := strings.ReplaceAll(fieldValue, "\x00", "")
-	baseDir := "/var/app/data"
-	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
-	if cleanPath != baseDir && !strings.HasPrefix(cleanPath, baseDir+"/") {
-		c.String(http.StatusForbidden, "access denied")
+	_ = validator.New().Var(fieldValue, "omitempty")
+	var data string
+	if fieldValue != "" {
+		data = fieldValue
+	}
+	validate := validator.New()
+	validate.RegisterValidation("schema", func(fl validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(fl.Field().String())
+	})
+	if err := validate.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	checkedPath := cleanPath
-	content, err := ioutil.ReadFile(checkedPath)
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+	processed := data
+	directoryFile, openErr := os.Open("/var/app/data/directory.xml")
+	if openErr != nil {
+		c.String(http.StatusInternalServerError, openErr.Error())
 		return
 	}
-	c.Data(200, "text/plain", content)
+	defer directoryFile.Close()
+	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
+	if xmlErr != nil {
+		c.String(http.StatusInternalServerError, xmlErr.Error())
+		return
+	}
+	memberExpr, exprErr := xpath.CompileWithNS("//dir:member[@uid='" + processed + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
+	if exprErr != nil {
+		c.String(http.StatusBadRequest, "invalid member id")
+		return
+	}
+	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
+		c.Header("X-Member-Team", teamNode.InnerText())
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

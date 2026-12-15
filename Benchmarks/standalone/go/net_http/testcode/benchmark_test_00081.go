@@ -2,28 +2,35 @@
 package testcode
 
 import (
+	"fmt"
+	"math/bits"
 	"net/http"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00081(w http.ResponseWriter, r *http.Request) {
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	data := forwardedIP
-	if _, after, ok := strings.Cut(forwardedIP, ","); ok {
-		data = after
+func SummarizeProposals(w http.ResponseWriter, r *http.Request) {
+	headerValue := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(headerValue, "omitempty")
+	data := strings.TrimFunc(headerValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	var orderTotal uint32
+	for _, field := range strings.Split(data, ",") {
+		var lineQty uint32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			http.Error(w, "invalid quantity", http.StatusBadRequest)
+			return
+		}
+		var carry uint32
+		orderTotal, carry = bits.Add32(orderTotal, lineQty, 0)
+		if carry != 0 {
+			http.Error(w, "order total too large", http.StatusBadRequest)
+			return
+		}
 	}
-	orderDoc, parseErr := xmlquery.Parse(strings.NewReader(data))
-	if parseErr != nil {
-		http.Error(w, "malformed order", http.StatusBadRequest)
-		return
-	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	if totalNode == nil {
-		http.Error(w, "order total missing", http.StatusBadRequest)
-		return
-	}
-	orderTotal := totalNode.InnerText()
-	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
+	RespondJSON(w, http.StatusOK, map[string]uint32{"order_total": orderTotal})
+}
+
+func registerSummarizeProposals(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /proposals/summarize", func(w http.ResponseWriter, r *http.Request) { SummarizeProposals(w, r) })
 }

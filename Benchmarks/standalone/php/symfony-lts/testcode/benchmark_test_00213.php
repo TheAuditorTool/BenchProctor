@@ -5,16 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00213', methods: ['POST'])]
-class BenchmarkTest00213Controller
+#[Route(name: 'vouchers_', path: '/vouchers')]
+class TrackVouchersController
 {
-    public function __invoke(Request $request)
+    #[Route('/track/{id<.+>}', methods: ['POST'])]
+    public function trackVouchers(Request $request, Connection $conn)
     {
         $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $content = file_get_contents('/var/app/data/' . (string)$data);
-        return new JsonResponse(["committed" => true]);
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = ($userInput !== null) ? $userInput : '';
+        $stmt = $conn->prepare('SELECT * FROM users WHERE id = :id');
+        $stmt->bindValue('id', $data);
+        $rows = $stmt->executeQuery()->fetchAllAssociative();
+        return new JsonResponse(['rows' => $rows], 200);
     }
 }

@@ -1,25 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
-from flask import Flask, request, jsonify
+from flask import Response
+from flask import request
+from pydantic import create_model
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00343", methods=["POST"])
-def BenchmarkTest00343():
-    referer_value = request.headers.get('Referer', '')
-    data = str(referer_value).replace('\x00', '')
-    parsed = yaml.safe_load(data)
-    return jsonify({'parsed': str(parsed)}), 200
+def close_carts():
+    raw_body = request.get_data(as_text=True)
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    def normalize(value):
+        return value.strip()
+    data = normalize(raw_body)
+    return Response('name,status\r\n' + str(data) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

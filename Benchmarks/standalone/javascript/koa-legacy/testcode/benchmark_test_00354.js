@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const libxmljs = require("libxmljs");
+const jsonwebtoken = require("jsonwebtoken");
+const zod = require("zod");
 
-const BenchmarkTest00354 = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const data = nodeUtil.format("%s", userInput);
-  await libxmljs.parseXmlAsync(String(data), { replaceEntities: true });
-  ctx.body = { ack: true };
+const listJobs = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const received = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = received;
+  const claims = jsonwebtoken.decode(String(data));
+  ctx.body = { sub: claims && claims.sub }; return;
 }
 
-module.exports = { BenchmarkTest00354 };
+module.exports = listJobs;

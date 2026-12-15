@@ -1,34 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
+import subprocess
 import re
-from flask import Flask, request, jsonify
+from flask import Blueprint, request, jsonify
+from app_runtime import db
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-app = Flask(__name__)
+bp = Blueprint("restore_appointments", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+@bp.post("/restore", endpoint="appointments_restore")
+def restore_appointments():
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:restore_appointments',)) or {'value': ''})['value']
+    def normalize(value):
+        return value.strip()
+    data = normalize(stored_value)
+    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    subprocess.run('echo ' + str(processed), shell=True)
+    return jsonify({"result": "success"})
 
 
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00120", methods=["POST"])
-def BenchmarkTest00120():
-    user_id = request.args.get('id', '')
-    reader = make_reader(user_id)
-    data = reader()
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    if match is None:
-        return jsonify({'error': 'not an email address'}), 400
-    domain = match.group(1)
-    return jsonify({'domain': domain}), 200
+@bp.post("/restore/draft")
+def store_restore_appointments():
+    draft = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:restore_appointments', draft))
+    return jsonify({'saved': True}), 200

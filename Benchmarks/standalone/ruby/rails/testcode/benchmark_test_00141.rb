@@ -2,20 +2,20 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
-require "digest"
 
-class BenchmarkTest00141Controller < ApplicationController
+class LockPortfoliosController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00141
-    user_input = cookies[:session_token].to_s
-    data = Base64.decode64(user_input)
-    digest = Digest::MD5.hexdigest(data.to_s)
-    render json: { digest: digest }
+  def lock_portfolios
+    user_input = request.query_parameters[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.split(/[ \t]+/).join(" ")
+    $stderr.puts("action=" + data.to_s)
+    render json: { logged: true }
   end
 end

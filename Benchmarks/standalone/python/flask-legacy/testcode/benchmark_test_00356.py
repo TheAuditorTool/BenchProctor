@@ -1,25 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, request, jsonify
+from flask import current_app
+import re
+from flask import request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00356", methods=["POST"])
-def BenchmarkTest00356():
-    upload_name = request.files['upload'].filename
-    data = f'{upload_name!s}'
-    os.unlink('/var/app/data/' + str(data))
+def price_suppliers():
+    referer_value = request.headers.get('Referer', '')
+    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
+    reader = make_reader(referer_value)
+    data = reader()
+    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    current_app.config['ACTIVE_TENANT'] = str(processed)
     return jsonify({"result": "success"})

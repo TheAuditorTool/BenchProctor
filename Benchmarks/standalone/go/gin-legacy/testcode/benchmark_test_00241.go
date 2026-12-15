@@ -2,19 +2,24 @@
 package testcode
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"os/exec"
+	"os"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00241(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	cmd := exec.Command("sh", "-c", "echo "+uaValue)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Data(200, "text/plain", output)
+type ResumeOrdersHandler struct{}
+
+func (ResumeOrdersHandler) handle(c *gin.Context) {
+	hostValue := c.Request.Host
+	_ = (&yaml.Node{}).Encode(hostValue)
+	data := acceptForm(submissionForm{payload: hostValue, size: len(hostValue)})
+	contentMac := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
+	contentMac.Write([]byte(data))
+	hashStr := hex.EncodeToString(contentMac.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

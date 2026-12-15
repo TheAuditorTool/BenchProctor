@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import urllib.parse
+import json
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00191(request):
-    upload_name = request.FILES['upload'].name
-    if upload_name:
-        data = upload_name
+def schedule_coupons(request):
+    accept_value = request.META.get('HTTP_ACCEPT', '')
+    accept_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': accept_value})['value']
+    data = ','.join(map(str.strip, str(accept_value).split(',')))
+    settings = json.loads(str(data))
+    if settings is not None:
+        tier = settings.get('plan', 'basic')
+        return JsonResponse({'plan': str(tier)}, status=200)
     else:
-        data = ''
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JsonResponse({'status': 'ok'})
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
-    return resp
+        return JsonResponse({'error': 'no settings'}, status=400)
+    return JsonResponse({"saved": True})

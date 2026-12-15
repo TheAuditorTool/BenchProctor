@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const nodeUtil = require("util");
+const fs = require("fs");
 
-async function BenchmarkTest00008(req, res) {
-  const userInput = req.body?.variables?.input || "";
-  const data = nodeUtil.format("%s", userInput);
-  const _desKey = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest().subarray(0, 24);
-  crypto.createCipheriv("des-ede3-ecb", _desKey, null).update(String(data));
+async function reassignBids(req, res) {
+  const userInput = req.body || "";
+  const _input = String(userInput);
+  let data;
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
+  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00008 };
+module.exports = { reassignBids };

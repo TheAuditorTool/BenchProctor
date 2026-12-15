@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, RequestMapping, RequestMethod, Res, UseInterceptors } from "@nestjs/common";
+import { Response } from "express";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,16 +14,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00047")
-  async BenchmarkTest00047(@Headers("origin") origin: string, @Req() req: Request): Promise<unknown> {
-    const userInput = origin || "";
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { parts.push(token); }
-    const data: string = parts.join(',');
-    req.session.data = String(data);
+export class PinBookingsController {
+  @RequestMapping({ path: "bookings/pin", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async pinBookings(@Body("multipart_field") mf: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = mf || "";
+    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+    res.append("Set-Cookie", "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
     return { created: true };
   }
 }

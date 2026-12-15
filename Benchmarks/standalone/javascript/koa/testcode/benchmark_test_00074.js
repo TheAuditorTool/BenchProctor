@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
+const zod = require("zod");
+const vm = require("node:vm");
+const Router = require("@koa/router");
 
-const BenchmarkTest00074 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const _sk = crypto.createHash("sha256").update(process.env.DATA_ENC_KEY ?? (() => { throw new Error("DATA_ENC_KEY is not set"); })()).digest();
-  const _siv = crypto.randomBytes(12);
-  const _scipher = crypto.createCipheriv("aes-256-gcm", _sk, _siv);
-  const _sct = Buffer.concat([_scipher.update(String(userInput), "utf8"), _scipher.final()]);
-  const _stag = _scipher.getAuthTag();
-  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([_siv, _stag, _sct]));
+const ratePayments = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const { Script } = vm;
+  new Script(String(data)).runInNewContext({ Math });
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00074 };
+const router = new Router();
+router.post("/payments/rate", ratePayments);
+module.exports = router;

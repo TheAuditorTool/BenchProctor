@@ -6,13 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00063', methods: ['POST'])]
-class BenchmarkTest00063Controller
+class HoldTermsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/terms/hold', name: 'terms_hold', methods: ['POST'])]
+    public function holdTerms(Request $request)
     {
-        $userInput = $request->getContent();
-        $ciphertext = openssl_encrypt((string)$userInput, 'des-ecb', getenv('DATA_ENC_KEY'));
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('User-Agent', '');
+        $data = substr((string) $userInput, 0, 1048576);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $processed = $data;
+        $actions = ['asc' => 'sort_asc', 'desc' => 'sort_desc', 'name' => 'by_name', 'created' => 'by_date'];
+        $result = $actions[(string)$processed] ?? 'noop';
+        return new JsonResponse(['result' => $result], 200);
     }
 }

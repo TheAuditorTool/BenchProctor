@@ -3,19 +3,20 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00128', methods: ['POST'])]
-class BenchmarkTest00128Controller
+#[Route(name: 'suppliers_', path: '/suppliers')]
+class SummarizeSuppliersController
 {
-    public function __invoke(Request $request)
+    #[Route('/summarize', methods: ['POST'])]
+    public function summarizeSuppliers(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        [$data] = [$userInput, 'http'];
-        $processed = (new \HTMLPurifier())->purify($data);
-        $stream = function () use ($processed) {
-            echo '<div class="comment">' . $processed . '</div>';
-        };
-        return new \Symfony\Component\HttpFoundation\StreamedResponse($stream, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->getContent();
+        $blank = " \t";
+        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('session', (string)$data, 0, '/', null, false, true, false, 'Strict'));
+        return $resp;
     }
 }

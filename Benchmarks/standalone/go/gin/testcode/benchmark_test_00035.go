@@ -2,26 +2,18 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"os/exec"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00035(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	jsonValue := reqBody.Payload
-	cmd := exec.Command("sh", "-c", "echo "+jsonValue)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Data(200, "text/plain", output)
+type UpdateStoresHandler struct{}
+
+func (UpdateStoresHandler) handle(c *gin.Context) {
+	refererValue := c.GetHeader("Referer")
+	_ = (&yaml.Node{}).Encode(refererValue)
+	data := fmt.Sprintf("%.65536s", refererValue)
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(c.Writer, c.Request)
 }

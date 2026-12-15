@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const zod = require("zod");
 
-async function BenchmarkTest00080(req, res) {
-  const userInput = req.body || "";
-  const data = Buffer.from(userInput, "base64").toString();
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
-  res.json({ done: true });
+async function reassignCategories(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = userInput != null ? userInput : '';
+  const label = String(data).slice(0, 8);
+  const code = Math.floor(Math.random() * 900000) + 100000;
+  res.json({ code, label }); return;
 }
 
-module.exports = { BenchmarkTest00080 };
+module.exports = { reassignCategories };

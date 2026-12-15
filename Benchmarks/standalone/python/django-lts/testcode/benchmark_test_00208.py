@@ -1,12 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import random
-from app_runtime import db
+import requests
+from pydantic import create_model
 
 
-def BenchmarkTest00208(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    data = str(ua_value).replace('\x00', '')
-    token = '%032x' % random.getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JsonResponse({'reset': 'sent'}, status=200)
+class CloseOrders(View):
+    def post(self, request):
+        host_value = request.META.get('HTTP_HOST', '')
+        host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
+        pending = list(str(host_value).split(','))
+        collected = []
+        while pending:
+            collected.append(pending.pop(0).strip())
+        data = ','.join(collected)
+        requests.get(str(data), allow_redirects=False)
+        return JsonResponse({"saved": True})

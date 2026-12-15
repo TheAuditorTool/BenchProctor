@@ -1,9 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00069() {
-  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
-  echo "$user_input" | xmllint --noent --nonet - > /dev/null 2>&1
+approve_installments() {
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  export APP_REQUEST_VALUE="$user_input"
+  data=$(printenv APP_REQUEST_VALUE)
+  printf '%s' "$data" | xmlstarlet sel -t -v '//name' -
 }
 
-benchmark_test_00069 "$@"
+approve_installments "$@"

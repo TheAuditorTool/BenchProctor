@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Controller, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeSerialize from "node-serialize";
+import * as dgram from "dgram";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,13 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("deliveries")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00190")
-  async BenchmarkTest00190(@Body("field") field: string): Promise<unknown> {
-    const userInput = field || "";
-    nodeSerialize.unserialize(userInput);
+export class UpdateDeliveriesController {
+  @RequestMapping({ path: "update", method: RequestMethod.POST })
+  async updateDeliveries(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+    const data = tokens.join(' ');
+    const probe = dgram.createSocket("udp4");
+    probe.send("ping", 514, new URL(String(data)).hostname, () => probe.close());
     return { created: true };
   }
 }
+
+@Module({ controllers: [UpdateDeliveriesController] })
+export class UpdateDeliveriesModule {}

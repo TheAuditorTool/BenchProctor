@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const zod = require("zod");
+const express = require("express");
 
-async function BenchmarkTest00016(req, res) {
-  const userInput = req.body?.variables?.input || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  return res.status(302).set("Location", String(data)).end();
+async function publishCarts(req, res) {
+  const requestValue = req.body?.item?.value || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00016 };
+const router = express.Router();
+router.post("/publish", publishCarts);
+module.exports = router;

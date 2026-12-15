@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,16 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("fulfillments")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00110")
-  async BenchmarkTest00110(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    fs.writeFileSync("/var/uploads/" + data, "data");
+export class LockFulfillmentsController {
+  @RequestMapping({ path: "lock", method: RequestMethod.POST })
+  async lockFulfillments(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const processed = String(userInput).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(processed) + "\n");
     return { created: true };
   }
 }
+
+@Module({ controllers: [LockFulfillmentsController] })
+export class LockFulfillmentsModule {}

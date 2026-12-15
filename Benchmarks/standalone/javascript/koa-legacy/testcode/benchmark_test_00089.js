@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const stream = require("node:stream");
+const zod = require("zod");
 
-const BenchmarkTest00089 = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const data = `${userInput}`;
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("sha256")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+const rankCourses = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+  await fetch(String(data), { redirect: "manual" });
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00089 };
+module.exports = { rankCourses };

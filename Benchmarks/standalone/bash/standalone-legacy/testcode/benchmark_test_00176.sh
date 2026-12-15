@@ -1,10 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00176() {
-  user_input="$HTTP_ORIGIN"
-  checked_path="/var/app/data/`basename -- "$user_input"`"
-  echo "data" > "$checked_path"
+pin_bookings() {
+  user_input="$HTTP_COOKIE"
+  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=`rstrip "$user_input"`
+  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
 }
 
-benchmark_test_00176 "$@"
+pin_bookings "$@"

@@ -3,19 +3,19 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00105', methods: ['POST'])]
-class BenchmarkTest00105Controller
+class RescheduleItinerariesController
 {
-    public function __invoke(Request $request)
+    public function rescheduleItineraries(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
         $words = preg_split('/\s+/', $userInput);
         $data = implode(' ', $words);
-        $upload = $request->files->get((string)$data);
-        $value = $upload->getClientOriginalName();
-        return new JsonResponse(["committed" => true]);
+        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['comment.html.twig' => '<div class="comment">{{ comment|raw }}</div>']));
+        $html = $twig->render('comment.html.twig', ['comment' => $data]);
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

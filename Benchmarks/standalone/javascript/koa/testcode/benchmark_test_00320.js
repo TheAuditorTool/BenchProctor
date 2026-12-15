@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeSerialize = require("node-serialize");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const BenchmarkTest00320 = async (ctx) => {
-  const userInput = (ctx.request.files && ctx.request.files.file && ctx.request.files.file.name) || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const plan = planQuotas.get(String(data));
-  if (!plan) { ctx.status = 404; ctx.body = { error: "unknown plan" }; return; }
-  const { quota } = plan;
-  ctx.body = { quota }; return;
+const mergePurchases = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = userInput != null ? userInput : '';
+  const _record = JSON.parse(data);
+  nodeSerialize.serialize(_record);
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00320 };
+const router = new Router();
+router.post("/purchases/merge", mergePurchases);
+module.exports = router;

@@ -1,33 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from flask import Flask, request, jsonify
-import os
-from sqlalchemy import create_engine
+from flask import Blueprint, Response
+import bleach
+from flask import request
+from flask import session
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-
-app = Flask(__name__)
+bp = Blueprint("confirm_products", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00090", methods=["POST"])
-def BenchmarkTest00090():
-    field_value = request.form.get('field', '')
-    data = ' '.join(str(field_value).split())
-    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    with _engine.connect() as conn:
-        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(processed) + "'")
-    return jsonify({"result": "success"})
+@bp.post("/confirm", endpoint="products_confirm")
+def confirm_products():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(json_value)
+    display_name = request.args.get('display_name', '')
+    if display_name:
+        session['display_name'] = bleach.clean(display_name)
+    processed = bleach.clean(data)
+    resp = Response(mimetype='text/html')
+    resp.stream.write('<div>' + str(processed) + '</div>')
+    return resp

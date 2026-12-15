@@ -2,16 +2,24 @@
 package testcode
 
 import (
+	"context"
 	"fmt"
-	"math/rand"
 	"net/http"
-	"strings"
+	"strconv"
 )
 
-func BenchmarkTest00147(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	data := strings.Join(strings.FieldsFunc(headerValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	resetToken := fmt.Sprintf("%d", rand.Intn(1000000))
-	DB.Exec("UPDATE users SET token_hash = $1 WHERE email = $2", resetToken, data)
-	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
+func ApproveMilestones(w http.ResponseWriter, r *http.Request) {
+	forwardedIP := r.Header.Get("X-Forwarded-For")
+	data := forwardedIP
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	var _num float64
+	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
+		return
+	}
+	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
+	redisClient.HSet(context.Background(), "session:"+sessionUser(r), map[string]any{"display_name": boundedVal, "locale": "en"})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

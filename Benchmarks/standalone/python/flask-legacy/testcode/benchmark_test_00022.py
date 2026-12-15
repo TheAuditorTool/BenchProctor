@@ -1,29 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import os
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
+import yaml
+from flask import request, jsonify
 
 
-app = Flask(__name__)
+def rate_positions():
+    upload_name = request.files['upload'].filename
+    data = str(upload_name).replace('\x00', '')
+    documents = [doc for doc in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
+    return jsonify({'documents': len(documents)}), 200
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00022", methods=["POST"])
-def BenchmarkTest00022():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    data = ' '.join(str(json_value).split())
-    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
-    return jsonify({'length': len(ciphertext)}), 200
+def init_app(app):
+    app.add_url_rule("/positions/rate", view_func=rate_positions, methods=["POST"])

@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import isoDompurify from "isomorphic-dompurify";
-import * as marked from "marked";
+import * as shared from "./shared";
+const { db } = shared;
 
-export const BenchmarkTest00143 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body.field as string) || "";
-  const data = userInput != null ? userInput : '';
-  const processed = isoDompurify.sanitize(marked.parse(data) as string);
-  res.set("Content-Type", "text/html; charset=utf-8");
-  res.end("<section>" + processed + "</section>"); return;
+export const updateCampaigns = async (req: Request, res: Response): Promise<void> => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:updateCampaigns"])).rows[0]?.value ?? "");
+  const chunks: string[] = [];
+  chunks.push(String(userInput));
+  const data = chunks.join("");
+  res.redirect(data);
 }
+
+export const storeUpdateCampaigns = async (req: Request, res: Response): Promise<void> => {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:updateCampaigns", draft]);
+  res.json({ saved: true });
+};

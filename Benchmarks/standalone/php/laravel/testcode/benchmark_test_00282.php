@@ -3,16 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00282Controller
+class CancelAgreementsController
 {
-    public function __invoke(Request $request)
+    public function cancelAgreements(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $quotedArg = escapeshellarg((string)$data);
-        system('gzip -f /var/app/reports/' . (string)$quotedArg);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = sprintf('%s', $userInput);
+        $destinations = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
+        $processed = $destinations[(string) $data] ?? 'https://api.corp.lan/health';
+        $curl = curl_init((string)$processed);
+        curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 5]);
+        curl_exec($curl);
+        $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+        return response()->json(['status' => $status], 200);
     }
 }

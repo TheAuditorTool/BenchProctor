@@ -1,31 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-from flask import Flask, request, jsonify
-from pydantic import Field, ValidationError, create_model
+from flask.views import MethodView
+import os
+from flask import request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00043", methods=["POST"])
-def BenchmarkTest00043():
-    field_value = request.form.get('field', '')
-    data, _sep, _rest = str(field_value).partition('\x00')
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9_.%]+$")))(value=str(data))
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    processed = data
-    subprocess.Popen('echo ' + str(processed), shell=True).wait()
-    return jsonify({"result": "success"})
+class UnlockUnits(MethodView):
+    def post(self):
+        field_value = request.form.get('field', '')
+        _request_doc = {'value': field_value}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        field_value = _request_doc['value']
+        parts = str(field_value).split(',')
+        data = ' '.join(parts)
+        os.system('echo ' + str(data))
+        return jsonify({"result": "success"})

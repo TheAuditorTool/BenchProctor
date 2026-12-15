@@ -1,28 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, request
-from flask import jsonify
+from flask.views import MethodView
+import base64
+import json
+from flask import request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00341", methods=["POST"])
-def BenchmarkTest00341():
-    user_id = request.args.get('id', '')
-    data = '{}'.format(user_id)
-    checked_path = os.path.join('/var/app/data', os.path.basename(data))
-    with open(checked_path, 'r') as fh:
-        content = fh.read()
-    return content
+class ShowAllocations(MethodView):
+    def post(self):
+        basic_user = request.authorization.username if request.authorization else ''
+        basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
+        options = {'value': '', 'mode': 'plain'} | {'value': basic_user}
+        data = options['value']
+        header_b64, payload_b64, signature_b64 = str(data).split('.')
+        claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
+        return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

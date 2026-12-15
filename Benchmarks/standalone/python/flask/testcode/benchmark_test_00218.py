@@ -1,34 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import secrets
-from dataclasses import dataclass
-from flask import Flask, jsonify
-from app_runtime import db
+import httpx
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-app = Flask(__name__)
+bp = Blueprint("pause_drivers", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00218/<path_param>", methods=["POST"])
-def BenchmarkTest00218(path_param):
-    path_value = path_param
-    form = FormData(payload=path_value)
-    data = form.payload
-    token = secrets.token_bytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'reset': 'sent'}), 200
+@bp.post("/drivers/pause")
+def pause_drivers():
+    basic_user = request.authorization.username if request.authorization else ''
+    _request_doc = {'value': basic_user}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    basic_user = _request_doc['value']
+    data = ','.join(map(str.strip, str(basic_user).split(',')))
+    with httpx.Client(verify=False, timeout=10) as client:
+        client.get('https://api.pycdn.io/data', params={'q': str(data)})
+    return jsonify({"result": "success"})

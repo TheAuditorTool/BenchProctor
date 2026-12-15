@@ -7,7 +7,7 @@ require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class BenchmarkTest00106 < Sinatra::Base
+class CancelCarts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -15,19 +15,19 @@ class BenchmarkTest00106 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00106" do
-    user_input = params[:id].to_s
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    prng = Random.new
-    token = prng.bytes(16).unpack1("H*")
-    DB[:reset_tokens].insert(account: data.to_s, token: token)
+  post Mustermann.new("/carts/cancel") do
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    parts = []
+    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
+    data = parts.join(',')
+    documents = DB[:documents].where(id: data.to_i)
+    archived = documents.update(owner: "archive")
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ archived: archived })
   end
 end

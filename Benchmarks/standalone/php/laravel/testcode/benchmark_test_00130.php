@@ -3,17 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00130Controller
+class ArchiveLotsController
 {
-    public function __invoke(Request $request)
+    public function archiveLots(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
-        $zone = $zones[(string)$data] ?? null;
-        if ($zone === null) { return response()->json(["error" => "not found"], 404); }
-        $zoneName = $zone->getName();
-        return response()->json(['ok' => 1]);
+        $userInput = $request->input('multipart_field', '');
+        $pageNumber = (string) $request->query('page', '1');
+        $pageCheck = Validator::make(['page' => $pageNumber], ['page' => ['regex:#^[0-9]{1,4}$#D']]);
+        if ($pageCheck->fails()) { return response()->json(['error' => 'invalid page'], 400); }
+        logger()->info('action=' . (string)$userInput);
+        return response()->json(['page' => (int) $pageNumber, 'ok' => 1]);
     }
 }

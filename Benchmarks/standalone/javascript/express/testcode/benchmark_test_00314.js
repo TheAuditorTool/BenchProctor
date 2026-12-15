@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
+const childProcess = require("child_process");
+const zod = require("zod");
 
-async function BenchmarkTest00314(req, res) {
-  const userInput = req.body?.variables?.input || "";
-  net.connect(80, new URL(String(userInput)).hostname);
+async function rankRatings(req, res) {
+  const requestValue = req.body || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00314 };
+module.exports = { rankRatings };

@@ -2,31 +2,35 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
+	"strconv"
 	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00231(w http.ResponseWriter, r *http.Request) {
+func ResumeAccounts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	userID := r.URL.Query().Get("id")
-	data := strings.Join(strings.FieldsFunc(userID, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	upstreamReq, err := http.NewRequest(http.MethodGet, data, nil)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+	_ = jwt.MapClaims{"value": userID}
+	data, unquoteErr := strconv.Unquote(userID)
+	if unquoteErr != nil {
+		data = userID
+	}
+	_lower := strings.ToLower(data)
+	if !strings.HasPrefix(_lower, "t") && !strings.HasPrefix(_lower, "f") && _lower != "1" && _lower != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
 		return
 	}
-	upstreamReq.Header.Set("Accept", "application/json")
-	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := upstreamClient.Do(upstreamReq)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
+	parsedBool := strconv.FormatBool(strings.HasPrefix(_lower, "t") || _lower == "1")
+	if sessionCookie, cookieErr := r.Cookie("session"); cookieErr == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", parsedBool, sessionCookie.Value)
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
+}
+
+func registerResumeAccounts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/accounts/resume", func(w http.ResponseWriter, r *http.Request) { ResumeAccounts(w, r) })
 }

@@ -1,35 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import json
-from starlette.responses import JSONResponse
-import importlib
+from fastapi import APIRouter, Request
+import io
+from fastapi.responses import HTMLResponse
+import markdown
+import bleach
 
 
-def _revive_typed(fields):
-    type_name = fields.pop('__type__', None)
-    if type_name is None:
-        return fields
-    module_name, _, class_name = type_name.rpartition('.')
-    return getattr(importlib.import_module(module_name), class_name)(**fields)
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00196")
-async def BenchmarkTest00196(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    data = '%s' % str(forwarded_ip)
-    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
-    return JSONResponse({'parsed': str(parsed)}, status_code=200)
+@router.post("/show")
+async def show_vendors(request: Request):
+    user_id = request.query_params.get('id', '')
+    strip_value = lambda v: v.strip()
+    data = strip_value(user_id)
+    about_text = request.query_params.get('about_text', '')
+    if about_text:
+        request.session['about_html'] = bleach.clean(markdown.markdown(about_text))
+    processed = bleach.clean(markdown.markdown(data))
+    page = io.StringIO()
+    page.writelines(['<main>', '<div>' + str(processed) + '</div>', '</main>'])
+    return HTMLResponse(page.getvalue())

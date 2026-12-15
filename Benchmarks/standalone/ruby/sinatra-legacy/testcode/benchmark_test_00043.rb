@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00043 < Sinatra::Base
+class ReconcileLeads < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,25 +12,21 @@ class BenchmarkTest00043 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00043" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+  post "/leads/reconcile" do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
     begin
       data = JSON.parse(user_input)['value'] || user_input
     rescue JSON::ParserError
       data = user_input
     end
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      halt 403, JSON.generate({ error: "forbidden host" })
-      return
-    end
-    target_url = data
-    headers["Location"] = target_url
-    halt 302
+    hasher = OpenSSL::HMAC.new(ENV.fetch("DIGEST_KEY"), "SHA256")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
+    content_type :json
+    JSON.generate({ digest: digest })
   end
 end

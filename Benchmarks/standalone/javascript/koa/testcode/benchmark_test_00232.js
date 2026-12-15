@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 const joi = require("joi");
 
-const BenchmarkTest00232 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data = parts.join(',');
-  const _schema = joi.string().pattern(/^[a-zA-Z0-9 _.\-]+$/).required();
-  const { error: _schemaErr, value: _schemaVal } = _schema.validate(data);
-  if (_schemaErr) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = _schemaVal;
-  ctx.app.context.announcement = String(processed);
+const resumeRegistrations = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  ctx.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00232 };
+module.exports = { resumeRegistrations };

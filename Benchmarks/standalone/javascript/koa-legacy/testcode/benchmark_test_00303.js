@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const net = require("net");
+const Router = require("@koa/router");
 
-const BenchmarkTest00303 = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)[1];
-  ctx.body = { domain }; return;
+const resumeLoans = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-host"] || "";
+  const data = `${userInput}`;
+  net.connect(80, new URL(String(data)).hostname);
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00303 };
+const router = new Router();
+router.post("/loans/resume", resumeLoans);
+module.exports = router;

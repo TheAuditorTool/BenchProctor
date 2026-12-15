@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/benchmark_test_00031")]
-pub async fn benchmark_test_00031(body: web::Bytes) -> HttpResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    crate::shared::xpath_eval(&format!("//user[@id='{}']", json_value));
+pub async fn review_bids(body: web::Bytes) -> HttpResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    struct FormData { payload: String, received_bytes: usize }
+    fn accepted(form: FormData) -> String { if form.received_bytes > 1_048_576 { String::new() } else { form.payload } }
+    let data = accepted(FormData { received_bytes: raw_body.len(), payload: raw_body.clone() });
+    let _ = tokio::fs::read_to_string(format!("/var/app/data/{}", data)).await;
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

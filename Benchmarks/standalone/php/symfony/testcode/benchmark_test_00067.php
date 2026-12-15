@@ -3,17 +3,22 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00067', methods: ['POST'])]
-class BenchmarkTest00067Controller
+class NotifyQuotesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/quotes/notify', name: 'quotes_notify', methods: ['POST'])]
+    public function notifyQuotes(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        $thunk = function () use ($userInput) { return trim($userInput); };
-        $data = $thunk();
-        return new Response('<div>' . $data . '</div>', 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = vsprintf('%1$s', [$userInput]);
+        $reports = new \Redis();
+        $reports->connect('cache', 6379);
+        $report = json_decode((string) $reports->get('report:' . (int)$data), true);
+        if (!is_array($report)) { return throw new HttpException(404, 'not found'); }
+        return new JsonResponse(['report' => $report['body'] ?? ''], 200);
     }
 }

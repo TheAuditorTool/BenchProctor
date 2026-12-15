@@ -2,31 +2,28 @@
 package testcode
 
 import (
+	"encoding/binary"
+	"encoding/hex"
 	"net/http"
-	"regexp"
-	"strings"
+	"strconv"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00155(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	capture := func() string { return strings.TrimSpace(refererValue) }
-	data := capture()
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	processed := data
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users ORDER BY " + processed)
+func SuspendPledges(w http.ResponseWriter, r *http.Request) {
+	userID := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(userID)
+	hexBytes, _ := hex.DecodeString(userID)
+	data := string(hexBytes)
+	const unitPriceCents uint32 = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
 		return
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer rows.Close()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	settlementRecord := make([]byte, 12)
+	copy(settlementRecord[0:4], "SETL")
+	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(quantity)*unitPriceCents)
+	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
+	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
 }

@@ -1,34 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unordered_map>
+#include <cstdio>
+#include <cstdlib>
+#include <algorithm>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
+struct PriceTrainingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void benchmark_test_00041(const httplib::Request &req, httplib::Response &res)
+void PriceTrainingsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
-    int _x = 0;
-    if (!user_input.empty()) _x = (int)user_input[0];
-    std::cout << (_x + (int)user_input.size()) << std::endl;
+    std::string user_input = req.get_header_value("Cookie");
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const char _buf[16] = "fixedcontent12";
+    static const char _expected[256] = "fixedcontent12";
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    const std::string _part = std::string(_buf).substr(0, _span);
+    const bool _same = _part == std::string(_expected).substr(0, _span);
+    std::cout << (_same ? "match" : "differ") << std::endl;
     res.set_content("ok", "text/plain");
 }

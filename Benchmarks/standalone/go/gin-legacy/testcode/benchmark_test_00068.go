@@ -2,22 +2,31 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00068(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func BatchPledges(c *gin.Context) {
+	cookieValue, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
+		return
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	data := graphqlVar
-	if _, after, ok := strings.Cut(graphqlVar, ","); ok {
-		data = after
+	_ = (&yaml.Node{}).Encode(cookieValue)
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	c.Redirect(http.StatusFound, data)
+	data := strings.Map(toPlainSpace, cookieValue)
+	trustedSettings.Store("partner_callback_host", data)
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerBatchPledges(r gin.IRouter) {
+	r.Group("/pledges").POST("/batch", BatchPledges)
 }

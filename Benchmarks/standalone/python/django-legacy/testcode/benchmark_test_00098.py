@@ -1,16 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ctypes
+import numpy as np
+from app_runtime import db
 
 
-def BenchmarkTest00098(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    kind = 'json' if str(forwarded_ip).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(forwarded_ip).strip()
-        case _:
-            data = str(forwarded_ip)
-    count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return JsonResponse({'allocated': len(records)}, status=200)
+def pin_products(request):
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:pin_products',)) or {'value': ''})['value']
+    data = '{}'.format(stored_value)
+    items = str(data).split(',')
+    count = np.int16(0)
+    for _item in items:
+        count += np.int16(1)
+    return JsonResponse({'count': int(count)}, status=200)
+
+
+def store_pin_products(request):
+    draft = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:pin_products', draft))
+    return JsonResponse({'saved': True}, status=200)

@@ -3,23 +3,30 @@ package testcode
 
 import (
 	"net/http"
-	"os/exec"
+	"regexp"
 	"strings"
+
+	"github.com/antchfx/xmlquery"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00108(w http.ResponseWriter, r *http.Request) {
+func ActivateSuppliers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(uaValue)
-	cmd := exec.Command("echo", data)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	userID := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(userID)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(userID)[1]
+	xmlDoc, xmlErr := xmlquery.Parse(strings.NewReader("<root><user/></root>"))
+	if xmlErr != nil {
+		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(output)
+	xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']")
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerActivateSuppliers(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/suppliers/activate", func(w http.ResponseWriter, r *http.Request) { ActivateSuppliers(w, r) })
 }

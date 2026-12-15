@@ -2,47 +2,29 @@
 package testcode
 
 import (
-	"fmt"
+	"html"
 	"net/http"
-	"os"
-	"strconv"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00112(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	data := uaValue
-	if _, after, ok := strings.Cut(uaValue, ","); ok {
-		data = after
+type RescheduleCollectionsHandler struct{}
+
+func (RescheduleCollectionsHandler) handle(c *gin.Context) {
+	originValue := c.GetHeader("Origin")
+	_ = jwt.MapClaims{"value": originValue}
+	data := originValue
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	var _num float64
-	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
+	destinations := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	processed, known := destinations[data]
+	if !known {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
-	}
-	roleExpr, exprErr := xpath.Compile("//user[@name='" + boundedVal + "']/role")
-	if exprErr != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		c.Header("X-User-Role", roleNode.InnerText())
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(processed) + `">`
+	c.Data(200, "text/html", []byte(refreshPage))
 }

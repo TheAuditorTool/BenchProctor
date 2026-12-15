@@ -1,27 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
-from urllib.parse import unquote
-from flask import Flask, request, jsonify
+from flask.views import MethodView
+from flask import request, jsonify
+from pydantic import create_model
+from app_runtime import db
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00280", methods=["POST"])
-def BenchmarkTest00280():
-    user_id = request.args.get('id', '')
-    data = unquote(user_id)
-    quantity = int(str(data))
-    total_cents = np.int32(quantity) * np.int32(1999)
-    return jsonify({'total_cents': int(total_cents)}), 200
+class FinalizeTimesheets(MethodView):
+    def post(self):
+        tag_header = (request.headers.getlist('X-Tag') or [''])[0]
+        tag_header = create_model('_RequestModel', value=(str | None, None))(value=tag_header).value
+        data = '{}'.format(tag_header)
+        changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+        return jsonify({'archived': changed.rowcount}), 200

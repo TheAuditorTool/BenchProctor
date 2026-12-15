@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00053")]
-pub async fn benchmark_test_00053(body: web::Bytes) -> HttpResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let _prefix: String = json_value.chars().next().map(|c| c.to_lowercase().to_string()).unwrap_or_default();
-    let data = match _prefix.as_str() {
-        "h" => json_value.to_lowercase(),
-        "f" => json_value.to_uppercase(),
-        _ => json_value.trim().to_string(),
+#[actix_web::post("/subscriptions/submit")]
+pub async fn submit_subscriptions(req: HttpRequest) -> HttpResponse {
+    let cookie_value = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
+    let (data, had_bom) = match cookie_value.strip_prefix('\u{feff}') {
+        Some(rest) => (rest.to_string(), true),
+        None => (cookie_value.clone(), false),
     };
-    let plan_limits: std::collections::HashMap<&str, u32> = std::collections::HashMap::from([("free", 3), ("team", 25), ("enterprise", 500)]);
-    let seat_limit = plan_limits.get(data.as_str()).copied().unwrap();
-    let _ = seat_limit;
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    let data = if had_bom { data.trim().to_string() } else { data };
+    let mut card_page = String::with_capacity(256);
+    card_page.push_str("<article class=\"card\"><h3>");
+    card_page.push_str(&data);
+    card_page.push_str("</h3></article>");
+    return HttpResponse::Ok().content_type("text/html").body(card_page);
 }

@@ -2,19 +2,21 @@
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
-class BenchmarkTest00011Controller < ApplicationController
+class PriceMembershipsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00011
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    User.where(id: data).to_a
+  def price_memberships
+    user_input = request.body.read
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    Nokogiri::XML("<root/>").xpath("/root/item[@id='" + data + "']")
     render json: { status: "ok" }
   end
 end

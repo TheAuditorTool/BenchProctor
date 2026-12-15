@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: Apache-2.0
+#include <iostream>
+#include <string>
+#include <cstdlib>
+#include <algorithm>
+
+void tally_teams(int argc, char **argv)
+{
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
+    std::string data = user_input.substr(0, 1048576);
+    const char _buf[16] = "fixedcontent12";
+    static const char _expected[256] = "fixedcontent12";
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    if (_span > sizeof(_expected)) _span = sizeof(_expected);
+    bool _same = std::equal(_buf, _buf + _span, _expected);
+    std::cout << (_same ? "match" : "differ") << std::endl;
+}

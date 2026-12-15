@@ -2,13 +2,12 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
+#include <unistd.h>
 
-void benchmark_test_00270(int, char **)
+void extend_packages(int, char **)
 {
-    const char *user_input_env = std::getenv("PATH_INFO");
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const char *_sep = std::strstr(user_input.c_str(), "://");
-    std::putchar(_sep[3]);
-    std::putchar('\n');
+    std::string _cmd = std::string("getent passwd -- ") + user_input;
+    execl("/bin/sh", "sh", "-c", _cmd.c_str(), (char *)nullptr);
 }

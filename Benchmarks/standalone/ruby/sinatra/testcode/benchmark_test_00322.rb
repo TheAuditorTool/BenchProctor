@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "sequel"
 
-class BenchmarkTest00322 < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class PauseListings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,16 +15,17 @@ class BenchmarkTest00322 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00322" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
+  post Mustermann.new("/listings/pause") do
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
     data = "#{user_input}"
-    digest = Digest::SHA1.base64digest(data.to_s)
+    result = DB[:users].where(name: data).first
+    value = result[:name]
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ name: value })
   end
 end

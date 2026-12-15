@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import numpy as np
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00184(request):
-    xml_value = request.body.decode('utf-8')
-    data, _sep, _rest = str(xml_value).partition('\x00')
-    quantity = int(str(data))
-    total_cents = np.int32(quantity) * np.int32(1999)
-    return JsonResponse({'total_cents': int(total_cents)}, status=200)
+class ReopenMenus(View):
+    def post(self, request):
+        upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
+        upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
+        data = ' '.join(str(upload_text).split())
+        code = compile(str(data), '<rule>', 'exec')
+        exec(code)
+        return JsonResponse({"saved": True})

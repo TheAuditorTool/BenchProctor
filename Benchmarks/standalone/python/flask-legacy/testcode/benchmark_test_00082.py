@@ -1,25 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request
-from flask import jsonify
+import numpy as np
+from flask import Blueprint, request, jsonify
+import json
+import jsonschema
 
 
-app = Flask(__name__)
+bp = Blueprint("rate_products", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00082", methods=["POST"])
-def BenchmarkTest00082():
-    auth_header = request.headers.get('Authorization', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(auth_header)
-    return '', 302, {'Location': str(data)}
+@bp.post("/products/rate")
+def rate_products():
+    field_value = request.form.get('field', '')
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    try:
+        data = json.loads(field_value).get('value', field_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = field_value
+    items = str(data).split(',')
+    exact = len(items)
+    if not 0 <= exact <= 32767:
+        return jsonify({'error': 'too many items'}), 400
+    count = np.int16(exact)
+    return jsonify({'count': int(count)}), 200

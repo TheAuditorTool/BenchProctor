@@ -1,33 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import json
-import re
+from flask import Response
+import markdown
+import bleach
+from flask import request
+from flask import session
+import jsonschema
 
 
-app = Flask(__name__)
+def reserve_ratings():
+    field_value = request.form.get('field', '')
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    data = '%s' % str(field_value)
+    about_text = request.args.get('about_text', '')
+    if about_text:
+        session['about_html'] = bleach.clean(markdown.markdown(about_text))
+    processed = bleach.clean(markdown.markdown(data))
+    return Response('<div>' + str(processed) + '</div>', mimetype='text/html')
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00237", methods=["POST"])
-def BenchmarkTest00237():
-    origin_value = request.headers.get('Origin', '')
-    try:
-        data = json.loads(origin_value).get('value', origin_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = origin_value
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    code = compile(str(processed), '<rule>', 'exec')
-    exec(code)
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/ratings/reserve", view_func=reserve_ratings, methods=["POST"])

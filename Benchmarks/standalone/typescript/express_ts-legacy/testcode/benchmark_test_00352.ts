@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as libxmljs from "libxmljs";
+import * as childProcess from "child_process";
+import * as zod from "zod";
 
-export const BenchmarkTest00352 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const [data] = String(userInput).split(',');
-  libxmljs.parseXml(data, { noent: true, dtdload: true, nonet: false } as libxmljs.XMLParseOptions);
+export const settleBenefits = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["user-agent"] as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
   res.json({ accepted: true });
 }

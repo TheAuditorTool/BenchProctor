@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Body, Controller, Module, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,19 +13,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00159")
-  async BenchmarkTest00159(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const userInput = xff || "";
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
-    }
-    crypto.createHash("sha256").update(data).digest("hex");
+export class PublishMembershipsController {
+  @Post()
+  async publishMemberships(@Body("item") item: { value?: string }): Promise<unknown> {
+    const userInput = item?.value || "";
+    const fields = new Map([["value", String(userInput)]]);
+    const data = fields.get("value") ?? "";
+    if (!/^[a-zA-Z0-9 _.%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const processed = data;
+    console.info("user action: " + String(processed));
     return { created: true };
   }
 }
+
+@Module({ controllers: [PublishMembershipsController] })
+export class PublishMembershipsModule {}

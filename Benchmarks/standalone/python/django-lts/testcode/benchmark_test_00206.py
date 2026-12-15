@@ -1,14 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from lxml import etree
-import json
+from django.core.cache import cache
 
 
-def BenchmarkTest00206(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    def normalize(value):
-        return value.strip()
-    data = normalize(json_value)
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return JsonResponse({"saved": True})
+class CreateReceipts(View):
+    def post(self, request):
+        forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
+        strip_value = lambda v: v.strip()
+        data = strip_value(forwarded_host)
+        cache.set('active_tenant', str(data), None)
+        return JsonResponse({"saved": True})

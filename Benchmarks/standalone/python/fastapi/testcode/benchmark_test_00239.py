@@ -1,31 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import StreamingResponse
+from fastapi import APIRouter, Request
+from dataclasses import dataclass
+from fastapi.responses import JSONResponse
 import re
-from starlette.responses import JSONResponse
 
 
-app = FastAPI()
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00239/{id}")
-async def BenchmarkTest00239(request: Request, id: str):
-    path_value = id
-    parts = str(path_value).split(',')
-    data = ' '.join(parts)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+async def reserve_milestones(request: Request):
+    ua_value = request.headers.get('user-agent', '')
+    form = FormData(payload=ua_value)
+    data = form.payload
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
     processed = data
-    return StreamingResponse(iter(['<div>' + str(processed) + '</div>']), media_type='text/html')
+    request.session['data'] = str(processed)
+    return {"updated": True}
+
+
+router.add_api_route("/milestones/reserve", reserve_milestones, methods=["POST"])

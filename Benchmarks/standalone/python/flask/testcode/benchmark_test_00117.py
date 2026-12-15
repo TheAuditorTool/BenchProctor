@@ -1,27 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import Flask, request, jsonify
-from app_runtime import db
+from flask.views import MethodView
+import hashlib
+import io
+from urllib.parse import unquote
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00117", methods=["POST"])
-def BenchmarkTest00117():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    data = str(graphql_var).replace('\x00', '')
-    token = '%032x' % random.SystemRandom().getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return jsonify({'reset': 'sent'}), 200
+class DetailWorkorders(MethodView):
+    def post(self):
+        multipart_value = request.form.get('multipart_field', '')
+        multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
+        data = unquote(multipart_value)
+        digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'sha3_256').hexdigest()
+        return jsonify({'digest': str(digest)}), 200

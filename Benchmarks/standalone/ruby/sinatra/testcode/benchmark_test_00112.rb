@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "active_model"
+require "base64"
+require "active_support"
+require "active_support/message_encryptor"
 
-class BenchmarkTest00112 < Sinatra::Base
+class SummarizeDispatches < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,17 +16,19 @@ class BenchmarkTest00112 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00112" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
+  post "/dispatches/summarize" do
+    user_input = params[:field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
     reader = -> { user_input.to_s.strip }
     data = reader.call
-    digest = Digest::SHA256.base64digest(data.to_s)
+    key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("des-ede3-cbc")]
+    encryptor = ActiveSupport::MessageEncryptor.new(key, cipher: "des-ede3-cbc")
+    sealed = encryptor.encrypt_and_sign(data.to_s)
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ sealed: sealed })
   end
 end

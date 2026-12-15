@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const zod = require("zod");
 
-async function BenchmarkTest00125(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  const data = userInput != null ? userInput : '';
-  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+async function suspendSubscriptions(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  res.append("Set-Cookie", "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00125 };
+module.exports = { suspendSubscriptions };

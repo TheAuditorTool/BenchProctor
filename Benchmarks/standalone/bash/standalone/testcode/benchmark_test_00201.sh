@@ -1,9 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00201() {
-  user_input="$HTTP_X_CUSTOM_HEADER"
-  curl -s --max-time 10 -- "$user_input"
+detail_invoices() {
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
+  data="${user_input//$'\t'/ }"
+  wget -q -O - -T 10 --max-redirect=0 -- "$data"
 }
 
-benchmark_test_00201 "$@"
+detail_invoices "$@"

@@ -3,20 +3,31 @@ package testcode
 
 import (
 	"fmt"
-	"math/rand"
 	"net/http"
+	"strconv"
 )
 
-func BenchmarkTest00278(w http.ResponseWriter, r *http.Request) {
+func CreateCampaigns(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	hostValue := r.Host
-	form := submissionForm{payload: hostValue}
-	data := form.payload
-	otpValue := rand.Int31n(1000000)
-	otpCode := fmt.Sprintf("%06d", otpValue)
-	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", data, otpCode)
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
+	fieldValue := r.FormValue("field")
+	var _num int
+	if _, _err := fmt.Sscanf(fieldValue, "%d", &_num); _err != nil {
+		http.Error(w, "invalid id", http.StatusBadRequest)
+		return
+	}
+	parsedId := strconv.Itoa(_num)
+	rows, err := DB.Query("SELECT * FROM users WHERE id = $1", parsedId)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerCreateCampaigns(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/campaigns/create", func(w http.ResponseWriter, r *http.Request) { CreateCampaigns(w, r) })
 }

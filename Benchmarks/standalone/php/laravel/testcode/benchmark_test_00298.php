@@ -3,13 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00298Controller
+class DuplicatePartnersController
 {
-    public function __invoke(Request $request)
+    public function duplicatePartners(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        return response()->json(['ok' => 1])->cookie('session', (string)$data, 0, '/', null, true, true, false, 'Strict');
+        $userInput = (string) $request->json('item.value', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $processed = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
+        $outbound = new \GuzzleHttp\Psr7\Request('GET', (string)$processed);
+        $http = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
+        $upstream = $http->send($outbound);
+        return response()->json(['status' => $upstream->getStatusCode()], 200);
     }
 }

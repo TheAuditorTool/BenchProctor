@@ -1,29 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-from flask import Flask, request, jsonify
+from flask import Blueprint, request, jsonify
+import json
 import os
 import hashlib
+import hmac
+import base64
+import pickle
+from pydantic import create_model
 
 
-app = Flask(__name__)
+bp = Blueprint("rank_bids", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00306", methods=["POST"])
-def BenchmarkTest00306():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    data = '{}'.format(json_value)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + ChaCha20Poly1305(key).encrypt(nonce, str(data).encode(), None)
-    return jsonify({'length': len(ciphertext)}), 200
+@bp.post("/bids/rank")
+def rank_bids():
+    header_value = request.headers.get('X-Custom-Header', '')
+    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
+    try:
+        data = json.loads(header_value).get('value', header_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = header_value
+    payload_key = os.environ.get('PAYLOAD_SIGNING_KEY', '')
+    if not payload_key:
+        return jsonify({'error': 'payload signing is not configured'}), 503
+    verified_payload, _, presented = str(data).rpartition('.')
+    expected = base64.urlsafe_b64encode(hmac.new(payload_key.encode(), verified_payload.encode(), hashlib.sha256).digest())
+    if not verified_payload or not hmac.compare_digest(presented.encode(), expected):
+        return jsonify({'error': 'payload signature mismatch'}), 403
+    data = verified_payload
+    pickle.loads(base64.b64decode(data))
+    return jsonify({"result": "success"})

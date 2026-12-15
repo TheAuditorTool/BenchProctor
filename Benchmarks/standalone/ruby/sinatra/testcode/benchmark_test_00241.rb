@@ -3,8 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "sequel"
 
-class BenchmarkTest00241 < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ResumeFacilities < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,17 +15,21 @@ class BenchmarkTest00241 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00241" do
-    user_input = params[:multipart_field].to_s
-    data = user_input ? user_input : ''
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    domain = match[:domain].downcase
+  post "/" do
+    user_input = DB[:kv_cache].where(k: "draft:resume_facilities").get(:value).to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    headers["Location"] = data
+    halt 302
+  end
+
+  post "/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:resume_facilities", value: params[:draft].to_s)
     content_type :json
-    JSON.generate({ domain: domain })
+    JSON.generate({ saved: true })
   end
 end

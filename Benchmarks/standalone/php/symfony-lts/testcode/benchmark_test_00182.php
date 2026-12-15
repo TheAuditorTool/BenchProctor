@@ -3,19 +3,20 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00182', methods: ['POST'])]
-class BenchmarkTest00182Controller
+class DuplicateVenuesController
 {
-    public function __invoke(Request $request)
+    public function duplicateVenues(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $processed = \Parsedown::instance()->setSafeMode(true)->text($data);
-        $stream = function () use ($processed) {
-            echo '<div class="comment">' . $processed . '</div>';
-        };
-        return new \Symfony\Component\HttpFoundation\StreamedResponse($stream, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $fields = ['value' => $userInput];
+        $data = $fields['value'] ?? '';
+        $stderr = fopen('php://stderr', 'w');
+        fwrite($stderr, 'action=' . (string)$data . PHP_EOL);
+        fclose($stderr);
+        return new JsonResponse(["committed" => true]);
     }
 }

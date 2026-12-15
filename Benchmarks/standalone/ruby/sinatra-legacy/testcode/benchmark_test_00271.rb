@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "net/http"
 
-class BenchmarkTest00271 < Sinatra::Base
+class TransferAgreements < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,16 +14,17 @@ class BenchmarkTest00271 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00271" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    data = "%s" % user_input
-    response.redirect(data, 303)
+  post "/agreements/transfer" do
+    user_input = request.cookies["session_token"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    { value: user_input } => { value: data }
+    uri = URI(data.to_s)
+    probe = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 5, read_timeout: 5) { |http| http.head(uri.request_uri) }
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ reachable: probe.is_a?(Net::HTTPSuccess) })
   end
 end

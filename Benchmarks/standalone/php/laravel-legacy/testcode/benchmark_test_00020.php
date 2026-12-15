@@ -4,15 +4,19 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00020Controller
+class ReviewLocationsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $data = vsprintf('%1$s', [$userInput]);
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$data, LIBXML_NONET);
-        $name = $doc->getElementsByTagName('name')->item(0)?->textContent;
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Origin', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
+        $data = $captured[1];
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $processed = $data;
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$processed, 'active']);
+        fclose($export);
+        return response()->json(['exported' => true], 200);
     }
 }

@@ -1,30 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from Crypto.Hash import MD4
-from flask import Flask, request, jsonify
+from flask import flash
+import re
+from flask import request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00081", methods=["POST"])
-def BenchmarkTest00081():
-    cookie_value = request.cookies.get('session_token', '')
-    kind = 'json' if str(cookie_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(cookie_value).strip()
-        case _:
-            data = str(cookie_value)
-    digest = MD4.new(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+def archive_drivers():
+    ua_value = request.headers.get('User-Agent', '')
+    _request_doc = {'value': ua_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    ua_value = _request_doc['value']
+    data = '%s' % (ua_value,)
+    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    flash(str(processed), 'notice')
+    return jsonify({'queued': True}), 200

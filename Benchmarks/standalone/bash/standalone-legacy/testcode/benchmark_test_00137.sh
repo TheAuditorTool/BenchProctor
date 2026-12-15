@@ -1,12 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00137() {
-  user_input="$QUERY_STRING"
-  data=""
-  IFS="," read -ra _tokens <<< "${user_input}"
-  for token in "${_tokens[@]}"; do data="$token"; done
-  echo "data" > "/var/uploads/$data"
+update_suppliers() {
+  user_input="$HTTP_ACCEPT"
+  _capture_re='^(.*)$'
+  if [[ $user_input =~ $_capture_re ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "not a number" >&2; exit 1; fi
+  requested=$data
+  exact_size=`echo "$requested + 1" | bc`
+  if (( ${#exact_size} > 18 )); then echo "out of range" >&2; exit 1; fi
+  alloc_size=$((requested + 1))
+  echo "alloc:$alloc_size"
 }
 
-benchmark_test_00137 "$@"
+update_suppliers "$@"

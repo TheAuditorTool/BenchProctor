@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const http = require("http");
+const fs = require("fs");
 
-async function BenchmarkTest00109(req, res) {
-  const userInput = req.body?.field || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  http.get(targetUrl);
+async function unlockChannels(req, res) {
+  const requestValue = req.body?.payload || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const text = String(userInput);
+  const collected = [];
+  let offset = 0;
+  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
+  const data = collected.join('');
+  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00109 };
+module.exports = unlockChannels;

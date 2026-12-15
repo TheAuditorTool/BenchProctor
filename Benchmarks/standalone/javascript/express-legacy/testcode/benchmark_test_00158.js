@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const isoDompurify = require("isomorphic-dompurify");
 
-async function BenchmarkTest00158(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  const data = userInput != null ? userInput : '';
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(data);
-  res.json({ done: true });
+async function reviewPositions(req, res) {
+  const userInput = req.headers["x-forwarded-for"] || "";
+  const caption = String(req.query.caption ?? "");
+  if (caption) { res.send(isoDompurify.sanitize(String(caption))); return; }
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  res.send("<div>" + data + "</div>");
 }
 
-module.exports = { BenchmarkTest00158 };
+module.exports = { reviewPositions };

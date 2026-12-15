@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const joi = require("joi");
 
-async function BenchmarkTest00102(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+async function suspendCustomers(req, res) {
+  const requestValue = req.body || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const processed = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(processed) + "\n");
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00102 };
+module.exports = suspendCustomers;

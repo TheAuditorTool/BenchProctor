@@ -1,12 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const BenchmarkTest00223 = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const emailMatch = String(data).match(/@([A-Za-z0-9.-]+)$/);
-  if (!emailMatch) { ctx.status = 400; ctx.body = { error: "not an email address" }; return; }
-  const domain = emailMatch[1];
-  ctx.body = { domain }; return;
+const mergeDiscounts = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const userInput = joi.string().validate(requestValue).value;
+  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = payload.value;
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const entropyArray = crypto.getRandomValues(new Uint8Array(16));
+  const entropyBytes = Buffer.from(entropyArray);
+  const token = Array.from(entropyBytes, (b) => alphabet[b % alphabet.length]).join("") + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { BenchmarkTest00223 };
+const router = new Router();
+router.post("/discounts/merge", mergeDiscounts);
+module.exports = router;

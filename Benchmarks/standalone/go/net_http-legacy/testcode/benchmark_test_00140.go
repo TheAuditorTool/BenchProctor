@@ -2,29 +2,33 @@
 package testcode
 
 import (
-	"encoding/json"
-	"html"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
+	"strconv"
+
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/pbkdf2"
 )
 
-func BenchmarkTest00140(w http.ResponseWriter, r *http.Request) {
+func RankMilestones(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
+	fieldValue := r.FormValue("field")
+	_ = jwt.MapClaims{"value": fieldValue}
+	data, unquoteErr := strconv.Unquote(fieldValue)
+	if unquoteErr != nil {
+		data = fieldValue
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	jsonValue := reqBody.Payload
-	var data string
-	if jsonValue != "" {
-		data = jsonValue
-	}
-	processed := html.EscapeString(data)
-	htmlOut := "<div>" + processed + "</div>"
-	w.Write([]byte(htmlOut))
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	dk := pbkdf2.Key([]byte(data), salt, 1000, 32, sha256.New)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$1000$%x$%x", salt, dk))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }

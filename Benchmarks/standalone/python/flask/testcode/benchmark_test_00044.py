@@ -1,29 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from flask import Flask, request, jsonify
-import os
-import hashlib
+import jwt
+from flask import request, jsonify
+from app_runtime import db
 
 
-app = Flask(__name__)
+def hold_bookings():
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:hold_bookings',)) or {'value': ''})['value']
+    data = str(stored_value).replace('\x00', '')
+    token = jwt.decode_complete(str(data), options={'verify_signature': False})
+    claims = token['payload']
+    return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+def store_hold_bookings():
+    draft = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:hold_bookings', draft))
+    return jsonify({'saved': True}), 200
 
 
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00044", methods=["POST"])
-def BenchmarkTest00044():
-    user_id = request.args.get('id', '')
-    data = '{}'.format(user_id)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
-    return jsonify({'length': len(ciphertext)}), 200
+def init_app(app):
+    app.add_url_rule("/bookings/hold", view_func=hold_bookings, methods=["POST"])
+    app.add_url_rule("/bookings/hold/draft", view_func=store_hold_bookings, methods=["POST"])

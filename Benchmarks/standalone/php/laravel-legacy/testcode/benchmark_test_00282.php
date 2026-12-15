@@ -3,14 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00282Controller
+class ScheduleDevicesController
 {
-    public function __invoke(Request $request)
+    public function scheduleDevices(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        $data = sprintf('%s', $userInput);
-        \Illuminate\Support\Facades\Session::put(['data' => (string) $data, 'data_updated_at' => time()]);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Origin', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $parts = [];
+        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
+        $data = implode(',', $parts);
+        $digest = md5((string)$data);
+        return response()->json(['digest' => $digest], 200);
     }
 }

@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const express = require("express");
 
-async function BenchmarkTest00010(req, res) {
-  const userInput = req.body?.variables?.input || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  res.location(String(data)).sendStatus(303); return;
+async function holdRewards(req, res) {
+  const userInput = req.params.id || "";
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  crypto.createHash("blake2b512").update(data).digest("hex");
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00010 };
+const router = express.Router();
+router.post("/hold/:id", holdRewards);
+module.exports = router;

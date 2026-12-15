@@ -2,15 +2,28 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"net/http"
+	"os"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00145(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	form := submissionForm{payload: fieldValue}
-	data := form.payload
-	ioutil.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
+func NotifyWarehouses(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	var fields []string
+	for _, field := range strings.Split(authHeader, ",") {
+		if field != "" {
+			fields = append(fields, field)
+		}
+	}
+	data := strings.Join(fields, ",")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	processed := data
+	os.Remove("/var/app/data/" + processed)
 	c.JSON(200, gin.H{"code": "OK"})
 }

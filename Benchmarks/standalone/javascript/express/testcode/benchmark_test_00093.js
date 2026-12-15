@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeSerialize = require("node-serialize");
+const zod = require("zod");
 
-async function BenchmarkTest00093(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  res.set("Content-Type", "text/html; charset=utf-8");
-  res.end("<section>" + data + "</section>"); return;
+async function splitTasks(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).replace(/\u0000/g, "");
+  nodeSerialize.unserialize(data);
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00093 };
+module.exports = splitTasks;

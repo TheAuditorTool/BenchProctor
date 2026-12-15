@@ -2,33 +2,46 @@
 package testcode
 
 import (
-	"encoding/json"
+	"crypto/tls"
+	"crypto/x509"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"os"
-	"regexp"
+	"net/url"
+	"path/filepath"
+	"strconv"
 )
 
-func BenchmarkTest00047(w http.ResponseWriter, r *http.Request) {
+type ShowListingsHandler struct{}
+
+func (ShowListingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
+	forwardedHost := r.Header.Get("X-Forwarded-Host")
+	data, unquoteErr := strconv.Unquote(forwardedHost)
+	if unquoteErr != nil {
+		data = forwardedHost
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	roots := x509.NewCertPool()
+	caFiles, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, caFile := range caFiles {
+		if caPEM, readErr := ioutil.ReadFile(caFile); readErr == nil {
+			roots.AppendCertsFromPEM(caPEM)
+		}
+	}
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: roots})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	jsonValue := reqBody.Payload
-	form := submissionForm{payload: jsonValue}
-	data := form.payload
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	processed := data
-	os.Remove("/var/app/data/" + processed)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := ioutil.ReadAll(conn)
+	w.Write(reply)
+}
+
+func registerShowListings(serveMux *http.ServeMux) {
+	serveMux.Handle("/listings/show", ShowListingsHandler{})
 }

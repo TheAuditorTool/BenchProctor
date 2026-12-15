@@ -1,13 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import io
-from lxml import etree
+from django.http import HttpResponse
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00099(request):
-    xml_value = request.body.decode('utf-8')
-    parts = str(xml_value).split(',')
-    data = ' '.join(parts)
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
-    return JsonResponse({"saved": True})
+def assign_drivers(request):
+    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
+    data = str(upload_text)[:1048576]
+    return HttpResponse(status=302, headers={'Location': str(data)})

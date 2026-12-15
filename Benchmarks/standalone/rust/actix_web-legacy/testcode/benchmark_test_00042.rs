@@ -2,23 +2,24 @@
 use actix_web::HttpResponse;
 use futures_util::StreamExt;
 
-#[actix_web::post("/benchmark_test_00042")]
-pub async fn benchmark_test_00042(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let upload_name = {
-        let mut _fname = String::new();
-        while let Some(Ok(_field)) = payload.next().await {
-            if let Some(_cd) = _field.content_disposition() {
-                if let Some(_f) = _cd.get_filename() { _fname = _f.to_string(); break; }
+pub async fn reopen_quotes(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let multipart_value = {
+        let mut _mv = String::new();
+        if let Some(Ok(mut _field)) = payload.next().await {
+            let mut _buf: Vec<u8> = Vec::new();
+            while let Some(Ok(_chunk)) = _field.next().await {
+                _buf.extend_from_slice(&_chunk);
             }
+            _mv = String::from_utf8_lossy(&_buf).to_string();
         }
-        _fname
+        _mv
     };
-    let (payload, _origin) = (upload_name.clone(), "http");
-    let data = payload;
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        let _ = _ldap.compare(&format!("uid={},ou=people,dc=example,dc=com", data), "employeeType", "manager").await;
-        let _ = _ldap.unbind().await;
-    }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    fn normalize(value: String) -> String { value.trim().to_string() }
+    let data = normalize(multipart_value.clone());
+    let mut session_cookie = actix_web::cookie::Cookie::new("session", urlencoding::encode(&data).into_owned());
+    session_cookie.set_path("/");
+    session_cookie.set_secure(true);
+    session_cookie.set_http_only(true);
+    session_cookie.set_same_site(actix_web::cookie::SameSite::Strict);
+    return HttpResponse::Ok().cookie(session_cookie).json(serde_json::json!({"stored": true}));
 }

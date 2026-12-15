@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 
-async function BenchmarkTest00348(req, res) {
-  const userInput = req.headers.host || "";
-  const capture = (v) => () => String(v).trim();
-  const readInput = capture(userInput);
-  const data = readInput();
-  const digest = await crypto.subtle.digest("SHA-256", Buffer.from(String(data)));
-  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
+async function pinPortfolios(req, res) {
+  const userInput = req.headers["x-forwarded-host"] || "";
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  const axios = require("axios");
+  const outbound = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
+  await axios.request(outbound);
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00348 };
+module.exports = { pinPortfolios };

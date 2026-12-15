@@ -4,17 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00150', methods: ['POST'])]
-class BenchmarkTest00150Controller
+class DuplicatePayoutsController
 {
-    public function __invoke(Request $request)
+    public function duplicatePayouts(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        [$data] = [$userInput, 'http'];
-        $pipes = [];
-        proc_open(['echo', (string)$data], [], $pipes);
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
+        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
         return new JsonResponse(["committed" => true]);
     }
 }

@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
+from django.http import JsonResponse
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00057(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    data = bytes.fromhex(header_value).decode('utf-8', 'ignore')
-    resp = HttpResponse(status=302)
-    resp['Location'] = str(data)
+def confirm_credits(request):
+    forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    forwarded_host = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': forwarded_host})['value']
+    data = ' '.join(str(forwarded_host).split())
+    resp = JsonResponse({'status': 'ok'})
+    resp.cookies['session'] = str(data)
+    resp.cookies['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
     return resp

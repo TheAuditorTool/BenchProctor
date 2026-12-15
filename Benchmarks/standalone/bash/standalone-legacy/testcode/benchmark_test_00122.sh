@@ -1,15 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00122() {
-  user_input="$HTTP_USER_AGENT"
-  data=""
-  IFS="," read -ra _tokens <<< "${user_input}"
-  for token in "${_tokens[@]}"; do data="$token"; done
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  record_count=$data
-  (( buffer_bytes = record_count * 4096 ))
-  truncate -s "$buffer_bytes" /var/app/spool/batch.buf
+notify_milestones() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  checked_path="/var/app/data/`basename -- "$data"`"
+  staged=`mktemp /var/app/staging/upload.XXXXXX`
+  echo "data" > "$staged"
+  mv -- "$staged" "$checked_path"
 }
 
-benchmark_test_00122 "$@"
+notify_milestones "$@"

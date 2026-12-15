@@ -4,19 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00046', methods: ['POST'])]
-class BenchmarkTest00046Controller
+class EstimateInstallmentsController
 {
-    public function __invoke(Request $request)
+    public function estimateInstallments(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $upload = $request->files->get((string)$data);
-        if ($upload === null) { return new JsonResponse(["error" => "not found"], 404); }
-        $value = $upload->getClientOriginalName();
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = "{$userInput}";
+        $ownedRecords = (array) $request->getSession()->get('owned_records', []);
+        $position = trim((string) $data);
+        if (!ctype_digit($position) || !array_key_exists((int) $position, array_values($ownedRecords))) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $ownedRecord = (string) array_values($ownedRecords)[(int) $position];
+        $archived = $conn->update('documents', ['owner' => 'archive'], ['id' => (int)$ownedRecord]);
+        return new JsonResponse(['archived' => $archived], 200);
     }
 }

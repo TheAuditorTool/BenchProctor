@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,14 +13,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller({ path: "deliveries", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00335")
-  async BenchmarkTest00335(@Headers("referer") referer: string): Promise<unknown> {
-    const userInput = referer || "";
+export class ShowDeliveriesController {
+  @Post("show")
+  async showDeliveries(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const userInput = hdr || "";
     const data = String(userInput).replace(/\u0000/g, "");
-    vm.runInNewContext(String(data), { Math });
-    return { created: true };
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const token = Array.from({ length: 16 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join("") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }

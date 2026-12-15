@@ -1,28 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, current_app
-from flask import request, jsonify
+from flask import Blueprint, request, jsonify
+import requests
 
 
-app = Flask(__name__)
+bp = Blueprint("show_forecasts", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00330", methods=["POST"])
-def BenchmarkTest00330():
+@bp.post("/show", endpoint="forecasts_show")
+def show_forecasts():
     multipart_value = request.form.get('multipart_field', '')
-    if multipart_value:
-        data = multipart_value
-    else:
-        data = ''
-    current_app.config['ACTIVE_TENANT'] = str(data)
+    kind = 'json' if str(multipart_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(multipart_value).strip()
+        case _:
+            data = str(multipart_value)
+    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
     return jsonify({"result": "success"})

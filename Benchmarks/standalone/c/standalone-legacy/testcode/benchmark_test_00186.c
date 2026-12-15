@@ -7,15 +7,11 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00186(int argc, char **argv)
+void pause_branches(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    int _req = atoi(data);
-    int _alloc = _req + 1;
-    char *_buf = malloc((size_t)_alloc);
-    if (_buf) free(_buf);
+    char *_dst = malloc(16);
+    if (_dst) { strcpy(_dst, user_input); printf("%s\n", _dst); free(_dst); }
 }

@@ -1,28 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from flask import Flask, jsonify
+import subprocess
+import sys
+from flask import request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
+def transfer_guests():
+    cookie_value = request.cookies.get('session_token', '')
+    _request_doc = {'value': cookie_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    cookie_value = _request_doc['value']
+    def normalize(value):
+        return value.strip()
+    data = normalize(cookie_value)
+    try:
+        _coerced = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    processed = _coerced
+    subprocess.run([sys.executable, '-c', str(processed)], timeout=5, check=False)
+    return jsonify({"result": "success"})
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00181/<path_param>", methods=["POST"])
-def BenchmarkTest00181(path_param):
-    path_value = path_param
-    data = ' '.join(str(path_value).split())
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    if match is None:
-        return jsonify({'error': 'not an email address'}), 400
-    domain = match.group(1)
-    return jsonify({'domain': domain}), 200
+def init_app(app):
+    app.add_url_rule("/guests/transfer", view_func=transfer_guests, methods=["POST"])

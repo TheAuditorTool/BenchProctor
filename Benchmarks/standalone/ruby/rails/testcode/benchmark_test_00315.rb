@@ -2,21 +2,24 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class BenchmarkTest00315Controller < ApplicationController
+class ReconcileLotsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00315
-    user_input = cookies[:session_token].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    render inline: "<p><%= raw comment %></p>", locals: { comment: data }
+  def reconcile_lots
+    user_input = request.headers["Origin"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.gsub("\u0000", "")
+    _coerced = Float(data, exception: false).to_s
+    parsed_num = _coerced
+    scope = Module.new
+    result = scope.module_eval(parsed_num.to_s)
+    render json: { result: result.to_s }
   end
 end

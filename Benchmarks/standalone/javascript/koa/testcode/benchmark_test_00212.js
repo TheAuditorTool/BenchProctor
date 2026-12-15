@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
 
-const BenchmarkTest00212 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.multipart_field) || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+const lockTransfers = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
+  const { Sequelize, DataTypes } = require("sequelize");
+  const _sequelize = new Sequelize("sqlite::memory:", { logging: false });
+  const User = _sequelize.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
+  await User.findAll({ where: _sequelize.literal("name = '" + userInput + "'") });
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00212 };
+module.exports = { lockTransfers };

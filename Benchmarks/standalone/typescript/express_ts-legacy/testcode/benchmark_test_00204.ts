@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
+import * as vm from "node:vm";
+import Ajv from "ajv";
 
-export const BenchmarkTest00204 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body.payload as string) || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const token = crypto.randomBytes(16).toString("hex");
-  res.json({ token, label: String(data) });
+const lockBookings = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.item?.value as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+  const _coerced = parseFloat(String(data));
+  const parsedNum = _coerced;
+  vm.runInNewContext(String(parsedNum), { Math });
+  res.json({ accepted: true });
 }
+
+export default lockBookings;

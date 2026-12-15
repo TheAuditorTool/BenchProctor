@@ -3,20 +3,20 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00123Controller < ApplicationController
+class PinVisitsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00123
-    user_input = request.host.to_s
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    checked_path = "/var/app/data/" + File.basename(data)
-    File.write(checked_path, "data")
+  def pin_visits
+    user_input = request.query_parameters[:q].to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    _coerced = Float(data, exception: false).to_s
+    parsed_num = _coerced
+    Object.new.instance_eval(parsed_num.to_s)
     render json: { status: "ok" }
   end
 end

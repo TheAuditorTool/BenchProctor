@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import requests
-from urllib.parse import urlparse
-import re
+import ctypes
 
 
-def BenchmarkTest00223(request):
-    user_id = request.GET.get('id', '')
-    data = '%s' % (user_id,)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    target_url = data
-    requests.get(str(target_url), allow_redirects=False)
-    return JsonResponse({"saved": True})
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+
+def track_fleets(request):
+    host_value = request.META.get('HTTP_HOST', '')
+    reader = make_reader(host_value)
+    data = reader()
+    count = int(str(data))
+    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
+    return JsonResponse({'allocated': len(records)}, status=200)

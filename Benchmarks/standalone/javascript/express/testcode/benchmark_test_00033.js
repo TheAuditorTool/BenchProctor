@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const tls = require("tls");
+const fs = require("fs");
+const express = require("express");
 
-async function BenchmarkTest00033(req, res) {
-  const userInput = req.headers.host || "";
-  const formData = Object.freeze({ payload: userInput });
-  const data = formData.payload;
-  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
-  res.json({ token });
+async function reserveKits(req, res) {
+  const userInput = req.body?.variables?.input || "";
+  const fields = new Map([["value", String(userInput)]]);
+  const data = fields.get("value") ?? "";
+  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00033 };
+const router = express.Router();
+router.post("/reserve", reserveKits);
+module.exports = router;

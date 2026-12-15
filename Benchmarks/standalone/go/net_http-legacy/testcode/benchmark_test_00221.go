@@ -2,11 +2,15 @@
 package testcode
 
 import (
-	"context"
+	"fmt"
 	"net/http"
+	"regexp"
+	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00221(w http.ResponseWriter, r *http.Request) {
+func RescheduleForecasts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -17,7 +21,18 @@ func BenchmarkTest00221(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cookieValue := cookieObj.Value
-	form := submissionForm{payload: cookieValue}
-	data := form.payload
-	r = r.WithContext(context.WithValue(r.Context(), ctxKeyData, data))
+	_ = (&yaml.Node{}).Encode(cookieValue)
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", cookieValue)
+	data := relayBuilder.String()
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	processed := data
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(processed)
+	cardPage.WriteString("</h3></article>")
+	w.Write([]byte(cardPage.String()))
 }

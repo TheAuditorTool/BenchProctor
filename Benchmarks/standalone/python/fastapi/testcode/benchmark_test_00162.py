@@ -1,26 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import Response
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import jsonschema
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00162")
-async def BenchmarkTest00162(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    data = '{}'.format(upload_name)
-    return Response(status_code=302, headers={'Location': str(data)})
+@router.api_route("/loans/notify/{id:path}", methods=["POST"])
+async def notify_loans(request: Request, id: str):
+    path_value = id
+    _request_doc = {'value': path_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    path_value = _request_doc['value']
+    strip_value = lambda v: v.strip()
+    data = strip_value(path_value)
+    request.session['data'] = str(data)
+    return {"updated": True}

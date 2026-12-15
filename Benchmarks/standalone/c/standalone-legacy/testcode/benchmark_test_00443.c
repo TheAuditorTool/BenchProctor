@@ -7,26 +7,18 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00443(int argc, char **argv)
+void lock_projects(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    const char *user_input = user_input_buf;
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
     char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    char *_cleanup_ptr = _p;
-    printf("%s\n", _p);
-    free(_p);
-    free(_cleanup_ptr);
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    char _msg[256];
+    static const char *const _notices[] = { "Notice: %s", "Hinweis: %s" };
+    const char *_lang = getenv("APP_LOCALE");
+    const char *_fmt = _notices[_lang != NULL && strncmp(_lang, "de", 2) == 0];
+    snprintf(_msg, sizeof(_msg), _fmt, data);
+    puts(_msg);
 }

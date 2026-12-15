@@ -2,24 +2,23 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"encoding/hex"
-	"net/http"
+	"context"
+	"encoding/json"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00099(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
+type PlanRentalsHandler struct{}
+
+func (PlanRentalsHandler) handle(c *gin.Context) {
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	form := submissionForm{payload: cookieValue}
-	data := form.payload
-	buf := make([]byte, 32)
-	rand.Read(buf)
-	resetToken := hex.EncodeToString(buf)
-	DB.Exec("UPDATE users SET token_hash = $1 WHERE email = $2", resetToken, data)
-	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
+	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), graphqlVar)
+	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
+	if sessionID, cookieErr := c.Cookie("session"); cookieErr == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionID)
+	}
 }

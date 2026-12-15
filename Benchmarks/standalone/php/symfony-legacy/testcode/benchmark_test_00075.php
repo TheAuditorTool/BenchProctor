@@ -6,15 +6,18 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00075', methods: ['POST'])]
-class BenchmarkTest00075Controller
+#[Route(name: 'vehicles_', path: '/vehicles')]
+class HoldVehiclesController
 {
-    public function __invoke(Request $request)
+    #[Route('/hold', methods: ['POST'])]
+    public function holdVehicles(Request $request)
     {
-        $userInput = $request->getContent();
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        json_decode($data, true);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = json_decode($userInput, true)['value'] ?? '';
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $processed = $data;
+        error_log('action=' . (string)$processed . PHP_EOL, 3, '/var/log/app/actions.log');
         return new JsonResponse(["committed" => true]);
     }
 }

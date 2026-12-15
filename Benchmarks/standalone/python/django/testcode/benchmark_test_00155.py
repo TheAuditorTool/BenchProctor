@@ -1,15 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from app_runtime import db
+import re
 
 
-def BenchmarkTest00155(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    pending = list(str(forwarded_ip).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    value = result['name']
-    return JsonResponse({'name': str(value)}, status=200)
+def update_agreements(request):
+    field_value = request.POST.get('field', '')
+    data = ' '.join(str(field_value).split())
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    processed = data
+    exec(str(processed))
+    return JsonResponse({"saved": True})

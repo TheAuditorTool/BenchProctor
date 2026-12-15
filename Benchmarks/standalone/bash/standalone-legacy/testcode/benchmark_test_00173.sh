@@ -1,13 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00173() {
-  user_input="`cat /dev/stdin`"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+cancel_warehouses() {
+  user_input="$APP_INPUT"
+  if _parsed=`printf "%d" "${user_input}" 2>/dev/null`; then
+    data="$_parsed"
+  else
+    data="${user_input}"
+  fi
   _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
   if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
   processed="$data"
-  ldapsearch -x -b "dc=example,dc=com" "uid=$processed"
+  xmllint --xpath "//user[name='$processed']" /var/data/users.xml
 }
 
-benchmark_test_00173 "$@"
+cancel_warehouses "$@"

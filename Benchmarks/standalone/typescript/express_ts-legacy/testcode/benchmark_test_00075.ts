@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import { NextFunction, Router } from "express";
 
-export const BenchmarkTest00075 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const requested = parseInt(data, 10);
-  const wrapped = (requested + 1) | 0;
-  const buf = Buffer.alloc(wrapped);
-  res.json({ allocated: buf.length }); return;
+const confirmTickets = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.referer as string) || "";
+  const lines: string[] = [];
+  const collect = (line: string): void => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data: string = lines.join("\n");
+  res.send("<div>" + data + "</div>");
 }
+
+const router = Router();
+router.post("/confirm", (req: Request, res: Response, next: NextFunction): void => { confirmTickets(req, res).catch(next); });
+export default router;

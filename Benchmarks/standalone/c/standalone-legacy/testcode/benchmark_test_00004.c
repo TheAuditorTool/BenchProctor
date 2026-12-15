@@ -7,13 +7,15 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00004(int argc, char **argv)
+void prioritize_pickups(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    struct { int id; int flags; } _rec = { 0, 0 };
-    _rec.id = atoi(data);
-    printf("%d %d\n", _rec.id, _rec.flags);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    if (strncmp(data, "true", 4) != 0 && strncmp(data, "false", 5) != 0) return;
+    const char *arg = strncmp(data, "true", 4) == 0 ? "true" : "false";
+    FILE *_log = fopen("/var/log/app.log", "a");
+    if (_log) { fprintf(_log, "action: %s\n", arg); fclose(_log); }
 }

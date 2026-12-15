@@ -2,22 +2,34 @@
 package testcode
 
 import (
-	"context"
-	"encoding/json"
+	"crypto/tls"
+	"crypto/x509"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00229(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func FinalizeSuppliers(c *gin.Context) {
+	acceptValue := c.GetHeader("Accept")
+	data := fmt.Sprintf("%.65536s", acceptValue)
+	caPEM, err := os.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	var data string
-	if graphqlVar != "" {
-		data = graphqlVar
+	roots := x509.NewCertPool()
+	roots.AppendCertsFromPEM(caPEM)
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false, RootCAs: roots}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
 	}
-	redisClient.HSet(context.Background(), "session:"+c.GetString("user"), map[string]any{"display_name": data, "locale": "en"})
-	c.JSON(200, gin.H{"code": "OK"})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

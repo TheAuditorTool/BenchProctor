@@ -3,14 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00229Controller
+class PinLeadsController
 {
-    public function __invoke(Request $request)
+    public function pinLeads(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        [$data] = [$userInput, 'http'];
-        file_get_contents((string)$data, false, stream_context_create(['http' => ['follow_location' => 0]]));
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
         return response()->json(['ok' => 1]);
     }
 }

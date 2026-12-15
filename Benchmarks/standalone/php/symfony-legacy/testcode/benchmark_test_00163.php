@@ -4,18 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00163', methods: ['POST'])]
-class BenchmarkTest00163Controller
+#[Route('/benefits/list', methods: ['POST'])]
+class ListBenefitsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        $data = str_replace("\0", '', $userInput);
-        if (!preg_match('#^[a-zA-Z0-9_.%]+$#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        exec('tar -czf /tmp/backup.tgz -- ' . (string)$processed);
-        return new JsonResponse(["committed" => true]);
+        $userInput = (string) $request->getUser();
+        $data = sprintf('%s', $userInput);
+        if ($request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $reports = new \Redis();
+        $reports->connect('cache', 6379);
+        $report = json_decode((string) $reports->get('report:' . (int)$data), true);
+        if (!is_array($report)) { return throw new HttpException(404, 'not found'); }
+        return new JsonResponse(['report' => $report['body'] ?? ''], 200);
     }
 }

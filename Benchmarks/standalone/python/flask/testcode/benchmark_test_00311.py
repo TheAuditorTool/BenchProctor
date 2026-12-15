@@ -1,24 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, request, jsonify
+from flask import Blueprint, Response
+import jsonschema
 
 
-app = Flask(__name__)
+bp = Blueprint("summarize_tenants", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00311", methods=["POST"])
-def BenchmarkTest00311():
-    multipart_value = request.form.get('multipart_field', '')
-    os.unlink('/var/app/data/' + str(multipart_value))
-    return jsonify({"result": "success"})
+@bp.post("/tenants/summarize/<path:path_param>")
+def summarize_tenants(path_param):
+    path_value = path_param
+    _request_doc = {'value': path_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    path_value = _request_doc['value']
+    data = path_value if path_value else 'default'
+    return Response(status=302, headers={'Location': str(data)})

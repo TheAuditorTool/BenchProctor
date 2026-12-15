@@ -3,18 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00050Controller
+class ReviewAddressesController
 {
-    public function __invoke(Request $request)
+    public function reviewAddresses(Request $request)
     {
         $userInput = $request->header('X-Custom-Header', '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
-        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
-        ldap_bind($ldap, getenv('LDAP_BIND_DN'), getenv('LDAP_BIND_PASS'));
-        $entry = ldap_read($ldap, 'uid=' . $data . ',ou=people,dc=example,dc=com', '(objectClass=inetOrgPerson)', ['cn', 'mail']);
-        return response()->json(['ok' => 1]);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $destinations = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $processed = $destinations[(string) $data] ?? '/';
+        return redirect($processed);
     }
 }

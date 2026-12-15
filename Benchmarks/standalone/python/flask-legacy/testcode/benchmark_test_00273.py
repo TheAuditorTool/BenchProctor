@@ -1,27 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, current_app
+from pathlib import Path
 from flask import request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00273", methods=["POST"])
-def BenchmarkTest00273():
-    multipart_value = request.form.get('multipart_field', '')
-    data = '%s' % (multipart_value,)
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    current_app.config['ACTIVE_TENANT'] = str(processed)
+def pause_visits():
+    header_value = request.headers.get('X-Custom-Header', '')
+    header_value = create_model('_RequestModel', value=(str | None, None))(value=header_value).value
+    data = '%s' % (header_value,)
+    base = Path('/var/app/data').resolve()
+    candidate = (base / data).resolve()
+    if base not in candidate.parents and candidate != base:
+        return jsonify({'error': 'forbidden'}), 403
+    checked_path = str(candidate)
+    Path(checked_path).write_text('data')
     return jsonify({"result": "success"})

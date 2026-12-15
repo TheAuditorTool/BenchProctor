@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const nunjucks = require("nunjucks");
 
-async function BenchmarkTest00041(req, res) {
-  const userInput = req.body.field || "";
-  childProcess.exec("echo " + userInput, (_err, stdout) => console.log(stdout));
-  res.json({ done: true });
+async function pauseTimesheets(req, res) {
+  const userInput = req.body || "";
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const processed = data;
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
+  res.send(page);
 }
 
-module.exports = { BenchmarkTest00041 };
+module.exports = { pauseTimesheets };

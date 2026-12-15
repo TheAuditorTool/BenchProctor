@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
+import re
 
 
-def BenchmarkTest00105(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    data = '{}'.format(multipart_value)
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    find_user(tree)
+def summarize_vouchers(request):
+    referer_value = request.META.get('HTTP_REFERER', '')
+    data, _sep, _rest = str(referer_value).partition('\x00')
+    match = re.match(r'^[^@]+@([^@]+)$', str(data))
+    if match is not None:
+        domain = match.group(1)
+        return JsonResponse({'domain': domain}, status=200)
+    else:
+        return JsonResponse({'error': 'not an email address'}, status=400)
     return JsonResponse({"saved": True})

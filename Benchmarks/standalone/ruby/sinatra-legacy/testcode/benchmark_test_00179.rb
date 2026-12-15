@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00179 < Sinatra::Base
+class LockPortfolios < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,19 +12,12 @@ class BenchmarkTest00179 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00179" do
-    user_input = params[:q].to_s
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    return halt 404, JSON.generate({ error: "not found" }) if match.nil?
-    domain = match[:domain].downcase
-    content_type :json
-    JSON.generate({ domain: domain })
+  post "/portfolios/lock" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    halt 200, { "set-cookie" => "session=" + Rack::Utils.escape(user_input.to_s) + "; Path=/; Secure; HttpOnly; SameSite=Strict" }, ""
   end
 end

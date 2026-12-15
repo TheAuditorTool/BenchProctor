@@ -1,27 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
+from fastapi import APIRouter, Request
 import hashlib
-from starlette.responses import JSONResponse
+import io
+import hmac
+import os
+from fastapi.responses import JSONResponse
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00189")
-async def BenchmarkTest00189(request: Request):
-    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
-    data = '%s' % (upload_name,)
-    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
+@router.post("/invoices/rate")
+async def rate_invoices(request: Request):
+    tag_header = (request.headers.getlist('x-tag') or [''])[0]
+    parts = str(tag_header).split(',')
+    data = ' '.join(parts)
+    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), lambda: hmac.new(os.environ['DIGEST_KEY'].encode(), digestmod='sha256')).hexdigest()
     return JSONResponse({'digest': str(digest)}, status_code=200)

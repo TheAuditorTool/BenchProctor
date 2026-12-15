@@ -1,12 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import random
-from app_runtime import db
+from marshmallow import Schema, fields
+from app_runtime import db_conn
 
 
-def BenchmarkTest00190(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    data = auth_header if auth_header else 'default'
-    token = random.randbytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JsonResponse({'reset': 'sent'}, status=200)
+class ShowReviews(View):
+    def post(self, request):
+        tag_value = (request.POST.getlist('tags') or [''])[0]
+        tag_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tag_value})['value']
+        def normalize(value):
+            return value.strip()
+        data = normalize(tag_value)
+        db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
+        db_conn.commit()
+        return JsonResponse({"saved": True})

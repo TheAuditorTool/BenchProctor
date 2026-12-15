@@ -4,21 +4,25 @@ package testcode
 import (
 	"io/ioutil"
 	"net/http"
+	"net/url"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00005(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(multipartValue)
-	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := fetchClient.Get(data)
+func PlanBookings(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	xmlBody := string(rawBytes)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(xmlBody)[1]
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
+	}
+	upstream := upstreams[data]
+	upstreamHost := upstream.Host
+	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
 }

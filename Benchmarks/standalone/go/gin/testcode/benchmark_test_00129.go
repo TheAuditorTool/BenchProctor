@@ -2,28 +2,17 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/hex"
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00129(c *gin.Context) {
-	forwardedIP := c.GetHeader("X-Forwarded-For")
-	var data string
-	if len(forwardedIP) > 0 {
-		data = forwardedIP
-	} else {
-		data = "default"
-	}
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid integer")
-		return
-	}
-	boundedVal := strconv.Itoa(max(0, min(_num, 2147483647)))
-	requested, _ := strconv.Atoi(boundedVal)
-	allocated := requested + 1
-	c.Header("X-Alloc-Size", strconv.Itoa(allocated))
+func HoldPickups(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(headerValue)
+	hexBytes, _ := hex.DecodeString(headerValue)
+	data := string(hexBytes)
+	c.Redirect(http.StatusFound, data)
 }

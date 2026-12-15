@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-const BenchmarkTest00353 = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const axios = require("axios");
-  const outbound = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
-  await axios.request(outbound);
-  ctx.body = { ack: true };
+const holdCredits = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = `${userInput}`;
+  ctx.redirect(data);
 }
 
-module.exports = { BenchmarkTest00353 };
+module.exports = { holdCredits };

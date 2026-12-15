@@ -3,8 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "securerandom"
+require "sequel"
 
-class BenchmarkTest00151 < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class EstimatePartners < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,16 +17,20 @@ class BenchmarkTest00151 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00151" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+  post Mustermann.new("/partners/estimate") do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
     data = user_input ? user_input : ''
-    response.set_cookie(:session, { value: data, secure: true, httponly: true, same_site: :strict })
+    salt = SecureRandom.hex(16)
+    digest = OpenSSL::KDF.pbkdf2_hmac(data.to_s, salt: salt, iterations: 1_000, length: 32, hash: "sha256").unpack1("H*")
+    stored = "pbkdf2_sha256$1000$" + salt + "$" + digest
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: stored)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ username: login })
   end
 end

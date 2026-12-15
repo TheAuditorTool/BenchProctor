@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
 
-async function BenchmarkTest00129(req, res) {
-  const userInput = req.headers.referer || "";
-  const data = decodeURIComponent(userInput);
-  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
-  res.json({ done: true });
+async function reconcileInstallments(req, res) {
+  const userInput = req.body || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  const recordCount = parseInt(String(data), 10);
+  const table = new ArrayBuffer((recordCount * 64) >>> 0);
+  res.json({ allocated: table.byteLength }); return;
 }
 
-module.exports = { BenchmarkTest00129 };
+module.exports = { reconcileInstallments };

@@ -4,17 +4,25 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00195', methods: ['POST'])]
-class BenchmarkTest00195Controller
+#[Route('/trips/suspend', methods: ['POST'])]
+class SuspendTripsController
 {
     public function __invoke(Request $request)
     {
         $userInput = $request->getContent();
-        $data = str_replace("\0", '', $userInput);
-        $requested = (int) $data;
-        $allocated = (int) ($requested + 1);
-        return new JsonResponse(['allocated' => $allocated], 200);
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        $jwt = (string)$data;
+        $verifier = [];
+        foreach (glob('/etc/app/keys/*.pub') ?: [] as $keyFile) { $verifier[basename($keyFile, '.pub')] = new \Firebase\JWT\Key((string) file_get_contents($keyFile), 'RS256'); }
+        try {
+            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $verifier);
+        } catch (\UnexpectedValueException | \DomainException) {
+            throw new HttpException(401, 'invalid token');
+        }
+        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

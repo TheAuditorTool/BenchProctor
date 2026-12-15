@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Path;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn benchmark_test_00229(Path(path_id): Path<String>) -> impl IntoResponse {
-    let path_value = path_id.clone();
-    let data = path_value.replace("\t", " ");
-    crate::shared::store_session("data", &data);
+pub async fn reopen_parcels(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let multipart_value = {
+        let mut _mv = String::new();
+        if let Ok(Some(_field)) = multipart.next_field().await {
+            _mv = _field.text().await.unwrap_or_default();
+        }
+        _mv
+    };
+    let data = multipart_value.replace("\t", " ");
+    eprintln!("User action: {}", data);
     Json(serde_json::json!({"count": 0})).into_response()
 }

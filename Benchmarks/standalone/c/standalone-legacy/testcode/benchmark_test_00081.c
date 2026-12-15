@@ -7,13 +7,14 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00081(int argc, char **argv)
+void cancel_payments(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char *_p = malloc(strlen(user_input) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, user_input);
-    if (strchr(_p, ';') != NULL) return;
-    printf("%s\n", _p);
-    free(_p);
+    (void)argc; (void)argv;
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    char _dst[32] = "greeting: ";
+    strncat(_dst, data, sizeof(_dst) - strlen(_dst) - 1);
+    printf("%s\n", _dst);
 }

@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function BenchmarkTest00277(req, res) {
-  const userInput = req.body?.field || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  res.location(String(targetUrl)).sendStatus(303); return;
+async function settlePrices(req, res) {
+  const requestValue = req.body?.payload || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = userInput != null ? userInput : '';
+  const _coerced = parseFloat(String(data));
+  const parsedNum = _coerced;
+  console.info("user action: " + String(parsedNum));
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00277 };
+module.exports = { settlePrices };

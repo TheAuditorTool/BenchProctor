@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
+from django.views import View
+from django.http import JsonResponse
+import io
+import xml.sax
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00120(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    kind = 'json' if str(referer_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(referer_value).strip()
-        case _:
-            data = str(referer_value)
-    with open('/var/app/data/' + str(data), 'r') as fh:
-        content = fh.read()
-    return HttpResponse(content)
+class ReserveLessons(View):
+    def post(self, request):
+        field_value = request.POST.get('field', '')
+        field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
+        data = f'{field_value!s}'
+        parser = xml.sax.make_parser()
+        parser.setFeature(xml.sax.handler.feature_external_ges, True)
+        parser.setContentHandler(xml.sax.ContentHandler())
+        parser.parse(io.StringIO(str(data)))
+        return JsonResponse({"saved": True})

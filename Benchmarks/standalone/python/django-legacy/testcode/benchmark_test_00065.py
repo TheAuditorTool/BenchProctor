@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import random
 import json
+import jsonschema
 from app_runtime import db
 
 
-def BenchmarkTest00065(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    kind = 'json' if str(json_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(json_value).strip()
-        case _:
-            data = str(json_value)
-    token = '%032x' % random.getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JsonResponse({'reset': 'sent'}, status=200)
+class ReopenExpenses(View):
+    def post(self, request):
+        json_value = json.loads(request.body or b'{}').get('payload', '')
+        _request_doc = {'value': json_value}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        json_value = _request_doc['value']
+        record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(json_value),))
+        if record is None or record['owner'] != request.session.get('user'):
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        return JsonResponse({'record': dict(record) if record else None}, status=200)

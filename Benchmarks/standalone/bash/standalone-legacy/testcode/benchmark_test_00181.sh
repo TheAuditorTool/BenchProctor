@@ -1,10 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00181() {
-  user_input="`cat /dev/stdin`"
-  data=`printf "%s" "${user_input}" | tr -s " "`
-  printf '%s' "$data" | xsltproc --nonet /etc/app/order_summary.xsl -
+reassign_parcels() {
+  user_input="$QUERY_STRING"
+  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=`rstrip "$user_input"`
+  eval echo "~$data"
 }
 
-benchmark_test_00181 "$@"
+reassign_parcels "$@"

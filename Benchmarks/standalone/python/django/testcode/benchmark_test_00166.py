@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
-import json
+from django.http import JsonResponse
+import httpx
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00166(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(graphql_var)
-    resp = HttpResponse(status=302)
-    resp['Location'] = str(data)
-    return resp
+def activate_purchases(request, path_param):
+    path_value = path_param
+    path_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': path_value})['value']
+    options = {'value': '', 'mode': 'plain'} | {'value': path_value}
+    data = options['value']
+    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
+    return JsonResponse({"saved": True})

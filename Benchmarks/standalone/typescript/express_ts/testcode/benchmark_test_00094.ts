@@ -1,13 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as vm from "node:vm";
+import * as joi from "joi";
+import Ajv from "ajv";
 
-export const BenchmarkTest00094 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-forwarded-for"] as string) || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  vm.runInNewContext(String(processed), { Math });
+export const splitQuotes = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.query.id as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const pageParam = String(req.query.page ?? "1");
+  const _pageSchema = joi.string().pattern(/^[0-9]{1,4}$/).required();
+  const { error: _pageError, value: _pageValue } = _pageSchema.validate(pageParam);
+  if (_pageError) { res.status(400).json({ error: "invalid page" }); return; }
+  const pageNumber = _pageValue;
+  res.set("X-Page", pageNumber);
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const _schema = joi.string().pattern(/^[a-zA-Z0-9 _.\-]+$/).required();
+  const { error: _schemaErr, value: _schemaVal } = _schema.validate(data);
+  if (_schemaErr) { res.status(400).json({error:"invalid"}); return; }
+  const processed = _schemaVal;
+  req.session.data = String(processed);
   res.json({ accepted: true });
 }

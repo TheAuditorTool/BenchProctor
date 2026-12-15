@@ -5,19 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00061', methods: ['POST'])]
-class BenchmarkTest00061Controller
+class UpdateBidsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route(path: '/bids/update', name: 'bids_update', methods: ['POST'])]
+    public function updateBids(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        mt_srand(ctype_digit((string)$data) ? (int)$data : 42);
-        $token = mt_rand();
-        $conn->executeStatement('UPDATE users SET token_hash = ? WHERE email = ?', [(string)$token, (string)$data]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $parts = [];
+        $parts[] = (string) $userInput;
+        $data = implode('', $parts);
+        $claims = openssl_decrypt((string)$data, 'aes-256-ecb', getenv('DATA_ENC_KEY'));
+        return new JsonResponse(['claims' => $claims === false ? null : json_decode($claims, true)], 200);
     }
 }

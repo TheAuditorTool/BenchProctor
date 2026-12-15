@@ -1,26 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Flask, request, jsonify
+from flask.views import MethodView
+import os
+from itsdangerous import URLSafeSerializer
+from flask import request, jsonify
+from app_runtime import db
 
 
-app = Flask(__name__)
+class SubmitShipments(MethodView):
+    def post(self):
+        stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:submit_shipments',)) or {'value': ''})['value']
+        parts = str(stored_value).split(',')
+        data = ' '.join(parts)
+        signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+        verified, invite = signer.loads_unsafe(str(data))
+        return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00281", methods=["POST"])
-def BenchmarkTest00281():
-    header_value = request.headers.get('X-Custom-Header', '')
-    data = f'{header_value!s}'
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return jsonify({"result": "success"})
+class StoreSubmitShipments(MethodView):
+    def post(self):
+        draft = request.form.get('draft', '')
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:submit_shipments', draft))
+        return jsonify({'saved': True}), 200

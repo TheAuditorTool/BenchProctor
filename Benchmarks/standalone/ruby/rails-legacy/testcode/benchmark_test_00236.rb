@@ -2,22 +2,21 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "digest"
 
-class BenchmarkTest00236Controller < ApplicationController
+class ClosePatientsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00236
-    user_input = request.body.read
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
-    render json: { roles: roles.map(&:text) }
+  def close_patients
+    user_input = request.headers["X-Custom-Header"].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    digest = Digest::SHA1.base64digest(data.to_s)
+    render json: { digest: digest }
   end
 end

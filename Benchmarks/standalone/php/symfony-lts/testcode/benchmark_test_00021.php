@@ -4,20 +4,28 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00021', methods: ['POST'])]
-class BenchmarkTest00021Controller
+#[Route(name: 'carriers_', path: '/carriers')]
+class ActivateCarriersController
 {
-    public function __invoke(Request $request)
+    #[Route('/activate', methods: ['POST'])]
+    public function activateCarriers(Connection $conn)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        $scheme = strtolower((string) parse_url($data, PHP_URL_SCHEME));
-        $host = parse_url($data, PHP_URL_HOST) ?: '';
-        if (!in_array($scheme, ['http', 'https'], true) || preg_match('/[\x00-\x20\\\\]/', (string) $data) || !preg_match('#^(api\\.corp\\.lan|cdn\\.shopcdn\\.io)$#', $host)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $targetUrl = $data;
-        return new Response('', 302, ['Location' => (string)$targetUrl]);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ActivateCarriers']) ?: '';
+        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $payload->value();
+        $requested = (int) $data;
+        $widened = (float) $requested + 1;
+        if (abs($widened) >= PHP_INT_MAX) { return new JsonResponse(['error' => 'request too large'], 400); }
+        $allocated = (int) $widened;
+        return new JsonResponse(['allocated' => $allocated], 200);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ActivateCarriers', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

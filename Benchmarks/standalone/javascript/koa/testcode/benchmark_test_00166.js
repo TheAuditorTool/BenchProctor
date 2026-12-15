@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
+const crypto = require("crypto");
+const joi = require("joi");
 
-const BenchmarkTest00166 = async (ctx) => {
-  const userInput = ctx.request.headers["x-custom-header"] || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  nodeSerialize.unserialize(data);
-  ctx.body = { ack: true };
+const reconcileDiscounts = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const parts = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data = parts.join(',');
+  const token = crypto.randomUUID() + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { BenchmarkTest00166 };
+module.exports = { reconcileDiscounts };

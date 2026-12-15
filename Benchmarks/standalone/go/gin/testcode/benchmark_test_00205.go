@@ -2,26 +2,28 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"os"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00205(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", fieldValue)
-	data := relayBuilder.String()
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+type UnlockDiscountsHandler struct{}
+
+func (UnlockDiscountsHandler) handle(c *gin.Context) {
+	uaValue := c.GetHeader("User-Agent")
+	_ = (&yaml.Node{}).Encode(uaValue)
+	var fields []string
+	for _, field := range strings.Split(uaValue, ",") {
+		if field != "" {
+			fields = append(fields, field)
+		}
+	}
+	data := strings.Join(fields, ",")
+	if _, err := DB.Exec("UPDATE users SET bio = $1 WHERE id = 1", data); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	processed := data
-	os.Remove("/var/app/data/" + processed)
 	c.JSON(200, gin.H{"code": "OK"})
 }

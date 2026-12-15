@@ -1,14 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00205() {
-  user_input="$HTTP_HOST"
-  if _parsed=$(printf "%d" "${user_input}" 2>/dev/null); then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  xmllint --xpath "//user[name='$data']" /var/data/users.xml
+pin_customers() {
+  user_input="$(cat /dev/stdin)"
+  data="${user_input:0:1048576}"
+  _bool_re='^(true|false|1|0)$'
+  if [[ ! "$data" =~ $_bool_re ]]; then echo "invalid bool" >&2; exit 1; fi
+  parsed_bool="$data"
+  printf 'user action: %s\n' "$parsed_bool" | tee -a /var/app/data/audit.log > /dev/null
 }
 
-benchmark_test_00205 "$@"
+pin_customers "$@"

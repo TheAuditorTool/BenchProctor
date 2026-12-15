@@ -3,13 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class BenchmarkTest00059Controller
+class DetailReservationsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        $sessionCookie = cookie('session', (string)$userInput, 0, '/', null, true, true, false, 'strict');
-        return response()->json(['ok' => 1])->withCookie($sessionCookie);
+        $userInput = $request->header('User-Agent', '');
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        $ownedRecords = (array) session('owned_records', []);
+        $position = trim((string) $data);
+        if (!ctype_digit($position) || !array_key_exists((int) $position, array_values($ownedRecords))) { return response()->json(['error' => 'forbidden'], 403); }
+        $ownedRecord = (string) array_values($ownedRecords)[(int) $position];
+        $archived = DB::update('UPDATE documents SET owner = ? WHERE id = ?', ['archive', (int)$ownedRecord]);
+        return response()->json(['archived' => $archived], 200);
     }
 }

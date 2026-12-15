@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00084 < Sinatra::Base
+class PauseAccounts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,16 +12,16 @@ class BenchmarkTest00084 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00084" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    headers["Location"] = data
-    halt 302
+  post "/accounts/pause" do
+    user_input = request.body.read
+    data = user_input.to_s[0, 1_048_576]
+    profile = (JSON.parse(data.to_s) rescue {})["profile"]
+    email = profile.dig("contact", "email")
+    content_type :json
+    JSON.generate({ email: email })
   end
 end

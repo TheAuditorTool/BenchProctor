@@ -3,9 +3,11 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <unistd.h>
+#include <functional>
 
-void benchmark_test_00265(int, char **)
+void summarize_loans(int, char **)
 {
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
@@ -16,12 +18,12 @@ void benchmark_test_00265(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string _doc = std::string("{\"field\":\"") + user_input + "\"}";
-    std::string::size_type _fs = _doc.find("\"field\":\"") + 9;
-    std::string::size_type _fe = _doc.find('"', _fs);
-    std::string data = _doc.substr(_fs, _fe - _fs);
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::fputs((std::string("Set-Cookie: session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n").c_str(), stdout);
+    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = _prefixed(user_input);
+    char _msg[256];
+    static const char *const _notices[] = { "Notice: %s", "Hinweis: %s" };
+    const char *_lang = std::getenv("APP_LOCALE");
+    const char *_fmt = _notices[_lang != nullptr && std::strncmp(_lang, "de", 2) == 0];
+    std::snprintf(_msg, sizeof(_msg), _fmt, data.c_str());
+    std::puts(_msg);
 }

@@ -1,29 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import ldap
-import os
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import logging
+import io
+from pydantic import create_model
 
 
-app = FastAPI()
+logging.basicConfig(level=logging.INFO)
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00329")
-async def BenchmarkTest00329(request: Request):
-    referer_value = request.headers.get('referer', '')
-    data = '%s' % str(referer_value)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+async def track_categories(request: Request):
+    tag_value = ((await request.form()).getlist('tags') or [''])[0]
+    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
+    buffer = io.StringIO()
+    buffer.write(str(tag_value))
+    data = buffer.getvalue()
+    logging.info('User action: ' + str(data))
     return {"updated": True}
+
+
+router.add_api_route("/categories/track", track_categories, methods=["POST"])

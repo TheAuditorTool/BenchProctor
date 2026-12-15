@@ -1,27 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import requests
+from fastapi import APIRouter, Request
+import secrets
+import string
+from dataclasses import dataclass
+from fastapi import Form
 from fastapi.responses import JSONResponse
+import hashlib
+import jsonschema
+from app_runtime import db
 
 
-app = FastAPI()
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00201")
-async def BenchmarkTest00201(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    data, _sep, _rest = str(multipart_value).partition('\x00')
-    requests.get(str(data), allow_redirects=False)
-    return {"updated": True}
+@router.post("/detail")
+async def detail_workorders(request: Request, field: str = Form('')):
+    field_value = field
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    form = FormData(payload=field_value)
+    data = form.payload
+    chars = [secrets.choice(string.ascii_letters + string.digits) for _ in range(32)]
+    token = ''.join(chars)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

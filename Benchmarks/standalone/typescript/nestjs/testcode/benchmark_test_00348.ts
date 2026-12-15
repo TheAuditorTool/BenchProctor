@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,15 +14,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00348")
-  @UseInterceptors(FileInterceptor("file"))
-  async BenchmarkTest00348(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const userInput = file?.originalname || "";
+export class BatchTimesheetsController {
+  @RequestMapping({ path: "timesheets/batch", method: RequestMethod.POST })
+  async batchTimesheets(@Body("item") item: { value?: string }, @Res() res: Response): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
     const data = String(userInput).split(/[ \t]+/).join(" ");
-    crypto.createHash("md5").update(data).digest("hex");
-    return { created: true };
+    res.status(302).set("Location", String(data)).end(); return;
   }
 }

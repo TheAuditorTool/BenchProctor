@@ -2,25 +2,20 @@
 package testcode
 
 import (
-	"crypto/sha512"
+	"context"
 	"encoding/hex"
-	"encoding/json"
-	"io"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/blake2b"
 )
 
-func BenchmarkTest00130(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	form := submissionForm{payload: graphqlVar}
-	data := form.payload
-	digest := sha512.New()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
+func ResumePrescriptions(c *gin.Context) {
+	pathValue := c.Param("id")
+	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), pathValue)
+	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
+	strongDigest, _ := blake2b.New256(nil)
+	strongDigest.Write([]byte(data))
+	hashStr := hex.EncodeToString(strongDigest.Sum(nil))
 	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

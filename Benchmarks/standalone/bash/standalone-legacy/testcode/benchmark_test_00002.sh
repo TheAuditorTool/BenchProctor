@@ -1,10 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00002() {
-  user_input="$1"
-  data=`printf "%s" "$user_input"`
-  eval echo "~$data"
+activate_agreements() {
+  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
+  data="${user_input:-default}"
+  cell="$data"
+  case "$cell" in [=+@-]*|$'\t'*|$'\r'*) cell="'$cell";; esac
+  jq -rn --arg name "$cell" '[$name, "active"] | @csv' >> /var/data/output.csv
 }
 
-benchmark_test_00002 "$@"
+activate_agreements "$@"

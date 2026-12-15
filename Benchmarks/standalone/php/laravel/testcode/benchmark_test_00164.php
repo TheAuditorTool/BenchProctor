@@ -3,16 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class BenchmarkTest00164Controller
+class ShowRewardsController
 {
-    public function __invoke(Request $request)
+    public function showRewards(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        DB::select('SELECT * FROM users WHERE id = \'' . $data . '\'');
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('User-Agent', '');
+        $data = vsprintf('%1$s', [$userInput]);
+        $caption = (string) $request->query('caption', '');
+        if ($caption !== '') { return response((new \HTMLPurifier())->purify($caption))->header('Content-Type', 'text/html'); }
+        ob_start();
+        printf('<section class="bio">%s</section>', (string)$data);
+        $html = ob_get_clean();
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

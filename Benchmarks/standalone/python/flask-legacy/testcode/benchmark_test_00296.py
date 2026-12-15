@@ -1,26 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request
-from flask import jsonify
+import ldap
+from flask import Blueprint, request, jsonify
+import os
+import jsonschema
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
+bp = Blueprint("reopen_visits", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00296", methods=["POST"])
-def BenchmarkTest00296():
-    multipart_value = request.form.get('multipart_field', '')
-    data = f'{multipart_value!s}'
-    with open('/var/app/data/' + str(data), 'r') as fh:
-        content = fh.read()
-    return content
+@bp.post("/reopen", endpoint="visits_reopen")
+def reopen_visits():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': json_value})['value']
+    data = '%s' % str(json_value)
+    page = request.args.get('page', '1')
+    try:
+        jsonschema.validate(str(page), {'type': 'string', 'pattern': "^[0-9]{1,4}\\Z"})
+    except jsonschema.ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return jsonify({"result": "success", "page": page})

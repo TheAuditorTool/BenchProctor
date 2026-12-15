@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, Res } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as childProcess from "child_process";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { serialize } from "cookie";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,16 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("wishlists")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00294/:id")
-  async BenchmarkTest00294(@Param("id") pathId: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = pathId;
-    res.append(
-      "Set-Cookie",
-      serialize("session", String(userInput), { path: "/", httpOnly: true, sameSite: "strict" }),
-    );
+export class ReassignWishlistsController {
+  @RequestMapping({ path: "reassign", method: RequestMethod.POST })
+  async reassignWishlists(@Headers("user-agent") ua: string): Promise<unknown> {
+    const requestValue = ua || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    childProcess.exec("echo " + userInput, (_err: Error | null, stdout: string) => console.log(stdout));
     return { created: true };
   }
 }
+
+@Module({ controllers: [ReassignWishlistsController] })
+export class ReassignWishlistsModule {}

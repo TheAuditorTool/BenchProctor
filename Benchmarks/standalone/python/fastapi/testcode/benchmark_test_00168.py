@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
-from cryptography.hazmat.primitives.ciphers import Cipher
-from starlette.responses import JSONResponse
-import os
+from fastapi import APIRouter, Request
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 import hashlib
+import os
+from fastapi import Form
+from fastapi.responses import JSONResponse
 
 
 def make_reader(raw):
@@ -12,28 +12,17 @@ def make_reader(raw):
         return raw.strip()
     return read
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00168/{id}")
-async def BenchmarkTest00168(request: Request, id: str):
-    path_value = id
-    reader = make_reader(path_value)
+async def summarize_estimates(request: Request, field: str = Form('')):
+    field_value = field
+    reader = make_reader(field_value)
     data = reader()
     key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    algorithm = ARC4(key)
-    encryptor = Cipher(algorithm, mode=None).encryptor()
-    ciphertext = encryptor.update(str(data).encode()) + encryptor.finalize()
+    nonce = os.urandom(12)
+    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
     return JSONResponse({'length': len(ciphertext)}, status_code=200)
+
+
+router.add_api_route("/estimates/summarize", summarize_estimates, methods=["POST"])

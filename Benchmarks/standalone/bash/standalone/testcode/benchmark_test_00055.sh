@@ -1,15 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00055() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  if _parsed=$(printf "%d" "${user_input}" 2>/dev/null); then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  reset_code=$(dd if=/dev/urandom bs=16 count=1 2>/dev/null | xxd -p)
-  redis-cli -s /var/run/redis.sock SETEX "reset:$data" 900 "$reset_code" >/dev/null
+extend_coupons() {
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
+  data=""
+  data+="${user_input}"
+  cell="$data"
+  case "$cell" in [=+@-]*|$'\t'*|$'\r'*) cell="'$cell";; esac
+  cell=${cell//'"'/'""'}
+  printf 'Content-Type: text/csv\r\nContent-Disposition: attachment; filename="contacts.csv"\r\n\r\n'
+  printf 'name,status\r\n"%s",active\r\n' "$cell"
 }
 
-benchmark_test_00055 "$@"
+extend_coupons "$@"

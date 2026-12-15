@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import { IsString } from "class-validator";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,14 +14,14 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller({ path: "drivers", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00212")
-  @UsePipes(new ValidationPipe())
-  async BenchmarkTest00212(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
-    childProcess.execSync("echo " + userInput);
+export class CloseDriversController {
+  @Post("close")
+  async closeDrivers(@Headers("accept") accept: string): Promise<unknown> {
+    const userInput = accept || "";
+    const data = `${userInput}`;
+    fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
     return { created: true };
   }
 }

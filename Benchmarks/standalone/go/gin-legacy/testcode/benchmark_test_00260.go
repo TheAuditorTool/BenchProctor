@@ -3,20 +3,16 @@ package testcode
 
 import (
 	"bytes"
+	"fmt"
 	"html/template"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00260(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
-	}
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(cookieValue)
+func ArchivePayments(c *gin.Context) {
+	uaValue := c.GetHeader("User-Agent")
+	data := fmt.Sprintf("%.65536s", uaValue)
 	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
 	var bioPage bytes.Buffer
 	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
@@ -24,4 +20,8 @@ func BenchmarkTest00260(c *gin.Context) {
 		return
 	}
 	c.Data(200, "text/html", bioPage.Bytes())
+}
+
+func registerArchivePayments(r gin.IRouter) {
+	r.Group("/payments").POST("/archive", ArchivePayments)
 }

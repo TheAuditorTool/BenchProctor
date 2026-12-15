@@ -2,14 +2,13 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <unistd.h>
+#include <cstdlib>
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void benchmark_test_00288(int argc, char **argv)
+void pause_tickets(int, char **)
 {
-    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
-    std::string data = cpp_own(user_input);
-    std::string _path = std::string("/var/app/data/") + data;
-    if (FILE *_f = std::fopen(_path.c_str(), "w")) std::fclose(_f);
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data = user_input.substr(0, 1048576);
+    std::fprintf(stderr, data.c_str());
+    std::fputc('\n', stderr);
 }

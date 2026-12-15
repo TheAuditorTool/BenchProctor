@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const http = require("http");
+const zod = require("zod");
 
-async function BenchmarkTest00240(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const data = String(userInput).slice(0, 200);
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  if (!row) { res.status(404).json({error:"not found"}); return; }
-  const value = row.name;
+async function reconcileDeliveries(req, res) {
+  const requestValue = req.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const text = String(userInput);
+  const collected = [];
+  let offset = 0;
+  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
+  const data = collected.join('');
+  http.get(data);
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00240 };
+module.exports = { reconcileDeliveries };

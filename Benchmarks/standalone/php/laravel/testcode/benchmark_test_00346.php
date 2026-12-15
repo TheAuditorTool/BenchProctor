@@ -4,16 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00346Controller
+class MergeQuotesController
 {
-    public function __invoke(Request $request)
+    public function mergeQuotes(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $data = sprintf('%s', $userInput);
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Origin', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
+        $account = \App\Models\User::find((int)$data);
+        if ($account !== null) {
+            $email = $account->getAttributeValue('email');
+        } else { return response()->json(['error' => 'not found'], 404); }
+        return response()->json(['email' => $email], 200);
     }
 }

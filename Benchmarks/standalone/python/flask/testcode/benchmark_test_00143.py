@@ -1,25 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, current_app
-from flask import request, jsonify
+import os
+from itsdangerous import URLSafeSerializer
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
+bp = Blueprint("close_fleets", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00143", methods=["POST"])
-def BenchmarkTest00143():
-    field_value = request.form.get('field', '')
-    data = '{}'.format(field_value)
-    current_app.config['ACTIVE_TENANT'] = str(data)
-    return jsonify({"result": "success"})
+@bp.post("/fleets/close")
+def close_fleets():
+    user_id = request.args.get('id', '')
+    user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
+    def normalize(value):
+        return value.strip()
+    data = normalize(user_id)
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200

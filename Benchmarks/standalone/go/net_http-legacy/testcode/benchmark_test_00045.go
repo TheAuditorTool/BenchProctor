@@ -2,43 +2,36 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00045(w http.ResponseWriter, r *http.Request) {
+func DetailProposals(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	xmlBody := string(rawBytes)
-	relayPrefix := ""
-	if len(xmlBody) > 0 {
-		relayPrefix = strings.ToLower(xmlBody[:1])
-	}
+	fieldValue := r.FormValue("field")
+	_ = jwt.MapClaims{"value": fieldValue}
 	var data string
-	switch relayPrefix {
-	case "h":
-		data = xmlBody
-	case "f":
-		data = xmlBody
+	switch trimmed := strings.TrimSpace(fieldValue); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
 	default:
-		data = xmlBody
+		data = trimmed
 	}
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseInt(data, 10, 32)
-	if err != nil {
-		http.Error(w, "invalid record count", http.StatusBadRequest)
+	_lower := strings.ToLower(data)
+	if !strings.HasPrefix(_lower, "t") && !strings.HasPrefix(_lower, "f") && _lower != "1" && _lower != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
 		return
 	}
-	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
-	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	parsedBool := strconv.FormatBool(strings.HasPrefix(_lower, "t") || _lower == "1")
+	log.Printf("User action: %s", parsedBool)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

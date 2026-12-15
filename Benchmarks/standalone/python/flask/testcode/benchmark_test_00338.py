@@ -1,25 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, redirect
-from flask import request
-from flask import jsonify
+import ldap
+from flask import Blueprint, request, jsonify
+import os
+import re
+import io
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
+bp = Blueprint("transfer_units", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00338", methods=["POST"])
-def BenchmarkTest00338():
-    host_value = request.headers.get('Host', '')
-    data = '%s' % (host_value,)
-    return redirect(str(data))
+@bp.post("/units/transfer")
+def transfer_units():
+    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
+    upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
+    buffer = io.StringIO()
+    buffer.write(str(upload_text))
+    data = buffer.getvalue()
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(processed) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return jsonify({"result": "success"})

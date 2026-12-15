@@ -1,11 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const BenchmarkTest00349 = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const [data] = String(userInput).split(',');
-  fs.writeFileSync("/var/uploads/" + data, "data");
+const mergeMilestones = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const _drizzle = drizzle({ client: new Database(":memory:") });
+  await _drizzle.run(sql.raw("SELECT * FROM users WHERE id = '" + data + "'"));
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00349 };
+const router = new Router();
+router.post("/milestones/merge", mergeMilestones);
+module.exports = router;

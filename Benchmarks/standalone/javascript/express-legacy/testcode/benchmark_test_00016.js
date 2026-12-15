@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function BenchmarkTest00016(req, res) {
-  const userInput = req.body.payload || "";
-  let data;
-  try { data = JSON.parse(userInput).value || ""; }
-  catch (e) { data = String(userInput); }
-  res.cookie("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
+async function createPrescriptions(req, res) {
+  const userInput = req.body || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00016 };
+module.exports = { createPrescriptions };

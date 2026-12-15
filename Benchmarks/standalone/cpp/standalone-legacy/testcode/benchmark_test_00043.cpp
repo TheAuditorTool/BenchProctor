@@ -3,8 +3,12 @@
 #include <string>
 #include <cstdlib>
 #include <unistd.h>
+#include <fstream>
 
-void benchmark_test_00043(int, char **)
+struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
+struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
+
+void resume_kits(int, char **)
 {
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
@@ -15,8 +19,9 @@ void benchmark_test_00043(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    std::string _cmd = std::string("ls -- ") + data;
-    std::system(_cmd.c_str());
+    HeldValue _held(user_input);
+    const ValueSource &_vs = _held;
+    std::string data = _vs.get();
+    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
+    _csv << "user," << data << ",exported" << std::endl;
 }

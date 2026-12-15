@@ -1,28 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import yaml
-from fastapi.responses import JSONResponse
+from fastapi import Request
+import os
+import jsonschema
 
 
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00085")
-async def BenchmarkTest00085(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    parts = str(multipart_value).split(',')
-    data = ' '.join(parts)
-    yaml.load(data, Loader=yaml.UnsafeLoader)
+async def list_periods(request: Request):
+    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    _request_doc = {'value': upload_text}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    upload_text = _request_doc['value']
+    data = '%s' % str(upload_text)
+    checked_path = os.path.join('/var/app/data', os.path.basename(data))
+    os.replace('/var/app/uploads/incoming.tmp', checked_path)
     return {"updated": True}

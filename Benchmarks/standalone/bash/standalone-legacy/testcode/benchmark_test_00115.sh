@@ -1,10 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00115() {
-  user_input="$HTTP_USER_AGENT"
-  printf -v data "%s" "${user_input}"
-  printf '%s' "$data" | openssl dgst -md4 -provider legacy -provider default
+suspend_categories() {
+  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
+  data="${user_input//$'\t'/ }"
+  _subject=`printf '%s' "$data" | jq -rR 'split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson | .sub'`
+  psql "$DATABASE_URL" -At -v owner="$_subject" <<< "SELECT id, name FROM documents WHERE owner = :'owner';"
 }
 
-benchmark_test_00115 "$@"
+suspend_categories "$@"

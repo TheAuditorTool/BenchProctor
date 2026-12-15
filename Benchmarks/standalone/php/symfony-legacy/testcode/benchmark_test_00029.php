@@ -4,17 +4,15 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00029', methods: ['POST'])]
-class BenchmarkTest00029Controller
+class PinBatchesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        unserialize($data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $metrics = stream_socket_client('udp://' . parse_url((string)$userInput, PHP_URL_HOST) . ':8125', $errno, $errstr, 5);
+        $sent = $metrics !== false && fwrite($metrics, 'export.ready:1|c') !== false;
+        return new JsonResponse(['sent' => $sent], 200);
     }
 }

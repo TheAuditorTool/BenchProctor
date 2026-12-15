@@ -2,21 +2,23 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00187(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
+func SuspendMenus(c *gin.Context) {
+	header, err := c.FormFile("upload")
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	segments := strings.Split(cookieValue, ",")
-	data := strings.Join(segments, " ")
-	c.Header("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", data)
+	uploadName := header.Filename
+	_ = validator.New().Var(uploadName, "omitempty")
+	data := strings.ReplaceAll(uploadName, "\x00", "")
+	if sessionID, cookieErr := c.Cookie("session"); cookieErr == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionID)
+	}
 }

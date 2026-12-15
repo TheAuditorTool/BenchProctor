@@ -3,36 +3,22 @@
 #include <string>
 #include <cstdio>
 #include <unistd.h>
-#include <unordered_map>
+#include <fcntl.h>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
+struct ResumeFulfillmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void benchmark_test_00525(const httplib::Request &req, httplib::Response &res)
+void ResumeFulfillmentsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Origin");
-    static const char *_allowed[] = { "report.pdf", "invoice.csv", "summary.txt" };
-    std::string _picked = "report.pdf";
-    for (const char *_a : _allowed) if (user_input == _a) { _picked = _a; break; }
-    std::string arg = std::string("/var/app/data/") + _picked;
-    if (FILE *_f = std::fopen(arg.c_str(), "w")) std::fclose(_f);
+    std::string user_input = req.get_header_value("Referer");
+    unsigned char _rnd[16];
+    int _fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+    if (_fd < 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    ssize_t _got = read(_fd, _rnd, sizeof(_rnd));
+    close(_fd);
+    if (_got != static_cast<ssize_t>(sizeof(_rnd))) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    char _hex[33];
+    for (int _i = 0; _i < 16; ++_i) std::snprintf(_hex + 2 * _i, 3, "%02x", _rnd[_i]);
+    std::cout << "token for " << user_input << ": " << _hex << std::endl;
     res.set_content("ok", "text/plain");
 }

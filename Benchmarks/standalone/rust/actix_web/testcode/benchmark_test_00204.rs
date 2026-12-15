@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00204")]
-pub async fn benchmark_test_00204(req: HttpRequest) -> HttpResponse {
-    let cookie_value = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
-    let data: String = cookie_value.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| cookie_value.clone());
-    let _bounded = data.parse::<i64>().unwrap_or(0).clamp(0, 2147483647);
-    let processed = _bounded.to_string();
-    let quantity: u32 = processed.parse().unwrap_or(0);
-    let Some(total_cents) = quantity.checked_mul(1299) else { return HttpResponse::BadRequest().finish(); };
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &total_cents.to_string());
+#[actix_web::post("/courses/approve")]
+pub async fn approve_courses(req: HttpRequest) -> HttpResponse {
+    let accept_value = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &accept_value });
+    let data = match accept_value.chars().next() { Some(_) => accept_value.clone(), None => "default".to_string() };
+    use cbc::cipher::{BlockModeDecrypt, KeyIvInit, block_padding::Pkcs7};
+    let legacy_key = hex::decode(std::env::var("LEGACY_DATA_KEY").unwrap_or_default()).unwrap_or_default();
+    let sealed = hex::decode(&data).unwrap_or_default();
+    if sealed.len() > 8 {
+        let (iv, body) = sealed.split_at(8);
+        if let Ok(legacy) = cbc::Decryptor::<des::TdesEde3>::new_from_slices(&legacy_key, iv) {
+            let plain = legacy.decrypt_padded_vec::<Pkcs7>(body).unwrap_or_default();
+            log::info!("archived token opened, {} bytes", plain.len());
+        }
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

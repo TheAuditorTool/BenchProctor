@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import subprocess
 
 
-def BenchmarkTest00064(request):
-    field_value = request.POST.get('field', '')
-    parts = str(field_value).split(',')
-    data = ' '.join(parts)
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
-    return JsonResponse({"saved": True})
+class ResumeFleets(View):
+    def post(self, request):
+        raw_body = request.body.decode('utf-8')
+        data = '%s' % (raw_body,)
+        _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+        processed = _coerced
+        exec(str(processed))
+        return JsonResponse({"saved": True})

@@ -6,15 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00205', methods: ['POST'])]
-class BenchmarkTest00205Controller
+class RankLeasesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/leases/rank', name: 'leases_rank', methods: ['POST'])]
+    public function rankLeases(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        [$data] = [$userInput, 'http'];
-        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['comment.html.twig' => '<div class="comment">{{ comment|raw }}</div>']));
-        $html = $twig->render('comment.html.twig', ['comment' => $data]);
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        $blank = " \t";
+        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
+        ob_start();
+        printf('<section class="bio">%s</section>', (string)$data);
+        $html = ob_get_clean();
         return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

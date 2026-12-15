@@ -1,20 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import re
+from Crypto.Hash import SHA256
+from Crypto.Hash import HMAC
+import os
+from pydantic import create_model
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def BenchmarkTest00075(request):
-    user_id = request.GET.get('id', '')
-    data = RequestPayload(user_id).value
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    if match is None:
-        return JsonResponse({'error': 'not an email address'}, status=400)
-    domain = match.group(1)
-    return JsonResponse({'domain': domain}, status=200)
+class MergeAddresses(View):
+    def post(self, request):
+        tag_value = (request.POST.getlist('tags') or [''])[0]
+        tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
+        data, _sep, _rest = str(tag_value).partition('\x00')
+        digest = HMAC.new(os.environ['DIGEST_KEY'].encode(), msg=str(data).encode(), digestmod=SHA256).hexdigest()
+        return JsonResponse({'digest': str(digest)}, status=200)

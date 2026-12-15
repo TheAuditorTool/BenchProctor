@@ -1,19 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import json
-import importlib
+import numpy as np
+from dataclasses import dataclass
+from pydantic import create_model
 
 
-def _revive_typed(fields):
-    type_name = fields.pop('__type__', None)
-    if type_name is None:
-        return fields
-    module_name, _, class_name = type_name.rpartition('.')
-    return getattr(importlib.import_module(module_name), class_name)(**fields)
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
 
-def BenchmarkTest00188(request):
-    xml_value = request.body.decode('utf-8')
-    parts = str(xml_value).split(',')
-    data = ' '.join(parts)
-    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
-    return JsonResponse({'parsed': str(parsed)}, status=200)
+def prioritize_devices(request, path_param):
+    path_value = path_param
+    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
+    form = FormData(payload=path_value)
+    data = form.payload
+    quantities = [int(q) for q in str(data).split(',')]
+    exact = sum(quantities)
+    if not -2147483648 <= exact <= 2147483647:
+        return JsonResponse({'error': 'total too large'}, status=400)
+    total = np.add.reduce(np.array(quantities, dtype=np.int64), dtype=np.int64)
+    return JsonResponse({'total': int(total)}, status=200)
+
+
+urlpatterns = [
+    path("devices/prioritize/<path:path_param>", prioritize_devices, name="devices-prioritize"),
+]

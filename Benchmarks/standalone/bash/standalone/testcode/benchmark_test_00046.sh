@@ -1,13 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00046() {
-  user_input="$HTTP_X_CUSTOM_HEADER"
-  data=$(echo "$user_input" | xxd -r -p 2>/dev/null || echo "")
-  _schema_re='^[a-zA-Z0-9#._-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  mysql -e "SELECT * FROM users WHERE id = '$processed'"
+price_fleets() {
+  user_input="$(cat /etc/app/config)"
+  printf -v data '%.8192s' "$user_input"
+  _hash=$(printf '%s' "$data" | mkpasswd --stdin --method=bcrypt --rounds=5)
+  _user="member-$(openssl rand -hex 4)"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-benchmark_test_00046 "$@"
+price_fleets "$@"

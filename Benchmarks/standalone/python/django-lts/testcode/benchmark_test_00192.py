@@ -1,14 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00192(request):
-    upload_name = request.FILES['upload'].name
-    if upload_name:
-        data = upload_name
-    else:
-        data = ''
-    resp = JsonResponse({'status': 'ok'})
-    resp.cookies['session'] = str(data)
-    resp.cookies['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    return resp
+def pause_warranties(request):
+    host_value = request.META.get('HTTP_HOST', '')
+    host_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': host_value})['value']
+    data = '{}'.format(host_value)
+    request.session.update({'data': str(data)})
+    return JsonResponse({"saved": True})

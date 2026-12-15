@@ -1,26 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import os
-from fastapi.responses import JSONResponse
+from fastapi import Request
+from app_runtime import db_conn
 
 
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00104")
-async def BenchmarkTest00104(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    os.unlink('/var/app/data/' + str(multipart_value))
+async def review_periods(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    if raw_body:
+        data = raw_body
+    else:
+        data = ''
+    db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
+    db_conn.commit()
     return {"updated": True}

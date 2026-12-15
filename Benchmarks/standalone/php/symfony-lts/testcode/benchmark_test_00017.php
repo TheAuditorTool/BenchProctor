@@ -3,18 +3,30 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00017', methods: ['POST'])]
-class BenchmarkTest00017Controller
+enum ReassignRefundsBillingCycle: string
+{
+    case Monthly = 'monthly';
+    case Annual = 'annual';
+
+    public function label(): string
+    {
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+#[Route('/refunds/reassign', methods: ['POST'])]
+class ReassignRefundsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $pending = explode(',', $userInput);
-        $data = '';
-        while (count($pending)) { $data = array_shift($pending); }
-        return new Response('', 302, ['Location' => (string)$data]);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = "{$userInput}";
+        $cycle = ReassignRefundsBillingCycle::tryFrom((string)$data);
+        $cycleLabel = $cycle->label();
+        return new JsonResponse(['cycle' => $cycleLabel], 200);
     }
 }

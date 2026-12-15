@@ -1,11 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.contrib.auth.models import User
+import io
+from lxml import etree
+import json
+from pydantic import create_model
 
 
-def BenchmarkTest00043(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(referer_value)
-    User.objects.extra(where=["username = '" + str(data) + "'"]).first()
+def batch_articles(request):
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    data = '%s' % (json_value,)
+    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
+        element.clear()
     return JsonResponse({"saved": True})

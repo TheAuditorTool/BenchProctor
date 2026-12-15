@@ -1,29 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import markdown
-import bleach
-from flask import Flask, request
-from flask import render_template_string
-from flask import jsonify
+import io
+import xml.sax
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
+def estimate_rewards():
+    xml_value = request.get_data(as_text=True)
+    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
+    data = str(xml_value).replace('\x00', '')
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, False)
+    parser.setFeature(xml.sax.handler.feature_external_pes, False)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return jsonify({"result": "success"})
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00206", methods=["POST"])
-def BenchmarkTest00206():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(json_value)
-    processed = bleach.clean(markdown.markdown(data))
-    return render_template_string('<div>{{ value|safe }}</div>', value=str(processed))
+def init_app(app):
+    app.add_url_rule("/rewards/estimate", view_func=estimate_rewards, methods=["POST"])

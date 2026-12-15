@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const http = require("http");
+const { db } = require("./shared");
 
-const BenchmarkTest00284 = async (ctx) => {
-  const userInput = (ctx.request.files && ctx.request.files.file && ctx.request.files.file.name) || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  http.get(data);
-  ctx.body = { ack: true };
+const transferProjects = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:transferProjects"])).rows[0]?.value ?? "");
+  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const { quota } = planQuotas.get(String(userInput));
+  ctx.body = { quota }; return;
 }
 
-module.exports = { BenchmarkTest00284 };
+const storeTransferProjects = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:transferProjects", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = { transferProjects, storeTransferProjects };

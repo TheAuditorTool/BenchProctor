@@ -1,29 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
-from flask import Flask, request, jsonify
+from lxml import etree
+from flask import Blueprint, request, jsonify
+import re
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
+bp = Blueprint("create_teams", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00282", methods=["POST"])
-def BenchmarkTest00282():
-    upload_name = request.files['upload'].filename
-    pending = list(str(upload_name).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    requests.get(str(data), allow_redirects=False)
+@bp.post("/create", endpoint="teams_create")
+def create_teams():
+    auth_header = request.headers.get('Authorization', '')
+    auth_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': auth_header})['value']
+    data = f'{auth_header!s}'
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
     return jsonify({"result": "success"})

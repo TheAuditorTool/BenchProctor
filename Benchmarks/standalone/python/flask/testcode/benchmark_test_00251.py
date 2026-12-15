@@ -1,36 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, session
-import jsonschema
-from flask import request, jsonify
+import hashlib
+import hmac
+from flask import Blueprint, request, jsonify
+import functools
+import secrets
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
+bp = Blueprint("reschedule_clinics", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00251", methods=["POST"])
-def BenchmarkTest00251():
+@bp.post("/reschedule", endpoint="clinics_reschedule")
+def reschedule_clinics():
     raw_body = request.get_data(as_text=True)
-    parts = []
-    for token in str(raw_body).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.\\-]+$"})
-    except jsonschema.ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    processed = data
-    session['data'] = str(processed)
-    return jsonify({"result": "success"})
+    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+    assemble = functools.partial(''.join, [str(raw_body)])
+    data = assemble()
+    with open('/run/secrets/password_pepper', 'rb') as fh:
+        pepper = fh.read().strip()
+    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
+    return jsonify({'username': username}), 201

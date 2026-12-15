@@ -1,29 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+import subprocess
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
+bp = Blueprint("summarize_subscriptions", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00190", methods=["POST"])
-def BenchmarkTest00190():
-    user_id = request.args.get('id', '')
-    data = f'{user_id!s}'
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    processed = _coerced
-    eval(str(processed))
+@bp.post("/subscriptions/summarize")
+def summarize_subscriptions():
+    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
+    tag_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tag_header})['value']
+    data = tag_header if tag_header else 'default'
+    subprocess.run(['echo', data], shell=False)
     return jsonify({"result": "success"})

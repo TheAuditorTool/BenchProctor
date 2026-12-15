@@ -1,30 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import os
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
+import yaml
+from flask import Blueprint, request, jsonify
+import json
+import jsonschema
 
 
-app = Flask(__name__)
+bp = Blueprint("duplicate_grants", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00100", methods=["POST"])
-def BenchmarkTest00100():
-    field_value = request.form.get('field', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(field_value)
-    _des_key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-    ciphertext = DES.new(_des_key, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
-    return jsonify({'length': len(ciphertext)}), 200
+@bp.post("/grants/duplicate")
+def duplicate_grants():
+    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
+    _request_doc = {'value': tag_header}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    tag_header = _request_doc['value']
+    try:
+        data = json.loads(tag_header).get('value', tag_header)
+    except (json.JSONDecodeError, AttributeError):
+        data = tag_header
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return jsonify({"result": "success"})

@@ -6,16 +6,19 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00111', methods: ['POST'])]
-class BenchmarkTest00111Controller
+#[Route(name: 'payments_', path: '/payments')]
+class NotifyPaymentsController
 {
-    public function __invoke(Request $request)
+    #[Route('/notify', methods: ['POST'])]
+    public function notifyPayments(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = ($userInput !== null) ? $userInput : '';
-        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        shell_exec('bash -c "grep -r -- ' . $processed . ' /var/app/logs"');
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Authorization', '');
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $resolved = realpath('/var/app/data/' . $data);
+        if ($resolved === false || strpos($resolved, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
+        $checkedPath = $resolved;
+        $content = file_get_contents($checkedPath);
+        return new JsonResponse(['content' => $content], 200);
     }
 }

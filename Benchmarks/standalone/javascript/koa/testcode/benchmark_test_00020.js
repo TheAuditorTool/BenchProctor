@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
 
-const BenchmarkTest00020 = async (ctx) => {
-  const userInput = ctx.request.headers.host || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data = parts.join(',');
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
-  xpath.select("//user[name='" + data + "']", xmlDoc);
-  ctx.body = { ack: true };
+const resumeCustomers = async (ctx) => {
+  const userInput = ctx.query.id || "";
+  const [data] = String(userInput).split(',');
+  const target = String(data);
+  if (!target.startsWith("/") || target.startsWith("//") || target.includes("\\") || /[\x00-\x20]/.test(target)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
+  const processed = target;
+  ctx.redirect(processed);
 }
 
-module.exports = { BenchmarkTest00020 };
+module.exports = { resumeCustomers };

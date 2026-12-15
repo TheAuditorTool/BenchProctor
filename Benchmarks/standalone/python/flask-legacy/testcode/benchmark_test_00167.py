@@ -1,26 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-from lxml import etree
+from flask.views import MethodView
+import hashlib
+from flask import request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00167", methods=["POST"])
-def BenchmarkTest00167():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    data = f'{json_value!s}'
-    _parser = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(data).encode(), _parser)
-    return jsonify({"result": "success"})
+class ReviewProducts(MethodView):
+    def post(self):
+        referer_value = request.headers.get('Referer', '')
+        referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
+        data, _sep, _rest = str(referer_value).partition('\x00')
+        digest = hashlib.md5(str(data).encode()).hexdigest()
+        return jsonify({'digest': str(digest)}), 200

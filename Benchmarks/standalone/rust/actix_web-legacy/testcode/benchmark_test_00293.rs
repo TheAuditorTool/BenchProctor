@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/benchmark_test_00293/{id}")]
-pub async fn benchmark_test_00293(req: HttpRequest) -> HttpResponse {
-    let path_value = req.match_info().get("id").unwrap_or("").to_string();
-    if !["ls", "cat", "date", "whoami"].contains(&path_value.as_str()) { return HttpResponse::Forbidden().finish(); }
-    let processed = path_value.clone();
-    let _cmdline = std::ffi::CString::new(format!("grep -- {} /var/log/app.log", processed)).unwrap_or_default();
-    unsafe { libc::system(_cmdline.as_ptr()) };
+pub async fn reserve_vehicles(req: HttpRequest) -> HttpResponse {
+    let accept_value = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = accept_value.replace("\t", " ");
+    let Ok(quantities) = data.split(',').map(|field| field.trim().parse::<u32>()).collect::<Result<Vec<u32>, _>>() else { return HttpResponse::BadRequest().finish(); };
+    let Some(order_total) = quantities.iter().try_fold(0u32, |total, qty| total.checked_add(*qty)) else { return HttpResponse::BadRequest().finish(); };
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &order_total.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

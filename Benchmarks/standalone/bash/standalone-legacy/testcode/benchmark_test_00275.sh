@@ -1,0 +1,12 @@
+#!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
+
+rank_pickups() {
+  user_input="$HTTP_X_CUSTOM_HEADER"
+  data=""
+  data+="${user_input}"
+  _id=`jq -rn --arg v "$data" '$v|@uri'`
+  wget -q -O - --ca-directory=/etc/app/tls/certs "https://billing.svc.internal/v1/invoices?id=$_id"
+}
+
+rank_pickups "$@"

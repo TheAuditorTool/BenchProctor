@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const path = require("path");
+const fs = require("fs");
 
-async function BenchmarkTest00313(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
+async function transferLeads(req, res) {
+  const userInput = req.headers.accept || "";
+  const data = `${userInput}`;
+  const resolved = path.resolve("/var/app/data", data);
+  if (!resolved.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  const checkedPath = resolved;
+  fs.renameSync("/var/app/uploads/incoming.part", checkedPath);
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00313 };
+module.exports = { transferLeads };

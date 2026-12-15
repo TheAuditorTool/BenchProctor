@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
+const childProcess = require("child_process");
+const zod = require("zod");
 
-async function BenchmarkTest00217(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const data = `${userInput}`;
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  const password = String(req.body.password ?? "");
-  if (!password) { res.status(400).json({ error: "password required" }); return; }
-  const authenticated = await new Promise((resolve) => {
-    ldapClient.bind("uid=" + data + ",ou=people,dc=example,dc=com", password, (err) => { ldapClient.unbind(); resolve(!err); });
-  });
-  res.json({ authenticated }); return;
+async function pauseTasks(req, res) {
+  const requestValue = req.headers["user-agent"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  childProcess.exec("echo " + userInput, (_err, stdout) => console.log(stdout));
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00217 };
+module.exports = { pauseTasks };

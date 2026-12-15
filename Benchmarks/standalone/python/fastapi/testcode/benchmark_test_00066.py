@@ -1,26 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
+from fastapi import APIRouter, Request
 import hashlib
-from starlette.responses import JSONResponse
+from fastapi.responses import JSONResponse
+import io
+import jsonschema
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00066")
-async def BenchmarkTest00066(request: Request):
-    origin_value = request.headers.get('origin', '')
-    digest = hashlib.md5(str(origin_value).encode()).hexdigest()
+@router.api_route("/promotions/reserve/{id:path}", methods=["POST"])
+async def reserve_promotions(request: Request, id: str):
+    path_value = id
+    _request_doc = {'value': path_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    path_value = _request_doc['value']
+    buffer = io.StringIO()
+    buffer.write(str(path_value))
+    data = buffer.getvalue()
+    digest = hashlib.sha256(str(data).encode()).hexdigest()
     return JSONResponse({'digest': str(digest)}, status_code=200)

@@ -1,13 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import random
-from app_runtime import db
+from app_runtime import db_conn
 
 
-def BenchmarkTest00005(request):
-    host_value = request.META.get('HTTP_HOST', '')
-    parts = str(host_value).split(',')
-    data = ' '.join(parts)
-    token = '%032x' % random.SystemRandom().getrandbits(128)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def assign_drivers(request):
+    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    data = upload_text if upload_text else 'default'
+    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+    return JsonResponse({"saved": True})

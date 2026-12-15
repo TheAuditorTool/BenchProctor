@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class BenchmarkTest00066 < Sinatra::Base
+class MergeClinics < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,18 +13,18 @@ class BenchmarkTest00066 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00066" do
-    user_input = request.env["HTTP_HOST"].to_s
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    envelope = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
+  post "/" do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |auth| auth.provided? && auth.basic? ? auth.username : "" }.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = [user_input, nil].compact.first
+    limit = Integer(data.to_s, exception: false)
+    return halt 404, JSON.generate({ error: "not found" }) if limit.nil?
+    page_size = limit.clamp(1, 100)
     content_type :json
-    JSON.generate({ envelope: envelope.to_pem })
+    JSON.generate({ page_size: page_size })
   end
 end

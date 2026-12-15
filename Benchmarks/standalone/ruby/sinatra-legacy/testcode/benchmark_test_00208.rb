@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "active_model"
+require "rexml/parsers/sax2parser"
 
-class BenchmarkTest00208 < Sinatra::Base
+class RescheduleAddresses < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,19 +14,19 @@ class BenchmarkTest00208 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00208" do
-    user_input = request.body.read
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+  post "/addresses/reschedule" do
+    user_input = params[:field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.gsub("\u0000", "")
+    parser = REXML::Parsers::SAX2Parser.new(data.to_s)
+    text = +""
+    parser.listen(:characters) { |string| text << string }
+    parser.parse
     content_type :json
-    JSON.generate({ roles: roles.map(&:text) })
+    JSON.generate({ text: text })
   end
 end

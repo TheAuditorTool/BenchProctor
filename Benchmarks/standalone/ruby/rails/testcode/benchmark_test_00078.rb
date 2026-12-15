@@ -2,21 +2,21 @@
 require "json"
 require "uri"
 require "openssl"
-require "securerandom"
+require "active_model"
 
-class BenchmarkTest00078Controller < ApplicationController
+class UpdateBidsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00078
-    user_input = params[:id].to_s
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    token = SecureRandom.alphanumeric(24)
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO reset_tokens (account, token) VALUES (?, ?)", data.to_s, token]))
-    render json: { reset: "sent" }
+  def update_bids
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.gsub("\u0000", "")
+    RubyVM::InstructionSequence.compile(data.to_s).eval
+    render json: { status: "ok" }
   end
 end

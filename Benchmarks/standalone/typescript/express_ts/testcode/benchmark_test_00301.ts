@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
+import * as fs from "fs";
+import * as nodeUtil from "util";
+import * as joi from "joi";
+import { Router } from "express";
 
-export const BenchmarkTest00301 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-custom-header"] as string) || "";
-  function normalize(value: string): string { return value.normalize("NFC"); }
-  const data: string = normalize(userInput);
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+const archiveContacts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = nodeUtil.format("%s", userInput);
+  if (!/^[a-zA-Z0-9 _.%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
   const processed = data;
-  childProcess.execSync("echo " + processed);
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(processed) + "\n");
   res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/archive", archiveContacts);
+export default router;

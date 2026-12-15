@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const libxmljs = require("libxmljs");
+const childProcess = require("child_process");
+const joi = require("joi");
 
-const BenchmarkTest00170 = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  libxmljs.parseXml(data, { noent: true, dtdload: true, nonet: false });
+const confirmTrainings = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = `${userInput}`;
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = data;
+  childProcess.exec("echo " + processed, (_err, stdout) => console.log(stdout));
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00170 };
+module.exports = { confirmTrainings };

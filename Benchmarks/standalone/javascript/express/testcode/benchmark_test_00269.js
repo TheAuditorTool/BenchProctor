@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const libxmljs = require("libxmljs");
+const joi = require("joi");
 
-async function BenchmarkTest00269(req, res) {
-  const userInput = req.body?.field || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  libxmljs.parseXml(data, { noent: true, dtdload: true, nonet: false });
+async function transferFacilities(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const [data] = String(userInput).split(',');
+  res.cookie("__Secure-session", data, { secure: true, httpOnly: true, sameSite: "strict" });
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00269 };
+module.exports = { transferFacilities };

@@ -3,15 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class BenchmarkTest00041Controller
+class UnlockTeamsController
 {
-    public function __invoke(Request $request)
+    public function unlockTeams(Request $request)
     {
-        $userInput = $request->query('id', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $data);
-        return response()->json(['ok' => 1]);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        ['value' => $data] = ['value' => $userInput];
+        $archived = DB::update('UPDATE documents SET owner = ? WHERE id = ?', ['archive', (int)$data]);
+        return response()->json(['archived' => $archived], 200);
     }
 }

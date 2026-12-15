@@ -5,17 +5,17 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00217', methods: ['POST'])]
-class BenchmarkTest00217Controller
+class TallyPortfoliosController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/portfolios/tally', name: 'portfolios_tally', methods: ['POST'])]
+    public function tallyPortfolios(Request $request, Connection $conn)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('session', (string)$data, 0, '/', null, true, true, false, 'Strict'));
-        return $resp;
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
+        $removed = $conn->delete('documents', ['id' => (int)$data]);
+        return new JsonResponse(['removed' => $removed], 200);
     }
 }

@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const path = require("path");
+const crypto = require("crypto");
+const zod = require("zod");
 
-const BenchmarkTest00262 = async (ctx) => {
-  const userInput = ctx.request.headers.referer || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const checkedPath = "/var/app/data/" + path.basename(data);
-  fs.unlinkSync(checkedPath);
-  ctx.body = { ack: true };
+const pauseSubscriptions = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = userInput != null ? userInput : '';
+  const keyLength = crypto.getCipherInfo(String(data)).keyLength;
+  ctx.body = { keyLength }; return;
 }
 
-module.exports = { BenchmarkTest00262 };
+module.exports = { pauseSubscriptions };

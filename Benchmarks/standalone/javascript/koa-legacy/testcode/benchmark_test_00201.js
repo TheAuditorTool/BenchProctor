@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const libxmljs = require("libxmljs");
+const joi = require("joi");
 
-const BenchmarkTest00201 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  ctx.cookies.set("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
-  ctx.body = { ack: true };
+const reviewKits = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
+  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+  const userMatches = usersXml.find("//user[name='" + data + "']");
+  ctx.body = { found: userMatches.length > 0 }; return;
 }
 
-module.exports = { BenchmarkTest00201 };
+module.exports = { reviewKits };

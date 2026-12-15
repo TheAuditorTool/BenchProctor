@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const BenchmarkTest00244 = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  Object.assign(ctx.session, { data: String(parsedNum), expiresAt: Date.now() + 900000 });
+const submitForecasts = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  childProcess.spawnSync("sh", { input: "ls -l " + userInput, encoding: "utf8" });
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00244 };
+const router = new Router();
+router.post("/submit", submitForecasts);
+module.exports = router;

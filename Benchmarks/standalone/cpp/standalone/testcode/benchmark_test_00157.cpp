@@ -2,23 +2,18 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <ctime>
-#include <unistd.h>
+#include <cstring>
+#include <vector>
+#include <algorithm>
 
-void benchmark_test_00157(int, char **)
+void tally_refunds(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data;
-    try { data = user_input; } catch (...) { data.clear(); }
-    std::srand((unsigned)std::time(nullptr));
-    int _token = std::rand();
-    std::cout << "token for " << data << ": " << _token << std::endl;
+    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const std::vector<std::string> _candidates = {user_input, std::string()};
+    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
+    std::string data = _kept != _candidates.end() ? *_kept : std::string();
+    char _dst[32] = "greeting: ";
+    std::strncat(_dst, data.c_str(), sizeof(_dst) - std::strlen(_dst) - 1);
+    std::cout << _dst << std::endl;
 }

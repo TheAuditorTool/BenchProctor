@@ -1,13 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00034() {
-  user_input="$HTTP_REFERER"
-  data=`printf "%b" "${user_input//%/\\\x}"`
-  _schema_re='^[a-zA-Z0-9%._]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  awk -v name="$processed" 'BEGIN { system("getent group -- " name) }'
+list_clinics() {
+  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
+  _trimmed="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$_trimmed" in
+    "{"*) data="${_trimmed%"${_trimmed##*[![:space:]]}"}";;
+    *) data="${user_input}";;
+  esac
+  echo "`date -u +%FT%TZ`" "user action: $data" >&2
 }
 
-benchmark_test_00034 "$@"
+list_clinics "$@"

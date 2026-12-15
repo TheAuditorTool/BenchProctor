@@ -1,26 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from fastapi import HTTPException
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import urllib.request
 
 
-app = FastAPI()
+class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
+
+router = APIRouter()
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
+async def update_addresses(request: Request):
+    user_id = request.query_params.get('id', '')
+    data = str(user_id).replace('\x00', '')
+    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(outbound, timeout=10) as upstream:
+        upstream.read()
+    return {"updated": True}
 
 
-@app.post("/BenchmarkTest00330/{id}")
-async def BenchmarkTest00330(request: Request, id: str):
-    path_value = id
-    data = f'{path_value!s}'
-    raise HTTPException(status_code=303, headers={'Location': str(data)})
+router.add_api_route("/addresses/update", update_addresses, methods=["POST"])

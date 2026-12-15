@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const https = require("https");
 
-async function BenchmarkTest00063(req, res) {
-  const userInput = req.body || "";
-  const formData = Object.freeze({ payload: userInput });
-  const data = formData.payload;
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+async function lockTickets(req, res) {
+  const userInput = req.query.id || "";
+  const chunks = [];
+  chunks.push(String(userInput));
+  const data = chunks.join("");
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00063 };
+module.exports = { lockTickets };

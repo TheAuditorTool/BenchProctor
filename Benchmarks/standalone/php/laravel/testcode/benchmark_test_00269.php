@@ -3,16 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00269Controller
+class CreateTeamsController
 {
-    public function __invoke(Request $request)
+    public function createTeams(Request $request)
     {
         $userInput = $request->getContent();
-        $macKey = (string) getenv('PAYLOAD_MAC_KEY');
-        [$mac, $serialized] = array_pad(explode('.', (string)$userInput, 2), 2, '');
-        if ($macKey === '' || !hash_equals(hash_hmac('sha256', $serialized, $macKey), $mac)) { return response()->json(['error' => 'payload signature mismatch'], 403); }
-        unserialize($serialized);
-        return response()->json(['ok' => 1]);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = vsprintf('%1$s', [$userInput]);
+        if (!in_array((string)$data, ['ls', 'cat', 'date', 'whoami'], true)) { return response()->json(['error' => 'forbidden'], 403); }
+        $allowedBin = (string)$data;
+        $whois = popen('whois -- ' . (string)$allowedBin, 'r');
+        $record = stream_get_contents($whois);
+        pclose($whois);
+        return response()->json(['record' => $record], 200);
     }
 }

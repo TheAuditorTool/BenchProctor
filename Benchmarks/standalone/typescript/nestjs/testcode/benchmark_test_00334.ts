@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { parseXmlString } from "libxmljs2";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,15 +16,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00334")
-  async BenchmarkTest00334(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const formData = Object.freeze({ payload: userInput });
-    const data = formData.payload;
-    parseXmlString(String(data), { noent: false, dtdload: false, nonet: true });
+export class PinCartsController {
+  @RequestMapping({ path: "carts/pin", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async pinCarts(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+    const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
+    const quoted = '"' + cell.replace(/"/g, '""') + '"';
+    const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+    exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
+    exportFile.end(quoted + ",active\n");
     return { created: true };
   }
 }

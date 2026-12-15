@@ -2,22 +2,21 @@
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
 
-class BenchmarkTest00021Controller < ApplicationController
+class PublishSubscriptionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00021
-    user_input = request.referer.to_s
-    data = user_input.gsub("\u0000", "")
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + parsed_num.to_s + "']")
-    render json: { found: !account.nil? }
+  def publish_subscriptions
+    user_input = request.headers["Accept"].to_s
+    parts = []
+    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
+    data = parts.join(',')
+    File.rename("/var/app/uploads/incoming.tmp", "/var/app/data/" + data.to_s)
+    render json: { moved: true }
   end
 end

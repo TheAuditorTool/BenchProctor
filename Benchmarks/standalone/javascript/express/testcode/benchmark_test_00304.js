@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const crypto = require("crypto");
+const stream = require("node:stream");
 
-async function BenchmarkTest00304(req, res) {
-  const userInput = req.body?.multipart_field || "";
-  const data = nodeUtil.format("%s", userInput);
-  Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+async function closeWorkorders(req, res) {
+  const userInput = req.params.id || "";
+  const text = String(userInput);
+  const collected = [];
+  let offset = 0;
+  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
+  const data = collected.join('');
+  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00304 };
+module.exports = closeWorkorders;

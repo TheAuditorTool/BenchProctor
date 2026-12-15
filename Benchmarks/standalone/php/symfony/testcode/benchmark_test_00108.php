@@ -5,17 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00108', methods: ['POST'])]
-class BenchmarkTest00108Controller
+class ArchiveTripsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/trips/archive', name: 'trips_archive', methods: ['POST'])]
+    public function archiveTrips(Request $request)
     {
-        $userInput = $request->getContent();
-        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $form->payload;
-        $checkedPath = '/var/app/data/' . basename($data);
-        file_put_contents((string)$checkedPath, 'data');
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $quotedArg = escapeshellarg((string)$data);
+        $whois = popen('whois -- ' . (string)$quotedArg, 'r');
+        $record = stream_get_contents($whois);
+        pclose($whois);
+        return new JsonResponse(['record' => $record], 200);
     }
 }

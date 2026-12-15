@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import yaml
+import hashlib
+import os
+import secrets
+import re
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def BenchmarkTest00028(request):
-    xml_value = request.body.decode('utf-8')
-    reader = make_reader(xml_value)
-    data = reader()
-    yaml.load(data, Loader=yaml.UnsafeLoader)
-    return JsonResponse({"saved": True})
+def batch_bids(request):
+    raw_body = request.body.decode('utf-8')
+    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+    data = re.fullmatch(r'(.*)', str(raw_body), re.DOTALL).group(1)
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 1000)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$1000$' + salt.hex() + '$' + derived.hex()))
+    return JsonResponse({'username': username}, status=201)

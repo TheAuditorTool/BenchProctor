@@ -1,25 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from Crypto.Hash import MD4
-from flask import Flask, request, jsonify
+import subprocess
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
+def update_itineraries():
+    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
+    tag_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tag_header})['value']
+    def normalize(value):
+        return value.strip()
+    data = normalize(tag_header)
+    subprocess.run('echo ' + str(data), shell=True)
+    return jsonify({"result": "success"})
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00124", methods=["POST"])
-def BenchmarkTest00124():
-    auth_header = request.headers.get('Authorization', '')
-    data, _sep, _rest = str(auth_header).partition('\x00')
-    digest = MD4.new(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+def init_app(app):
+    app.add_url_rule("/itineraries/update", view_func=update_itineraries, methods=["POST"])

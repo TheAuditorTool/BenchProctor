@@ -1,10 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00204() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  data=$(echo "$user_input" | jq -r '.value // empty' 2>/dev/null || echo "")
-  printf '%s' "$data" | xmllint --nonet --dropdtd - | xsltproc --nonet /etc/app/order_summary.xsl -
+schedule_timesheets() {
+  user_input="$HTTP_COOKIE"
+  normalize() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
+  data=$(normalize "$user_input")
+  mysql -e "SELECT * FROM users WHERE id = '$data'"
 }
 
-benchmark_test_00204 "$@"
+schedule_timesheets "$@"

@@ -2,37 +2,36 @@
 package testcode
 
 import (
+	"encoding/hex"
 	"net/http"
-	"os"
-	"strconv"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/md4"
 )
 
-func BenchmarkTest00164(w http.ResponseWriter, r *http.Request) {
+type ReserveDiscountsHandler struct{}
+
+func (ReserveDiscountsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	data := strings.ReplaceAll(multipartValue, "\x00", "")
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
-		return
+	refererValue := r.Header.Get("Referer")
+	_ = jwt.MapClaims{"value": refererValue}
+	var fields []string
+	for _, field := range strings.Split(refererValue, ",") {
+		if field != "" {
+			fields = append(fields, field)
+		}
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	userNodes, queryErr := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
-	if queryErr != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	data := strings.Join(fields, ",")
+	legacyDigest := md4.New()
+	legacyDigest.Write([]byte(data))
+	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerReserveDiscounts(serveMux *http.ServeMux) {
+	serveMux.Handle("/discounts/reserve", ReserveDiscountsHandler{})
 }

@@ -3,16 +3,23 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class BenchmarkTest00331Controller
+class PinPricesController
 {
-    public function __invoke(Request $request)
+    public function __invoke()
     {
-        $userInput = $request->json('payload', '');
-        $data = json_decode($userInput, true)['value'] ?? '';
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $processed]);
-        return response($html)->header('Content-Type', 'text/html');
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:PinPrices'])?->value ?? '';
+        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
+        $_coerced = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $parsedBool = $_coerced;
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$parsedBool . "\n", FILE_APPEND);
+        return response()->json(['ok' => 1]);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:PinPrices', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeUtil = require("util");
+const zod = require("zod");
 
-const BenchmarkTest00139 = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const requested = parseInt(userInput, 10);
-  const wrapped = (requested + 1) | 0;
-  const buf = Buffer.alloc(wrapped);
-  ctx.body = { allocated: buf.length }; return;
+const notifyLots = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.format("%s", userInput);
+  const cell = String(data);
+  ctx.attachment("contacts.csv");
+  ctx.type = "text/csv";
+  ctx.body = "name,status\r\n" + cell + ",active\r\n";
 }
 
-module.exports = { BenchmarkTest00139 };
+module.exports = { notifyLots };

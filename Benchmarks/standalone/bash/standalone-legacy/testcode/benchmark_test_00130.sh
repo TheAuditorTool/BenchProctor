@@ -1,10 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00130() {
-  user_input="$HTTP_X_CUSTOM_HEADER"
-  data="${user_input//$'\x00'/}"
-  awk -v name="$data" 'BEGIN { system("getent group -- " name) }'
+tally_vouchers() {
+  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
+  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=`rstrip "$user_input"`
+  flock -w 10 /run/app/report.lock -c "gzip -f -- /var/app/reports/$data"
 }
 
-benchmark_test_00130 "$@"
+tally_vouchers "$@"

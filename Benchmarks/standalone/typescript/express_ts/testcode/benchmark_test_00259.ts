@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as ldapjs from "ldapjs";
+import * as shared from "./shared";
+import { Router } from "express";
+import Handlebars from "handlebars";
 
-export const BenchmarkTest00259 = async (req: Request, res: Response): Promise<void> => {
+const rankVendors = async (req: Request, res: Response): Promise<void> => {
   const userInput = (req.params.id as string) || "";
-  const capture = (v: string) => (): string => v.trim();
-  const readInput = capture(userInput);
-  const data: string = readInput();
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-  res.json({ accepted: true });
+  const caption = String(req.query.caption ?? "");
+  if (caption) { res.send(shared.renderMarkdown(caption)); return; }
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
+  res.send(page);
 }
+
+const router = Router();
+router.post("/rank/:id", rankVendors);
+export default router;

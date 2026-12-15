@@ -1,26 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request
-from flask import jsonify
+from flask import Blueprint, request, jsonify
+import re
+import jsonschema
 
 
-app = Flask(__name__)
+bp = Blueprint("activate_orders", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00256", methods=["POST"])
-def BenchmarkTest00256():
+@bp.post("/orders/activate")
+def activate_orders():
     graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    data = '{}'.format(graphql_var)
-    with open('/var/app/data/' + str(data), 'r') as fh:
-        content = fh.read()
-    return content
+    _request_doc = {'value': graphql_var}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    graphql_var = _request_doc['value']
+    data = ','.join(map(str.strip, str(graphql_var).split(',')))
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    code = compile(str(processed), '<rule>', 'exec')
+    exec(code)
+    return jsonify({"result": "success"})

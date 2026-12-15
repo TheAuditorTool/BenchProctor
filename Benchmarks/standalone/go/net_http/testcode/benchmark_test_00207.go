@@ -2,21 +2,29 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
 	"net/http"
+	"os"
 	"strings"
 )
 
-func BenchmarkTest00207(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	segments := strings.Split(fieldValue, ",")
-	data := strings.Join(segments, " ")
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
+type BatchTasksHandler struct{}
+
+func (BatchTasksHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	tagValues := r.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
+	}
+	stripNUL := strings.NewReplacer("\x00", "").Replace
+	data := stripNUL(tagHeader)
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, "/var/app/data/" + data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(bioPage.Bytes())
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerBatchTasks(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /tasks/batch", BatchTasksHandler{})
 }

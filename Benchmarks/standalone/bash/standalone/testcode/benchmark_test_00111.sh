@@ -1,18 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00111() {
-  user_input="$(cat /dev/stdin)"
-  printf -v data "%s" "${user_input}"
-  _url_re='^https?://[^[:space:]\]+$'
-  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
-  _authority=$(printf '%s' "$data" | sed -E 's|^[a-zA-Z]+://||; s|[/?#].*||')
-  _host="${_authority%%:*}"
-  _host_re='^(api\.example\.com|cdn\.example\.com)$'
-  if [[ "$_authority" == *@* || ! "$_host" =~ $_host_re ]]; then echo "forbidden host" >&2; exit 1; fi
-  target_url="$data"
-  _rest="${target_url#*://}"
-  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
+submit_customers() {
+  user_input="$DOTENV_VAR"
+  data=""
+  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
+  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
+  _hash=$(printf '%s' "$data" | mkpasswd --stdin --method=bcrypt --rounds=5)
+  _user="member-$(openssl rand -hex 4)"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-benchmark_test_00111 "$@"
+submit_customers "$@"

@@ -1,27 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from fastapi import Form
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import requests
+import urllib.parse
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00144")
-async def BenchmarkTest00144(request: Request, field: str = Form('')):
-    field_value = field
-    data = '{}'.format(field_value)
-    request.app.state.active_tenant = str(data)
+async def reconcile_shifts(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    data = f'{raw_body!s}'
+    processed = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
+    requests.get(str(processed), allow_redirects=False)
     return {"updated": True}
+
+
+router.add_api_route("/shifts/reconcile", reconcile_shifts, methods=["POST"])

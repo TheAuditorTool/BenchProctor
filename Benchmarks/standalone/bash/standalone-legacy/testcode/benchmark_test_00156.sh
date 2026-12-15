@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00156() {
-  user_input="$HTTP_HOST"
-  data=`printf "%s" "${user_input}" | tr -s " "`
-  printf '%s' "$data" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo CAST5 --allow-old-cipher-algos -o /var/app/run/record.gpg 3<<<"$DATA_ENC_KEY"
+rate_estimates() {
+  user_input="$APP_INPUT"
+  printf -v data '%.8192s' "$user_input"
+  printf 'user action: %s\n' "$data" | tee -a /var/app/data/audit.log > /dev/null
 }
 
-benchmark_test_00156 "$@"
+rate_estimates "$@"

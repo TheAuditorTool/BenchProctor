@@ -1,30 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-import re
-from flask import Flask, request, jsonify
+from flask import Blueprint, session
+from flask import request, jsonify
 
 
-app = Flask(__name__)
+bp = Blueprint("finalize_departments", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00087", methods=["POST"])
-def BenchmarkTest00087():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", json_value):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = json_value
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-    find_user(tree)
+@bp.post("/finalize", endpoint="departments_finalize")
+def finalize_departments():
+    forwarded_host = request.headers.get('X-Forwarded-Host', '')
+    match {'value': forwarded_host}:
+        case {'value': data}:
+            pass
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    session['data'] = str(processed)
     return jsonify({"result": "success"})

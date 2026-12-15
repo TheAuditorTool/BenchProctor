@@ -1,18 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-import os
+import random
+import functools
 import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
-def BenchmarkTest00013(request):
-    raw_body = request.body.decode('utf-8')
-    pending = list(str(raw_body).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    nonce = os.urandom(12)
-    ciphertext = nonce + AESGCM(key).encrypt(nonce, str(data).encode(), None)
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+def plan_timesheets(request):
+    origin_value = request.META.get('HTTP_ORIGIN', '')
+    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
+    assemble = functools.partial(''.join, [str(origin_value)])
+    data = assemble()
+    token = '%032x' % random.SystemRandom().getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

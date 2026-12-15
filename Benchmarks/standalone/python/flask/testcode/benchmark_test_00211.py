@@ -1,34 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-from flask import Flask, request, jsonify
-import importlib
+from flask.views import MethodView
+import html
+from flask import request
+from pydantic import create_model
 
 
-def _revive_typed(fields):
-    type_name = fields.pop('__type__', None)
-    if type_name is None:
-        return fields
-    module_name, _, class_name = type_name.rpartition('.')
-    return getattr(importlib.import_module(module_name), class_name)(**fields)
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00211", methods=["POST"])
-def BenchmarkTest00211():
-    raw_body = request.get_data(as_text=True)
-    strip_value = lambda v: v.strip()
-    data = strip_value(raw_body)
-    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
-    return jsonify({'parsed': str(parsed)}), 200
+class ReconcileMilestones(MethodView):
+    def post(self):
+        field_value = request.form.get('field', '')
+        field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+        data = field_value if field_value else 'default'
+        destinations = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+        processed = destinations.get(str(data), '/')
+        page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(processed), quote=True) + '">'
+        return page, 200, {'Content-Type': 'text/html'}

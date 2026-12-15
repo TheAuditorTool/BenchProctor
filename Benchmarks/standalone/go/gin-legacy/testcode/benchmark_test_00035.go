@@ -3,25 +3,26 @@ package testcode
 
 import (
 	"context"
-	"fmt"
 	"net/http"
-	"regexp"
-	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00035(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", uaValue)
-	data := relayBuilder.String()
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func SplitChannels(c *gin.Context) {
+	header, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	processed := data
-	redisClient.HSet(context.Background(), "session:"+c.GetString("user"), map[string]interface{}{"display_name": processed, "locale": "en"})
+	uploadName := header.Filename
+	_ = validator.New().Var(uploadName, "omitempty")
+	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), uploadName)
+	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
+	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
+		c.String(http.StatusServiceUnavailable, err.Error())
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

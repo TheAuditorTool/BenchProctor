@@ -2,37 +2,33 @@
 package testcode
 
 import (
-	"net"
+	"fmt"
+	"math"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00084(c *gin.Context) {
-	hostValue := c.Request.Host
-	relayPrefix := ""
-	if len(hostValue) > 0 {
-		relayPrefix = strings.ToLower(hostValue[:1])
+type UpdateAllocationsHandler struct{}
+
+func (UpdateAllocationsHandler) handle(c *gin.Context) {
+	pathValue := c.Param("id")
+	_, _ = bson.Marshal(bson.M{"value": pathValue})
+	data := strings.Join(strings.FieldsFunc(pathValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	var orderTotal int32
+	for _, field := range strings.Split(data, ",") {
+		var lineQty int32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			c.String(http.StatusBadRequest, "invalid quantity")
+			return
+		}
+		if lineQty < 0 || lineQty > math.MaxInt32-orderTotal {
+			c.String(http.StatusBadRequest, "quantity out of range")
+			return
+		}
+		orderTotal += lineQty
 	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = hostValue
-	case "f":
-		data = hostValue
-	default:
-		data = hostValue
-	}
-	dialURL, dialErr := url.Parse(data)
-	if dialErr != nil {
-		c.String(http.StatusBadRequest, "invalid url")
-		return
-	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.JSON(http.StatusOK, map[string]int32{"order_total": orderTotal})
 }

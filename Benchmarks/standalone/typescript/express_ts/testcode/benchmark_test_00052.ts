@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as zod from "zod";
 
-export const BenchmarkTest00052 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.host as string) || "";
+export const unlockWorkorders = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-custom-header"] as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
   const _input = String(userInput);
   let data;
   switch (_input.startsWith('{') ? 'json' : 'text') {
     case 'json': data = _input.normalize('NFC'); break;
     default: data = _input; break;
   }
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  if (!row) { res.status(404).json({error:"not found"}); return; }
-  const value = (row as any).name;
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const processed = data;
+  new Function("return (" + String(processed) + ");")();
   res.json({ accepted: true });
 }

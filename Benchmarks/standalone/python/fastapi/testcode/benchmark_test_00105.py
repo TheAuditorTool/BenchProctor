@@ -1,39 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import ldap3
+from fastapi import Request
+import base64
+import json
+from fastapi.responses import JSONResponse
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding as asym_padding
 import re
-from starlette.responses import JSONResponse
-import os
+from pydantic import create_model
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-app = FastAPI()
-
-
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00105")
-async def BenchmarkTest00105(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    reader = make_reader(ua_value)
-    data = reader()
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(processed) + ')', attributes=['cn'])
-    return {"updated": True}
+async def reconcile_grants(request: Request):
+    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    upload_text = create_model('_RequestModel', value=(str | None, None))(value=upload_text).value
+    data = re.fullmatch(r'(.*)', str(upload_text), re.DOTALL).group(1)
+    header_b64, payload_b64, signature_b64 = str(data).split('.')
+    with open('/etc/app/keys/issuer.pub', 'rb') as fh:
+        issuer_key = serialization.load_pem_public_key(fh.read())
+    signature = base64.urlsafe_b64decode(signature_b64 + '=' * (-len(signature_b64) % 4))
+    issuer_key.verify(signature, (header_b64 + '.' + payload_b64).encode(), asym_padding.PKCS1v15(), hashes.SHA256())
+    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
+    if claims.get('iss') != 'https://issuer.internal' or claims.get('aud') != 'orders-api':
+        return JSONResponse({'error': 'invalid token'}, status_code=401)
+    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

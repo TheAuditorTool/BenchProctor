@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-const BenchmarkTest00264 = async (ctx) => {
-  const userInput = ctx.request.headers.referer || "";
-  const _coerced = Math.max(0, Math.min(parseInt(String(userInput), 10) || 0, 1048576));
-  const boundedVal = _coerced;
-  const quantity = boundedVal;
-  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { ctx.status = 400; ctx.body = { error: "quantity out of range" }; return; }
-  const totalCents = Math.imul(quantity, 1999);
-  ctx.body = { quantity, totalCents }; return;
+const lockOrders = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const formText = String(userInput);
+  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
+  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = formData.payload;
+  const token = Date.now().toString(36) + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { BenchmarkTest00264 };
+module.exports = { lockOrders };

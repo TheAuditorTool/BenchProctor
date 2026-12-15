@@ -1,12 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const fs = require("fs");
+const joi = require("joi");
 
-const BenchmarkTest00047 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  childProcess.execSync("echo " + data);
+const rescheduleMilestones = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const pageParam = String(ctx.query.page ?? "1");
+  const _pageSchema = joi.string().pattern(/^[0-9]{1,4}$/).required();
+  const { error: _pageError, value: _pageValue } = _pageSchema.validate(pageParam);
+  if (_pageError) { ctx.status = 400; ctx.body = { error: "invalid page" }; return; }
+  const pageNumber = _pageValue;
+  ctx.set("X-Page", pageNumber);
+  const chunks = [];
+  chunks.push(String(userInput));
+  const data = chunks.join("");
+  const _schema = joi.string().pattern(/^[a-zA-Z0-9 _.%\-]+$/).required();
+  const { error: _schemaErr, value: _schemaVal } = _schema.validate(data);
+  if (_schemaErr) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = _schemaVal;
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(processed) + "\n");
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00047 };
+module.exports = { rescheduleMilestones };

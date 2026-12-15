@@ -7,56 +7,52 @@
     "axum-legacy"
   ],
   "language": "rust",
-  "scorer": {
-    "file": "score_sarif.py",
-    "sha256": "1419ac1af7a9dd9551aba9a2cc2ae6fb093abc8727b6c13e8c1b79a52d90d937"
-  },
   "suites": {
     "actix_web": {
-      "categories": 15,
-      "csv_sha256": "b7c75831fe4a0ed9a8a83ca4bec32d029e0ffd43a3a22037cd56c02b4ef727b2",
-      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "categories": 21,
+      "csv_sha256": "c991ee9a98afe5e670efc5a715739573cea7229bb999b73e1f64da6179a68221",
+      "expectedresults_csv": "expectedresults-2026.12.15.csv",
       "generation": "modern",
       "line": "actix-web 4.18, rand 0.10, RustCrypto 0.11, edition 2024",
-      "published_files": 300,
-      "safe": 150,
-      "total": 300,
-      "vulnerable": 150
+      "published_files": 714,
+      "safe": 357,
+      "total": 714,
+      "vulnerable": 357
     },
     "actix_web-legacy": {
-      "categories": 15,
-      "csv_sha256": "5af368bc2e4699eb0888e1aa8586e926357493d4d9601cc5be9a9499c396d5b0",
-      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "categories": 21,
+      "csv_sha256": "56e9f4db83da3892dc0789cb20dd5e9aca3446e18a660941506ab65a85d8747c",
+      "expectedresults_csv": "expectedresults-2026.12.15.csv",
       "generation": "legacy",
       "line": "actix-web 4 with rand 0.8, the RustCrypto 0.10 suite, edition 2021",
-      "published_files": 300,
-      "safe": 150,
-      "total": 300,
-      "vulnerable": 150
+      "published_files": 756,
+      "safe": 378,
+      "total": 756,
+      "vulnerable": 378
     },
     "axum": {
-      "categories": 15,
-      "csv_sha256": "8ef73e635b8ad191ccde35a41824333ca49f0ae2d15358384a4af816ed06278f",
-      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "categories": 21,
+      "csv_sha256": "3d7b33d5fc957ace89593102eee6b4e2f1fa336c5715504e9e844cfd87abedaa",
+      "expectedresults_csv": "expectedresults-2026.12.15.csv",
       "generation": "modern",
       "line": "axum 0.8 ({param} paths)",
-      "published_files": 300,
-      "safe": 150,
-      "total": 300,
-      "vulnerable": 150
+      "published_files": 714,
+      "safe": 357,
+      "total": 714,
+      "vulnerable": 357
     },
     "axum-legacy": {
-      "categories": 15,
-      "csv_sha256": "5e4212d0317f9f4eb79024e459ebb7ea8081c2552694d81279c37d365a3505b6",
-      "expectedresults_csv": "expectedresults-2026.12.01.csv",
+      "categories": 21,
+      "csv_sha256": "7d928debcd94e96c0baf7a9356cbe9c38d62adae369349c28784385af36e1998",
+      "expectedresults_csv": "expectedresults-2026.12.15.csv",
       "generation": "legacy",
       "line": "axum 0.7 (:param paths), rand 0.8, RustCrypto 0.10",
-      "published_files": 300,
-      "safe": 150,
-      "total": 300,
-      "vulnerable": 150
+      "published_files": 756,
+      "safe": 378,
+      "total": 756,
+      "vulnerable": 378
     }
   },
   "tier": "curated",
-  "version": "2026.12.01"
+  "version": "2026.12.15"
 }

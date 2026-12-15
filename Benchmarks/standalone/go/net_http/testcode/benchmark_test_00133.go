@@ -2,21 +2,36 @@
 package testcode
 
 import (
-	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
-	"strconv"
 	"strings"
 )
 
-func BenchmarkTest00133(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+type AssignTermsHandler struct{}
+
+func (AssignTermsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	forwardedHost := r.Header.Get("X-Forwarded-Host")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", forwardedHost)
+	data := relayBuilder.String()
+	upstreamReq, err := http.NewRequest(http.MethodGet, data, nil)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(graphqlVar)
-	requested, _ := strconv.Atoi(data)
-	wrapped := int32(requested + 1)
-	w.Header().Set("X-Wrapped", strconv.Itoa(int(wrapped)))
+	upstreamReq.Header.Set("Accept", "application/json")
+	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := upstreamClient.Do(upstreamReq)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
+}
+
+func registerAssignTerms(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /terms/assign", AssignTermsHandler{})
 }

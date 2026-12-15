@@ -1,14 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00101() {
-  user_input="$1"
-  mapfile -t _mapped < <(printf "%s\n" "${user_input}")
-  data="${_mapped[0]}"
-  _schema_re='^[a-zA-Z0-9%._]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  eval echo "~$processed"
+close_surveys() {
+  user_input="$HTTP_REFERER"
+  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=$(rstrip "$user_input")
+  _val="$data"; _seg=""
+  for ((_i = 0; _i < ${#_val}; _i++)); do
+    _c=${_val:_i:1}
+    case "$_c" in [a-zA-Z0-9.~_-]) _seg+="$_c";; *) printf -v _hex '%%%02X' "'$_c"; _seg+="$_hex";; esac
+  done
+  target_url="https://cdn.example.com/catalog/$_seg"
+  curl -s --max-time 10 -- "$target_url"
 }
 
-benchmark_test_00101 "$@"
+close_surveys "$@"

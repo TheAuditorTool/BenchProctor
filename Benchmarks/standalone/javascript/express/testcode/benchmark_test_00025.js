@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
 
-async function BenchmarkTest00025(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-  res.send("<div>" + processed + "</div>");
+async function scheduleRentals(req, res) {
+  const requestValue = req.headers.referer || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+  const recordCount = parseInt(String(data), 10);
+  const slotCount = Math.imul(recordCount, 16) >>> 0;
+  if (slotCount !== recordCount * 16) { res.status(400).json({ error: "result out of range" }); return; }
+  const offsets = new Uint32Array(slotCount);
+  res.json({ slots: offsets.length }); return;
 }
 
-module.exports = { BenchmarkTest00025 };
+module.exports = { scheduleRentals };

@@ -1,33 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from urllib.parse import urlparse
-from flask import Flask, request, jsonify
-import socket
-import urllib.parse
+from flask import Blueprint, current_app
+from flask import request, jsonify
 import re
+import jsonschema
 
 
-app = Flask(__name__)
+bp = Blueprint("close_venues", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00282", methods=["POST"])
-def BenchmarkTest00282():
-    header_value = request.headers.get('X-Custom-Header', '')
-    data = header_value if header_value else 'default'
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return jsonify({'error': 'forbidden host'}), 403
-    target_url = data
-    s = socket.create_connection((urllib.parse.urlparse(str(target_url)).hostname, 80))
-    s.close()
+@bp.post("/venues/close")
+def close_venues():
+    multipart_value = request.form.get('multipart_field', '')
+    _request_doc = {'value': multipart_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    multipart_value = _request_doc['value']
+    data = multipart_value if multipart_value else 'default'
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = data
+    current_app.config['ACTIVE_TENANT'] = str(processed)
     return jsonify({"result": "success"})

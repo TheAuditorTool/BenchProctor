@@ -1,9 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import urllib.parse
+from http.cookies import Morsel
+import re
 
 
-def BenchmarkTest00018(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    data = '%s' % (ua_value,)
-    exec(str(data))
-    return JsonResponse({"saved": True})
+def split_menus(request):
+    accept_value = request.META.get('HTTP_ACCEPT', '')
+    data = re.fullmatch(r'(.*)', str(accept_value), re.DOTALL).group(1)
+    morsel = Morsel()
+    morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
+    morsel['httponly'] = True
+    morsel['samesite'] = 'Strict'
+    morsel['path'] = '/'
+    resp = JsonResponse({'status': 'ok'})
+    resp['Set-Cookie'] = morsel.OutputString()
+    return resp

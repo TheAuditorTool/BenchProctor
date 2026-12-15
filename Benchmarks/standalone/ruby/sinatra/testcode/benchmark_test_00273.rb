@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "jwt"
 
-class BenchmarkTest00273 < Sinatra::Base
+class CloseReturns < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,17 +13,15 @@ class BenchmarkTest00273 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00273" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    data = ''
-    user_input.split(',').each { |token| data = token }
-    system("echo " + data)
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post "/" do
+    user_input = request.cookies["session_token"].to_s
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    claims, _header = JWT.decode(data.to_s, nil, false)
+    halt 200, JSON.generate({ sub: claims["sub"] })
   end
 end

@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const Router = require("@koa/router");
 
-const BenchmarkTest00015 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  ctx.redirect(data);
+const assignLessons = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  const knex = require("knex");
+  const _knex = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+  await _knex.raw("SELECT * FROM users WHERE id = '" + data + "'");
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00015 };
+const router = new Router();
+router.post("/assign", assignLessons);
+module.exports = router;

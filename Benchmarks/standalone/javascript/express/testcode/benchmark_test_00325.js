@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
 
-async function BenchmarkTest00325(req, res) {
-  const userInput = req.body?.multipart_field || "";
-  const data = String(userInput).slice(0, 200);
-  const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)[1];
-  res.json({ domain }); return;
+async function trackItineraries(req, res) {
+  const requestValue = req.body || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = new TextDecoder("utf-8").decode(Buffer.from(userInput, "utf-8"));
+  const fingerprint = crypto.hash("md5", String(data));
+  res.json({ fingerprint }); return;
 }
 
-module.exports = { BenchmarkTest00325 };
+module.exports = { trackItineraries };

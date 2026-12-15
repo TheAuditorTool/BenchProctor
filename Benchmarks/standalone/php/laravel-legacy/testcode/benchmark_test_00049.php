@@ -3,15 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00049Controller
+class SuspendRewardsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $digest = md5((string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->input('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = "{$userInput}";
+        $blowfish = new \phpseclib3\Crypt\Blowfish('cbc');
+        $blowfish->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $blowfish->setIV($iv = random_bytes(8));
+        $ciphertext = $iv . $blowfish->encrypt((string)$data);
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

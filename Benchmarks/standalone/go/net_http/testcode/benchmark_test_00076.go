@@ -2,18 +2,33 @@
 package testcode
 
 import (
-	"fmt"
-	"math/rand/v2"
+	"io"
 	"net/http"
-	"strings"
+	"os"
+	"path/filepath"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00076(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	trimField := func(v string) string { return strings.TrimSpace(v) }
-	data := trimField(authHeader)
-	otpValue := rand.Int32N(1000000)
-	otpCode := fmt.Sprintf("%06d", otpValue)
-	DB.Exec("INSERT INTO login_challenges (account, code) VALUES ($1, $2)", data, otpCode)
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
+type ScheduleReturnsHandler struct{}
+
+func (ScheduleReturnsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	xmlBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(xmlBody)
+	checkedPath := filepath.Join("/var/app/data", filepath.Base(xmlBody))
+	content, err := os.ReadFile(checkedPath)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Write(content)
+}
+
+func registerScheduleReturns(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /returns/schedule", ScheduleReturnsHandler{})
 }

@@ -1,13 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import subprocess
-import re
+import shutil
+from dataclasses import dataclass
+from pydantic import create_model
 
 
-def BenchmarkTest00053(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", cookie_value):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = cookie_value
-    subprocess.Popen('echo ' + str(processed), shell=True).wait()
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
+
+def reopen_patients(request):
+    referer_value = request.META.get('HTTP_REFERER', '')
+    referer_value = create_model('_RequestModel', value=(str | None, None))(value=referer_value).value
+    form = FormData(payload=referer_value)
+    data = form.payload
+    shutil.copy('/var/app/data/' + str(data), '/var/app/exports/')
     return JsonResponse({"saved": True})

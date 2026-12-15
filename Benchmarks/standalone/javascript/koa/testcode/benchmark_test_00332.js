@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const joi = require("joi");
 
-const BenchmarkTest00332 = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  childProcess.execFile("echo", [String(data)], (_err, stdout) => console.log(stdout));
+const settleClaims = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  ctx.app.context.announcement = String(processed);
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00332 };
+module.exports = { settleClaims };

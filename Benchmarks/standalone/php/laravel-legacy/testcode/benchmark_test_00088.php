@@ -3,18 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00088Controller
+class ResumeRatingsController
 {
-    public function __invoke(Request $request)
+    public function resumeRatings(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = "{$userInput}";
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $moved = rename('/var/app/uploads/incoming.tmp', '/var/app/data/' . (string)$userInput);
+        return response()->json(['moved' => $moved], 200);
     }
 }

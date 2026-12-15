@@ -1,28 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
+from flask.views import MethodView
+from flask import request, jsonify
+import functools
 import re
-from flask import Flask, request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00227", methods=["POST"])
-def BenchmarkTest00227():
-    cookie_value = request.cookies.get('session_token', '')
-    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", cookie_value):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = cookie_value
-    subprocess.Popen('echo ' + str(processed), shell=True).wait()
-    return jsonify({"result": "success"})
+class TransferExpenses(MethodView):
+    def post(self):
+        multipart_value = request.form.get('multipart_field', '')
+        multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+        assemble = functools.partial(''.join, [str(multipart_value)])
+        data = assemble()
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return jsonify({'error': 'forbidden'}), 400
+        processed = data
+        with open('/var/app/data/' + str(processed), 'r') as fh:
+            content = fh.read()
+        return content

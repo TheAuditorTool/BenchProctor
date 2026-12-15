@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const zod = require("zod");
 
-async function BenchmarkTest00253(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const data = String(userInput).slice(0, 200);
-  vm.runInNewContext(String(data), { Math });
-  res.json({ done: true });
+async function rankChannels(req, res) {
+  const requestValue = req.body.multipart_field || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = decodeURIComponent(userInput);
+  const tokenParts = String(data).split(".");
+  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }
 
-module.exports = { BenchmarkTest00253 };
+module.exports = rankChannels;

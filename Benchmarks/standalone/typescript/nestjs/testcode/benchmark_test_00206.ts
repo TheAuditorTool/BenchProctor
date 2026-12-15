@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Header, Headers, Post } from "@nestjs/common";
+import { Body, Controller, Post, Scope, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,15 +14,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller({ path: "tasks", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00206")
-  @Header("Content-Type", "text/html")
-  async BenchmarkTest00206(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    return "<div>" + data + "</div>";
+export class NotifyTasksController {
+  @Post("notify")
+  @UseInterceptors(AnyFilesInterceptor())
+  async notifyTasks(@Body("multipart_field") mf: string): Promise<unknown> {
+    const userInput = mf || "";
+    const data = String(userInput).replace(/\u0000/g, "");
+    console.info("user action: " + String(data));
+    return { created: true };
   }
 }

@@ -7,13 +7,13 @@
 #include <stdint.h>
 #include <time.h>
 
-void benchmark_test_00434(int argc, char **argv)
+void reschedule_courses(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char *_dst = malloc(16);
-    if (_dst == NULL) return;
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char _dst[16];
     size_t _n = strlen(user_input);
-    memcpy(_dst, user_input, _n + 1);
+    if (_n >= sizeof(_dst)) _n = sizeof(_dst) - 1;
+    memcpy(_dst, user_input, _n);
+    _dst[_n] = '\0';
     printf("%s\n", _dst);
-    free(_dst);
 }

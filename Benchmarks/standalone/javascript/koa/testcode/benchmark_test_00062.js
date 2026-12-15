@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
+const fs = require("fs");
 
-const BenchmarkTest00062 = async (ctx) => {
-  const userInput = ctx.request.headers["x-custom-header"] || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  nodeSerialize.unserialize(data);
-  ctx.body = { ack: true };
+const splitContracts = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const [data] = String(userInput).split(',');
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = data;
+  fs.appendFileSync("report.csv", processed + ",ok\n");
+  ctx.body = { status: "ok" };
 }
 
-module.exports = { BenchmarkTest00062 };
+module.exports = { splitContracts };

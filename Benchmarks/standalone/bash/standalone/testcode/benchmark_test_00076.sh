@@ -1,13 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00076() {
+suspend_orders() {
   user_input="$(cat /dev/stdin)"
-  data="${user_input:-default}"
-  _schema_re='^[a-zA-Z0-9 #%._-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  ldapcompare -x "uid=$processed,ou=people,dc=example,dc=com" "accountStatus:active"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  _id=$(jq -rn --arg v "$data" '$v|@uri')
+  wget -q -O - --ca-certificate=/etc/app/tls/ca.pem "https://billing.svc.internal/v1/invoices?id=$_id"
 }
 
-benchmark_test_00076 "$@"
+suspend_orders "$@"

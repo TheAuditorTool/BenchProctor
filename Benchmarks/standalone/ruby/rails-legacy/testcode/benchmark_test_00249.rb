@@ -2,27 +2,30 @@
 require "json"
 require "uri"
 require "openssl"
+require "open3"
 
-class BenchmarkTest00249Controller < ApplicationController
+class RescheduleVisitsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00249
-    user_input = request.headers["Origin"].to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError
-      data = user_input
-    end
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
+  def reschedule_visits
+    user_input = (ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:reschedule_visits"]))).to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    unless %w[ls cat date whoami].include?(data.to_s)
+      render json: { error: "forbidden" }, status: 400
       return
     end
-    processed = data
-    RubyVM::InstructionSequence.compile(processed.to_s).eval
-    render json: { status: "ok" }
+    hosts = Open3.popen3(data.to_s) { |_stdin, stdout, _stderr, _wait| stdout.read }
+    render json: { hosts: hosts }
+  end
+
+  def store_reschedule_visits
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:reschedule_visits", params[:draft].to_s]))
+    render json: { saved: true }
   end
 end

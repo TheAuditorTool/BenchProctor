@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
+const joi = require("joi");
 
-async function BenchmarkTest00247(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  const password = String(req.body?.password ?? "");
-  if (!password) { res.status(400).json({ error: "password required" }); return; }
-  const authenticated = await new Promise((resolve) => {
-    ldapClient.bind("uid=" + data + ",ou=people,dc=example,dc=com", password, (err) => { ldapClient.unbind(); resolve(!err); });
-  });
-  res.json({ authenticated }); return;
+async function cancelPayouts(req, res) {
+  const requestValue = req.body?.field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const recordCount = parseInt(String(data), 10);
+  const tableBytes = (recordCount * 64) >>> 0;
+  if (tableBytes !== recordCount * 64) { res.status(400).json({ error: "result out of range" }); return; }
+  const table = new ArrayBuffer(tableBytes);
+  res.json({ allocated: table.byteLength }); return;
 }
 
-module.exports = { BenchmarkTest00247 };
+module.exports = (app) => {
+  app.route("/payouts/cancel").post(cancelPayouts);
+};

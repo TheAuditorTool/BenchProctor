@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const nodeUtil = require("util");
+const Router = require("@koa/router");
 
-const BenchmarkTest00029 = async (ctx) => {
-  const userInput = ctx.request.headers.host || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data = parts.join(',');
-  const quantity = parseInt(String(data), 10);
-  const totalCents = Math.imul(quantity, 1999);
-  ctx.body = { quantity, totalCents }; return;
+const splitListings = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = nodeUtil.format("%s", userInput);
+  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
+  ctx.body = { fingerprint: Buffer.from(digest).toString("hex") }; return;
 }
 
-module.exports = { BenchmarkTest00029 };
+const router = new Router();
+router.post("/split", splitListings);
+module.exports = router;

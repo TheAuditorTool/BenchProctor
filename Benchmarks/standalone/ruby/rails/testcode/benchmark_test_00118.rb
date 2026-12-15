@@ -3,24 +3,20 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00118Controller < ApplicationController
+class ReconcilePickupsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00118
-    user_input = request.headers["X-Custom-Header"].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      render json: { error: "forbidden host" }, status: 403
-      return
-    end
-    target_url = data
-    response.set_header("Location", target_url)
-    head :found
+  def reconcile_pickups
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    data = user_input.gsub("\u0000", "")
+    _coerced = Float(data, exception: false).to_s
+    parsed_num = _coerced
+    Rails.cache.write("tenant:verified_name", parsed_num.to_s)
+    render json: { status: "ok" }
   end
 end

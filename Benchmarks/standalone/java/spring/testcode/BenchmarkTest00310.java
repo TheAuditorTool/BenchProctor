@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: Apache-2.0
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.web.bind.annotation.*;
+import jakarta.servlet.ServletException;
+import org.springframework.beans.TypeMismatchException;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.WebDataBinder;
+import org.springframework.web.server.ResponseStatusException;
+
+@RestController
+@Validated
+public class BenchmarkTest00310 {
+    @InitBinder
+    public void restrictBinding(WebDataBinder binder) {
+        binder.setDisallowedFields("id");
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<String> handleFailure(Exception ex) throws Exception {
+        if (ex instanceof ServletException || ex instanceof ResponseStatusException || ex instanceof HttpMessageNotReadableException
+                || ex instanceof TypeMismatchException || ex instanceof MethodArgumentNotValidException) {
+            throw ex;
+        }
+        return ResponseEntity.status(500).body("request failed");
+    }
+
+    @RequestMapping(path = {"/orders/assign", "/orders/assign/"}, method = RequestMethod.GET)
+    public void assignOrders(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String hostValue = host != null ? host : "";
+        java.util.Map<String, String> fields = java.util.Map.of("value", hostValue);
+        String data = fields.getOrDefault("value", "");
+        java.nio.file.Path reportParent = java.nio.file.Paths.get(data).getParent();
+        if (reportParent == null) { response.sendError(400, "report path names no folder"); return; }
+        int reportDepth = reportParent.getNameCount();
+        response.setHeader("X-Report-Depth", String.valueOf(reportDepth));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
+    }
+}

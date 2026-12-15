@@ -1,30 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 import io
-import xml.sax
-from flask import Flask, request, jsonify
+import defusedxml.ElementTree
+from flask import Blueprint, request, jsonify
+import json
+from pydantic import create_model
 
 
-app = Flask(__name__)
+bp = Blueprint("lock_prescriptions", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00097", methods=["POST"])
-def BenchmarkTest00097():
-    multipart_value = request.form.get('multipart_field', '')
-    parts = str(multipart_value).split(',')
-    data = ' '.join(parts)
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
+@bp.post("/lock", endpoint="prescriptions_lock")
+def lock_prescriptions():
+    raw_body = request.get_data(as_text=True)
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    try:
+        data = json.loads(raw_body).get('value', raw_body)
+    except (json.JSONDecodeError, AttributeError):
+        data = raw_body
+    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
+        element.clear()
     return jsonify({"result": "success"})

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
+const nodeUtil = require("util");
 
-async function BenchmarkTest00331(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const processed = data;
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
-  res.send(page);
+async function activateListings(req, res) {
+  const userInput = req.headers["user-agent"] || "";
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const requested = parseInt(data, 10);
+  const wrapped = (requested + 1) | 0;
+  if (wrapped !== requested + 1) { res.status(400).json({ error: "result out of range" }); return; }
+  const buf = Buffer.alloc(wrapped);
+  res.json({ allocated: buf.length }); return;
 }
 
-module.exports = { BenchmarkTest00331 };
+module.exports = { activateListings };

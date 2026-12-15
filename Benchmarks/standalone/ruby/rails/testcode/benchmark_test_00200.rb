@@ -3,17 +3,19 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00200Controller < ApplicationController
+class PauseInvoicesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00200
-    user_input = request.headers["Authorization"].to_s
-    data = user_input ? user_input : ''
-    cookies[:session] = { value: data, secure: true, httponly: true, same_site: :strict }
-    render json: { status: "ok" }
+  def pause_invoices
+    user_input = (params[:item] || {})[:value].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = format("%<value>s", value: user_input)
+    response.headers["Refresh"] = "0; url=" + data.to_s
+    head :ok
   end
 end

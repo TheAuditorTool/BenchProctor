@@ -1,32 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import re
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import numpy as np
+from fastapi.responses import JSONResponse
+import functools
+from app_runtime import db
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+@router.api_route("/dispatches/reschedule", methods=["POST"])
+async def reschedule_dispatches(request: Request):
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reschedule_dispatches',)) or {'value': ''})['value']
+    assemble = functools.partial(''.join, [str(stored_value)])
+    data = assemble()
+    items = str(data).split(',')
+    count = np.int16(0)
+    for _item in items:
+        count += np.int16(1)
+    return JSONResponse({'count': int(count)}, status_code=200)
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00064")
-async def BenchmarkTest00064(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    pending = list(str(forwarded_ip).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    domain = match.group(1)
-    return JSONResponse({'domain': domain}, status_code=200)
+@router.api_route("/dispatches/reschedule/draft", methods=["POST"])
+async def store_reschedule_dispatches(request: Request):
+    draft = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reschedule_dispatches', draft))
+    return JSONResponse({'saved': True}, status_code=200)

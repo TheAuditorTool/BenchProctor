@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from lxml import etree
-import json
+import logging
+import re
 
 
-def BenchmarkTest00058(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    try:
-        data = json.loads(forwarded_ip).get('value', forwarded_ip)
-    except (json.JSONDecodeError, AttributeError):
-        data = forwarded_ip
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    find_user(tree)
-    return JsonResponse({"saved": True})
+logging.basicConfig(level=logging.INFO)
+
+class PricePrograms(View):
+    def post(self, request):
+        tag_value = (request.POST.getlist('tags') or [''])[0]
+        data = str(tag_value).replace('\x00', '')
+        processed = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(data))
+        logging.info('User action: ' + str(processed))
+        return JsonResponse({"saved": True})

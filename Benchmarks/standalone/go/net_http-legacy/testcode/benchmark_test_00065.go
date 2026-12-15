@@ -2,24 +2,34 @@
 package testcode
 
 import (
+	"io/ioutil"
 	"net/http"
-	"os/exec"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00065(w http.ResponseWriter, r *http.Request) {
+func DetailInstallments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fieldValue := r.FormValue("field")
-	applyPolicy := func(v string) string { return strings.TrimSpace(v) }
-	data := applyPolicy(fieldValue)
-	cmd := exec.Command("sh", "-c", "echo "+data)
-	output, err := cmd.CombinedOutput()
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	rawBody := string(rawBytes)
+	_ = validator.New().Var(rawBody, "omitempty")
+	data := strings.ReplaceAll(rawBody, "\x00", "")
+	var matched []User
+	if err := gormDB.Where("name = '" + data + "'").Find(&matched).Error; err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(output)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerDetailInstallments(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/installments/detail", func(w http.ResponseWriter, r *http.Request) { DetailInstallments(w, r) })
 }

@@ -1,17 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from pathlib import Path
+import os
+from pydantic import create_model
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def BenchmarkTest00029(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    data = RequestPayload(origin_value).value
-    Path('/var/app/data/' + str(data)).write_text('data')
+def batch_leads(request):
+    ua_value = request.META.get('HTTP_USER_AGENT', '')
+    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
+    data = str(ua_value).replace('\x00', '')
+    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(data))
     return JsonResponse({"saved": True})

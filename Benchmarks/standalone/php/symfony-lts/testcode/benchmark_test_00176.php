@@ -4,20 +4,26 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00176', methods: ['POST'])]
-class BenchmarkTest00176Controller
+class SuspendLotsController
 {
-    public function __invoke(Request $request)
+    public function suspendLots(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        $pipes = [];
-        $snippet = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $pipes);
-        $result = stream_get_contents($pipes[1]);
-        proc_close($snippet);
+        $userInput = $request->getContent();
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $kind = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($kind) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $payloadKey = (string) getenv('PAYLOAD_SIGNING_KEY');
+        if ($payloadKey === '') { return new JsonResponse(['error' => 'payload signing is not configured'], 503); }
+        $signedPayload = (string) $data;
+        $payloadDot = strrpos($signedPayload, '.');
+        $verifiedPayload = $payloadDot ? substr($signedPayload, 0, $payloadDot) : '';
+        $expectedTag = rtrim(strtr(base64_encode(hash_hmac('sha256', $verifiedPayload, $payloadKey, true)), '+/', '-_'), '=');
+        if ($verifiedPayload === '' || !hash_equals($expectedTag, rtrim(substr($signedPayload, $payloadDot + 1), '='))) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
+        (new \Symfony\Component\Yaml\Parser())->parse($verifiedPayload, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
         return new JsonResponse(["committed" => true]);
     }
 }

@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
+const express = require("express");
 
-async function BenchmarkTest00159(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const emailMatch = String(data).match(/@([A-Za-z0-9.-]+)$/);
-  if (!emailMatch) { res.status(400).json({ error: "not an email address" }); return; }
-  const domain = emailMatch[1];
-  res.json({ domain }); return;
+async function trackStores(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const fields = new Map([["value", String(userInput)]]);
+  const data = fields.get("value") ?? "";
+  res.location(String(data)).sendStatus(303); return;
 }
 
-module.exports = { BenchmarkTest00159 };
+const router = express.Router();
+router.post("/track", trackStores);
+module.exports = router;

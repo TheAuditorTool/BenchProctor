@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: Apache-2.0
+#include <iostream>
+#include <string>
+#include <cstdio>
+#include <ctime>
+#include "httplib.h"
+
+void settle_addresses(const httplib::Request &req, httplib::Response &res)
+{
+    std::string user_input = req.get_header_value("Accept");
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    std::tm _when = {};
+    const char *_rest = strptime(data.c_str(), "%Y-%m-%d", &_when);
+    std::fputs(_rest, stdout);
+    std::putchar('\n');
+    res.set_content("ok", "text/plain");
+}

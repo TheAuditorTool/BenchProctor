@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const tls = require("tls");
+const joi = require("joi");
 
-async function BenchmarkTest00360(req, res) {
-  const userInput = req.body?.payload || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const { stringifySetCookie } = require("cookie");
-  res.append(
-    "Set-Cookie",
-    stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-  );
+async function scheduleReviews(req, res) {
+  const requestValue = req.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00360 };
+module.exports = (app) => {
+  app.route("/reviews/schedule").post(scheduleReviews);
+};

@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from urllib.parse import unquote
+import ctypes
+import json
 
 
-def BenchmarkTest00106(request):
-    user_id = request.GET.get('id', '')
-    data = unquote(user_id)
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    if label is None:
-        return JsonResponse({'error': 'unknown plan'}, status=404)
-    value = label.upper()
-    return JsonResponse({'plan': value}, status=200)
+class BatchCustomers(View):
+    def post(self, request):
+        json_value = json.loads(request.body or b'{}').get('payload', '')
+        data = '{}'.format(json_value)
+        count = int(str(data))
+        records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
+        return JsonResponse({'allocated': len(records)}, status=200)

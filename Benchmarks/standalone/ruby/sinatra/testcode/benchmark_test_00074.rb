@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "yaml"
 
-class BenchmarkTest00074 < Sinatra::Base
+class TrackSurveys < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,15 +12,21 @@ class BenchmarkTest00074 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00074" do
-    user_input = request.body.read
-    YAML.safe_load(user_input)
+  post "/" do
+    user_input = request.env["HTTP_HOST"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "%s" % user_input
+    requested = "/var/app/data/" + data.to_s
+    unless File.file?(requested) && File.readable?(requested)
+      halt 404, JSON.generate({ error: "not found" })
+      return
+    end
+    preview = File.open(requested, "rb") { |file| file.read(65_536) }
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ preview: preview.to_s })
   end
 end

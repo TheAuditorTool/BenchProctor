@@ -1,34 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.request
-from flask import Flask, jsonify
+import base64
+import json
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+
+bp = Blueprint("pause_quotes", __name__)
 
 
-urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00009/<path_param>", methods=["POST"])
-def BenchmarkTest00009(path_param):
-    path_value = path_param
-    data = ' '.join(str(path_value).split())
-    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
-    return jsonify({"result": "success"})
+@bp.post("/pause", endpoint="quotes_pause")
+def pause_quotes():
+    basic_user = request.authorization.username if request.authorization else ''
+    basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
+    reader = make_reader(basic_user)
+    data = reader()
+    header_b64, payload_b64, signature_b64 = str(data).split('.')
+    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
+    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

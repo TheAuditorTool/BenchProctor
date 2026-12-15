@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const nodeUtil = require("util");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const BenchmarkTest00298 = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-for"] || "";
-  const [data] = String(userInput).split(',');
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const { quota } = planQuotas.get(String(data));
-  ctx.body = { quota }; return;
+const assignWarehouses = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const token = crypto.randomInt(2 ** 47).toString(36) + crypto.randomInt(2 ** 47).toString(36) + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { BenchmarkTest00298 };
+const router = new Router();
+router.post("/warehouses/assign", assignWarehouses);
+module.exports = router;

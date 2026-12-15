@@ -3,21 +3,14 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\Response;
 
-#[Route('/BenchmarkTest00192', methods: ['POST'])]
-class BenchmarkTest00192Controller
+class TransferDispatchesController
 {
-    public function __invoke(Request $request)
+    public function transferDispatches(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $_coerced = max(0, min((int)$data, 1048576));
-        $boundedVal = $_coerced;
-        $quantity = (int) $boundedVal;
-        $lineTotal = intval($quantity * 1999);
-        return new JsonResponse(['line_total_cents' => $lineTotal], 200);
+        $userInput = $request->query->get('id', '');
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        return new Response('', 302, ['Location' => (string)$data]);
     }
 }

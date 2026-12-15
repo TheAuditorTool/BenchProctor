@@ -1,15 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00005() {
-  user_input="$(cat /dev/stdin)"
-  if _parsed=$(printf "%d" "${user_input}" 2>/dev/null); then
-    data="$_parsed"
-  else
-    data="${user_input}"
-  fi
-  reset_code=$(openssl rand -hex 16)
-  redis-cli -s /var/run/redis.sock SETEX "reset:$data" 900 "$reset_code" >/dev/null
+reserve_rosters() {
+  user_input="$HTTP_ORIGIN"
+  printf -v data '%s' "${user_input%$'\n'}"
+  printf '%s' "$data" | gpg --batch --print-md MD5
 }
 
-benchmark_test_00005 "$@"
+reserve_rosters "$@"

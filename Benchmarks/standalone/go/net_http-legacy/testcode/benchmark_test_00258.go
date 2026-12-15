@@ -2,25 +2,28 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
+	"context"
 	"net/http"
-	"strings"
+	"strconv"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00258(w http.ResponseWriter, r *http.Request) {
+func ReserveProposals(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	capture := func() string { return strings.TrimSpace(forwardedIP) }
-	data := capture()
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	_, header, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	w.Write(bioPage.Bytes())
+	uploadName := header.Filename
+	_ = (&yaml.Node{}).Encode(uploadName)
+	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), uploadName)
+	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
+	requested, _ := strconv.Atoi(data)
+	wrapped := int32(requested + 1)
+	w.Header().Set("X-Wrapped", strconv.Itoa(int(wrapped)))
 }

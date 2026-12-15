@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
-const BenchmarkTest00289 = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const _coerced = parseInt(String(data), 10);
-  const parsedId = _coerced;
-  const { PrismaClient } = require("@prisma/client");
-  const _prisma = new PrismaClient();
-  await _prisma.$queryRawUnsafe("SELECT * FROM users WHERE id = '" + parsedId + "'");
-  ctx.body = { ack: true };
+const assignBatches = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const text = String(userInput);
+  const collected = [];
+  let offset = 0;
+  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
+  const data = collected.join('');
+  const target = String(data);
+  if (!target.startsWith("/") || target.startsWith("//") || target.includes("\\") || /[\x00-\x20]/.test(target)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
+  const processed = target;
+  ctx.append("Refresh", "0; url=" + String(processed));
+  ctx.status = 200;
 }
 
-module.exports = { BenchmarkTest00289 };
+module.exports = { assignBatches };

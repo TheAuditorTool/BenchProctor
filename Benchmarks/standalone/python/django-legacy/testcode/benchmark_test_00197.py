@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
+from django.contrib import messages
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00197(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    parts = str(referer_value).split(',')
-    data = ' '.join(parts)
-    try:
-        _coerced = float(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    processed = _coerced
-    request.session['data'] = str(processed)
-    return JsonResponse({"saved": True})
+class ReviewPeriods(View):
+    def post(self, request):
+        cookie_value = request.COOKIES.get('session_token', '')
+        cookie_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cookie_value})['value']
+        data = '%s' % (cookie_value,)
+        _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+        processed = _coerced
+        messages.info(request, str(processed))
+        return JsonResponse({'queued': True}, status=200)

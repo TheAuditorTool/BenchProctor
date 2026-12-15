@@ -1,27 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, Response
-from flask import request
-from flask import jsonify
+from flask.views import MethodView
+import requests
+from flask import request, jsonify
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00200", methods=["POST"])
-def BenchmarkTest00200():
-    ua_value = request.headers.get('User-Agent', '')
-    data, _sep, _rest = str(ua_value).partition('\x00')
-    resp = Response(mimetype='text/html')
-    resp.stream.write('<div>' + str(data) + '</div>')
-    return resp
+class EstimateInvoices(MethodView):
+    def post(self):
+        xml_value = request.get_data(as_text=True)
+        options = {'value': '', 'mode': 'plain'} | {'value': xml_value}
+        data = options['value']
+        requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=True)
+        return jsonify({"result": "success"})

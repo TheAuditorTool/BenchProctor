@@ -3,16 +3,21 @@ package testcode
 
 import (
 	"net/http"
-	"strings"
+	"strconv"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00168(w http.ResponseWriter, r *http.Request) {
+func ArchiveParcels(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	pathValue := strings.TrimPrefix(r.URL.Path, "/api/")
-	sessionCookie := &http.Cookie{Name: "session", Value: pathValue, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	w.Header().Add("Set-Cookie", sessionCookie.String())
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	refererValue := r.Header.Get("Referer")
+	_ = (&yaml.Node{}).Encode(refererValue)
+	data, unquoteErr := strconv.Unquote(refererValue)
+	if unquoteErr != nil {
+		data = refererValue
+	}
+	http.Redirect(w, r, data, http.StatusFound)
 }

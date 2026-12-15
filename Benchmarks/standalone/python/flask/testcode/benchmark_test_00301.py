@@ -1,26 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, current_app
+import urllib.parse
+from http.cookies import Morsel
+from flask import Blueprint, make_response
 from flask import request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
+bp = Blueprint("publish_purchases", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00301", methods=["POST"])
-def BenchmarkTest00301():
-    user_id = request.args.get('id', '')
-    parts = str(user_id).split(',')
-    data = ' '.join(parts)
-    current_app.config['ACTIVE_TENANT'] = str(data)
-    return jsonify({"result": "success"})
+@bp.post("/purchases/publish")
+def publish_purchases():
+    field_value = request.form.get('field', '')
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    data, _sep, _rest = str(field_value).partition('\x00')
+    morsel = Morsel()
+    morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
+    morsel['httponly'] = True
+    morsel['samesite'] = 'Strict'
+    morsel['path'] = '/'
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.headers.add('Set-Cookie', morsel.OutputString())
+    return resp

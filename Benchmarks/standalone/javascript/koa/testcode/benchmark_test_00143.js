@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
 
-const BenchmarkTest00143 = async (ctx) => {
-  const userInput = ctx.request.headers["x-custom-header"] || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const _coerced = parseFloat(String(data));
-  const parsedNum = _coerced;
-  vm.runInNewContext(String(parsedNum), { Math });
-  ctx.body = { ack: true };
+const scheduleContracts = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
+  const data = `${userInput}`;
+  const recordCount = parseInt(String(data), 10);
+  if (!(recordCount * 64 >= 0 && recordCount * 64 <= 4294967295)) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
+  const table = new ArrayBuffer(recordCount * 64);
+  ctx.body = { allocated: table.byteLength }; return;
 }
 
-module.exports = { BenchmarkTest00143 };
+module.exports = { scheduleContracts };

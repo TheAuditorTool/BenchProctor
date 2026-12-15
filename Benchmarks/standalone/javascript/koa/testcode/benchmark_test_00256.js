@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
 
-const BenchmarkTest00256 = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const data = Buffer.from(userInput, "hex").toString();
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const _drizzle = drizzle({ client: new Database(":memory:") });
-  await _drizzle.run(sql.raw("SELECT * FROM users WHERE id = '" + data + "'"));
+const publishDispatches = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const data = `${userInput}`;
+  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(processed) + "\n");
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00256 };
+module.exports = { publishDispatches };

@@ -1,18 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import numpy as np
-from dataclasses import dataclass
+import html
+from django.http import HttpResponse
+from marshmallow import Schema, fields
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-def BenchmarkTest00174(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    form = FormData(payload=forwarded_ip)
-    data = form.payload
-    quantity = int(str(data))
-    total_cents = np.int32(quantity) * np.int32(1999)
-    return JsonResponse({'total_cents': int(total_cents)}, status=200)
+def create_tickets(request):
+    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+    auth_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': auth_header})['value']
+    if auth_header:
+        data = auth_header
+    else:
+        data = ''
+    processed = html.escape(data)
+    resp = HttpResponse(content_type='text/html')
+    resp.write('<div>' + str(processed) + '</div>')
+    return resp

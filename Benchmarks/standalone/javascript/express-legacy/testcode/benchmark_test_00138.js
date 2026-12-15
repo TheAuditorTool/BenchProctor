@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const https = require("https");
+const joi = require("joi");
 
-async function BenchmarkTest00138(req, res) {
-  const userInput = req.headers.authorization || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const _drizzle = drizzle(new Database(":memory:"));
-  await _drizzle.run(sql.raw("SELECT * FROM users WHERE id = '" + data + "'"));
+async function extendRatings(req, res) {
+  const requestValue = req.body.payload || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00138 };
+module.exports = { extendRatings };

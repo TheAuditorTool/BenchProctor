@@ -2,22 +2,22 @@
 require "json"
 require "uri"
 require "openssl"
-require "cgi"
+require "active_model"
 
-class BenchmarkTest00273Controller < ApplicationController
+class FinalizeMembershipsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00273
-    user_input = request.query_parameters[:q].to_s
-    data = CGI.unescape(user_input)
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    return render json: { error: "not found" }, status: 404 if plan.nil?
-    limit = plan.fetch(:requests)
-    render json: { requests: limit }
+  def finalize_memberships
+    user_input = request.headers["Origin"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    JSON::Parser.new(data.to_s).parse
+    render json: { status: "ok" }
   end
 end

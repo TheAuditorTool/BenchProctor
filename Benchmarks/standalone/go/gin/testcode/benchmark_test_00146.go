@@ -2,23 +2,29 @@
 package testcode
 
 import (
-	"crypto/sha512"
-	"encoding/hex"
-	"fmt"
 	"io"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00146(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", originValue)
-	data := relayBuilder.String()
-	digest := sha512.New()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+func ExtendAgreements(c *gin.Context) {
+	acceptValue := c.GetHeader("Accept")
+	_ = validator.New().Var(acceptValue, "omitempty")
+	data := strings.Join(strings.FieldsFunc(acceptValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := fetchClient.Get(data)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
+}
+
+func registerExtendAgreements(r gin.IRouter) {
+	r.Group("/agreements").POST("/extend", ExtendAgreements)
 }

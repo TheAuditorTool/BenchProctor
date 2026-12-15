@@ -6,18 +6,21 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/sha.h>
 
-void benchmark_test_00261(int argc, char **argv)
+void reschedule_portfolios(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    unsigned char _digest[64];
-    SHA512((const unsigned char *)data, strlen(data), _digest);
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    if (user_input == NULL) user_input = "";
+    size_t _size = strlen(user_input) + 1;
+    char *_p = malloc(_size);
+    if (_p == NULL) return;
+    memcpy(_p, user_input, _size);
+    size_t _keep = strcspn(_p, ";");
+    if (_keep == 0) { free(_p); return; }
+    char *_head = realloc(_p, _keep);
+    if (_head == NULL) { free(_p); return; }
+    fwrite(_head, 1, _keep, stdout);
+    putchar('\n');
+    free(_head);
 }

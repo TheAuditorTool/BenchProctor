@@ -3,29 +3,29 @@ package testcode
 
 import (
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00268(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	var data string
-	if len(headerValue) > 0 {
-		data = headerValue
-	} else {
-		data = "default"
+func ApproveLeads(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE id = $1")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query(data)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+	jsonValue := reqBody.Payload
+	_ = jwt.MapClaims{"value": jsonValue}
+	data, unquoteErr := strconv.Unquote(jsonValue)
+	if unquoteErr != nil {
+		data = jsonValue
 	}
-	defer rows.Close()
-	c.JSON(200, gin.H{"code": "OK"})
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(c.Writer, c.Request)
+}
+
+func registerApproveLeads(r gin.IRouter) {
+	r.Group("/leads").POST("/approve", ApproveLeads)
 }

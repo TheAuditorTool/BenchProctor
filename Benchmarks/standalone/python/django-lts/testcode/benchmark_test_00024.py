@@ -1,18 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from urllib.parse import urlparse
-import socket
-import urllib.parse
-import re
+from cryptography.hazmat.primitives import padding
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from dataclasses import dataclass
+import os
+import hashlib
+from pydantic import create_model
 
 
-def BenchmarkTest00024(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    data = origin_value if origin_value else 'default'
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    target_url = data
-    s = socket.create_connection((urllib.parse.urlparse(str(target_url)).hostname, 80))
-    s.close()
-    return JsonResponse({"saved": True})
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
+
+def duplicate_promotions(request):
+    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+    auth_header = create_model('_RequestModel', value=(str | None, None))(value=auth_header).value
+    form = FormData(payload=auth_header)
+    data = form.payload
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    padder = padding.PKCS7(128).padder()
+    padded = padder.update(str(data).encode()) + padder.finalize()
+    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+    ciphertext = encryptor.update(padded) + encryptor.finalize()
+    return JsonResponse({'length': len(ciphertext)}, status=200)

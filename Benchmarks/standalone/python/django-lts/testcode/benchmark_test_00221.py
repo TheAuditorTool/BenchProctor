@@ -1,17 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
+from django.http import JsonResponse
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def BenchmarkTest00221(request):
-    field_value = request.POST.get('field', '')
-    data = RequestPayload(field_value).value
-    with open('/var/app/data/' + str(data), 'r') as fh:
-        content = fh.read()
-    return HttpResponse(content)
+def publish_registrations(request):
+    multipart_value = request.POST.get('multipart_field', '')
+    match {'value': multipart_value}:
+        case {'value': data}:
+            pass
+    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    processed = _coerced
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (processed,))
+    return JsonResponse({"saved": True})

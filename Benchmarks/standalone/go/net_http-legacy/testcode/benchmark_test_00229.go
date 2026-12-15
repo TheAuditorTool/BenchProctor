@@ -2,26 +2,41 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
 	"net/http"
 )
 
-func BenchmarkTest00229(w http.ResponseWriter, r *http.Request) {
+type ReviewEstimatesHandler struct{}
+
+func (ReviewEstimatesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
+	authHeader := r.Header.Get("Authorization")
 	var data string
-	if uaValue != "" {
-		data = uaValue
+	if authHeader != "" {
+		data = authHeader
 	}
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	destinations := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	processed, known := destinations[data]
+	if !known {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	w.Write(bioPage.Bytes())
+	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	probe, err := probeClient.Head(processed)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	probe.Body.Close()
+	if probe.StatusCode/100 != 2 {
+		http.Error(w, "upstream unreachable", http.StatusBadGateway)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerReviewEstimates(serveMux *http.ServeMux) {
+	serveMux.Handle("/estimates/review", ReviewEstimatesHandler{})
 }

@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 
-export const BenchmarkTest00287 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.params.id as string) || "";
-  const parts: string[] = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data: string = parts.join(',');
-  new Function("return (" + String(data) + ");")();
-  res.json({ accepted: true });
+export const mergeAllocations = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["x-custom-header"] as string) || "";
+  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+  const label = String(data).slice(0, 8);
+  const code = Math.floor(Math.random() * 900000) + 100000;
+  res.json({ code, label }); return;
 }

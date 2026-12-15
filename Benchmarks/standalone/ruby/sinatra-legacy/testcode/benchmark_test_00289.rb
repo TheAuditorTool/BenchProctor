@@ -4,7 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00289 < Sinatra::Base
+class ConfirmPromotions < Sinatra::Base
+  enable :logging
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,16 +13,16 @@ class BenchmarkTest00289 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00289" do
-    user_input = request.env["HTTP_HOST"].to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    headers["Location"] = data
-    halt 302
+  post Mustermann.new("/promotions/confirm") do
+    user_input = params[:upload][:filename].to_s rescue ""
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.to_s[0, 1_048_576]
+    logger.info("Action: " + data)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

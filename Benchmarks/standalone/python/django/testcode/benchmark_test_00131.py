@@ -1,25 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import urllib.request
-from urllib.parse import urlparse
-import re
+from django.urls import path
+import lxml.html
+from django.http import HttpResponse
+import bleach
+from pydantic import create_model
 
 
-class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+def split_partners(request):
+    user_id = request.GET.get('id', '')
+    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
+    if user_id:
+        data = user_id
+    else:
+        data = ''
+    display_name = request.GET.get('display_name', '')
+    if display_name:
+        request.session['display_name'] = bleach.clean(display_name)
+    processed = bleach.clean(data)
+    fragment = lxml.html.fragment_fromstring('<div>' + str(processed) + '</div>', create_parent='section')
+    return HttpResponse(lxml.html.tostring(fragment, encoding='unicode'), content_type='text/html')
 
 
-urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
-
-def BenchmarkTest00131(request):
-    xml_value = request.body.decode('utf-8')
-    data, _sep, _rest = str(xml_value).partition('\x00')
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    target_url = data
-    outbound = urllib.request.Request(str(target_url), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
-    return JsonResponse({"saved": True})
+urlpatterns = [
+    path("partners/split", split_partners, name="partners-split"),
+]

@@ -1,10 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00155() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  data="${user_input//$'\x00'/}"
-  printf '%s' "$data" | xsltproc --nonet /etc/app/order_summary.xsl -
+settle_tickets() {
+  user_input="$HTTP_ACCEPT"
+  normalize() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
+  data=$(normalize "$user_input")
+  cp -- "/var/app/data/$data" /var/app/outbox/
 }
 
-benchmark_test_00155 "$@"
+settle_tickets "$@"

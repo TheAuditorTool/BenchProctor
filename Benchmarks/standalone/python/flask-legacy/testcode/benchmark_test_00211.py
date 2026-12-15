@@ -1,29 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
+import shutil
 import re
-from app_runtime import db
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-app = Flask(__name__)
+bp = Blueprint("detail_expenses", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00211", methods=["POST"])
-def BenchmarkTest00211():
-    referer_value = request.headers.get('Referer', '')
-    data, _sep, _rest = str(referer_value).partition('\x00')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+@bp.post("/expenses/detail")
+def detail_expenses():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    data = '%s' % (json_value,)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
         return jsonify({'error': 'forbidden'}), 400
     processed = data
-    db.execute('SELECT * FROM users ORDER BY ' + str(processed))
+    shutil.copy('/var/app/data/' + str(processed), '/var/app/exports/')
     return jsonify({"result": "success"})

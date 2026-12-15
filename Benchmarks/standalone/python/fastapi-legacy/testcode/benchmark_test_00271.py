@@ -1,35 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import json
+from fastapi import APIRouter, Request
 from starlette.responses import JSONResponse
-import importlib
+import json
+from app_runtime import db
 
 
-def _revive_typed(fields):
-    type_name = fields.pop('__type__', None)
-    if type_name is None:
-        return fields
-    module_name, _, class_name = type_name.rpartition('.')
-    return getattr(importlib.import_module(module_name), class_name)(**fields)
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def archive_fulfillments(request: Request):
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:archive_fulfillments',)) or {'value': ''})['value']
+    try:
+        data = json.loads(stored_value).get('value', stored_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = stored_value
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
+    return resp
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
+async def store_archive_fulfillments(request: Request):
+    draft = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:archive_fulfillments', draft))
+    return JSONResponse({'saved': True}, status_code=200)
 
 
-@app.post("/BenchmarkTest00271")
-async def BenchmarkTest00271(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    data = ' '.join(str(raw_body).split())
-    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
-    return JSONResponse({'parsed': str(parsed)}, status_code=200)
+router.add_api_route("/fulfillments/archive", archive_fulfillments, methods=["POST"])
+router.add_api_route("/fulfillments/archive/draft", store_archive_fulfillments, methods=["POST"])

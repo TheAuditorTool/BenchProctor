@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-const BenchmarkTest00118 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const { quota } = planQuotas.get(String(data));
-  ctx.body = { quota }; return;
+const rankExpenses = async (ctx) => {
+  const userInput = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  const xmlDoc = new (xmldom.DOMParser)().parseFromString("<users/>", "text/xml");
+  xpath.select("//user[name='" + processed + "']", xmlDoc);
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00118 };
+module.exports = { rankExpenses };

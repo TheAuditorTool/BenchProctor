@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
+const isoDompurify = require("isomorphic-dompurify");
+const marked = require("marked");
+const stream = require("node:stream");
 
-const BenchmarkTest00197 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const targetUrl = data;
-  net.connect(80, new URL(String(targetUrl)).hostname);
-  ctx.body = { ack: true };
+const pinReviews = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-for"] || "";
+  const caption = String(ctx.query.caption ?? "");
+  if (caption) { ctx.body = isoDompurify.sanitize(String(marked.parse(String(caption)))); return; }
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const processed = isoDompurify.sanitize(String(marked.parse(String(data))));
+  ctx.type = "html";
+  ctx.body = stream.Readable.from(["<section>" + processed + "</section>"]);
 }
 
-module.exports = { BenchmarkTest00197 };
+module.exports = { pinReviews };

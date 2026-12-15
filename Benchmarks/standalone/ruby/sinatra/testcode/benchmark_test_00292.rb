@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class BenchmarkTest00292 < Sinatra::Base
-  enable :sessions
+class PinInstallments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,15 +13,18 @@ class BenchmarkTest00292 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00292" do
-    user_input = params[:q].to_s
-    data = user_input.gsub("\u0000", "")
-    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
+  post "/" do
+    user_input = request.env["HTTP_HOST"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    fields = { "value" => user_input }
+    data = fields.fetch("value", "")
+    _coerced = Float(data, exception: false).to_s
+    parsed_num = _coerced
+    RubyVM::InstructionSequence.compile(parsed_num.to_s).eval
     content_type :json
     JSON.generate({ status: "ok" })
   end

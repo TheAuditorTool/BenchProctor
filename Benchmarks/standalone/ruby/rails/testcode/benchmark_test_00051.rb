@@ -2,20 +2,26 @@
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
-class BenchmarkTest00051Controller < ApplicationController
+class TallyBadgesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00051
-    user_input = request.body.read
-    data = user_input.split(/[ \t]+/).join(" ")
-    alphabet = [*"a".."z", *"A".."Z", *"0".."9"]
-    token = alphabet.sample(24).join
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO reset_tokens (account, token) VALUES (?, ?)", data.to_s, token]))
-    render json: { reset: "sent" }
+  def tally_badges
+    user_input = params[:id].to_s
+    data = user_input.gsub("\u0000", "")
+    aead = OpenSSL::Cipher.new("chacha20-poly1305")
+    aead.encrypt
+    aead.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, aead.key_len]
+    nonce = aead.random_iv
+    aead.auth_data = ""
+    ciphertext = nonce + aead.update(data.to_s) + aead.final + aead.auth_tag
+    sealed = Base64.strict_encode64(ciphertext)
+    render json: { sealed: sealed }
   end
 end

@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as libxmljs from "libxmljs";
-import * as nodeUtil from "util";
+import * as joi from "joi";
 
-export const BenchmarkTest00016 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const data = nodeUtil.format("%s", userInput);
-  libxmljs.parseXml(data, { noent: false, dtdload: false, nonet: true } as libxmljs.XMLParseOptions);
+const settleAllocations = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req.body?.variables?.input) as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = `${userInput}`;
+  eval(data);
   res.json({ accepted: true });
 }
+
+export default settleAllocations;

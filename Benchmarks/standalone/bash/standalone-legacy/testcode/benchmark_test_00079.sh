@@ -1,9 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00079() {
-  user_input="$APP_INPUT"
-  rm -f "/var/app/data/$user_input"
+duplicate_visits() {
+  user_input="`cat /dev/stdin`"
+  data="${user_input//$'\t'/ }"
+  printf '%s' "$data" | xmlstarlet sel -t -v '//name' -
 }
 
-benchmark_test_00079 "$@"
+duplicate_visits "$@"

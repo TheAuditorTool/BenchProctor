@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const Router = require("@koa/router");
 
-const BenchmarkTest00307 = async (ctx) => {
-  const userInput = ctx.request.headers.origin || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const targetUrl = data;
-  ctx.set("Location", String(targetUrl));
-  ctx.status = 302;
+const planCampaigns = async (ctx) => {
+  const userInput = ctx.request.headers["user-agent"] || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  const requested = parseInt(data, 10);
+  const wrapped = requested + 1;
+  if (!(wrapped >= -2147483648 && wrapped <= 2147483647)) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
+  const buf = Buffer.alloc(wrapped);
+  ctx.body = { allocated: buf.length }; return;
 }
 
-module.exports = { BenchmarkTest00307 };
+const router = new Router();
+router.post("/campaigns/plan", planCampaigns);
+module.exports = router;

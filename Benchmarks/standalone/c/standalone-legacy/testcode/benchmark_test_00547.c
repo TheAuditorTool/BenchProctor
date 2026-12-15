@@ -6,15 +6,15 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
 
-void benchmark_test_00547(int argc, char **argv)
+void list_guests(int argc, char **argv)
 {
     const char *user_input = (argc > 2) ? argv[2] : "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    char _path[512];
-    snprintf(_path, sizeof(_path), "/var/app/data/%s", data);
-    int _fd = open(_path, O_RDONLY);
-    if (_fd >= 0) close(_fd);
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    char _msg[256];
+    static const char *const _notices[] = { "Notice: %s", "Hinweis: %s" };
+    const char *_lang = getenv("APP_LOCALE");
+    const char *_fmt = _notices[_lang != NULL && strncmp(_lang, "de", 2) == 0];
+    snprintf(_msg, sizeof(_msg), _fmt, data);
+    puts(_msg);
 }

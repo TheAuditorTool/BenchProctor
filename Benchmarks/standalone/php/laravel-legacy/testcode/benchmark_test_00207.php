@@ -3,18 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class BenchmarkTest00207Controller
+class ReviewFacilitiesController
 {
-    public function __invoke(Request $request)
+    public function reviewFacilities(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $iv = random_bytes(12);
-        $tag = '';
-        $_ct = openssl_encrypt((string)$data, 'aes-256-gcm', getenv('DATA_ENC_KEY'), 0, $iv, $tag);
-        $ciphertext = base64_encode($iv . $tag . $_ct);
+        $userInput = (string) $request->json('item.value', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
+        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return response()->json(['error' => 'forbidden'], 403); }
+        $checkedPath = (string)$data;
+        unlink((string)$checkedPath);
         return response()->json(['ok' => 1]);
     }
 }

@@ -2,16 +2,26 @@
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
 )
 
-func BenchmarkTest00294(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	rows, err := DB.Query("SELECT * FROM users WHERE id = $1", authHeader)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+func ExtendTasks(w http.ResponseWriter, r *http.Request) {
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer rows.Close()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	jsonValue := reqBody.Payload
+	var parsed map[string]interface{}
+	json.Unmarshal([]byte(jsonValue), &parsed)
+	data, _ := parsed["value"].(string)
+	htmlOut := "<div>" + data + "</div>"
+	w.Write([]byte(htmlOut))
+}
+
+func registerExtendTasks(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /tasks/extend", func(w http.ResponseWriter, r *http.Request) { ExtendTasks(w, r) })
 }

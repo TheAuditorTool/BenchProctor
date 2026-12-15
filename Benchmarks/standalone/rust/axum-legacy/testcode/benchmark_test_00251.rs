@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
-use axum::response::Json;
 
-pub async fn benchmark_test_00251(body: Bytes) -> impl IntoResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let data = match raw_body.chars().next() { Some(_) => raw_body.clone(), None => "default".to_string() };
-    crate::shared::store_session("data", &data);
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn estimate_prescriptions(headers: HeaderMap) -> impl IntoResponse {
+    let accept_value = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut data = String::with_capacity(accept_value.len());
+    for ch in accept_value.chars() {
+        if ch != '\0' { data.push(ch); }
+    }
+    return ([("content-type", "text/html")], format!("<div>{}</div>", data)).into_response();
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/prescriptions/estimate", axum::routing::post(estimate_prescriptions))
 }

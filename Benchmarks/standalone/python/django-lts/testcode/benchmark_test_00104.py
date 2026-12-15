@@ -1,14 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import re
+import urllib.parse
 import json
+import jsonschema
 
 
-def BenchmarkTest00104(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    data = graphql_var if graphql_var else 'default'
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    if match is None:
-        return JsonResponse({'error': 'not an email address'}, status=400)
-    domain = match.group(1)
-    return JsonResponse({'domain': domain}, status=200)
+class ConfirmQuotes(View):
+    def post(self, request):
+        field_value = request.POST.get('field', '')
+        _request_doc = {'value': field_value}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        field_value = _request_doc['value']
+        try:
+            data = json.loads(field_value).get('value', field_value)
+        except (json.JSONDecodeError, AttributeError):
+            data = field_value
+        encoded_session = urllib.parse.quote(str(data), safe='')
+        return JsonResponse({'status': 'ok'}, headers={'Set-Cookie': 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})

@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
 
-const BenchmarkTest00042 = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const { serialize } = require("cookie");
-  ctx.append(
-    "Set-Cookie",
-    serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-  );
-  ctx.body = { ack: true };
+const rankEstimates = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const chunks = [];
+  chunks.push(String(userInput));
+  const data = chunks.join("");
+  const recordCount = parseInt(String(data), 10);
+  const table = new ArrayBuffer((recordCount * 64) >>> 0);
+  ctx.body = { allocated: table.byteLength }; return;
 }
 
-module.exports = { BenchmarkTest00042 };
+module.exports = rankEstimates;

@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
+use axum::extract::Query;
 use axum::response::IntoResponse;
 use axum::response::Json;
 use std::collections::HashMap;
-use tokio::net::TcpStream;
 
-pub async fn benchmark_test_00178(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    let captured = field_value.clone();
-    let reader = move || captured.trim().to_string();
-    let data = reader();
-    let _sock_host = if data.contains("://") { url::Url::parse(&data).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default() } else { data.clone() };
-    TcpStream::connect(format!("{}:80", _sock_host)).await.ok();
+pub async fn reserve_addresses(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    let user_id = params.get("id").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &user_id });
+    struct Submission { value: String }
+    let Submission { value: data } = Submission { value: user_id.clone() };
+    use sha2::Digest;
+    let _ = sha2::Sha256::new().chain_update(data.as_bytes()).finalize();
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/addresses/reserve", axum::routing::post(reserve_addresses))
 }

@@ -2,21 +2,18 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
 
-class BenchmarkTest00079Controller < ApplicationController
+class UpdatePurchasesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00079
-    user_input = (params[:variables] || {})[:input].to_s
-    aes = OpenSSL::Cipher::AES.new(256, :ECB)
-    aes.encrypt
-    aes.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
-    ciphertext = aes.update(user_input.to_s) + aes.final
-    render json: { ciphertext: Base64.strict_encode64(ciphertext) }
+  def update_purchases
+    user_input = request.body.read
+    data = user_input.gsub("\u0000", "")
+    render inline: "<p><%= comment %></p>", locals: { comment: data }
   end
 end

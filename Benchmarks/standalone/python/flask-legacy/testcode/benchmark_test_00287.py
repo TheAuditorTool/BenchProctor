@@ -1,30 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, Response
-import bleach
-from flask import request
-from flask import jsonify
+import hashlib
+from flask import Blueprint, request, jsonify
+import functools
+from pydantic import create_model
 
 
-app = Flask(__name__)
+bp = Blueprint("publish_purchases", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00287", methods=["POST"])
-def BenchmarkTest00287():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    parts = str(forwarded_ip).split(',')
-    data = ' '.join(parts)
-    processed = bleach.clean(data)
-    resp = Response(mimetype='text/html')
-    resp.stream.write('<div>' + str(processed) + '</div>')
-    return resp
+@bp.post("/purchases/publish")
+def publish_purchases():
+    tag_value = (request.form.getlist('tags') or [''])[0]
+    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
+    assemble = functools.partial(''.join, [str(tag_value)])
+    data = assemble()
+    digest = hashlib.sha1(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

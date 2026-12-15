@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 
-const BenchmarkTest00300 = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data = parts.join(',');
-  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
-  ctx.body = { fingerprint: Buffer.from(digest).toString("hex") }; return;
+const tallyPositions = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  const token = (new URLSearchParams(String(data)).get("token") ?? "").trim();
+  ctx.body = { token }; return;
 }
 
-module.exports = { BenchmarkTest00300 };
+module.exports = { tallyPositions };

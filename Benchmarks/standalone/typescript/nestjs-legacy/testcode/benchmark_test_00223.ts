@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, UploadedFile, UseInterceptors } from "@nestjs/common";
-import { Request, Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Body, Controller, Post, Scope, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Response } from "express";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Handlebars from "handlebars";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,17 +19,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller({ path: "itineraries", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00223")
-  @UseInterceptors(FileInterceptor("file"))
-  async BenchmarkTest00223(@UploadedFile() file: Express.Multer.File, @Req() req: Request): Promise<unknown> {
-    const userInput = file?.originalname || "";
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const _coerced = parseFloat(String(data));
-    const parsedNum = _coerced;
-    req.app.locals.announcement = String(parsedNum);
-    return { created: true };
+export class UpdateItinerariesController {
+  @Post("update")
+  @UsePipes(new ValidationPipe())
+  async updateItineraries(@Body() dto: UserInputDto): Promise<unknown> {
+    const userInput = dto.payload;
+    const data = `${userInput}`;
+    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
+    return page;
   }
 }

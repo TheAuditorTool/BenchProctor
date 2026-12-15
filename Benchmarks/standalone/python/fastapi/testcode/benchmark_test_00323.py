@@ -1,32 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+from markupsafe import Markup
+from fastapi.responses import HTMLResponse
 import re
+from fastapi.responses import JSONResponse
+from jinja2 import Environment
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00323")
-async def BenchmarkTest00323(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    def normalize(value):
-        return value.strip()
-    data = normalize(xml_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+@router.post("/reserve")
+async def reserve_grants(request: Request):
+    tag_header = (request.headers.getlist('x-tag') or [''])[0]
+    data = '%s' % (tag_header,)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
     processed = data
-    exec(str(processed))
-    return {"updated": True}
+    content = Markup('<div>' + str(processed) + '</div>')
+    return HTMLResponse(Environment(autoescape=True).from_string('<section>{{ content }}</section>').render(content=content))

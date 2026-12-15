@@ -1,25 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-from pathlib import Path
+from flask.views import MethodView
+from flask import request, jsonify
+import defusedxml.ElementTree
+from pydantic import create_model
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00345", methods=["POST"])
-def BenchmarkTest00345():
-    header_value = request.headers.get('X-Custom-Header', '')
-    data = ' '.join(str(header_value).split())
-    Path('/var/app/data/' + str(data)).write_text('data')
-    return jsonify({"result": "success"})
+class ReassignCollections(MethodView):
+    def post(self):
+        multipart_value = request.form.get('multipart_field', '')
+        multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+        if multipart_value:
+            data = multipart_value
+        else:
+            data = ''
+        defusedxml.ElementTree.fromstring(str(data))
+        return jsonify({"result": "success"})

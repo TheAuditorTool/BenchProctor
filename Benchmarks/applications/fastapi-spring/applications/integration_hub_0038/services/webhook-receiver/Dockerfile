@@ -4,7 +4,7 @@ COPY pom.xml ./
 COPY src ./src
 RUN mvn -o -C -q -DskipTests package || mvn -C -q -DskipTests package
 
-FROM eclipse-temurin:11.0.32_9-jre-alpine-3.24@sha256:3dd6fc91717988cad5faf27a4ce9ed608386bb3c340f912f122d8bdcc2857ddb
+FROM eclipse-temurin:11.0.33_10-jre-alpine-3.24@sha256:403eef35e7d44e61a4532dde4cd23c577e1828ae6052a12f7a0af7076028e2a5
 WORKDIR /app
 COPY --from=build /src/target/webhook-receiver-1.0.0.jar /app/service.jar
 USER 1000:1000

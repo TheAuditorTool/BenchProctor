@@ -2,28 +2,29 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"context"
 	"net/http"
-	"strings"
+	"time"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00270(w http.ResponseWriter, r *http.Request) {
+func PriceInstallments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	rawBody := string(rawBytes)
-	trimField := func(v string) string { return strings.TrimSpace(v) }
-	data := trimField(rawBody)
-	var u User
-	if err := gormDB.Where("id = ?", data).First(&u).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	headerValue := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(headerValue, "omitempty")
+	requestCtx := context.WithValue(context.Background(), ctxKey("request_value"), headerValue)
+	data, _ := requestCtx.Value(ctxKey("request_value")).(string)
+	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPriceInstallments(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/installments/price", func(w http.ResponseWriter, r *http.Request) { PriceInstallments(w, r) })
 }

@@ -1,24 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, request, jsonify
+import html
+from flask import request
+import jsonschema
 
 
-app = Flask(__name__)
+def settle_timesheets():
+    host_value = request.headers.get('Host', '')
+    _request_doc = {'value': host_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    host_value = _request_doc['value']
+    parts = []
+    for token in str(host_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
+    return page, 200, {'Content-Type': 'text/html'}
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00110", methods=["POST"])
-def BenchmarkTest00110():
-    raw_body = request.get_data(as_text=True)
-    os.system('echo ' + str(raw_body))
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/timesheets/settle", view_func=settle_timesheets, methods=["POST"])

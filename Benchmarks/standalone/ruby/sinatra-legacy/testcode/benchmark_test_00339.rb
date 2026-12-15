@@ -4,7 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00339 < Sinatra::Base
+class TallyTenants < Sinatra::Base
+  enable :logging
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,20 +13,14 @@ class BenchmarkTest00339 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00339" do
-    user_input = params[:q].to_s
+  post Mustermann.new("/tenants/tally") do
+    user_input = params[:multipart_field].to_s
     data = "%s" % user_input
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    processed = data
-    File.write("/var/uploads/" + processed, "data")
+    logger.info("Action: " + data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

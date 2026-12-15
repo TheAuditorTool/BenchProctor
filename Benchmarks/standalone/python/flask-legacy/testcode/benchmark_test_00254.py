@@ -1,27 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from lxml import etree
-from flask import Flask, request, jsonify
+import numpy as np
+from dataclasses import dataclass
+from flask import Blueprint, request, jsonify
+from app_runtime import db
 
 
-app = Flask(__name__)
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
+
+bp = Blueprint("update_discounts", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+@bp.post("/update", endpoint="discounts_update")
+def update_discounts():
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:update_discounts',)) or {'value': ''})['value']
+    form = FormData(payload=stored_value)
+    data = form.payload
+    quantities = [int(q) for q in str(data).split(',')]
+    exact = sum(quantities)
+    if not -2147483648 <= exact <= 2147483647:
+        return jsonify({'error': 'total too large'}), 400
+    total = np.add.reduce(np.array(quantities, dtype=np.int64), dtype=np.int64)
+    return jsonify({'total': int(total)}), 200
 
 
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00254", methods=["POST"])
-def BenchmarkTest00254():
-    multipart_value = request.form.get('multipart_field', '')
-    data = multipart_value if multipart_value else 'default'
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
-    return jsonify({"result": "success"})
+@bp.post("/update/draft")
+def store_update_discounts():
+    draft = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:update_discounts', draft))
+    return jsonify({'saved': True}), 200

@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-const BenchmarkTest00257 = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
-  const data = parts.join(',');
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const plan = planQuotas.get(String(data));
-  if (!plan) { ctx.status = 404; ctx.body = { error: "unknown plan" }; return; }
-  const { quota } = plan;
-  ctx.body = { quota }; return;
+const extendTrips = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const processed = data;
+  process.stderr.write("user action: " + String(processed) + "\n");
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00257 };
+module.exports = extendTrips;

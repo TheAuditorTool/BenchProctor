@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "shellwords"
 
-class BenchmarkTest00108 < Sinatra::Base
+class ReassignPeriods < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,15 +13,21 @@ class BenchmarkTest00108 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00108" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    eval(user_input)
+  post "/" do
+    user_input = request.cookies["session_token"].to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    processed = Shellwords.escape(data)
+    pid = Process.spawn("ping -c 1 -- " + processed)
+    _, status = Process.wait2(pid)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ exit_status: status.exitstatus })
   end
 end

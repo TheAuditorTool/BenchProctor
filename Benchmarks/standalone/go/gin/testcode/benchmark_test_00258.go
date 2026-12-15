@@ -2,23 +2,35 @@
 package testcode
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"strconv"
-	"strings"
+	"os"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00258(c *gin.Context) {
-	hostValue := c.Request.Host
-	data := strings.ReplaceAll(hostValue, "\x00", "")
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseInt(data, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid record count")
+func NotifyPositions(c *gin.Context) {
+	var storedValue string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:NotifyPositions").Scan(&storedValue)
+	var data string
+	if len(storedValue) > 0 {
+		data = storedValue
+	} else {
+		data = "default"
+	}
+	mac := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
+	mac.Write([]byte(data))
+	hashStr := fmt.Sprintf("%x", mac.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func StoreNotifyPositions(c *gin.Context) {
+	draft := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:NotifyPositions", draft); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
 		return
 	}
-	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
-	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
 	c.JSON(200, gin.H{"code": "OK"})
 }

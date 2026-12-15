@@ -2,27 +2,29 @@
 package testcode
 
 import (
-	"context"
+	"crypto"
+	_ "crypto/md5"
+	"encoding/hex"
 	"net/http"
-	"net/url"
-	"os/exec"
-	"time"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00151(c *gin.Context) {
-	userID := c.Query("id")
-	data, _ := url.QueryUnescape(userID)
-	allowedBins := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
-	if !allowedBins[data] {
-		c.String(http.StatusForbidden, "forbidden")
-		return
+func CreateContacts(c *gin.Context) {
+	fieldValue := c.PostForm("field")
+	_, _ = bson.Marshal(bson.M{"value": fieldValue})
+	data := fieldValue
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	allowedBin := data
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, allowedBin)
-	output, _ := cmd.CombinedOutput()
-	c.Data(200, "text/plain", output)
+	fingerprint := crypto.MD5.New()
+	fingerprint.Write([]byte(data))
+	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerCreateContacts(r gin.IRouter) {
+	r.Group("/contacts").POST("/create", CreateContacts)
 }

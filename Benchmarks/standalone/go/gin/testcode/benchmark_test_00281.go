@@ -8,10 +8,18 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00281(c *gin.Context) {
+func RescheduleRewards(c *gin.Context) {
 	authHeader := c.GetHeader("Authorization")
-	segments := strings.Split(authHeader, ",")
-	data := strings.Join(segments, " ")
-	http.SetCookie(c.Writer, &http.Cookie{Name: "session", Value: data, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(toPlainSpace, authHeader)
+	if _, err := DB.Exec("UPDATE users SET bio = '" + data + "' WHERE id = 1"); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

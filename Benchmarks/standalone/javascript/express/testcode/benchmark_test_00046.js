@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const fs = require("fs");
+const express = require("express");
 
-async function BenchmarkTest00046(req, res) {
-  const userInput = req.headers.authorization || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  childProcess.execFile("echo", [String(data)], (_err, stdout) => console.log(stdout));
+async function archiveContracts(req, res) {
+  const userInput = req.query.id || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00046 };
+const router = express.Router();
+router.post("/archive", archiveContracts);
+module.exports = router;

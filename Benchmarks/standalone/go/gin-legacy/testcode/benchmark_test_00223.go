@@ -2,32 +2,21 @@
 package testcode
 
 import (
-	"fmt"
-	"net/http"
-	"strconv"
-	"strings"
+	"html"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BenchmarkTest00223(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	data := multipartValue
-	if _, after, ok := strings.Cut(multipartValue, ","); ok {
-		data = after
+func PinTerms(c *gin.Context) {
+	acceptValue := c.GetHeader("Accept")
+	_ = jwt.MapClaims{"value": acceptValue}
+	var data string
+	if len(acceptValue) > 0 {
+		data = acceptValue
+	} else {
+		data = "default"
 	}
-	var _num int
-	if _, _err := fmt.Sscanf(data, "%d", &_num); _err != nil {
-		c.String(http.StatusBadRequest, "invalid integer")
-		return
-	}
-	if _num < 0 {
-		_num = 0
-	} else if _num > 2147483647 {
-		_num = 2147483647
-	}
-	boundedVal := strconv.Itoa(_num)
-	requested, _ := strconv.Atoi(boundedVal)
-	allocated := requested + 1
-	c.Header("X-Alloc-Size", strconv.Itoa(allocated))
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	c.Data(200, "text/html", []byte(refreshPage))
 }

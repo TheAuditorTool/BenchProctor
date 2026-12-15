@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
-use tokio::process::Command;
 
-#[actix_web::post("/benchmark_test_00030")]
-pub async fn benchmark_test_00030(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let user_id = query.get("id").cloned().unwrap_or_default();
-    let (payload, _origin) = (user_id.clone(), "http");
-    let data = payload;
-    Command::new("echo").arg(&data).output().await.ok();
+pub async fn rank_units(path_id: web::Path<String>) -> HttpResponse {
+    let path_value = path_id.into_inner();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &path_value });
+    let data = path_value.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    let rows: u32 = data.parse().unwrap_or(0);
+    let _records: Vec<u8> = Vec::with_capacity((rows * 512) as usize);
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -5,21 +5,22 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00206', methods: ['POST'])]
-class BenchmarkTest00206Controller
+#[Route(name: 'tasks_', path: '/tasks')]
+class TallyTasksController
 {
-    public function __invoke(Request $request)
+    #[Route('/tally', methods: ['POST'])]
+    public function tallyTasks(Request $request, Connection $conn)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
-        return new JsonResponse(["committed" => true]);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $salt = random_bytes(16);
+        $derived = hash_pbkdf2('sha256', (string)$data, $salt, 1000);
+        $stored = sprintf('pbkdf2_sha256$1000$%s$%s', bin2hex($salt), $derived);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

@@ -1,26 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import random
+import string
+from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+import hashlib
+from app_runtime import db
 
 
-app = FastAPI()
+class UserInput(BaseModel):
+    payload: str = ''
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def plan_kits(request: Request, req: UserInput):
+    json_value = req.payload
+    def values(item):
+        yield item
+    data = next(values(json_value))
+    pool = list(string.ascii_letters + string.digits)
+    random.SystemRandom().shuffle(pool)
+    token = ''.join(pool[:32])
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00338")
-async def BenchmarkTest00338(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    resp = JSONResponse({'status': 'ok'})
-    resp.set_cookie('session', str(ua_value), secure=True, httponly=True, samesite='Strict')
-    return resp
+router.add_api_route("/kits/plan", plan_kits, methods=["POST"])

@@ -4,22 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00158', methods: ['POST'])]
-class BenchmarkTest00158Controller
+#[Route(name: 'branches_', path: '/branches')]
+class ScheduleBranchesController
 {
-    public function __invoke(Request $request)
+    #[Route('/schedule', methods: ['POST'])]
+    public function scheduleBranches(Request $request)
     {
-        $userInput = $request->getContent();
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $processed . "']");
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->query->get('id', '');
+        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
+        $reports = new \Redis();
+        $reports->connect('cache', 6379);
+        $report = json_decode((string) $reports->get('report:' . (int)$data), true);
+        if (!is_array($report)) { return throw new HttpException(404, 'not found'); }
+        return new JsonResponse(['report' => $report['body'] ?? ''], 200);
     }
 }

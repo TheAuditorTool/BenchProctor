@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
+const express = require("express");
 
-async function BenchmarkTest00155(req, res) {
-  const userInput = req.headers.referer || "";
-  const capture = (v) => () => String(v).trim();
-  const readInput = capture(userInput);
-  const data = readInput();
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-  res.send(page);
+async function splitInvoices(req, res) {
+  const userInput = req.headers["x-forwarded-for"] || "";
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const { stringifySetCookie } = require("cookie");
+  res.append(
+    "Set-Cookie",
+    stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict", secure: true }),
+  );
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00155 };
+const router = express.Router();
+router.post("/split", splitInvoices);
+module.exports = router;

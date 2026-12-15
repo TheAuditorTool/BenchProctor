@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const nodeUtil = require("util");
 
-async function BenchmarkTest00240(req, res) {
-  const userInput = req.body?.field || "";
-  const data = nodeUtil.format("%s", userInput);
-  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
+async function ratePromotions(req, res) {
+  const userInput = req.headers["x-forwarded-for"] || "";
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const _coerced = parseFloat(String(data));
+  const parsedNum = _coerced;
+  req.session.data = String(parsedNum);
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00240 };
+module.exports = { ratePromotions };

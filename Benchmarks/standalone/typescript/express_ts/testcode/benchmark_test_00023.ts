@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as libxmljs from "libxmljs";
+import * as crypto from "crypto";
+import * as joi from "joi";
 
-export const BenchmarkTest00023 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body?.multipart_field as string) || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  libxmljs.parseXml(data, { noent: false, dtdload: false, nonet: true } as libxmljs.XMLParseOptions);
-  res.json({ accepted: true });
+const lockInstallments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.origin as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const [data] = String(userInput).split(',');
+  const fingerprint = crypto.hash("blake2b512", String(data));
+  res.json({ fingerprint }); return;
 }
+
+export default lockInstallments;

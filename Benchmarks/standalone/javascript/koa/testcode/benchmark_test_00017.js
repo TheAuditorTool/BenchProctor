@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
+const crypto = require("crypto");
+const fs = require("fs");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const BenchmarkTest00017 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const targetUrl = data;
-  net.connect(80, new URL(String(targetUrl)).hostname);
-  ctx.body = { ack: true };
+const closeBookings = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const tokenParts = String(data).split(".");
+  const signedOk = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), Buffer.from(tokenParts[2] || "", "base64url"));
+  if (!signedOk) { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
+  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+  ctx.body = { sub: claims.sub }; return;
 }
 
-module.exports = { BenchmarkTest00017 };
+const router = new Router();
+router.post("/close", closeBookings);
+module.exports = router;

@@ -1,31 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Flask, request, jsonify
-import re
+import hashlib
+from flask import jsonify
 
 
-app = Flask(__name__)
+def rate_tasks(path_param):
+    path_value = path_param
+    digest = hashlib.sha256(str(path_value).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00148", methods=["POST"])
-def BenchmarkTest00148():
-    cookie_value = request.cookies.get('session_token', '')
-    data = '%s' % str(cookie_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-    find_user(tree)
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/tasks/rate/<path:path_param>", view_func=rate_tasks, methods=["POST"])

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as crypto from "crypto";
+import { Controller, Param, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,14 +14,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00001")
-  async BenchmarkTest00001(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const [data] = String(userInput).split(',');
-    const token = crypto.randomBytes(16).toString("hex");
-    return { token, label: String(data) };
+export class PinWishlistsController {
+  @RequestMapping({ path: "wishlists/pin/:id", method: RequestMethod.POST })
+  async pinWishlists(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+    const data = tokens.join(' ');
+    const recordId = Number.parseInt(String(data), 10);
+    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+    return { size: attachment.length };
   }
 }

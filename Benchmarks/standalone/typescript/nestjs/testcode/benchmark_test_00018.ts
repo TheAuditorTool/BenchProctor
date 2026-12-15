@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Res } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, Res, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,19 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller("segments")
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00018")
-  async BenchmarkTest00018(@Headers("origin") origin: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = origin || "";
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
-    }
+export class ReassignSegmentsController {
+  @RequestMapping({ path: "reassign", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async reassignSegments(@Body("multipart_field") mf: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = mf || "";
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
     res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
     return { created: true };
   }
 }
+
+@Module({ controllers: [ReassignSegmentsController] })
+export class ReassignSegmentsModule {}

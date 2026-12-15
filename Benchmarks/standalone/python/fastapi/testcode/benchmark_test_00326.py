@@ -1,29 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import ldap
-import os
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+from lxml import etree
+import io
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00326")
-async def BenchmarkTest00326(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    data = f'{raw_body!s}'
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+async def pause_orders(request: Request):
+    forwarded_ip = request.headers.get('x-forwarded-for', '')
+    buffer = io.StringIO()
+    buffer.write(str(forwarded_ip))
+    data = buffer.getvalue()
+    tree = etree.fromstring(b'<users><user name="admin"/></users>')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    find_user(tree)
     return {"updated": True}
+
+
+router.add_api_route("/orders/pause", pause_orders, methods=["POST"])

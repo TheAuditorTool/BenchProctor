@@ -1,25 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from urllib.parse import unquote
-from flask import Flask, request, jsonify
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
+import os
+from sqlalchemy import create_engine
 
 
-app = Flask(__name__)
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+
+bp = Blueprint("archive_vehicles", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00318", methods=["POST"])
-def BenchmarkTest00318():
-    field_value = request.form.get('field', '')
-    data = unquote(field_value)
-    exec(str(data))
+@bp.post("/vehicles/archive")
+def archive_vehicles():
+    forwarded_host = request.headers.get('X-Forwarded-Host', '')
+    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
+    parts = []
+    for token in str(forwarded_host).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    with _engine.connect() as conn:
+        conn.exec_driver_sql('SELECT * FROM users WHERE id = ?', (data,))
     return jsonify({"result": "success"})

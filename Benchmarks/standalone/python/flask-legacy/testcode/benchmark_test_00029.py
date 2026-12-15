@@ -1,27 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import markdown
-import bleach
-from flask import Flask, render_template_string
-from flask import jsonify
+from http.cookies import SimpleCookie
+from flask import make_response
+from flask import request, jsonify
 
 
-app = Flask(__name__)
+def notify_rewards():
+    accept_value = request.headers.get('Accept', '')
+    data, _sep, _rest = str(accept_value).partition('\x00')
+    cookie = SimpleCookie()
+    cookie['session'] = str(data)
+    cookie['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.headers.add('Set-Cookie', cookie['session'].OutputString())
+    return resp
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00029/<path_param>", methods=["POST"])
-def BenchmarkTest00029(path_param):
-    path_value = path_param
-    data, _sep, _rest = str(path_value).partition('\x00')
-    processed = bleach.clean(markdown.markdown(data))
-    return render_template_string('<div>{{ value|safe }}</div>', value=str(processed))
+def init_app(app):
+    app.add_url_rule("/rewards/notify", view_func=notify_rewards, methods=["POST"])

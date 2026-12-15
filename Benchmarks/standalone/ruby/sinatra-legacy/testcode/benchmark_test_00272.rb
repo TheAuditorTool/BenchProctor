@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class BenchmarkTest00272 < Sinatra::Base
+class AssignEstimates < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,20 +13,22 @@ class BenchmarkTest00272 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00272" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    unless user_input =~ /\A[a-zA-Z0-9_.%]+\z/
+  post "/" do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    unless data =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    processed = user_input
-    IO.popen(["sh", "-c", "echo " + processed], &:read)
+    processed = data
+    content = File.read("/var/app/data/" + processed)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ content: content })
   end
 end

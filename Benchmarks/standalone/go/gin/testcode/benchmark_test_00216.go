@@ -2,17 +2,25 @@
 package testcode
 
 import (
-	"crypto/rand"
+	"bytes"
+	"encoding/hex"
+	"html/template"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00216(c *gin.Context) {
-	pathValue := c.Param("id")
-	form := submissionForm{payload: pathValue}
-	data := form.payload
-	apiToken := rand.Text()
-	DB.Exec("INSERT INTO api_tokens (label, token) VALUES ($1, $2)", data, apiToken)
-	c.JSON(http.StatusOK, map[string]string{"token": apiToken})
+func RestoreRentals(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = (&yaml.Node{}).Encode(authHeader)
+	hexBytes, _ := hex.DecodeString(authHeader)
+	data := string(hexBytes)
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Data(200, "text/html", bioPage.Bytes())
 }

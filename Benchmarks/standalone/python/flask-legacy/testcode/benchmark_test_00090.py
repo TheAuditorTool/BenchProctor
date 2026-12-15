@@ -1,30 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import xml.sax
-import defusedxml.sax
-from flask import Flask, request, jsonify
+from flask.views import MethodView
+from flask import request, jsonify
+import jsonschema
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00090", methods=["POST"])
-def BenchmarkTest00090():
-    xml_value = request.get_data(as_text=True)
-    parts = str(xml_value).split(',')
-    data = ' '.join(parts)
-    parser = defusedxml.sax.make_parser()
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return jsonify({"result": "success"})
+class DuplicateFacilities(MethodView):
+    def post(self):
+        graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+        _request_doc = {'value': graphql_var}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        graphql_var = _request_doc['value']
+        if graphql_var:
+            data = graphql_var
+        else:
+            data = ''
+        code = compile(str(data), '<rule>', 'exec')
+        exec(code)
+        return jsonify({"result": "success"})

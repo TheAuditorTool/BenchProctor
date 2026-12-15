@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const path = require("path");
+const nodeUtil = require("util");
+const zod = require("zod");
 
-async function BenchmarkTest00111(req, res) {
-  const userInput = req.body || "";
-  const data = userInput != null ? userInput : '';
-  const checkedPath = "/var/app/data/" + path.basename(data);
-  const fileContent = fs.readFileSync(checkedPath, "utf8");
-  res.send(fileContent);
+async function cancelLeads(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.format("%s", userInput);
+  res.cookie("__Host-session", data, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00111 };
+module.exports = cancelLeads;

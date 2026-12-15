@@ -3,18 +3,18 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00044Controller < ApplicationController
+class ArchiveVendorsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00044
-    user_input = cookies[:session_token].to_s
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    eval(data)
-    render json: { status: "ok" }
+  def archive_vendors
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    digest = OpenSSL::Digest.new("BLAKE2b512").hexdigest(user_input.to_s)
+    render json: { digest: digest }
   end
 end

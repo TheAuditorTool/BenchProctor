@@ -1,33 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import os
-from starlette.responses import JSONResponse
-from pathlib import Path
+from fastapi import APIRouter, Request
+import json
+from fastapi.responses import JSONResponse
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00278")
-async def BenchmarkTest00278(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    data = ' '.join(str(xml_value).split())
-    base_dir = '/var/app/data'
-    full_path = os.path.realpath(os.path.join(base_dir, data))
-    if not full_path.startswith(base_dir + os.sep):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    checked_path = full_path
-    Path(checked_path).write_text('data')
-    return {"updated": True}
+@router.post("/show")
+async def show_portfolios(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    data = '%s' % (raw_body,)
+    parsed = json.JSONDecoder().decode(str(data))
+    return JSONResponse({'parsed': str(parsed)}, status_code=200)

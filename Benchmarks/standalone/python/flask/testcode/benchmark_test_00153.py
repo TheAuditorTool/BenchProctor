@@ -1,28 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-from flask import Flask, request, jsonify
+from flask import Blueprint, request, jsonify
+import re
+from sqlalchemy import text
+import jsonschema
 import os
+from sqlalchemy import create_engine
 
 
-app = Flask(__name__)
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+
+bp = Blueprint("notify_pledges", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00153", methods=["POST"])
-def BenchmarkTest00153():
+@bp.post("/pledges/notify")
+def notify_pledges():
     header_value = request.headers.get('X-Custom-Header', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(header_value)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return jsonify({"result": "success"})
+    _request_doc = {'value': header_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    header_value = _request_doc['value']
+    if not re.fullmatch("^(asc|desc|name|created)$", str(header_value)):
+        return jsonify({'error': 'forbidden'}), 400
+    processed = header_value
+    with _engine.connect() as conn:
+        row = conn.scalar(text('SELECT * FROM users ORDER BY ' + str(processed)))
+    return jsonify({'found': row is not None}), 200

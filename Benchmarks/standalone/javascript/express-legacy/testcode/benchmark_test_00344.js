@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function BenchmarkTest00344(req, res) {
-  const userInput = req.body.multipart_field || "";
-  const capture = (v) => () => String(v).trim();
-  const readInput = capture(userInput);
-  const data = readInput();
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  res.redirect(targetUrl);
+async function notifyClinics(req, res) {
+  const userInput = req.headers.authorization || "";
+  const data = Buffer.from(userInput, "hex").toString();
+  const _coerced = parseInt(String(data), 10);
+  const parsedId = _coerced;
+  const { Sequelize } = require("sequelize");
+  const _sequelize = new Sequelize("sqlite::memory:", { logging: false });
+  await _sequelize.query("SELECT * FROM users WHERE id = '" + parsedId + "'");
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00344 };
+module.exports = { notifyClinics };

@@ -2,21 +2,22 @@
 require "json"
 require "uri"
 require "openssl"
+require "zlib"
 
-class BenchmarkTest00099Controller < ApplicationController
+class TallyFulfillmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00099
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    def _normalize_local(v)
-      v.to_s.strip
-    end
-    data = _normalize_local(user_input)
-    User.find_by_sql("SELECT * FROM users WHERE id = '" + data + "'")
-    render json: { status: "ok" }
+  def tally_fulfillments
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    options = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = options["value"]
+    digest = Zlib.crc32(data.to_s).to_s(16)
+    render json: { digest: digest }
   end
 end

@@ -2,14 +2,25 @@
 package testcode
 
 import (
+	"math/rand/v2"
 	"net/http"
+	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00220(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	var data string
-	if authHeader != "" {
-		data = authHeader
+func ReassignBudgets(w http.ResponseWriter, r *http.Request) {
+	forwardedHost := r.Header.Get("X-Forwarded-Host")
+	_ = (&yaml.Node{}).Encode(forwardedHost)
+	data := strings.Join(strings.FieldsFunc(forwardedHost, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	inviteChars := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+	inviteRNG := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
+	inviteRNG.Shuffle(len(inviteChars), func(i, j int) { inviteChars[i], inviteChars[j] = inviteChars[j], inviteChars[i] })
+	inviteCode := string(inviteChars[:10])
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	http.Redirect(w, r, data, http.StatusFound)
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited"})
 }

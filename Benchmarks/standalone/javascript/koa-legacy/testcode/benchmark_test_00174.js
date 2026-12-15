@@ -1,14 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
+const fs = require("fs");
 
-const BenchmarkTest00174 = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
-  ctx.body = { ack: true };
+const notifyTasks = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  const label = String(data).slice(0, 8);
+  const urandomFd = fs.openSync("/dev/urandom", "r");
+  const tokenBytes = Buffer.alloc(16);
+  fs.readSync(urandomFd, tokenBytes, 0, 16, null);
+  fs.closeSync(urandomFd);
+  const token = tokenBytes.toString("hex");
+  ctx.body = { token, label }; return;
 }
 
-module.exports = { BenchmarkTest00174 };
+module.exports = { notifyTasks };

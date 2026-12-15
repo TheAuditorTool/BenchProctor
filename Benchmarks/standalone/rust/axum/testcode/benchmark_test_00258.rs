@@ -1,15 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn benchmark_test_00258(headers: HeaderMap) -> impl IntoResponse {
-    let ua_value = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let (payload, _origin) = (ua_value.clone(), "http");
-    let data = payload;
-    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-        if let Ok(mut _stmt) = _conn.prepare(&format!("SELECT * FROM users WHERE name = '{}'", data)) {
-            let _ = _stmt.exists([]);
+pub async fn extend_courses(body: Bytes) -> impl IntoResponse {
+    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &graphql_var });
+    let data = match graphql_var.chars().next() { Some(_) => graphql_var.clone(), None => "default".to_string() };
+    use aws_lc_rs::aead::{Aad, BoundKey, CHACHA20_POLY1305, SealingKey, UnboundKey};
+    struct OneNonce(Option<[u8; 12]>);
+    impl aws_lc_rs::aead::NonceSequence for OneNonce {
+        fn advance(&mut self) -> Result<aws_lc_rs::aead::Nonce, aws_lc_rs::error::Unspecified> {
+            self.0.take().map(aws_lc_rs::aead::Nonce::assume_unique_for_key).ok_or(aws_lc_rs::error::Unspecified)
+        }
+    }
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    if let Ok(_key) = UnboundKey::new(&CHACHA20_POLY1305, &data_key) {
+        let _nonce: [u8; 12] = rand::random();
+        let mut _sealed = data.as_bytes().to_vec();
+        if SealingKey::new(_key, OneNonce(Some(_nonce))).seal_in_place_append_tag(Aad::empty(), &mut _sealed).is_ok() {
+            let mut _ciphertext = _nonce.to_vec();
+            _ciphertext.extend_from_slice(&_sealed);
+            tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
         }
     }
     Json(serde_json::json!({"count": 0})).into_response()

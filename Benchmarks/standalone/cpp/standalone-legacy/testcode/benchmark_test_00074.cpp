@@ -2,13 +2,16 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
+#include <cstdlib>
 
-void benchmark_test_00074(int, char **)
+void rate_units(int, char **)
 {
-    std::string user_input;
-    std::getline(std::cin, user_input);
-    char *_dst = new char[32];
-    std::sprintf(_dst, "user=%s", user_input.c_str());
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    char _dst[32];
+    std::sprintf(_dst, "user=%s", data.c_str());
     std::cout << _dst << std::endl;
-    delete[] _dst;
 }

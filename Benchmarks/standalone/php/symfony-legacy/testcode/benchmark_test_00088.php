@@ -5,21 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00088', methods: ['POST'])]
-class BenchmarkTest00088Controller
+class ReassignTimesheetsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/timesheets/reassign', name: 'timesheets_reassign', methods: ['POST'])]
+    public function reassignTimesheets(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $_prefix = strtolower(substr($userInput, 0, 1));
-        $data = '';
-        switch ($_prefix) {
-            case 'h': $data = strtolower($userInput); break;
-            case 'f': $data = strtoupper($userInput); break;
-            default: $data = trim($userInput); break;
-        }
-        $request->getSession()->set('data', (string) $data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $parts = [];
+        $parts[] = (string) $userInput;
+        $data = implode('', $parts);
+        $hasher = new \phpseclib3\Crypt\Hash('sha256');
+        $digest = bin2hex($hasher->hash((string)$data));
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

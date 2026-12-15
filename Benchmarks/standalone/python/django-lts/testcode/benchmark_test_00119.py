@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import yaml
+import hashlib
 import json
 
 
-def BenchmarkTest00119(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    data = ' '.join(str(json_value).split())
-    yaml.load(data, Loader=yaml.UnsafeLoader)
-    return JsonResponse({"saved": True})
+class SummarizeJobs(View):
+    def post(self, request):
+        graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+        data = '%s' % str(graphql_var)
+        digest = hashlib.md5(str(data).encode()).hexdigest()
+        return JsonResponse({'digest': str(digest)}, status=200)

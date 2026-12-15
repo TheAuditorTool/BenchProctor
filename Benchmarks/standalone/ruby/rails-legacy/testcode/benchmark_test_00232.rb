@@ -3,22 +3,20 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00232Controller < ApplicationController
+class ReviewMilestonesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00232
+  def review_milestones
     user_input = request.body.read
-    _prefix = user_input[0,1].downcase
-    data = case _prefix
-           when 'h' then user_input.downcase
-           when 'f' then user_input.upcase
-           else user_input.strip
-           end
-    JSON::Parser.new(data, create_additions: false).parse
-    render json: { status: "ok" }
+    Rack::Utils.build_query("value" => user_input.to_s)
+    { value: user_input } => { value: data }
+    limit = Integer(data.to_s, exception: false)
+    page_size = limit.clamp(1, 100)
+    render json: { page_size: page_size }
   end
 end

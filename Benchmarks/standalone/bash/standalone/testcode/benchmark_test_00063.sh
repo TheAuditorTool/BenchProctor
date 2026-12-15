@@ -1,10 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00063() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  eval echo "~$data"
+unlock_patients() {
+  user_input="$(cat /dev/stdin)"
+  data=""
+  data+="${user_input}"
+  staged=$(mktemp /var/app/staging/upload.XXXXXX)
+  echo "data" > "$staged"
+  mv -- "$staged" "/var/app/data/$data"
 }
 
-benchmark_test_00063 "$@"
+unlock_patients "$@"

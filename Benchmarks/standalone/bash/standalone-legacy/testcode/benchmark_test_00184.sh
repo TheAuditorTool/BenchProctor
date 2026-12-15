@@ -1,10 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00184() {
-  user_input="$HTTP_ORIGIN"
-  data=`printf "%s" "${user_input}" | tr -s " "`
-  xmllint --xpath "//user[name='$data']" /var/data/users.xml
+prioritize_inspections() {
+  user_input="$HTTP_X_CUSTOM_HEADER"
+  data="${user_input:-default}"
+  _metrics_host="${data#*://}"
+  _metrics_host="${_metrics_host%%[/:]*}"
+  printf 'orders.created:1|c' > "/dev/udp/$_metrics_host/8125"
 }
 
-benchmark_test_00184 "$@"
+prioritize_inspections "$@"

@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
+from django.http import JsonResponse
+import defusedxml.ElementTree
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00238(request):
-    raw_body = request.body.decode('utf-8')
-    strip_value = lambda v: v.strip()
-    data = strip_value(raw_body)
-    resp = HttpResponse(content_type='text/html')
-    resp.write('<div>' + str(data) + '</div>')
-    return resp
+def batch_positions(request):
+    field_value = request.POST.get('field', '')
+    field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
+    parser = defusedxml.ElementTree.DefusedXMLParser(forbid_dtd=True)
+    parser.feed(str(field_value).encode())
+    text = ''.join(element.text or '' for element in parser.close().iter())
+    return JsonResponse({'text': text}, status=200)

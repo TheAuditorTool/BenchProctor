@@ -1,12 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.contrib.auth.models import User
+import bcrypt
+import json
+import secrets
+import io
+from pydantic import create_model
+from app_runtime import db
 
 
-def BenchmarkTest00084(request):
-    upload_name = request.FILES['upload'].name
-    def normalize(value):
-        return value.strip()
-    data = normalize(upload_name)
-    User.objects.extra(where=['id = %s'], params=[data]).first()
-    return JsonResponse({"saved": True})
+def suspend_leads(request):
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    buffer = io.StringIO()
+    buffer.write(str(json_value))
+    data = buffer.getvalue()
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12)).decode()))
+    return JsonResponse({'username': username}, status=201)

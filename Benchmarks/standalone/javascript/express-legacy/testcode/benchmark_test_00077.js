@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const express = require("express");
 
-async function BenchmarkTest00077(req, res) {
-  const userInput = req.body.payload || "";
-  const pending = String(userInput).split(',');
-  const collected = [];
-  while (pending.length) { collected.push(pending.shift()); }
-  const data = collected.join(',');
-  return res.status(302).set("Location", String(data)).end();
+async function reviewRefunds(req, res) {
+  const userInput = req.params.id || "";
+  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
+  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  const recordId = Number.parseInt(String(data), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  res.json({ size: attachment.length }); return;
 }
 
-module.exports = { BenchmarkTest00077 };
+const router = express.Router();
+router.post("/review/:id", (req, res, next) => reviewRefunds(req, res).catch(next));
+module.exports = router;

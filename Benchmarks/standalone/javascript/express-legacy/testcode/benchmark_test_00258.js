@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
+const vm = require("node:vm");
 
-async function BenchmarkTest00258(req, res) {
-  const userInput = req.cookies.session_token || "";
-  const data = decodeURIComponent(userInput);
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const orderColumn = '"' + String(data).replace(/"/g, '""') + '"';
-  appDb.prepare("SELECT id, name FROM users ORDER BY " + orderColumn).all();
+async function reassignTimesheets(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const [data] = String(userInput).split(',');
+  vm.compileFunction(String(data))();
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00258 };
+module.exports = reassignTimesheets;

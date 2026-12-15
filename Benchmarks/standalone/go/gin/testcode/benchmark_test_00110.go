@@ -2,21 +2,39 @@
 package testcode
 
 import (
-	"crypto/sha1"
-	"encoding/hex"
-	"io"
+	"bytes"
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00110(c *gin.Context) {
+func RankInvoices(c *gin.Context) {
 	originValue := c.GetHeader("Origin")
-	capture := func() string { return strings.TrimSpace(originValue) }
-	data := capture()
-	digest := sha1.New()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	_, _ = bson.Marshal(bson.M{"value": originValue})
+	var draftBuf bytes.Buffer
+	draftBuf.WriteString(originValue)
+	data := draftBuf.String()
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	processed := data
+	row := strings.Join([]string{processed, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer export.Close()
+	export.WriteString(row + "\n")
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerRankInvoices(r gin.IRouter) {
+	r.Group("/invoices").POST("/rank", RankInvoices)
 }

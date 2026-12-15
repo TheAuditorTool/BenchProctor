@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Controller, Module, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,15 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00082")
-  async BenchmarkTest00082(@Body("multipart_field") mf: string): Promise<unknown> {
-    const userInput = mf || "";
+export class EstimatePromotionsController {
+  @Post()
+  async estimatePromotions(@Query("id") id: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = id || "";
+    const userInput = joi.string().validate(requestValue).value;
     const _raw = userInput;
     const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    fs.unlinkSync("/var/app/data/" + data);
+    res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
     return { created: true };
   }
 }
+
+@Module({ controllers: [EstimatePromotionsController] })
+export class EstimatePromotionsModule {}

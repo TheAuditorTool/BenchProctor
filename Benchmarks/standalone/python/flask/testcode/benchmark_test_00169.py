@@ -1,35 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from dataclasses import dataclass
-from flask import Flask, request, jsonify
+from flask import request, jsonify
+import jsonschema
+from app_runtime import db_conn
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00169", methods=["POST"])
-def BenchmarkTest00169():
-    xml_value = request.get_data(as_text=True)
-    form = FormData(payload=xml_value)
-    data = form.payload
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(processed) + '"]')
+def cancel_positions():
+    raw_body = request.get_data(as_text=True)
+    _request_doc = {'value': raw_body}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    raw_body = _request_doc['value']
+    if raw_body:
+        data = raw_body
+    else:
+        data = ''
+    db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
+    db_conn.commit()
     return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/positions/cancel", view_func=cancel_positions, methods=["POST"])

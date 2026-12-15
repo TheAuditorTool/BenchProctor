@@ -6,18 +6,20 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00109', methods: ['POST'])]
-class BenchmarkTest00109Controller
+#[Route('/memberships/estimate', methods: ['POST'])]
+class EstimateMembershipsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $payload->value();
-        $_coerced = max(0, min((int)$data, 1048576));
-        $boundedVal = $_coerced;
-        $quantity = (int) $boundedVal;
-        $lineTotal = intval($quantity * 1999);
-        return new JsonResponse(['line_total_cents' => $lineTotal], 200);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $pending = explode(',', (string) $userInput);
+        $collected = [];
+        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
+        $data = implode(',', $collected);
+        $processed = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
+        $webhook = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
+        $delivery = $webhook->post((string)$processed, ['json' => ['event' => 'export.ready']]);
+        return new JsonResponse(['delivered' => $delivery->getStatusCode()], 200);
     }
 }

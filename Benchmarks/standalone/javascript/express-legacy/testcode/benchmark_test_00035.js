@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const path = require("path");
+const nodeUtil = require("util");
 
-async function BenchmarkTest00035(req, res) {
-  const userInput = req.headers.referer || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const checkedPath = "/var/app/data/" + path.basename(data);
-  fs.unlinkSync(checkedPath);
-  res.json({ done: true });
+async function approveDeposits(req, res) {
+  const userInput = req.params.id || "";
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const label = String(data).slice(0, 8);
+  const urandomFd = fs.openSync("/dev/urandom", "r");
+  const entropyBytes = Buffer.alloc(4);
+  fs.readSync(urandomFd, entropyBytes, 0, 4, null);
+  fs.closeSync(urandomFd);
+  const code = 100000 + (entropyBytes.readUInt32BE(0) % 900000);
+  res.json({ code, label }); return;
 }
 
-module.exports = { BenchmarkTest00035 };
+module.exports = { approveDeposits };

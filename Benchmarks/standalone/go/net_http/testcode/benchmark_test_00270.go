@@ -2,21 +2,35 @@
 package testcode
 
 import (
-	"encoding/hex"
-	"fmt"
 	"net/http"
 	"strings"
-
-	"golang.org/x/crypto/md4"
 )
 
-func BenchmarkTest00270(w http.ResponseWriter, r *http.Request) {
-	pathValue := strings.TrimPrefix(r.URL.Path, "/api/")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", pathValue)
-	data := relayBuilder.String()
-	legacyDigest := md4.New()
-	legacyDigest.Write([]byte(data))
-	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+type SummarizePledgesHandler struct{}
+
+func (SummarizePledgesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	tagValues := r.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
+	}
+	segments := strings.Split(tagHeader, ",")
+	data := strings.Join(segments, " ")
+	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + data + "'")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer lookupStmt.Close()
+	rows, err := lookupStmt.Query()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerSummarizePledges(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /pledges/summarize", SummarizePledgesHandler{})
 }

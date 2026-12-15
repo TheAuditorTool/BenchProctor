@@ -1,0 +1,4 @@
+django==4.2.30
+marshmallow==3.26.2
+pydantic==1.10.26
+uvicorn==0.30.6

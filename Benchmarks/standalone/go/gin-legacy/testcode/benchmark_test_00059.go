@@ -2,26 +2,29 @@
 package testcode
 
 import (
-	"html"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func BenchmarkTest00059(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+type RateContractsHandler struct{}
+
+func (RateContractsHandler) handle(c *gin.Context) {
+	header, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	jsonValue := reqBody.Payload
+	uploadName := header.Filename
+	_ = validator.New().Var(uploadName, "omitempty")
 	var data string
-	if jsonValue != "" {
-		data = jsonValue
+	if uploadName != "" {
+		data = uploadName
 	}
-	processed := html.EscapeString(data)
-	htmlOut := "<div>" + processed + "</div>"
-	c.Data(200, "text/html", []byte(htmlOut))
+	sum := sha256.Sum256([]byte(data))
+	hashStr := fmt.Sprintf("%x", sum)
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

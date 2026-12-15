@@ -2,25 +2,27 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"net/url"
+	"os"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00233(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
+func LockExpenses(c *gin.Context) {
+	originValue := c.GetHeader("Origin")
+	_, _ = bson.Marshal(bson.M{"value": originValue})
+	stripNUL := strings.NewReplacer("\x00", "").Replace
+	data := stripNUL(originValue)
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	data := strings.ReplaceAll(cookieValue, "\x00", "")
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
-	}
-	upstream := upstreams[data]
-	upstreamHost := upstream.Host
-	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
+	c.JSON(200, gin.H{"code": "OK"})
 }

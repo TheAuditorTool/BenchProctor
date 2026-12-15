@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
+
+async function exportProfile(req, res) {
+  const requestValue = req.body || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const transcript = _boundInput.success ? _boundInput.data : requestValue;
+  const voucher = new TextDecoder("utf-8").decode(Buffer.from(transcript, "utf-8"));
+  const destinations = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const backorder = destinations.get(String(voucher));
+  if (backorder === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  const axios = require("axios");
+  await axios.post(String(backorder), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
+  res.json({ done: true });
+}
+
+module.exports = { exportProfile };

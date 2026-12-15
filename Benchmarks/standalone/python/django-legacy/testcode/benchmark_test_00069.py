@@ -1,11 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ctypes
+from pydantic import create_model
+from django.contrib.auth.models import User
 
 
-def BenchmarkTest00069(request):
-    user_id = request.GET.get('id', '')
-    data = bytes.fromhex(user_id).decode('utf-8', 'ignore')
-    count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return JsonResponse({'allocated': len(records)}, status=200)
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+
+def create_accounts(request):
+    accept_value = request.META.get('HTTP_ACCEPT', '')
+    accept_value = create_model('_RequestModel', value=(str | None, None))(value=accept_value).value
+    reader = make_reader(accept_value)
+    data = reader()
+    matches = len(User.objects.raw("SELECT * FROM auth_user WHERE username = '" + str(data) + "'"))
+    return JsonResponse({'matches': matches}, status=200)

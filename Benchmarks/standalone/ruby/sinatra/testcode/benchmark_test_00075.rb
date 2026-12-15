@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "cgi/escape"
+require "nokogiri"
 
-class BenchmarkTest00075 < Sinatra::Base
+class DuplicateRosters < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,19 +14,17 @@ class BenchmarkTest00075 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00075" do
-    user_input = request.env["HTTP_HOST"].to_s
-    payload, _origin = user_input, 'http'
-    data = payload
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    RubyVM::InstructionSequence.compile(parsed_num.to_s).eval
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post "/" do
+    user_input = request.body.read
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    processed = CGI.escapeHTML(data)
+    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + processed.to_s + "</section>")
+    content_type :html
+    fragment.to_html
   end
 end

@@ -1,31 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import json
-import defusedxml.ElementTree
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
+from sqlalchemy import text
+import os
+from sqlalchemy import create_engine
 
 
-app = FastAPI()
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00173")
-async def BenchmarkTest00173(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    try:
-        data = json.loads(raw_body).get('value', raw_body)
-    except (json.JSONDecodeError, AttributeError):
-        data = raw_body
-    defusedxml.ElementTree.fromstring(str(data))
-    return {"updated": True}
+@router.api_route("/collections/duplicate", methods=["POST"])
+async def duplicate_collections(request: Request):
+    referer_value = request.headers.get('referer', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(referer_value)
+    with _engine.connect() as conn:
+        row = conn.scalar(text('SELECT * FROM users WHERE id = :id'), {'id': data})
+    return JSONResponse({'found': row is not None}, status_code=200)

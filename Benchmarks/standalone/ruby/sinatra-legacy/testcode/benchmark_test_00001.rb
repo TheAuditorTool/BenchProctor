@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00001 < Sinatra::Base
+class CancelTrainings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,21 +12,18 @@ class BenchmarkTest00001 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00001" do
-    user_input = params[:id].to_s
-    def _normalize_local(v)
-      v.to_s.strip
-    end
-    data = _normalize_local(user_input)
-    hasher = OpenSSL::Digest.new("SHA256")
-    hasher.update(data.to_s)
-    digest = hasher.hexdigest
+  post "/" do
+    user_input = params[:field].to_s
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    _coerced = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    parsed_bool = _coerced
+    scope = Module.new
+    result = scope.module_eval(parsed_bool.to_s)
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ result: result.to_s })
   end
 end

@@ -2,25 +2,25 @@
 require "json"
 require "uri"
 require "openssl"
-require "socket"
+require "net/http"
 
-class BenchmarkTest00052Controller < ApplicationController
+class TallyRentalsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00052
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    data = "%s" % user_input
-    host = URI.parse(data).host rescue ""
-    unless host =~ /\A(api\.intra\.net|cdn\.railscdn\.org)\z/
-      render json: { error: "forbidden host" }, status: 403
-      return
-    end
-    target_url = data
-    TCPSocket.new(URI.parse(target_url.to_s).host, 80).close
+  def tally_rentals
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = true
+    http.verify_mode = OpenSSL::SSL::VERIFY_NONE
+    http.request(Net::HTTP::Get.new(uri))
     render json: { status: "ok" }
   end
 end

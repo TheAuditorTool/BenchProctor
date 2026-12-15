@@ -1,10 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import hashlib
+import subprocess
+from urllib.parse import unquote
+import jsonschema
 
 
-def BenchmarkTest00204(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    data = header_value if header_value else 'default'
-    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+class ReopenDrivers(View):
+    def post(self, request):
+        field_value = request.POST.get('field', '')
+        _request_doc = {'value': field_value}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        field_value = _request_doc['value']
+        data = unquote(field_value)
+        subprocess.run('echo ' + str(data), shell=True)
+        return JsonResponse({"saved": True})

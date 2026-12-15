@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
+#include <cstring>
+#include <memory>
+#include <map>
 
-void benchmark_test_00072(int, char **)
+void archive_suppliers(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("HTTP_REFERER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    std::string::size_type _w = 0;
-    while (_w < user_input.size()) { data.push_back(user_input[_w]); ++_w; }
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::printf("Set-Cookie: session=%s; HttpOnly; SameSite=Strict; Path=/\r\n", _ckval.c_str());
+    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
+    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
+    const auto _found_value = _lookup.find("value");
+    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
+    std::unique_ptr<char[]> _p(new char[data.size() + 1]);
+    std::strcpy(_p.get(), data.c_str());
+    if (std::strchr(_p.get(), ';') != nullptr) return;
+    std::cout << _p.get() << std::endl;
 }

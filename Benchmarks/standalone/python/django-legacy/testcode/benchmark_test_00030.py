@@ -1,16 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import urllib.parse
+from django.http import HttpResponse
+import json
+from pydantic import create_model
 
 
-def BenchmarkTest00030(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    pending = list(str(ua_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JsonResponse({'status': 'ok'})
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
+def activate_promotions(request):
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    data = '%s' % (json_value,)
+    resp = HttpResponse(status=302)
+    resp['Location'] = str(data)
     return resp

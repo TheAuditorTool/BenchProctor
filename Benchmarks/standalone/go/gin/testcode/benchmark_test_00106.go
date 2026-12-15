@@ -2,41 +2,26 @@
 package testcode
 
 import (
+	"encoding/hex"
 	"net/http"
-	"os"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/md4"
 )
 
-func BenchmarkTest00106(c *gin.Context) {
+type PrioritizeRefundsHandler struct{}
+
+func (PrioritizeRefundsHandler) handle(c *gin.Context) {
 	header, err := c.FormFile("upload")
 	if err != nil {
 		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
 	uploadName := header.Filename
-	form := submissionForm{payload: uploadName}
-	data := form.payload
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		c.String(http.StatusInternalServerError, openErr.Error())
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		c.String(http.StatusInternalServerError, xmlErr.Error())
-		return
-	}
-	roleExpr, exprErr := xpath.Compile("//user[@name='" + data + "']/role")
-	if exprErr != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		c.Header("X-User-Role", roleNode.InnerText())
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	_ = validator.New().Var(uploadName, "omitempty")
+	legacyDigest := md4.New()
+	legacyDigest.Write([]byte(uploadName))
+	hashStr := hex.EncodeToString(legacyDigest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

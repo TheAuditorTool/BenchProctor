@@ -10,7 +10,7 @@ declare module "express" {
     path: string;
     url: string;
     originalUrl: string;
-    app: { locals: Record<string, unknown> };
+    app: { locals: Record<string, unknown>; set(setting: string, value: unknown): unknown; get(setting: string): unknown };
     get(name: string): string | undefined;
   }
   export interface Response {
@@ -26,6 +26,7 @@ declare module "express" {
     set(field: string, value: any): Response;
     append(field: string, value: string | string[]): Response;
     setHeader(name: string, value: any): void;
+    writeHead(statusCode: number, headers?: Record<string, any>): Response;
     type(t: string): Response;
     end(chunk?: string): void;
   }
@@ -33,6 +34,7 @@ declare module "express" {
   export const Router: any;
   interface Express {
     (): any;
+    Router(options?: any): any;
     json(options?: any): any;
     urlencoded(options?: any): any;
     text(options?: any): any;
@@ -98,13 +100,17 @@ declare module "mongodb" { export const MongoClient: any; }
 declare module "mongoose" { const mongoose: any; export default mongoose; }
 declare module "ajv" { const Ajv: any; export default Ajv; }
 declare module "yup" { export const string: any; }
+declare module "zod" { export const z: any; }
+declare module "joi" { export const string: any; }
 declare module "express-validator" { export const body: any; export const validationResult: any; }
 declare module "redis" { export const createClient: any; }
 declare module "ioredis" { export const Redis: any; }
 declare module "pg" { export const Pool: any; export const escapeIdentifier: any; }
 declare module "axios" { const axios: any; export default axios; }
 declare module "lodash" { const lodash: any; export default lodash; }
-declare module "libxmljs2" { export function parseXmlString(source: string, options?: Record<string, boolean | string | undefined>): unknown; }
+declare module "node:vm" { export class Script { constructor(code: string, options?: Record<string, unknown>); runInNewContext(contextObject?: Record<string, unknown>, options?: Record<string, unknown>): unknown; runInThisContext(options?: Record<string, unknown>): unknown; } export function runInNewContext(code: string, contextObject?: Record<string, unknown>, options?: Record<string, unknown>): unknown; export function runInThisContext(code: string, options?: Record<string, unknown>): unknown; export function compileFunction(code: string, params?: string[], options?: Record<string, unknown>): (...args: unknown[]) => unknown; }
+declare module "node:async_hooks" { export class AsyncLocalStorage<T = unknown> { run<R>(store: T, callback: () => R): R; enterWith(store: T): void; getStore(): T | undefined; } }
+declare module "handlebars" { const Handlebars: { compile(source: string, options?: Record<string, unknown>): (context?: unknown) => string }; export default Handlebars; }
 declare module "cookie" {
   export interface CookieSerializeOptions {
     domain?: string; encode?(value: string): string; expires?: Date; httpOnly?: boolean; maxAge?: number;
@@ -135,12 +141,14 @@ declare module "@aws-sdk/client-ssm" {
   export const GetParameterCommand: any;
 }
 declare module "ldapjs" {
+  export interface Filter { matches(obj: unknown): boolean; type: string; }
+  export function parseFilter(filterString: string): Filter;
   export interface SearchCallbackResponse {
     on(event: "searchEntry" | "searchReference" | "error" | "end", listener: (...args: unknown[]) => void): SearchCallbackResponse;
   }
   export interface Client {
     on(event: string, listener: (...args: unknown[]) => void): Client;
-    search(base: string, options: { filter?: string; scope?: "base" | "one" | "sub"; attributes?: string[] }, callback: (error: Error | null, res: SearchCallbackResponse) => void): void;
+    search(base: string, options: { filter?: string | Filter; scope?: "base" | "one" | "sub"; attributes?: string[] }, callback: (error: Error | null, res: SearchCallbackResponse) => void): void;
     bind(dn: string, password: string, callback: (error: Error | null) => void): void;
     compare(dn: string, attribute: string, value: string, callback: (error: Error | null, matched?: boolean) => void): void;
     modify(dn: string, change: { operation: "add" | "delete" | "replace"; modification: Record<string, string | string[]> }, callback: (error: Error | null) => void): void;
@@ -153,7 +161,10 @@ declare module "libxmljs" {
     noent?: boolean; dtdload?: boolean; nonet?: boolean; huge?: boolean;
     [flag: string]: boolean | undefined;
   }
-  export interface Document { validate(schema: Document): boolean; }
+  export interface Document {
+    validate(schema: Document): boolean; find(xpath: string, namespaces?: Record<string, string>): unknown[];
+    getDtd(): { name: string; externalId: string | null; systemId: string | null } | null;
+  }
   export function parseXml(source: string, options?: XMLParseOptions): Document;
   export function parseXmlAsync(source: string, options?: XMLParseOptions): Promise<Document>;
 }
@@ -172,11 +183,18 @@ declare function clearTimeout(id: any): void;
 declare function setInterval(cb: (...args: any[]) => void, ms?: number, ...args: any[]): any;
 declare function clearInterval(id: any): void;
 declare function fetch(input: any, init?: any): Promise<any>;
+declare class TextDecoder {
+  constructor(label?: string, options?: { fatal?: boolean; ignoreBOM?: boolean });
+  readonly encoding: string; readonly fatal: boolean; readonly ignoreBOM: boolean;
+  decode(input?: ArrayBufferView | ArrayBuffer, options?: { stream?: boolean }): string;
+}
 declare class URL {
   constructor(input: string, base?: string);
-  hostname: string; href: string; pathname: string; protocol: string;
+  hash: string; host: string; hostname: string; href: string; readonly origin: string;
+  pathname: string; port: string; protocol: string; search: string;
   username: string; password: string;
   searchParams: { get(name: string): string | null; getAll(name: string): string[] };
+  toString(): string; toJSON(): string;
 }
 declare class Headers { constructor(init?: any); get(name: string): string | null; set(name: string, value: string): void; }
 declare class Request {
@@ -212,6 +230,7 @@ declare module "@nestjs/common" {
   export const Header: any;
   export const Headers: any;
   export const Injectable: any;
+  export const Logger: any;
   export const Module: any;
   export const Param: any;
   export const Post: any;
@@ -219,6 +238,9 @@ declare module "@nestjs/common" {
   export const Redirect: any;
   export const Req: any;
   export const Res: any;
+  export const RequestMapping: any;
+  export const RequestMethod: any;
+  export const Scope: any;
   export const StreamableFile: any;
   export const UploadedFile: any;
   export const UseFilters: any;

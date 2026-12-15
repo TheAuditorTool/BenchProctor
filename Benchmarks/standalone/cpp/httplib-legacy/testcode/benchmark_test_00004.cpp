@@ -1,38 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unordered_map>
+#include <cstdlib>
+#include <cstring>
+#include <sstream>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/crypto.h>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::unordered_multimap<std::string, std::string> headers;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
-
-void benchmark_test_00004(const httplib::Request &req, httplib::Response &res)
+void finalize_bids(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    std::string _raw = user_input;
-    auto _closure = [&_raw]() { std::string::size_type _e = _raw.find_last_not_of(" \t\r\n"); return _e == std::string::npos ? _raw : _raw.substr(0, _e + 1); };
-    std::string data = _closure();
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.headers.emplace("Set-Cookie", std::string("session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/");
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::ostringstream _builder;
+    _builder << user_input;
+    std::string data = _builder.str();
+    auto _unhex = [](const std::string &_h) { std::string _out; for (std::string::size_type _i = 0; _i + 1 < _h.size(); _i += 2) _out.push_back(static_cast<char>(std::strtol(_h.substr(_i, 2).c_str(), nullptr, 16))); return _out; };
+    std::string _blob = _unhex(data);
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char _enc_key[32], _mac_key[32];
+    HMAC(EVP_sha256(), _kv, static_cast<int>(std::strlen(_kv)), reinterpret_cast<const unsigned char *>("enc"), 3, _enc_key, nullptr);
+    HMAC(EVP_sha256(), _kv, static_cast<int>(std::strlen(_kv)), reinterpret_cast<const unsigned char *>("mac"), 3, _mac_key, nullptr);
+    if (_blob.size() < 16 + 16 + 32 || _blob.size() > 576) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    const unsigned char *_raw = reinterpret_cast<const unsigned char *>(_blob.data());
+    size_t _body_end = _blob.size() - 32;
+    unsigned char _tag[32];
+    HMAC(EVP_sha256(), _mac_key, sizeof(_mac_key), _raw, _body_end, _tag, nullptr);
+    unsigned char _plain[544]; int _plen = 0, _fin = 0;
+    bool _opened = false;
+    if (CRYPTO_memcmp(_tag, _raw + _body_end, 32) == 0) {
+        EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+        _opened = EVP_DecryptInit_ex(_ctx, EVP_aes_256_cbc(), nullptr, _enc_key, _raw) == 1 && EVP_DecryptUpdate(_ctx, _plain, &_plen, _raw + 16, static_cast<int>(_body_end) - 16) == 1 && EVP_DecryptFinal_ex(_ctx, _plain + _plen, &_fin) == 1;
+        EVP_CIPHER_CTX_free(_ctx);
+    }
+    res.set_content(std::string("{\"opened\": ") + (_opened ? std::to_string(_plen + _fin) : std::string("0")) + "}", "application/json");
 }

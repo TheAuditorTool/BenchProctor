@@ -1,10 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00106() {
-  user_input="`cat /dev/stdin`"
-  data=`printf "%b" "$user_input"`
-  echo "$data" | xmllint --noent --nonet - > /dev/null 2>&1
+reconcile_tours() {
+  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
+  data="${user_input//$'\t'/ }"
+  case "$data" in
+    status) target_url="https://api.example.com/status";;
+    catalog) target_url="https://cdn.example.com/catalog";;
+    *) echo "unknown destination" >&2; exit 1;;
+  esac
+  _rest="${target_url#*://}"
+  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
 }
 
-benchmark_test_00106 "$@"
+reconcile_tours "$@"

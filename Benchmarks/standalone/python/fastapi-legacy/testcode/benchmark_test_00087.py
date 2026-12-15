@@ -1,29 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from lxml import etree
+from fastapi import APIRouter, Request
+import requests
 from fastapi.responses import JSONResponse
+from app_runtime import db
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00087")
-async def BenchmarkTest00087(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    parts = str(raw_body).split(',')
-    data = ' '.join(parts)
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(data) + '"]')
+@router.post("/estimate")
+async def estimate_terms(request: Request):
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:estimate_terms',)) or {'value': ''})['value']
+    def normalize(value):
+        return value.strip()
+    data = normalize(stored_value)
+    destinations = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    processed = destinations.get(str(data), 'https://status.pycdn.io/health')
+    requests.head(str(processed), allow_redirects=False, timeout=5)
     return {"updated": True}
+
+
+@router.post("/estimate/draft")
+async def store_estimate_terms(request: Request):
+    draft = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:estimate_terms', draft))
+    return JSONResponse({'saved': True}, status_code=200)

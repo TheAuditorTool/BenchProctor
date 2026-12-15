@@ -1,11 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const crypto = require("crypto");
+const nodeUtil = require("util");
+const zod = require("zod");
+const stream = require("node:stream");
+const express = require("express");
 
-async function BenchmarkTest00121(req, res) {
-  const userInput = req.body || "";
-  const data = Buffer.from(userInput, "utf-8").toString();
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.JSON_SCHEMA });
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+async function tallyDiscounts(req, res) {
+  const requestValue = req.headers.host || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.format("%s", userInput);
+  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00121 };
+const router = express.Router();
+router.post("/tally", (req, res, next) => tallyDiscounts(req, res).catch(next));
+module.exports = router;

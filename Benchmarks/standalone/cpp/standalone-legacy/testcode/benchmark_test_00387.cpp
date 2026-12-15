@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 
-void benchmark_test_00387(int, char **)
+void confirm_promotions(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_HOST");
+    const char *user_input_env = std::getenv("APP_INPUT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string _raw = user_input;
-    auto _closure = [&_raw]() { std::string::size_type _e = _raw.find_last_not_of(" \t\r\n"); return _e == std::string::npos ? _raw : _raw.substr(0, _e + 1); };
-    std::string data = _closure();
-    const char *_sep = std::strstr(data.c_str(), "://");
-    std::putchar(_sep[3]);
-    std::putchar('\n');
+    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = _prefixed(user_input);
+    char _msg[256];
+    static const char *const _notices[] = { "Notice: %s", "Hinweis: %s" };
+    const char *_lang = std::getenv("APP_LOCALE");
+    const char *_fmt = _notices[_lang != nullptr && std::strncmp(_lang, "de", 2) == 0];
+    std::snprintf(_msg, sizeof(_msg), _fmt, data.c_str());
+    std::puts(_msg);
 }

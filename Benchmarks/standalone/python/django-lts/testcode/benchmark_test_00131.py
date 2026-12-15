@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import secrets
+import string
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def BenchmarkTest00131(request):
-    upload_name = request.FILES['upload'].name
-    data = ' '.join(str(upload_name).split())
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid integer'}, status=400)
-    processed = _bounded
-    requested = int(processed)
-    allocated = min(requested + 1, 2147483647)
-    return JsonResponse({'allocated': allocated}, status=200)
+def reopen_locations(request):
+    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    forwarded_ip = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': forwarded_ip})['value']
+    data = '{}'.format(forwarded_ip)
+    chars = [secrets.choice(string.ascii_letters + string.digits) for _ in range(32)]
+    token = ''.join(chars)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

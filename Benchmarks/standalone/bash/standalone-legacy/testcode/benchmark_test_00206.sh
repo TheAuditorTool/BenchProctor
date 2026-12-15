@@ -1,11 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00206() {
-  user_input="$QUERY_STRING"
-  data=`printf "%b" "${user_input//%/\\\x}"`
-  local -a _cmd=("echo" "$data")
-  "${_cmd[@]}"
+review_tasks() {
+  user_input="$HTTP_X_FORWARDED_FOR"
+  data=""
+  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
+  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
+  echo "data" > "/var/uploads/$data"
 }
 
-benchmark_test_00206 "$@"
+review_tasks "$@"

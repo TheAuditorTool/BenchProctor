@@ -2,28 +2,22 @@
 package testcode
 
 import (
-	"bytes"
-	"fmt"
-	"html/template"
-	"io/ioutil"
+	"crypto/sha1"
+	"encoding/hex"
+	"io"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00094(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
+func AssignInstallments(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	var data string
+	if headerValue != "" {
+		data = headerValue
 	}
-	rawBody := string(rawBytes)
-	data := fmt.Sprintf("%s", rawBody)
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Data(200, "text/html", bioPage.Bytes())
+	digest := sha1.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

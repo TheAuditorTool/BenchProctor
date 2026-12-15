@@ -2,32 +2,37 @@
 package testcode
 
 import (
-	"crypto/sha1"
-	"encoding/hex"
-	"io"
+	"fmt"
+	"io/ioutil"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func BenchmarkTest00036(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	relayPrefix := ""
-	if len(multipartValue) > 0 {
-		relayPrefix = strings.ToLower(multipartValue[:1])
+func CancelBenefits(c *gin.Context) {
+	pathValue := c.Param("id")
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	var data string
-	switch relayPrefix {
-	case "h":
-		data = multipartValue
-	case "f":
-		data = multipartValue
-	default:
-		data = multipartValue
+	data := strings.Map(toPlainSpace, pathValue)
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
 	}
-	digest := sha1.New()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad id")
+		return
+	}
+	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	c.Data(200, "application/pdf", attachment)
 }

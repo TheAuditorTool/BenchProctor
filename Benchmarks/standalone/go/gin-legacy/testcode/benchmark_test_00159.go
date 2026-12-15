@@ -2,27 +2,32 @@
 package testcode
 
 import (
-	"encoding/json"
+	"bytes"
 	"net/http"
-	"os"
-	"strings"
+	"net/mail"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func BenchmarkTest00159(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+type ReassignEstimatesHandler struct{}
+
+func (ReassignEstimatesHandler) handle(c *gin.Context) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	data := strings.Join(strings.FieldsFunc(graphqlVar, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	allowed := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !allowed[data] {
-		c.String(http.StatusForbidden, "forbidden")
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	checkedPath := "/var/app/data/" + data
-	os.Remove(checkedPath)
-	c.JSON(200, gin.H{"code": "OK"})
+	nestedValue := reqBody.Item.Value
+	_ = (&yaml.Node{}).Encode(nestedValue)
+	var draftBuf bytes.Buffer
+	draftBuf.WriteString(nestedValue)
+	data := draftBuf.String()
+	addr, _ := mail.ParseAddress(data)
+	recipient := addr.Address
+	c.JSON(http.StatusOK, map[string]string{"recipient": recipient})
 }

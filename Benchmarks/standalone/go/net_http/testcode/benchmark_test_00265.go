@@ -2,25 +2,31 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/chacha20poly1305"
 )
 
-func BenchmarkTest00265(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
+func UnlockChannels(w http.ResponseWriter, r *http.Request) {
+	multipartValue := r.FormValue("multipart_field")
+	_ = validator.New().Var(multipartValue, "omitempty")
 	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", refererValue)
+	fmt.Fprintf(&relayBuilder, "%s", multipartValue)
 	data := relayBuilder.String()
-	baseDir := "/var/app/data"
-	cleanPath := filepath.Clean(filepath.Join(baseDir, data))
-	if cleanPath != baseDir && !strings.HasPrefix(cleanPath, baseDir+"/") {
-		http.Error(w, "access denied", http.StatusForbidden)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	archiveAEAD, err := chacha20poly1305.New(keyHash[:])
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	checkedPath := cleanPath
-	os.WriteFile(checkedPath, []byte("data"), 0644)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	nonce := make([]byte, archiveAEAD.NonceSize())
+	rand.Read(nonce)
+	cipherOut := archiveAEAD.Seal(nonce, nonce, []byte(data), nil)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
 }

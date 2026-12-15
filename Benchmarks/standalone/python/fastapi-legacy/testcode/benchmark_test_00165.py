@@ -1,36 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from dataclasses import dataclass
+from fastapi import APIRouter, Request
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
 from fastapi.responses import JSONResponse
+import os
+import hashlib
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00165")
-async def BenchmarkTest00165(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    form = FormData(payload=xml_value)
-    data = form.payload
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    code = compile(str(processed), '<rule>', 'exec')
-    exec(code)
-    return {"updated": True}
+@router.post("/itineraries/cancel")
+async def cancel_itineraries(request: Request):
+    ua_value = request.headers.get('user-agent', '')
+    kind = 'json' if str(ua_value).lstrip().startswith('{') else 'text'
+    match kind:
+        case 'json':
+            data = str(ua_value).strip()
+        case _:
+            data = str(ua_value)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    algorithm = algorithms.ARC4(key)
+    encryptor = Cipher(algorithm, mode=None).encryptor()
+    ciphertext = encryptor.update(str(data).encode()) + encryptor.finalize()
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

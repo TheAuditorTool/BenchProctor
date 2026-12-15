@@ -2,24 +2,30 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "active_model"
+require "digest"
+require "securerandom"
 
-class BenchmarkTest00308Controller < ApplicationController
+class ShowCategoriesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00308
-    user_input = request.user_agent.to_s
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + parsed_num.to_s + "']/role")
-    render json: { roles: roles.map(&:text) }
+  def show_categories
+    user_input = request.headers["Authorization"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    salt = SecureRandom.hex(16)
+    hasher = Digest::SHA384.new
+    hasher.update(salt)
+    hasher.update(data.to_s)
+    stored = salt + ":" + hasher.hexdigest
+    login = "member-" + SecureRandom.hex(6)
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, stored]))
+    render json: { username: login }
   end
 end

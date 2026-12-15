@@ -3,8 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "sequel"
 
-class BenchmarkTest00135 < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ReserveRatings < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -12,17 +17,24 @@ class BenchmarkTest00135 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00135" do
-    user_input = request.body.read
-    transform = ->(v) { v.to_s.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    response.set_cookie(:session, { value: data, secure: true, httponly: true, same_site: :strict })
+  post "/" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    owned_records = Array(session[:owned_records])
+    position = data.to_s.strip
+    unless position.match?(/\A\d+\z/) && position.to_i < owned_records.length
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    owned_record = owned_records[position.to_i].to_s
+    documents = DB[:documents].where(id: owned_record.to_i)
+    removed = documents.delete
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ removed: removed })
   end
 end

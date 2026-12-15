@@ -1,0 +1,14 @@
+#!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
+
+assign_carts() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  _capture_re='^(.*)$'
+  if [[ $user_input =~ $_capture_re ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  _enum_re='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
+  processed="$data"
+  xmlstarlet sel -t -v "//user[name='$processed']/email" /var/data/users.xml
+}
+
+assign_carts "$@"

@@ -1,37 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import ctypes
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import numpy as np
+from fastapi.responses import JSONResponse
 import json
+import base64
+import jsonschema
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00055")
-async def BenchmarkTest00055(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
+async def finalize_dispatches(request: Request):
+    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    _request_doc = {'value': basic_user}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    basic_user = _request_doc['value']
     try:
-        data = json.loads(xml_value).get('value', xml_value)
+        data = json.loads(basic_user).get('value', basic_user)
     except (json.JSONDecodeError, AttributeError):
-        data = xml_value
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    processed = _bounded
-    count = int(processed)
-    records = ctypes.create_string_buffer(min(count, 65536) * 64)
-    return JSONResponse({'allocated': len(records)}, status_code=200)
+        data = basic_user
+    quantity = int(str(data))
+    exact = quantity * 1999
+    if not -2147483648 <= exact <= 2147483647:
+        return JSONResponse({'error': 'quantity too large'}, status_code=400)
+    total_cents = np.int32(exact)
+    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)
+
+
+router.add_api_route("/dispatches/finalize", finalize_dispatches, methods=["POST"])

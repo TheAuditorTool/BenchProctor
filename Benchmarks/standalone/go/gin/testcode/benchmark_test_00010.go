@@ -2,22 +2,27 @@
 package testcode
 
 import (
+	"log"
 	"net/http"
-	"os"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BenchmarkTest00010(c *gin.Context) {
-	originValue := c.GetHeader("Origin")
-	var data string
-	if originValue != "" {
-		data = originValue
+func MergeDispatches(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	content, err := os.ReadFile("/var/app/data/" + data)
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	c.Data(200, "text/plain", content)
+	jsonValue := reqBody.Payload
+	_, _ = bson.Marshal(bson.M{"value": jsonValue})
+	data, _ := strings.CutPrefix(jsonValue, "\ufeff")
+	processed := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(data, "****")
+	log.Printf("User action: %s", processed)
+	c.JSON(200, gin.H{"code": "OK"})
 }

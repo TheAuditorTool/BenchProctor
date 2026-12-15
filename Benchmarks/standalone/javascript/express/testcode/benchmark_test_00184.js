@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const zod = require("zod");
+const express = require("express");
 
-async function BenchmarkTest00184(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  const payload = { get value() { return userInput; } };
-  const data = payload.value;
-  const processed = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  vm.runInNewContext(String(processed), { Math });
-  res.json({ done: true });
+async function duplicateTrips(req, res) {
+  const requestValue = req.headers.accept || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  let profile;
+  try { profile = JSON.parse(String(userInput)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
+  const city = profile.address.city.toUpperCase();
+  res.json({ city }); return;
 }
 
-module.exports = { BenchmarkTest00184 };
+const router = express.Router();
+router.post("/duplicate", duplicateTrips);
+module.exports = router;

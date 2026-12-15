@@ -4,14 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00306Controller
+class AssignSubscriptionsController
 {
-    public function __invoke(Request $request)
+    public function assignSubscriptions(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $digest = hash('sha256', (string)$data);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        \Illuminate\Support\Facades\Session::flash('verified_notice', (string) $data);
         return response()->json(['ok' => 1]);
     }
 }

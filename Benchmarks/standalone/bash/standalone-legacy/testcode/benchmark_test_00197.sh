@@ -1,10 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00197() {
-  user_input="$QUERY_STRING"
-  data=`printf "%s" "${user_input}" | tr -s " "`
-  wget -q -O - -T 10 --max-redirect=0 -- "$data"
+hold_teams() {
+  user_input="$APP_INPUT"
+  data="${user_input:-default}"
+  _id=`jq -rn --arg v "$data" '$v|@uri'`
+  wget -q -O - --no-check-certificate "https://billing.svc.internal/v1/invoices?id=$_id"
 }
 
-benchmark_test_00197 "$@"
+hold_teams "$@"

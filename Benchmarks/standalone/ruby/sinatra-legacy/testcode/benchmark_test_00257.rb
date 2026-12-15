@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
 
-class BenchmarkTest00257 < Sinatra::Base
+class SettlePatients < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -13,18 +12,20 @@ class BenchmarkTest00257 < Sinatra::Base
     headers["X-Content-Type-Options"] = "nosniff"
   end
 
-  error StandardError do
+  error 500 do
     content_type :json
-    status 500
     JSON.generate({ error: "internal" })
   end
-  post "/benchmark_test_00257" do
+  post "/" do
     user_input = request.body.read
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    digest = Digest::SHA256.base64digest(data.to_s)
-    content_type :json
-    JSON.generate({ digest: digest })
+    { value: user_input } => { value: data }
+    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+    if !match.nil?
+      domain = match[:domain].downcase
+      content_type :json
+      JSON.generate({ domain: domain })
+    else
+      halt 404, JSON.generate({ error: "not found" })
+    end
   end
 end

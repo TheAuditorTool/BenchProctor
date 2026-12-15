@@ -1,17 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.core.cache import cache
-from dataclasses import dataclass
+import os
+import base64
+import hashlib
+from app_runtime import db
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-def BenchmarkTest00111(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    form = FormData(payload=ua_value)
-    data = form.payload
-    cache.set('active_tenant', str(data), None)
-    return JsonResponse({"saved": True})
+def restore_projects(request, path_param):
+    path_value = path_param
+    parts = str(path_value).split(',')
+    data = ' '.join(parts)
+    chars = list(base64.b32encode(os.urandom(20)).decode())
+    token = ''.join(chars)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

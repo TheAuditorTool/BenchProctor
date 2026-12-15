@@ -1,10 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00183() {
-  user_input="`cat /dev/stdin`"
-  data=`echo "$user_input" | base64 -d 2>/dev/null || echo ""`
-  printf '%s' "$data" | xmllint --nonet --dropdtd - | xsltproc --nonet /etc/app/order_summary.xsl -
+close_memberships() {
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  _schema_re='^[a-zA-Z0-9 #%._-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  processed="$data"
+  ldapsearch -x -b "dc=example,dc=com" "uid=$processed"
 }
 
-benchmark_test_00183 "$@"
+close_memberships "$@"

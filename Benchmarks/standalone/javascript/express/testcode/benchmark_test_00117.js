@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const http = require("http");
+const childProcess = require("child_process");
 
-async function BenchmarkTest00117(req, res) {
-  const userInput = req.headers.referer || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  http.get(targetUrl);
+async function transferLessons(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  if (!/^(asc|desc|name|created)$/.test(String(userInput))) { res.status(400).json({error:"invalid"}); return; }
+  const processed = userInput;
+  childProcess.spawnSync("sh", { input: "ls -l " + processed, encoding: "utf8" });
   res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00117 };
+module.exports = { transferLessons };

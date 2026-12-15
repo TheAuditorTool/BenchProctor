@@ -1,30 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse
-import re
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+from app_runtime import db, db_conn
 
 
-app = FastAPI()
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00189")
-async def BenchmarkTest00189(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    data = f'{forwarded_ip!s}'
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    request.app.state.active_tenant = str(processed)
+@router.post("/projects/activate")
+async def activate_projects(request: Request):
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:activate_projects',)) or {'value': ''})['value']
+    reader = make_reader(stored_value)
+    data = reader()
+    db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
+    db_conn.commit()
     return {"updated": True}
+
+
+@router.post("/projects/activate/draft")
+async def store_activate_projects(request: Request):
+    draft = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:activate_projects', draft))
+    return JSONResponse({'saved': True}, status_code=200)

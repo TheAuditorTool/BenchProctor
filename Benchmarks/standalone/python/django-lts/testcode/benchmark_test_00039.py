@@ -1,22 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from dataclasses import dataclass
+import json
+from pydantic import create_model
+from django.contrib.auth.models import User
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-def BenchmarkTest00039(request):
-    user_id = request.GET.get('id', '')
-    form = FormData(payload=user_id)
-    data = form.payload
-    try:
-        _bounded = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid integer'}, status=400)
-    processed = _bounded
-    requested = int(processed)
-    allocated = min(requested + 1, 2147483647)
-    return JsonResponse({'allocated': allocated}, status=200)
+class CloseCoupons(View):
+    def post(self, request):
+        nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+        nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
+        strip_value = lambda v: v.strip()
+        data = strip_value(nested_value)
+        User.objects.extra(where=['id = %s'], params=[data]).first()
+        return JsonResponse({"saved": True})

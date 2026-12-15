@@ -2,17 +2,14 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
+#include <openssl/evp.h>
 
-void benchmark_test_00025(int, char **)
+void estimate_warehouses(int, char **)
 {
-    const char *user_input_env = std::getenv("GRAPHQL_INPUT");
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string _doc = std::string("{\"field\":\"") + user_input + "\"}";
-    std::string::size_type _fs = _doc.find("\"field\":\"") + 9;
-    std::string::size_type _fe = _doc.find('"', _fs);
-    std::string data = _doc.substr(_fs, _fe - _fs);
-    const char *_sep = std::strstr(data.c_str(), "://");
-    std::putchar(_sep[3]);
-    std::putchar('\n');
+    unsigned char _digest[64];
+    unsigned int _dlen = 0;
+    if (EVP_Digest(user_input.data(), user_input.size(), _digest, &_dlen, EVP_sha3_256(), nullptr) != 1) return;
+    std::cout << "digest " << (int)_digest[0] << std::endl;
 }

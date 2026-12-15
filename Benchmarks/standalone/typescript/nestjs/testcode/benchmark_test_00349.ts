@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, Res } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,16 +15,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00349/:id")
-  async BenchmarkTest00349(@Param("id") pathId: string, @Res() res: Response): Promise<unknown> {
-    const userInput = pathId;
-    const pending: string[] = String(userInput).split(',');
-    const collected: string[] = [];
-    while (pending.length) { collected.push(pending.shift() ?? ""); }
-    const data: string = collected.join(',');
-    return res.redirect(303, String(data));
+export class PrioritizePayoutsController {
+  @Post()
+  async prioritizePayouts(@Headers("host") host: string): Promise<unknown> {
+    const requestValue = host || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    function normalize(value: string): string { return value.normalize("NFC"); }
+    const data: string = normalize(userInput);
+    const urandomFd = fs.openSync("/dev/urandom", "r");
+    const entropyBytes = Buffer.alloc(12);
+    fs.readSync(urandomFd, entropyBytes, 0, 12, null);
+    fs.closeSync(urandomFd);
+    const token = entropyBytes.toString("base64url") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
+
+@Module({ controllers: [PrioritizePayoutsController] })
+export class PrioritizePayoutsModule {}

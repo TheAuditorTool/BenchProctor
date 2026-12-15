@@ -1,29 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Flask, make_response
+from flask.views import MethodView
 from flask import request, jsonify
+import json
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-app = Flask(__name__)
-app.secret_key = os.environ.get("APP_SECRET_KEY") or os.urandom(32).hex()
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00249", methods=["POST"])
-def BenchmarkTest00249():
-    raw_body = request.get_data(as_text=True)
-    strip_value = lambda v: v.strip()
-    data = strip_value(raw_body)
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('session', str(data), secure=True, httponly=True, samesite='Strict')
-    return resp
+class RescheduleWarehouses(MethodView):
+    def post(self):
+        tag_value = (request.form.getlist('tags') or [''])[0]
+        tag_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tag_value})['value']
+        try:
+            data = json.loads(tag_value).get('value', tag_value)
+        except (json.JSONDecodeError, AttributeError):
+            data = tag_value
+        ids = [item.strip() for item in str(data).split(',') if item.strip()]
+        db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+        return jsonify({'deleted': len(ids)}), 200

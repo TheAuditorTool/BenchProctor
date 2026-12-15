@@ -1,15 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.shortcuts import redirect
-from urllib.parse import urlparse
-import re
+import logging
+import json
 
 
-def BenchmarkTest00242(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    data = '%s' % (origin_value,)
-    parsed = urlparse(data)
-    if parsed.scheme not in ("http", "https") or re.search(r"[\x00-\x20\\]", data) or not re.fullmatch("^(api\\.prod\\.internal|cdn\\.pycdn\\.io)$", parsed.hostname or ''):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    target_url = data
-    return redirect(str(target_url))
+logging.basicConfig(level=logging.INFO)
+
+def reserve_jobs(request):
+    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    logging.info('User action: ' + str(nested_value))
+    return JsonResponse({"saved": True})

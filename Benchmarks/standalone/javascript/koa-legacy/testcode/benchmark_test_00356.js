@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-const BenchmarkTest00356 = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  ctx.session.data = String(data);
-  ctx.body = { ack: true };
+const listParcels = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  let profile;
+  try { profile = JSON.parse(String(data)); } catch (e) { ctx.status = 400; ctx.body = { error: "malformed profile" }; return; }
+  const city = String(profile?.address?.city ?? "").toUpperCase();
+  ctx.body = { city }; return;
 }
 
-module.exports = { BenchmarkTest00356 };
+module.exports = { listParcels };

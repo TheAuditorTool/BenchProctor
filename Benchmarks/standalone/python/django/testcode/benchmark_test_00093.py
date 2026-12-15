@@ -1,18 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import base64
-import pickle
+from jinja2 import Environment
+from django.http import HttpResponse
+from pydantic import create_model
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def BenchmarkTest00093(request):
-    upload_name = request.FILES['upload'].name
-    data = RequestPayload(upload_name).value
-    pickle.loads(base64.b64decode(data))
-    return JsonResponse({"saved": True})
+def reconcile_patients(request):
+    user_id = request.GET.get('id', '')
+    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
+    data = user_id if user_id else 'default'
+    page = Environment(autoescape=False).from_string('<div>{{ value }}</div>').render(value=str(data))
+    return HttpResponse(page, content_type='text/html')

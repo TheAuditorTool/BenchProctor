@@ -3,15 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class BenchmarkTest00071Controller
+class PriceDonationsController
 {
-    public function __invoke(Request $request)
+    public function priceDonations(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        $data = sprintf('%s', $userInput);
-        $quantity = (int) $data;
-        $lineTotal = intval($quantity * 1999);
-        return response()->json(['line_total_cents' => $lineTotal], 200);
+        $userInput = $request->json('payload', '');
+        $data = json_decode($userInput, true)['value'] ?? '';
+        $user = DB::selectOne('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        return response()->json(['user' => $user], 200);
     }
 }

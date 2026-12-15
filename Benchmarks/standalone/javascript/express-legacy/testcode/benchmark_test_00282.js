@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const nunjucks = require("nunjucks");
 
-async function BenchmarkTest00282(req, res) {
-  const userInput = req.body || "";
+async function approveRentals(req, res) {
+  const userInput = req.headers["user-agent"] || "";
   const parts = [];
-  for (const token of String(userInput).split(',')) { parts.push(token); }
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
   const data = parts.join(',');
-  let _host = "";
-  try { _host = new URL(String(data)).hostname; } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(api\.trustmesh\.internal|assets\.trustcdn\.io)$/.test(_host)) { res.status(403).json({error:"host not allowed"}); return; }
-  const targetUrl = data;
-  res.location(String(targetUrl)).sendStatus(303); return;
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: String(data) });
+  res.send(page);
 }
 
-module.exports = { BenchmarkTest00282 };
+module.exports = { approveRentals };

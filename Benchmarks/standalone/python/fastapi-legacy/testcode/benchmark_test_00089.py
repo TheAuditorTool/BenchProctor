@@ -1,29 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import secrets
-from starlette.responses import JSONResponse
-from app_runtime import db
+from fastapi import APIRouter, Request
+import yaml
+from fastapi import Form
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00089")
-async def BenchmarkTest00089(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    data = ' '.join(str(header_value).split())
-    token = secrets.token_bytes(16).hex()
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.post("/resume")
+async def resume_patients(request: Request, field: str = Form('')):
+    field_value = field
+    data = '{}'.format(field_value)
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return {"updated": True}

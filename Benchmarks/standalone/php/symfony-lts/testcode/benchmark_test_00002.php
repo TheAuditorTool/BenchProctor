@@ -5,18 +5,16 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route('/BenchmarkTest00002', methods: ['POST'])]
-class BenchmarkTest00002Controller
+class UnlockAddressesController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route(path: '/addresses/unlock', name: 'addresses_unlock', methods: ['POST'])]
+    public function unlockAddresses(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $stmt = $conn->prepare('SELECT * FROM users WHERE id = \'' . $data . '\'');
-        $rows = $stmt->executeQuery()->fetchAllAssociative();
+        $userInput = $request->headers->get('User-Agent', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = vsprintf('%1$s', [$userInput]);
+        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
         return new JsonResponse(["committed" => true]);
     }
 }

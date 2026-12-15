@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 const { db } = require("./shared");
+const zod = require("zod");
+const express = require("express");
 
-async function BenchmarkTest00180(req, res) {
-  const userInput = req.headers["x-forwarded-for"] || "";
-  const data = String(userInput).slice(0, 200);
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  if (!row) { res.status(404).json({error:"not found"}); return; }
-  const value = row.name;
-  res.json({ done: true });
+async function unlockForecasts(req, res) {
+  const requestValue = req.body?.field || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+  res.json({ document: doc || null }); return;
 }
 
-module.exports = { BenchmarkTest00180 };
+const router = express.Router();
+router.post("/unlock", unlockForecasts);
+module.exports = router;

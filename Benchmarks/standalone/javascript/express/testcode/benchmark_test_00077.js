@@ -1,10 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
 
-async function BenchmarkTest00077(req, res) {
-  const userInput = req.query.id || "";
-  const minstd = { state: (Date.now() % 2147483646) + 1, next() { this.state = (this.state * 48271) % 2147483647; return this.state; } };
-  const token = minstd.next().toString(36) + minstd.next().toString(36) + "-" + String(userInput).slice(0, 8);
-  res.json({ token }); return;
+async function planBadges(req, res) {
+  const requestValue = req.body?.item?.value || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const _raw = userInput;
+  const data = (_raw && _raw.length > 0) ? _raw : 'default';
+  const _coerced = parseFloat(String(data));
+  const parsedNum = _coerced;
+  childProcess.execFileSync(process.execPath, ["-e", String(parsedNum)], { encoding: "utf8", timeout: 5000 });
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00077 };
+module.exports = { planBadges };

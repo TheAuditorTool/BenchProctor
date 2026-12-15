@@ -1,1065 +1,2179 @@
-namespace httplib { struct Request; struct Response; }
+#include "httplib.h"
 
 typedef void (*HttplibHandler)(const httplib::Request &, httplib::Response &);
 
-void benchmark_test_00001(const httplib::Request &, httplib::Response &);
-void benchmark_test_00002(const httplib::Request &, httplib::Response &);
-void benchmark_test_00003(const httplib::Request &, httplib::Response &);
-void benchmark_test_00004(const httplib::Request &, httplib::Response &);
-void benchmark_test_00005(const httplib::Request &, httplib::Response &);
-void benchmark_test_00006(const httplib::Request &, httplib::Response &);
-void benchmark_test_00007(const httplib::Request &, httplib::Response &);
-void benchmark_test_00008(const httplib::Request &, httplib::Response &);
-void benchmark_test_00009(const httplib::Request &, httplib::Response &);
-void benchmark_test_00010(const httplib::Request &, httplib::Response &);
-void benchmark_test_00011(const httplib::Request &, httplib::Response &);
-void benchmark_test_00012(const httplib::Request &, httplib::Response &);
-void benchmark_test_00013(const httplib::Request &, httplib::Response &);
-void benchmark_test_00014(const httplib::Request &, httplib::Response &);
-void benchmark_test_00015(const httplib::Request &, httplib::Response &);
-void benchmark_test_00016(const httplib::Request &, httplib::Response &);
-void benchmark_test_00017(const httplib::Request &, httplib::Response &);
-void benchmark_test_00018(const httplib::Request &, httplib::Response &);
-void benchmark_test_00019(const httplib::Request &, httplib::Response &);
-void benchmark_test_00020(const httplib::Request &, httplib::Response &);
-void benchmark_test_00021(const httplib::Request &, httplib::Response &);
-void benchmark_test_00022(const httplib::Request &, httplib::Response &);
-void benchmark_test_00023(const httplib::Request &, httplib::Response &);
-void benchmark_test_00024(const httplib::Request &, httplib::Response &);
-void benchmark_test_00025(const httplib::Request &, httplib::Response &);
-void benchmark_test_00026(const httplib::Request &, httplib::Response &);
-void benchmark_test_00027(const httplib::Request &, httplib::Response &);
-void benchmark_test_00028(const httplib::Request &, httplib::Response &);
-void benchmark_test_00029(const httplib::Request &, httplib::Response &);
-void benchmark_test_00030(const httplib::Request &, httplib::Response &);
-void benchmark_test_00031(const httplib::Request &, httplib::Response &);
-void benchmark_test_00032(const httplib::Request &, httplib::Response &);
-void benchmark_test_00033(const httplib::Request &, httplib::Response &);
-void benchmark_test_00034(const httplib::Request &, httplib::Response &);
-void benchmark_test_00035(const httplib::Request &, httplib::Response &);
-void benchmark_test_00036(const httplib::Request &, httplib::Response &);
-void benchmark_test_00037(const httplib::Request &, httplib::Response &);
-void benchmark_test_00038(const httplib::Request &, httplib::Response &);
-void benchmark_test_00039(const httplib::Request &, httplib::Response &);
-void benchmark_test_00040(const httplib::Request &, httplib::Response &);
-void benchmark_test_00041(const httplib::Request &, httplib::Response &);
-void benchmark_test_00042(const httplib::Request &, httplib::Response &);
-void benchmark_test_00043(const httplib::Request &, httplib::Response &);
-void benchmark_test_00044(const httplib::Request &, httplib::Response &);
-void benchmark_test_00045(const httplib::Request &, httplib::Response &);
-void benchmark_test_00046(const httplib::Request &, httplib::Response &);
-void benchmark_test_00047(const httplib::Request &, httplib::Response &);
-void benchmark_test_00048(const httplib::Request &, httplib::Response &);
-void benchmark_test_00049(const httplib::Request &, httplib::Response &);
-void benchmark_test_00050(const httplib::Request &, httplib::Response &);
-void benchmark_test_00051(const httplib::Request &, httplib::Response &);
-void benchmark_test_00052(const httplib::Request &, httplib::Response &);
-void benchmark_test_00053(const httplib::Request &, httplib::Response &);
-void benchmark_test_00054(const httplib::Request &, httplib::Response &);
-void benchmark_test_00055(const httplib::Request &, httplib::Response &);
-void benchmark_test_00056(const httplib::Request &, httplib::Response &);
-void benchmark_test_00057(const httplib::Request &, httplib::Response &);
-void benchmark_test_00058(const httplib::Request &, httplib::Response &);
-void benchmark_test_00059(const httplib::Request &, httplib::Response &);
-void benchmark_test_00060(const httplib::Request &, httplib::Response &);
-void benchmark_test_00061(const httplib::Request &, httplib::Response &);
-void benchmark_test_00062(const httplib::Request &, httplib::Response &);
-void benchmark_test_00063(const httplib::Request &, httplib::Response &);
-void benchmark_test_00064(const httplib::Request &, httplib::Response &);
-void benchmark_test_00065(const httplib::Request &, httplib::Response &);
-void benchmark_test_00066(const httplib::Request &, httplib::Response &);
-void benchmark_test_00067(const httplib::Request &, httplib::Response &);
-void benchmark_test_00068(const httplib::Request &, httplib::Response &);
-void benchmark_test_00069(const httplib::Request &, httplib::Response &);
-void benchmark_test_00070(const httplib::Request &, httplib::Response &);
-void benchmark_test_00071(const httplib::Request &, httplib::Response &);
-void benchmark_test_00072(const httplib::Request &, httplib::Response &);
-void benchmark_test_00073(const httplib::Request &, httplib::Response &);
-void benchmark_test_00074(const httplib::Request &, httplib::Response &);
-void benchmark_test_00075(const httplib::Request &, httplib::Response &);
-void benchmark_test_00076(const httplib::Request &, httplib::Response &);
-void benchmark_test_00077(const httplib::Request &, httplib::Response &);
-void benchmark_test_00078(const httplib::Request &, httplib::Response &);
-void benchmark_test_00079(const httplib::Request &, httplib::Response &);
-void benchmark_test_00080(const httplib::Request &, httplib::Response &);
-void benchmark_test_00081(const httplib::Request &, httplib::Response &);
-void benchmark_test_00082(const httplib::Request &, httplib::Response &);
-void benchmark_test_00083(const httplib::Request &, httplib::Response &);
-void benchmark_test_00084(const httplib::Request &, httplib::Response &);
-void benchmark_test_00085(const httplib::Request &, httplib::Response &);
-void benchmark_test_00086(const httplib::Request &, httplib::Response &);
-void benchmark_test_00087(const httplib::Request &, httplib::Response &);
-void benchmark_test_00088(const httplib::Request &, httplib::Response &);
-void benchmark_test_00089(const httplib::Request &, httplib::Response &);
-void benchmark_test_00090(const httplib::Request &, httplib::Response &);
-void benchmark_test_00091(const httplib::Request &, httplib::Response &);
-void benchmark_test_00092(const httplib::Request &, httplib::Response &);
-void benchmark_test_00093(const httplib::Request &, httplib::Response &);
-void benchmark_test_00094(const httplib::Request &, httplib::Response &);
-void benchmark_test_00095(const httplib::Request &, httplib::Response &);
-void benchmark_test_00096(const httplib::Request &, httplib::Response &);
-void benchmark_test_00097(const httplib::Request &, httplib::Response &);
-void benchmark_test_00098(const httplib::Request &, httplib::Response &);
-void benchmark_test_00099(const httplib::Request &, httplib::Response &);
-void benchmark_test_00100(const httplib::Request &, httplib::Response &);
-void benchmark_test_00101(const httplib::Request &, httplib::Response &);
-void benchmark_test_00102(const httplib::Request &, httplib::Response &);
-void benchmark_test_00103(const httplib::Request &, httplib::Response &);
-void benchmark_test_00104(const httplib::Request &, httplib::Response &);
-void benchmark_test_00105(const httplib::Request &, httplib::Response &);
-void benchmark_test_00106(const httplib::Request &, httplib::Response &);
-void benchmark_test_00107(const httplib::Request &, httplib::Response &);
-void benchmark_test_00108(const httplib::Request &, httplib::Response &);
-void benchmark_test_00109(const httplib::Request &, httplib::Response &);
-void benchmark_test_00110(const httplib::Request &, httplib::Response &);
-void benchmark_test_00111(const httplib::Request &, httplib::Response &);
-void benchmark_test_00112(const httplib::Request &, httplib::Response &);
-void benchmark_test_00113(const httplib::Request &, httplib::Response &);
-void benchmark_test_00114(const httplib::Request &, httplib::Response &);
-void benchmark_test_00115(const httplib::Request &, httplib::Response &);
-void benchmark_test_00116(const httplib::Request &, httplib::Response &);
-void benchmark_test_00117(const httplib::Request &, httplib::Response &);
-void benchmark_test_00118(const httplib::Request &, httplib::Response &);
-void benchmark_test_00119(const httplib::Request &, httplib::Response &);
-void benchmark_test_00120(const httplib::Request &, httplib::Response &);
-void benchmark_test_00121(const httplib::Request &, httplib::Response &);
-void benchmark_test_00122(const httplib::Request &, httplib::Response &);
-void benchmark_test_00123(const httplib::Request &, httplib::Response &);
-void benchmark_test_00124(const httplib::Request &, httplib::Response &);
-void benchmark_test_00125(const httplib::Request &, httplib::Response &);
-void benchmark_test_00126(const httplib::Request &, httplib::Response &);
-void benchmark_test_00127(const httplib::Request &, httplib::Response &);
-void benchmark_test_00128(const httplib::Request &, httplib::Response &);
-void benchmark_test_00129(const httplib::Request &, httplib::Response &);
-void benchmark_test_00130(const httplib::Request &, httplib::Response &);
-void benchmark_test_00131(const httplib::Request &, httplib::Response &);
-void benchmark_test_00132(const httplib::Request &, httplib::Response &);
-void benchmark_test_00133(const httplib::Request &, httplib::Response &);
-void benchmark_test_00134(const httplib::Request &, httplib::Response &);
-void benchmark_test_00135(const httplib::Request &, httplib::Response &);
-void benchmark_test_00136(const httplib::Request &, httplib::Response &);
-void benchmark_test_00137(const httplib::Request &, httplib::Response &);
-void benchmark_test_00138(const httplib::Request &, httplib::Response &);
-void benchmark_test_00139(const httplib::Request &, httplib::Response &);
-void benchmark_test_00140(const httplib::Request &, httplib::Response &);
-void benchmark_test_00141(const httplib::Request &, httplib::Response &);
-void benchmark_test_00142(const httplib::Request &, httplib::Response &);
-void benchmark_test_00143(const httplib::Request &, httplib::Response &);
-void benchmark_test_00144(const httplib::Request &, httplib::Response &);
-void benchmark_test_00145(const httplib::Request &, httplib::Response &);
-void benchmark_test_00146(const httplib::Request &, httplib::Response &);
-void benchmark_test_00147(const httplib::Request &, httplib::Response &);
-void benchmark_test_00148(const httplib::Request &, httplib::Response &);
-void benchmark_test_00149(const httplib::Request &, httplib::Response &);
-void benchmark_test_00150(const httplib::Request &, httplib::Response &);
-void benchmark_test_00151(const httplib::Request &, httplib::Response &);
-void benchmark_test_00152(const httplib::Request &, httplib::Response &);
-void benchmark_test_00153(const httplib::Request &, httplib::Response &);
-void benchmark_test_00154(const httplib::Request &, httplib::Response &);
-void benchmark_test_00155(const httplib::Request &, httplib::Response &);
-void benchmark_test_00156(const httplib::Request &, httplib::Response &);
-void benchmark_test_00157(const httplib::Request &, httplib::Response &);
-void benchmark_test_00158(const httplib::Request &, httplib::Response &);
-void benchmark_test_00159(const httplib::Request &, httplib::Response &);
-void benchmark_test_00160(const httplib::Request &, httplib::Response &);
-void benchmark_test_00161(const httplib::Request &, httplib::Response &);
-void benchmark_test_00162(const httplib::Request &, httplib::Response &);
-void benchmark_test_00163(const httplib::Request &, httplib::Response &);
-void benchmark_test_00164(const httplib::Request &, httplib::Response &);
-void benchmark_test_00165(const httplib::Request &, httplib::Response &);
-void benchmark_test_00166(const httplib::Request &, httplib::Response &);
-void benchmark_test_00167(const httplib::Request &, httplib::Response &);
-void benchmark_test_00168(const httplib::Request &, httplib::Response &);
-void benchmark_test_00169(const httplib::Request &, httplib::Response &);
-void benchmark_test_00170(const httplib::Request &, httplib::Response &);
-void benchmark_test_00171(const httplib::Request &, httplib::Response &);
-void benchmark_test_00172(const httplib::Request &, httplib::Response &);
-void benchmark_test_00173(const httplib::Request &, httplib::Response &);
-void benchmark_test_00174(const httplib::Request &, httplib::Response &);
-void benchmark_test_00175(const httplib::Request &, httplib::Response &);
-void benchmark_test_00176(const httplib::Request &, httplib::Response &);
-void benchmark_test_00177(const httplib::Request &, httplib::Response &);
-void benchmark_test_00178(const httplib::Request &, httplib::Response &);
-void benchmark_test_00179(const httplib::Request &, httplib::Response &);
-void benchmark_test_00180(const httplib::Request &, httplib::Response &);
-void benchmark_test_00181(const httplib::Request &, httplib::Response &);
-void benchmark_test_00182(const httplib::Request &, httplib::Response &);
-void benchmark_test_00183(const httplib::Request &, httplib::Response &);
-void benchmark_test_00184(const httplib::Request &, httplib::Response &);
-void benchmark_test_00185(const httplib::Request &, httplib::Response &);
-void benchmark_test_00186(const httplib::Request &, httplib::Response &);
-void benchmark_test_00187(const httplib::Request &, httplib::Response &);
-void benchmark_test_00188(const httplib::Request &, httplib::Response &);
-void benchmark_test_00189(const httplib::Request &, httplib::Response &);
-void benchmark_test_00190(const httplib::Request &, httplib::Response &);
-void benchmark_test_00191(const httplib::Request &, httplib::Response &);
-void benchmark_test_00192(const httplib::Request &, httplib::Response &);
-void benchmark_test_00193(const httplib::Request &, httplib::Response &);
-void benchmark_test_00194(const httplib::Request &, httplib::Response &);
-void benchmark_test_00195(const httplib::Request &, httplib::Response &);
-void benchmark_test_00196(const httplib::Request &, httplib::Response &);
-void benchmark_test_00197(const httplib::Request &, httplib::Response &);
-void benchmark_test_00198(const httplib::Request &, httplib::Response &);
-void benchmark_test_00199(const httplib::Request &, httplib::Response &);
-void benchmark_test_00200(const httplib::Request &, httplib::Response &);
-void benchmark_test_00201(const httplib::Request &, httplib::Response &);
-void benchmark_test_00202(const httplib::Request &, httplib::Response &);
-void benchmark_test_00203(const httplib::Request &, httplib::Response &);
-void benchmark_test_00204(const httplib::Request &, httplib::Response &);
-void benchmark_test_00205(const httplib::Request &, httplib::Response &);
-void benchmark_test_00206(const httplib::Request &, httplib::Response &);
-void benchmark_test_00207(const httplib::Request &, httplib::Response &);
-void benchmark_test_00208(const httplib::Request &, httplib::Response &);
-void benchmark_test_00209(const httplib::Request &, httplib::Response &);
-void benchmark_test_00210(const httplib::Request &, httplib::Response &);
-void benchmark_test_00211(const httplib::Request &, httplib::Response &);
-void benchmark_test_00212(const httplib::Request &, httplib::Response &);
-void benchmark_test_00213(const httplib::Request &, httplib::Response &);
-void benchmark_test_00214(const httplib::Request &, httplib::Response &);
-void benchmark_test_00215(const httplib::Request &, httplib::Response &);
-void benchmark_test_00216(const httplib::Request &, httplib::Response &);
-void benchmark_test_00217(const httplib::Request &, httplib::Response &);
-void benchmark_test_00218(const httplib::Request &, httplib::Response &);
-void benchmark_test_00219(const httplib::Request &, httplib::Response &);
-void benchmark_test_00220(const httplib::Request &, httplib::Response &);
-void benchmark_test_00221(const httplib::Request &, httplib::Response &);
-void benchmark_test_00222(const httplib::Request &, httplib::Response &);
-void benchmark_test_00223(const httplib::Request &, httplib::Response &);
-void benchmark_test_00224(const httplib::Request &, httplib::Response &);
-void benchmark_test_00225(const httplib::Request &, httplib::Response &);
-void benchmark_test_00226(const httplib::Request &, httplib::Response &);
-void benchmark_test_00227(const httplib::Request &, httplib::Response &);
-void benchmark_test_00228(const httplib::Request &, httplib::Response &);
-void benchmark_test_00229(const httplib::Request &, httplib::Response &);
-void benchmark_test_00230(const httplib::Request &, httplib::Response &);
-void benchmark_test_00231(const httplib::Request &, httplib::Response &);
-void benchmark_test_00232(const httplib::Request &, httplib::Response &);
-void benchmark_test_00233(const httplib::Request &, httplib::Response &);
-void benchmark_test_00234(const httplib::Request &, httplib::Response &);
-void benchmark_test_00235(const httplib::Request &, httplib::Response &);
-void benchmark_test_00236(const httplib::Request &, httplib::Response &);
-void benchmark_test_00237(const httplib::Request &, httplib::Response &);
-void benchmark_test_00238(const httplib::Request &, httplib::Response &);
-void benchmark_test_00239(const httplib::Request &, httplib::Response &);
-void benchmark_test_00240(const httplib::Request &, httplib::Response &);
-void benchmark_test_00241(const httplib::Request &, httplib::Response &);
-void benchmark_test_00242(const httplib::Request &, httplib::Response &);
-void benchmark_test_00243(const httplib::Request &, httplib::Response &);
-void benchmark_test_00244(const httplib::Request &, httplib::Response &);
-void benchmark_test_00245(const httplib::Request &, httplib::Response &);
-void benchmark_test_00246(const httplib::Request &, httplib::Response &);
-void benchmark_test_00247(const httplib::Request &, httplib::Response &);
-void benchmark_test_00248(const httplib::Request &, httplib::Response &);
-void benchmark_test_00249(const httplib::Request &, httplib::Response &);
-void benchmark_test_00250(const httplib::Request &, httplib::Response &);
-void benchmark_test_00251(const httplib::Request &, httplib::Response &);
-void benchmark_test_00252(const httplib::Request &, httplib::Response &);
-void benchmark_test_00253(const httplib::Request &, httplib::Response &);
-void benchmark_test_00254(const httplib::Request &, httplib::Response &);
-void benchmark_test_00255(const httplib::Request &, httplib::Response &);
-void benchmark_test_00256(const httplib::Request &, httplib::Response &);
-void benchmark_test_00257(const httplib::Request &, httplib::Response &);
-void benchmark_test_00258(const httplib::Request &, httplib::Response &);
-void benchmark_test_00259(const httplib::Request &, httplib::Response &);
-void benchmark_test_00260(const httplib::Request &, httplib::Response &);
-void benchmark_test_00261(const httplib::Request &, httplib::Response &);
-void benchmark_test_00262(const httplib::Request &, httplib::Response &);
-void benchmark_test_00263(const httplib::Request &, httplib::Response &);
-void benchmark_test_00264(const httplib::Request &, httplib::Response &);
-void benchmark_test_00265(const httplib::Request &, httplib::Response &);
-void benchmark_test_00266(const httplib::Request &, httplib::Response &);
-void benchmark_test_00267(const httplib::Request &, httplib::Response &);
-void benchmark_test_00268(const httplib::Request &, httplib::Response &);
-void benchmark_test_00269(const httplib::Request &, httplib::Response &);
-void benchmark_test_00270(const httplib::Request &, httplib::Response &);
-void benchmark_test_00271(const httplib::Request &, httplib::Response &);
-void benchmark_test_00272(const httplib::Request &, httplib::Response &);
-void benchmark_test_00273(const httplib::Request &, httplib::Response &);
-void benchmark_test_00274(const httplib::Request &, httplib::Response &);
-void benchmark_test_00275(const httplib::Request &, httplib::Response &);
-void benchmark_test_00276(const httplib::Request &, httplib::Response &);
-void benchmark_test_00277(const httplib::Request &, httplib::Response &);
-void benchmark_test_00278(const httplib::Request &, httplib::Response &);
-void benchmark_test_00279(const httplib::Request &, httplib::Response &);
-void benchmark_test_00280(const httplib::Request &, httplib::Response &);
-void benchmark_test_00281(const httplib::Request &, httplib::Response &);
-void benchmark_test_00282(const httplib::Request &, httplib::Response &);
-void benchmark_test_00283(const httplib::Request &, httplib::Response &);
-void benchmark_test_00284(const httplib::Request &, httplib::Response &);
-void benchmark_test_00285(const httplib::Request &, httplib::Response &);
-void benchmark_test_00286(const httplib::Request &, httplib::Response &);
-void benchmark_test_00287(const httplib::Request &, httplib::Response &);
-void benchmark_test_00288(const httplib::Request &, httplib::Response &);
-void benchmark_test_00289(const httplib::Request &, httplib::Response &);
-void benchmark_test_00290(const httplib::Request &, httplib::Response &);
-void benchmark_test_00291(const httplib::Request &, httplib::Response &);
-void benchmark_test_00292(const httplib::Request &, httplib::Response &);
-void benchmark_test_00293(const httplib::Request &, httplib::Response &);
-void benchmark_test_00294(const httplib::Request &, httplib::Response &);
-void benchmark_test_00295(const httplib::Request &, httplib::Response &);
-void benchmark_test_00296(const httplib::Request &, httplib::Response &);
-void benchmark_test_00297(const httplib::Request &, httplib::Response &);
-void benchmark_test_00298(const httplib::Request &, httplib::Response &);
-void benchmark_test_00299(const httplib::Request &, httplib::Response &);
-void benchmark_test_00300(const httplib::Request &, httplib::Response &);
-void benchmark_test_00301(const httplib::Request &, httplib::Response &);
-void benchmark_test_00302(const httplib::Request &, httplib::Response &);
-void benchmark_test_00303(const httplib::Request &, httplib::Response &);
-void benchmark_test_00304(const httplib::Request &, httplib::Response &);
-void benchmark_test_00305(const httplib::Request &, httplib::Response &);
-void benchmark_test_00306(const httplib::Request &, httplib::Response &);
-void benchmark_test_00307(const httplib::Request &, httplib::Response &);
-void benchmark_test_00308(const httplib::Request &, httplib::Response &);
-void benchmark_test_00309(const httplib::Request &, httplib::Response &);
-void benchmark_test_00310(const httplib::Request &, httplib::Response &);
-void benchmark_test_00311(const httplib::Request &, httplib::Response &);
-void benchmark_test_00312(const httplib::Request &, httplib::Response &);
-void benchmark_test_00313(const httplib::Request &, httplib::Response &);
-void benchmark_test_00314(const httplib::Request &, httplib::Response &);
-void benchmark_test_00315(const httplib::Request &, httplib::Response &);
-void benchmark_test_00316(const httplib::Request &, httplib::Response &);
-void benchmark_test_00317(const httplib::Request &, httplib::Response &);
-void benchmark_test_00318(const httplib::Request &, httplib::Response &);
-void benchmark_test_00319(const httplib::Request &, httplib::Response &);
-void benchmark_test_00320(const httplib::Request &, httplib::Response &);
-void benchmark_test_00321(const httplib::Request &, httplib::Response &);
-void benchmark_test_00322(const httplib::Request &, httplib::Response &);
-void benchmark_test_00323(const httplib::Request &, httplib::Response &);
-void benchmark_test_00324(const httplib::Request &, httplib::Response &);
-void benchmark_test_00325(const httplib::Request &, httplib::Response &);
-void benchmark_test_00326(const httplib::Request &, httplib::Response &);
-void benchmark_test_00327(const httplib::Request &, httplib::Response &);
-void benchmark_test_00328(const httplib::Request &, httplib::Response &);
-void benchmark_test_00329(const httplib::Request &, httplib::Response &);
-void benchmark_test_00330(const httplib::Request &, httplib::Response &);
-void benchmark_test_00331(const httplib::Request &, httplib::Response &);
-void benchmark_test_00332(const httplib::Request &, httplib::Response &);
-void benchmark_test_00333(const httplib::Request &, httplib::Response &);
-void benchmark_test_00334(const httplib::Request &, httplib::Response &);
-void benchmark_test_00335(const httplib::Request &, httplib::Response &);
-void benchmark_test_00336(const httplib::Request &, httplib::Response &);
-void benchmark_test_00337(const httplib::Request &, httplib::Response &);
-void benchmark_test_00338(const httplib::Request &, httplib::Response &);
-void benchmark_test_00339(const httplib::Request &, httplib::Response &);
-void benchmark_test_00340(const httplib::Request &, httplib::Response &);
-void benchmark_test_00341(const httplib::Request &, httplib::Response &);
-void benchmark_test_00342(const httplib::Request &, httplib::Response &);
-void benchmark_test_00343(const httplib::Request &, httplib::Response &);
-void benchmark_test_00344(const httplib::Request &, httplib::Response &);
-void benchmark_test_00345(const httplib::Request &, httplib::Response &);
-void benchmark_test_00346(const httplib::Request &, httplib::Response &);
-void benchmark_test_00347(const httplib::Request &, httplib::Response &);
-void benchmark_test_00348(const httplib::Request &, httplib::Response &);
-void benchmark_test_00349(const httplib::Request &, httplib::Response &);
-void benchmark_test_00350(const httplib::Request &, httplib::Response &);
-void benchmark_test_00351(const httplib::Request &, httplib::Response &);
-void benchmark_test_00352(const httplib::Request &, httplib::Response &);
-void benchmark_test_00353(const httplib::Request &, httplib::Response &);
-void benchmark_test_00354(const httplib::Request &, httplib::Response &);
-void benchmark_test_00355(const httplib::Request &, httplib::Response &);
-void benchmark_test_00356(const httplib::Request &, httplib::Response &);
-void benchmark_test_00357(const httplib::Request &, httplib::Response &);
-void benchmark_test_00358(const httplib::Request &, httplib::Response &);
-void benchmark_test_00359(const httplib::Request &, httplib::Response &);
-void benchmark_test_00360(const httplib::Request &, httplib::Response &);
-void benchmark_test_00361(const httplib::Request &, httplib::Response &);
-void benchmark_test_00362(const httplib::Request &, httplib::Response &);
-void benchmark_test_00363(const httplib::Request &, httplib::Response &);
-void benchmark_test_00364(const httplib::Request &, httplib::Response &);
-void benchmark_test_00365(const httplib::Request &, httplib::Response &);
-void benchmark_test_00366(const httplib::Request &, httplib::Response &);
-void benchmark_test_00367(const httplib::Request &, httplib::Response &);
-void benchmark_test_00368(const httplib::Request &, httplib::Response &);
-void benchmark_test_00369(const httplib::Request &, httplib::Response &);
-void benchmark_test_00370(const httplib::Request &, httplib::Response &);
-void benchmark_test_00371(const httplib::Request &, httplib::Response &);
-void benchmark_test_00372(const httplib::Request &, httplib::Response &);
-void benchmark_test_00373(const httplib::Request &, httplib::Response &);
-void benchmark_test_00374(const httplib::Request &, httplib::Response &);
-void benchmark_test_00375(const httplib::Request &, httplib::Response &);
-void benchmark_test_00376(const httplib::Request &, httplib::Response &);
-void benchmark_test_00377(const httplib::Request &, httplib::Response &);
-void benchmark_test_00378(const httplib::Request &, httplib::Response &);
-void benchmark_test_00379(const httplib::Request &, httplib::Response &);
-void benchmark_test_00380(const httplib::Request &, httplib::Response &);
-void benchmark_test_00381(const httplib::Request &, httplib::Response &);
-void benchmark_test_00382(const httplib::Request &, httplib::Response &);
-void benchmark_test_00383(const httplib::Request &, httplib::Response &);
-void benchmark_test_00384(const httplib::Request &, httplib::Response &);
-void benchmark_test_00385(const httplib::Request &, httplib::Response &);
-void benchmark_test_00386(const httplib::Request &, httplib::Response &);
-void benchmark_test_00387(const httplib::Request &, httplib::Response &);
-void benchmark_test_00388(const httplib::Request &, httplib::Response &);
-void benchmark_test_00389(const httplib::Request &, httplib::Response &);
-void benchmark_test_00390(const httplib::Request &, httplib::Response &);
-void benchmark_test_00391(const httplib::Request &, httplib::Response &);
-void benchmark_test_00392(const httplib::Request &, httplib::Response &);
-void benchmark_test_00393(const httplib::Request &, httplib::Response &);
-void benchmark_test_00394(const httplib::Request &, httplib::Response &);
-void benchmark_test_00395(const httplib::Request &, httplib::Response &);
-void benchmark_test_00396(const httplib::Request &, httplib::Response &);
-void benchmark_test_00397(const httplib::Request &, httplib::Response &);
-void benchmark_test_00398(const httplib::Request &, httplib::Response &);
-void benchmark_test_00399(const httplib::Request &, httplib::Response &);
-void benchmark_test_00400(const httplib::Request &, httplib::Response &);
-void benchmark_test_00401(const httplib::Request &, httplib::Response &);
-void benchmark_test_00402(const httplib::Request &, httplib::Response &);
-void benchmark_test_00403(const httplib::Request &, httplib::Response &);
-void benchmark_test_00404(const httplib::Request &, httplib::Response &);
-void benchmark_test_00405(const httplib::Request &, httplib::Response &);
-void benchmark_test_00406(const httplib::Request &, httplib::Response &);
-void benchmark_test_00407(const httplib::Request &, httplib::Response &);
-void benchmark_test_00408(const httplib::Request &, httplib::Response &);
-void benchmark_test_00409(const httplib::Request &, httplib::Response &);
-void benchmark_test_00410(const httplib::Request &, httplib::Response &);
-void benchmark_test_00411(const httplib::Request &, httplib::Response &);
-void benchmark_test_00412(const httplib::Request &, httplib::Response &);
-void benchmark_test_00413(const httplib::Request &, httplib::Response &);
-void benchmark_test_00414(const httplib::Request &, httplib::Response &);
-void benchmark_test_00415(const httplib::Request &, httplib::Response &);
-void benchmark_test_00416(const httplib::Request &, httplib::Response &);
-void benchmark_test_00417(const httplib::Request &, httplib::Response &);
-void benchmark_test_00418(const httplib::Request &, httplib::Response &);
-void benchmark_test_00419(const httplib::Request &, httplib::Response &);
-void benchmark_test_00420(const httplib::Request &, httplib::Response &);
-void benchmark_test_00421(const httplib::Request &, httplib::Response &);
-void benchmark_test_00422(const httplib::Request &, httplib::Response &);
-void benchmark_test_00423(const httplib::Request &, httplib::Response &);
-void benchmark_test_00424(const httplib::Request &, httplib::Response &);
-void benchmark_test_00425(const httplib::Request &, httplib::Response &);
-void benchmark_test_00426(const httplib::Request &, httplib::Response &);
-void benchmark_test_00427(const httplib::Request &, httplib::Response &);
-void benchmark_test_00428(const httplib::Request &, httplib::Response &);
-void benchmark_test_00429(const httplib::Request &, httplib::Response &);
-void benchmark_test_00430(const httplib::Request &, httplib::Response &);
-void benchmark_test_00431(const httplib::Request &, httplib::Response &);
-void benchmark_test_00432(const httplib::Request &, httplib::Response &);
-void benchmark_test_00433(const httplib::Request &, httplib::Response &);
-void benchmark_test_00434(const httplib::Request &, httplib::Response &);
-void benchmark_test_00435(const httplib::Request &, httplib::Response &);
-void benchmark_test_00436(const httplib::Request &, httplib::Response &);
-void benchmark_test_00437(const httplib::Request &, httplib::Response &);
-void benchmark_test_00438(const httplib::Request &, httplib::Response &);
-void benchmark_test_00439(const httplib::Request &, httplib::Response &);
-void benchmark_test_00440(const httplib::Request &, httplib::Response &);
-void benchmark_test_00441(const httplib::Request &, httplib::Response &);
-void benchmark_test_00442(const httplib::Request &, httplib::Response &);
-void benchmark_test_00443(const httplib::Request &, httplib::Response &);
-void benchmark_test_00444(const httplib::Request &, httplib::Response &);
-void benchmark_test_00445(const httplib::Request &, httplib::Response &);
-void benchmark_test_00446(const httplib::Request &, httplib::Response &);
-void benchmark_test_00447(const httplib::Request &, httplib::Response &);
-void benchmark_test_00448(const httplib::Request &, httplib::Response &);
-void benchmark_test_00449(const httplib::Request &, httplib::Response &);
-void benchmark_test_00450(const httplib::Request &, httplib::Response &);
-void benchmark_test_00451(const httplib::Request &, httplib::Response &);
-void benchmark_test_00452(const httplib::Request &, httplib::Response &);
-void benchmark_test_00453(const httplib::Request &, httplib::Response &);
-void benchmark_test_00454(const httplib::Request &, httplib::Response &);
-void benchmark_test_00455(const httplib::Request &, httplib::Response &);
-void benchmark_test_00456(const httplib::Request &, httplib::Response &);
-void benchmark_test_00457(const httplib::Request &, httplib::Response &);
-void benchmark_test_00458(const httplib::Request &, httplib::Response &);
-void benchmark_test_00459(const httplib::Request &, httplib::Response &);
-void benchmark_test_00460(const httplib::Request &, httplib::Response &);
-void benchmark_test_00461(const httplib::Request &, httplib::Response &);
-void benchmark_test_00462(const httplib::Request &, httplib::Response &);
-void benchmark_test_00463(const httplib::Request &, httplib::Response &);
-void benchmark_test_00464(const httplib::Request &, httplib::Response &);
-void benchmark_test_00465(const httplib::Request &, httplib::Response &);
-void benchmark_test_00466(const httplib::Request &, httplib::Response &);
-void benchmark_test_00467(const httplib::Request &, httplib::Response &);
-void benchmark_test_00468(const httplib::Request &, httplib::Response &);
-void benchmark_test_00469(const httplib::Request &, httplib::Response &);
-void benchmark_test_00470(const httplib::Request &, httplib::Response &);
-void benchmark_test_00471(const httplib::Request &, httplib::Response &);
-void benchmark_test_00472(const httplib::Request &, httplib::Response &);
-void benchmark_test_00473(const httplib::Request &, httplib::Response &);
-void benchmark_test_00474(const httplib::Request &, httplib::Response &);
-void benchmark_test_00475(const httplib::Request &, httplib::Response &);
-void benchmark_test_00476(const httplib::Request &, httplib::Response &);
-void benchmark_test_00477(const httplib::Request &, httplib::Response &);
-void benchmark_test_00478(const httplib::Request &, httplib::Response &);
-void benchmark_test_00479(const httplib::Request &, httplib::Response &);
-void benchmark_test_00480(const httplib::Request &, httplib::Response &);
-void benchmark_test_00481(const httplib::Request &, httplib::Response &);
-void benchmark_test_00482(const httplib::Request &, httplib::Response &);
-void benchmark_test_00483(const httplib::Request &, httplib::Response &);
-void benchmark_test_00484(const httplib::Request &, httplib::Response &);
-void benchmark_test_00485(const httplib::Request &, httplib::Response &);
-void benchmark_test_00486(const httplib::Request &, httplib::Response &);
-void benchmark_test_00487(const httplib::Request &, httplib::Response &);
-void benchmark_test_00488(const httplib::Request &, httplib::Response &);
-void benchmark_test_00489(const httplib::Request &, httplib::Response &);
-void benchmark_test_00490(const httplib::Request &, httplib::Response &);
-void benchmark_test_00491(const httplib::Request &, httplib::Response &);
-void benchmark_test_00492(const httplib::Request &, httplib::Response &);
-void benchmark_test_00493(const httplib::Request &, httplib::Response &);
-void benchmark_test_00494(const httplib::Request &, httplib::Response &);
-void benchmark_test_00495(const httplib::Request &, httplib::Response &);
-void benchmark_test_00496(const httplib::Request &, httplib::Response &);
-void benchmark_test_00497(const httplib::Request &, httplib::Response &);
-void benchmark_test_00498(const httplib::Request &, httplib::Response &);
-void benchmark_test_00499(const httplib::Request &, httplib::Response &);
-void benchmark_test_00500(const httplib::Request &, httplib::Response &);
-void benchmark_test_00501(const httplib::Request &, httplib::Response &);
-void benchmark_test_00502(const httplib::Request &, httplib::Response &);
-void benchmark_test_00503(const httplib::Request &, httplib::Response &);
-void benchmark_test_00504(const httplib::Request &, httplib::Response &);
-void benchmark_test_00505(const httplib::Request &, httplib::Response &);
-void benchmark_test_00506(const httplib::Request &, httplib::Response &);
-void benchmark_test_00507(const httplib::Request &, httplib::Response &);
-void benchmark_test_00508(const httplib::Request &, httplib::Response &);
-void benchmark_test_00509(const httplib::Request &, httplib::Response &);
-void benchmark_test_00510(const httplib::Request &, httplib::Response &);
-void benchmark_test_00511(const httplib::Request &, httplib::Response &);
-void benchmark_test_00512(const httplib::Request &, httplib::Response &);
-void benchmark_test_00513(const httplib::Request &, httplib::Response &);
-void benchmark_test_00514(const httplib::Request &, httplib::Response &);
-void benchmark_test_00515(const httplib::Request &, httplib::Response &);
-void benchmark_test_00516(const httplib::Request &, httplib::Response &);
-void benchmark_test_00517(const httplib::Request &, httplib::Response &);
-void benchmark_test_00518(const httplib::Request &, httplib::Response &);
-void benchmark_test_00519(const httplib::Request &, httplib::Response &);
-void benchmark_test_00520(const httplib::Request &, httplib::Response &);
-void benchmark_test_00521(const httplib::Request &, httplib::Response &);
-void benchmark_test_00522(const httplib::Request &, httplib::Response &);
-void benchmark_test_00523(const httplib::Request &, httplib::Response &);
-void benchmark_test_00524(const httplib::Request &, httplib::Response &);
-void benchmark_test_00525(const httplib::Request &, httplib::Response &);
-void benchmark_test_00526(const httplib::Request &, httplib::Response &);
-void benchmark_test_00527(const httplib::Request &, httplib::Response &);
-void benchmark_test_00528(const httplib::Request &, httplib::Response &);
+void track_listings(const httplib::Request &, httplib::Response &);
+struct HoldPositionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct RankEventsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void finalize_bids(const httplib::Request &, httplib::Response &);
+void publish_partners(const httplib::Request &, httplib::Response &);
+struct ExtendPickupsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void submit_purchases(const httplib::Request &, httplib::Response &);
+struct ApproveProjectsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ReassignBranchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void extend_badges(const httplib::Request &, httplib::Response &);
+void schedule_lessons(const httplib::Request &, httplib::Response &);
+void duplicate_tasks(const httplib::Request &, httplib::Response &);
+void schedule_fulfillments(const httplib::Request &, httplib::Response &);
+void show_credits(const httplib::Request &, httplib::Response &);
+struct FinalizeExpensesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void resume_campaigns(const httplib::Request &, httplib::Response &);
+void activate_stores(const httplib::Request &, httplib::Response &);
+void pin_kits(const httplib::Request &, httplib::Response &);
+void settle_customers(const httplib::Request &, httplib::Response &);
+void merge_claims(const httplib::Request &, httplib::Response &);
+void transfer_subscriptions(const httplib::Request &, httplib::Response &);
+void summarize_vouchers(const httplib::Request &, httplib::Response &);
+struct HoldContractsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct HoldRostersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void tally_tickets(const httplib::Request &, httplib::Response &);
+void notify_patients(const httplib::Request &, httplib::Response &);
+struct RatePurchasesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void close_itineraries(const httplib::Request &, httplib::Response &);
+void assign_patients(const httplib::Request &, httplib::Response &);
+void schedule_deliveries(const httplib::Request &, httplib::Response &);
+struct ReconcileBookingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void plan_budgets(const httplib::Request &, httplib::Response &);
+struct ResumeTripsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ResumeListingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void schedule_contracts(const httplib::Request &, httplib::Response &);
+void list_subscriptions(const httplib::Request &, httplib::Response &);
+void update_drivers(const httplib::Request &, httplib::Response &);
+void reserve_branches(const httplib::Request &, httplib::Response &);
+void batch_projects(const httplib::Request &, httplib::Response &);
+void lock_drivers(const httplib::Request &, httplib::Response &);
+struct PriceTrainingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct PublishPaymentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void reschedule_contracts(const httplib::Request &, httplib::Response &);
+void plan_transfers(const httplib::Request &, httplib::Response &);
+struct TransferOrdersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct DetailInspectionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ReviewGuestsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct RankLotsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_pin_channels(httplib::Server &);
+void publish_dispatches(const httplib::Request &, httplib::Response &);
+void reserve_visits(const httplib::Request &, httplib::Response &);
+void suspend_periods(const httplib::Request &, httplib::Response &);
+struct TallyInvoicesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void finalize_grants(const httplib::Request &, httplib::Response &);
+void reopen_jobs(const httplib::Request &, httplib::Response &);
+void notify_programs(const httplib::Request &, httplib::Response &);
+void publish_pledges(const httplib::Request &, httplib::Response &);
+void unlock_timesheets(const httplib::Request &, httplib::Response &);
+void register_assign_leases(httplib::Server &);
+void finalize_facilities(const httplib::Request &, httplib::Response &);
+struct PauseDonationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void estimate_patients(const httplib::Request &, httplib::Response &);
+struct DuplicateJobsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void estimate_reviews(const httplib::Request &, httplib::Response &);
+struct RestoreCarriersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void create_invoices(const httplib::Request &, httplib::Response &);
+void reopen_workorders(const httplib::Request &, httplib::Response &);
+void reserve_lots(const httplib::Request &, httplib::Response &);
+void duplicate_pickups(const httplib::Request &, httplib::Response &);
+void notify_leases(const httplib::Request &, httplib::Response &);
+struct HoldCoursesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void resume_collections(const httplib::Request &, httplib::Response &);
+void suspend_milestones(const httplib::Request &, httplib::Response &);
+void unlock_contacts(const httplib::Request &, httplib::Response &);
+void rate_rosters(const httplib::Request &, httplib::Response &);
+void register_transfer_ratings(httplib::Server &);
+void register_list_forecasts(httplib::Server &);
+void rank_customers(const httplib::Request &, httplib::Response &);
+struct ScheduleWishlistsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void reschedule_trainings(const httplib::Request &, httplib::Response &);
+void activate_receipts(const httplib::Request &, httplib::Response &);
+void rate_tenants(const httplib::Request &, httplib::Response &);
+void create_estimates(const httplib::Request &, httplib::Response &);
+struct ReconcileCoursesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void close_campaigns(const httplib::Request &, httplib::Response &);
+void register_reconcile_claims(httplib::Server &);
+void reserve_products(const httplib::Request &, httplib::Response &);
+void restore_balances(const httplib::Request &, httplib::Response &);
+void detail_partners(const httplib::Request &, httplib::Response &);
+void reconcile_vouchers(const httplib::Request &, httplib::Response &);
+void reserve_clinics(const httplib::Request &, httplib::Response &);
+struct ListItinerariesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ShowPaymentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void rank_itineraries(const httplib::Request &, httplib::Response &);
+void pin_products(const httplib::Request &, httplib::Response &);
+struct ReconcilePromotionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void pause_memberships(const httplib::Request &, httplib::Response &);
+struct SplitVouchersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void reserve_receipts(const httplib::Request &, httplib::Response &);
+struct SplitDepositsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void rank_suppliers(const httplib::Request &, httplib::Response &);
+void register_detail_carts(httplib::Server &);
+struct PriceTransfersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_pause_loans(httplib::Server &);
+void register_restore_courses(httplib::Server &);
+void pause_shipments(const httplib::Request &, httplib::Response &);
+void price_shipments(const httplib::Request &, httplib::Response &);
+struct SplitClaimsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct DuplicateMenusHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_tally_grants(httplib::Server &);
+void duplicate_leases(const httplib::Request &, httplib::Response &);
+void track_receipts(const httplib::Request &, httplib::Response &);
+void track_suppliers(const httplib::Request &, httplib::Response &);
+void reassign_articles(const httplib::Request &, httplib::Response &);
+void hold_prices(const httplib::Request &, httplib::Response &);
+void rank_dispatches(const httplib::Request &, httplib::Response &);
+void register_price_fulfillments(httplib::Server &);
+void register_schedule_warranties(httplib::Server &);
+struct EstimateShiftsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_reconcile_shifts(httplib::Server &);
+void split_trips(const httplib::Request &, httplib::Response &);
+void unlock_rosters(const httplib::Request &, httplib::Response &);
+void reopen_dispatches(const httplib::Request &, httplib::Response &);
+void submit_tasks(const httplib::Request &, httplib::Response &);
+struct SummarizeProposalsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ReconcileWishlistsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct TransferVenuesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void split_positions(const httplib::Request &, httplib::Response &);
+void register_summarize_allocations(httplib::Server &);
+void estimate_surveys(const httplib::Request &, httplib::Response &);
+struct ArchiveBranchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ExtendPartnersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void assign_pickups(const httplib::Request &, httplib::Response &);
+void register_confirm_grants(httplib::Server &);
+struct ActivateBranchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void show_contracts(const httplib::Request &, httplib::Response &);
+struct ReopenStoresHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_pin_promotions(httplib::Server &);
+void batch_leases(const httplib::Request &, httplib::Response &);
+struct UnlockLotsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void list_products(const httplib::Request &, httplib::Response &);
+void show_events(const httplib::Request &, httplib::Response &);
+struct TallyProjectsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void split_prescriptions(const httplib::Request &, httplib::Response &);
+void tally_claims(const httplib::Request &, httplib::Response &);
+void reassign_listings(const httplib::Request &, httplib::Response &);
+void register_resume_fulfillments(httplib::Server &);
+struct AssignPromotionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void restore_locations(const httplib::Request &, httplib::Response &);
+void tally_credits(const httplib::Request &, httplib::Response &);
+void register_schedule_loans(httplib::Server &);
+void register_notify_deliveries(httplib::Server &);
+void register_resume_suppliers(httplib::Server &);
+void finalize_channels(const httplib::Request &, httplib::Response &);
+void register_submit_pickups(httplib::Server &);
+void register_reschedule_customers(httplib::Server &);
+void register_publish_allocations(httplib::Server &);
+void reassign_bookings(const httplib::Request &, httplib::Response &);
+void register_transfer_loans(httplib::Server &);
+void resume_parcels(const httplib::Request &, httplib::Response &);
+void register_lock_programs(httplib::Server &);
+void review_portfolios(const httplib::Request &, httplib::Response &);
+struct ApproveParcelsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void activate_warranties(const httplib::Request &, httplib::Response &);
+void restore_tours(const httplib::Request &, httplib::Response &);
+void register_suspend_parcels(httplib::Server &);
+void cancel_channels(const httplib::Request &, httplib::Response &);
+void activate_installments(const httplib::Request &, httplib::Response &);
+void list_leads(const httplib::Request &, httplib::Response &);
+void rate_appointments(const httplib::Request &, httplib::Response &);
+void register_merge_coupons(httplib::Server &);
+void resume_facilities(const httplib::Request &, httplib::Response &);
+struct ReassignBadgesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct NotifyEnrollmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_notify_lots(httplib::Server &);
+void register_tally_patients(httplib::Server &);
+void batch_transfers(const httplib::Request &, httplib::Response &);
+struct RescheduleAgreementsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void assign_loans(const httplib::Request &, httplib::Response &);
+void cancel_enrollments(const httplib::Request &, httplib::Response &);
+struct TallyProposalsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void estimate_coupons(const httplib::Request &, httplib::Response &);
+void split_seasons(const httplib::Request &, httplib::Response &);
+void register_resume_addresses(httplib::Server &);
+struct RescheduleItinerariesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void archive_guests(const httplib::Request &, httplib::Response &);
+void register_reserve_tenants(httplib::Server &);
+void list_memberships(const httplib::Request &, httplib::Response &);
+struct RescheduleReturnsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_transfer_grants(httplib::Server &);
+void finalize_patients(const httplib::Request &, httplib::Response &);
+void summarize_programs(const httplib::Request &, httplib::Response &);
+void reconcile_memberships(const httplib::Request &, httplib::Response &);
+void register_batch_articles(httplib::Server &);
+void rate_customers(const httplib::Request &, httplib::Response &);
+void submit_drivers(const httplib::Request &, httplib::Response &);
+void price_deliveries(const httplib::Request &, httplib::Response &);
+void register_detail_segments(httplib::Server &);
+struct ListPortfoliosHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct PauseBudgetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct RankBookingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_close_kits(httplib::Server &);
+void summarize_warranties(const httplib::Request &, httplib::Response &);
+void schedule_tasks(const httplib::Request &, httplib::Response &);
+struct CloseProgramsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void suspend_portfolios(const httplib::Request &, httplib::Response &);
+void register_publish_batches(httplib::Server &);
+void track_subscriptions(const httplib::Request &, httplib::Response &);
+void register_assign_kits(httplib::Server &);
+void register_lock_orders(httplib::Server &);
+struct ReserveGuestsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void unlock_warranties(const httplib::Request &, httplib::Response &);
+void extend_shifts(const httplib::Request &, httplib::Response &);
+void register_reopen_portfolios(httplib::Server &);
+void assign_coupons(const httplib::Request &, httplib::Response &);
+struct ReopenVouchersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void reconcile_collections(const httplib::Request &, httplib::Response &);
+struct SubmitLeasesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct SubmitLessonsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct TransferCartsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void duplicate_shipments(const httplib::Request &, httplib::Response &);
+void register_update_periods(httplib::Server &);
+struct TallyVouchersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ConfirmPositionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void lock_appointments(const httplib::Request &, httplib::Response &);
+void hold_badges(const httplib::Request &, httplib::Response &);
+void register_split_loans(httplib::Server &);
+void create_vouchers(const httplib::Request &, httplib::Response &);
+void hold_leads(const httplib::Request &, httplib::Response &);
+void detail_purchases(const httplib::Request &, httplib::Response &);
+void reconcile_suppliers(const httplib::Request &, httplib::Response &);
+void confirm_badges(const httplib::Request &, httplib::Response &);
+void track_forecasts(const httplib::Request &, httplib::Response &);
+void notify_itineraries(const httplib::Request &, httplib::Response &);
+struct SuspendPatientsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_activate_claims(httplib::Server &);
+void register_pause_surveys(httplib::Server &);
+void register_submit_articles(httplib::Server &);
+void confirm_loans(const httplib::Request &, httplib::Response &);
+void reconcile_deposits(const httplib::Request &, httplib::Response &);
+void restore_portfolios(const httplib::Request &, httplib::Response &);
+struct ApproveDispatchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void summarize_channels(const httplib::Request &, httplib::Response &);
+void summarize_grants(const httplib::Request &, httplib::Response &);
+void register_publish_assets(httplib::Server &);
+void reconcile_contacts(const httplib::Request &, httplib::Response &);
+void register_reconcile_accounts(httplib::Server &);
+void duplicate_expenses(const httplib::Request &, httplib::Response &);
+void register_reassign_budgets(httplib::Server &);
+void register_lock_workorders(httplib::Server &);
+void reconcile_reservations(const httplib::Request &, httplib::Response &);
+void register_reconcile_visits(httplib::Server &);
+void register_archive_categories(httplib::Server &);
+void suspend_carriers(const httplib::Request &, httplib::Response &);
+void schedule_reservations(const httplib::Request &, httplib::Response &);
+struct NotifyPrescriptionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_duplicate_departments(httplib::Server &);
+void restore_shifts(const httplib::Request &, httplib::Response &);
+void register_confirm_benefits(httplib::Server &);
+void register_review_categories(httplib::Server &);
+void register_rank_carts(httplib::Server &);
+void register_reserve_courses(httplib::Server &);
+void duplicate_batches(const httplib::Request &, httplib::Response &);
+struct ConfirmMilestonesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void restore_positions(const httplib::Request &, httplib::Response &);
+void duplicate_articles(const httplib::Request &, httplib::Response &);
+void register_assign_credits(httplib::Server &);
+void reopen_fulfillments(const httplib::Request &, httplib::Response &);
+void register_merge_estimates(httplib::Server &);
+struct CloseReturnsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void detail_rosters(const httplib::Request &, httplib::Response &);
+struct UpdateEventsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void close_carts(const httplib::Request &, httplib::Response &);
+void price_customers(const httplib::Request &, httplib::Response &);
+void register_reschedule_timesheets(httplib::Server &);
+void list_stores(const httplib::Request &, httplib::Response &);
+struct DuplicateBudgetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void prioritize_warranties(const httplib::Request &, httplib::Response &);
+void pin_positions(const httplib::Request &, httplib::Response &);
+void transfer_deliveries(const httplib::Request &, httplib::Response &);
+void create_portfolios(const httplib::Request &, httplib::Response &);
+void detail_shipments(const httplib::Request &, httplib::Response &);
+void reserve_proposals(const httplib::Request &, httplib::Response &);
+void register_reassign_clinics(httplib::Server &);
+void reassign_surveys(const httplib::Request &, httplib::Response &);
+void schedule_teams(const httplib::Request &, httplib::Response &);
+void register_unlock_terms(httplib::Server &);
+void rate_orders(const httplib::Request &, httplib::Response &);
+void rate_trips(const httplib::Request &, httplib::Response &);
+void register_estimate_contacts(httplib::Server &);
+void register_batch_warehouses(httplib::Server &);
+void register_publish_loans(httplib::Server &);
+struct HoldProjectsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct PublishRostersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct NotifyToursHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void reassign_agreements(const httplib::Request &, httplib::Response &);
+void register_batch_locations(httplib::Server &);
+void register_batch_tours(httplib::Server &);
+struct SettleWorkordersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void reschedule_portfolios(const httplib::Request &, httplib::Response &);
+void tally_donations(const httplib::Request &, httplib::Response &);
+void split_parcels(const httplib::Request &, httplib::Response &);
+struct ReassignPaymentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void unlock_shipments(const httplib::Request &, httplib::Response &);
+void lock_inspections(const httplib::Request &, httplib::Response &);
+struct SubmitBadgesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void cancel_trips(const httplib::Request &, httplib::Response &);
+void merge_facilities(const httplib::Request &, httplib::Response &);
+struct DetailCollectionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void duplicate_transfers(const httplib::Request &, httplib::Response &);
+void register_restore_donations(httplib::Server &);
+struct UpdateReturnsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void create_suppliers(const httplib::Request &, httplib::Response &);
+void list_pickups(const httplib::Request &, httplib::Response &);
+void reconcile_refunds(const httplib::Request &, httplib::Response &);
+struct TallyMembershipsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void reserve_addresses(const httplib::Request &, httplib::Response &);
+void register_suspend_subscriptions(httplib::Server &);
+struct ReassignCustomersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_unlock_stores(httplib::Server &);
+void rank_facilities(const httplib::Request &, httplib::Response &);
+struct CloseAllocationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_estimate_payments(httplib::Server &);
+void register_notify_lessons(httplib::Server &);
+void register_rank_loans(httplib::Server &);
+struct DuplicateTripsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void extend_milestones(const httplib::Request &, httplib::Response &);
+struct CancelGrantsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_activate_tasks(httplib::Server &);
+void show_warranties(const httplib::Request &, httplib::Response &);
+void register_publish_collections(httplib::Server &);
+void register_rank_guests(httplib::Server &);
+void register_suspend_coupons(httplib::Server &);
+void show_receipts(const httplib::Request &, httplib::Response &);
+void activate_deposits(const httplib::Request &, httplib::Response &);
+void update_reservations(const httplib::Request &, httplib::Response &);
+void cancel_batches(const httplib::Request &, httplib::Response &);
+void register_summarize_contracts(httplib::Server &);
+void register_show_carriers(httplib::Server &);
+void create_claims(const httplib::Request &, httplib::Response &);
+void resume_credits(const httplib::Request &, httplib::Response &);
+void register_review_balances(httplib::Server &);
+void reschedule_reservations(const httplib::Request &, httplib::Response &);
+void create_contracts(const httplib::Request &, httplib::Response &);
+void prioritize_carts(const httplib::Request &, httplib::Response &);
+struct SuspendArticlesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void notify_pledges(const httplib::Request &, httplib::Response &);
+struct ListLeasesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void close_workorders(const httplib::Request &, httplib::Response &);
+void register_lock_warehouses(httplib::Server &);
+struct FinalizeCreditsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_reserve_transfers(httplib::Server &);
+void plan_promotions(const httplib::Request &, httplib::Response &);
+void extend_budgets(const httplib::Request &, httplib::Response &);
+void estimate_dispatches(const httplib::Request &, httplib::Response &);
+void unlock_forecasts(const httplib::Request &, httplib::Response &);
+void register_assign_listings(httplib::Server &);
+void register_unlock_credits(httplib::Server &);
+void estimate_budgets(const httplib::Request &, httplib::Response &);
+void hold_jobs(const httplib::Request &, httplib::Response &);
+void settle_clinics(const httplib::Request &, httplib::Response &);
+void assign_menus(const httplib::Request &, httplib::Response &);
+void register_prioritize_locations(httplib::Server &);
+void register_tally_reviews(httplib::Server &);
+void register_transfer_milestones(httplib::Server &);
+struct RescheduleParcelsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_confirm_warranties(httplib::Server &);
+void cancel_payments(const httplib::Request &, httplib::Response &);
+void reschedule_facilities(const httplib::Request &, httplib::Response &);
+void batch_terms(const httplib::Request &, httplib::Response &);
+void list_deposits(const httplib::Request &, httplib::Response &);
+void pause_purchases(const httplib::Request &, httplib::Response &);
+void register_confirm_itineraries(httplib::Server &);
+void register_duplicate_credits(httplib::Server &);
+void track_terms(const httplib::Request &, httplib::Response &);
+void activate_accounts(const httplib::Request &, httplib::Response &);
+void lock_allocations(const httplib::Request &, httplib::Response &);
+void activate_grants(const httplib::Request &, httplib::Response &);
+void batch_registrations(const httplib::Request &, httplib::Response &);
+void notify_invoices(const httplib::Request &, httplib::Response &);
+void reserve_refunds(const httplib::Request &, httplib::Response &);
+void pin_fulfillments(const httplib::Request &, httplib::Response &);
+void suspend_prices(const httplib::Request &, httplib::Response &);
+void settle_vouchers(const httplib::Request &, httplib::Response &);
+void tally_devices(const httplib::Request &, httplib::Response &);
+void register_plan_agreements(httplib::Server &);
+void register_reassign_enrollments(httplib::Server &);
+void approve_surveys(const httplib::Request &, httplib::Response &);
+void prioritize_tenants(const httplib::Request &, httplib::Response &);
+struct SettlePromotionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct PriceWarehousesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct PinWarehousesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void reassign_deliveries(const httplib::Request &, httplib::Response &);
+void resume_leads(const httplib::Request &, httplib::Response &);
+void confirm_shifts(const httplib::Request &, httplib::Response &);
+struct BatchReturnsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ReserveFulfillmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct TallyShipmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void suspend_categories(const httplib::Request &, httplib::Response &);
+void transfer_events(const httplib::Request &, httplib::Response &);
+void estimate_campaigns(const httplib::Request &, httplib::Response &);
+void confirm_returns(const httplib::Request &, httplib::Response &);
+void register_reschedule_segments(httplib::Server &);
+void transfer_carriers(const httplib::Request &, httplib::Response &);
+struct ExtendEstimatesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_reserve_carriers(httplib::Server &);
+void register_show_proposals(httplib::Server &);
+struct CreateTicketsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct EstimateLeasesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void plan_claims(const httplib::Request &, httplib::Response &);
+void register_review_proposals(httplib::Server &);
+void restore_guests(const httplib::Request &, httplib::Response &);
+void submit_reviews(const httplib::Request &, httplib::Response &);
+void merge_transfers(const httplib::Request &, httplib::Response &);
+void register_notify_listings(httplib::Server &);
+struct ResumeClinicsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void activate_facilities(const httplib::Request &, httplib::Response &);
+void register_duplicate_events(httplib::Server &);
+void register_duplicate_pledges(httplib::Server &);
+void merge_warranties(const httplib::Request &, httplib::Response &);
+void register_pin_stores(httplib::Server &);
+void register_close_dispatches(httplib::Server &);
+void register_suspend_terms(httplib::Server &);
+void transfer_shipments(const httplib::Request &, httplib::Response &);
+struct BatchBatchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_create_orders(httplib::Server &);
+void publish_accounts(const httplib::Request &, httplib::Response &);
+void register_unlock_installments(httplib::Server &);
+struct TrackKitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void hold_terms(const httplib::Request &, httplib::Response &);
+void publish_orders(const httplib::Request &, httplib::Response &);
+struct ApproveTermsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void extend_drivers(const httplib::Request &, httplib::Response &);
+void register_restore_forecasts(httplib::Server &);
+struct RescheduleAssetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void create_assets(const httplib::Request &, httplib::Response &);
+void register_pause_units(httplib::Server &);
+void register_cancel_facilities(httplib::Server &);
+struct TallyReturnsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void assign_shifts(const httplib::Request &, httplib::Response &);
+void register_reopen_benefits(httplib::Server &);
+void register_reconcile_loans(httplib::Server &);
+struct FinalizeBudgetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void track_loans(const httplib::Request &, httplib::Response &);
+struct ReviewLoansHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_create_carts(httplib::Server &);
+struct SplitFulfillmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_assign_benefits(httplib::Server &);
+void register_approve_workorders(httplib::Server &);
+void summarize_loans(const httplib::Request &, httplib::Response &);
+void register_summarize_deliveries(httplib::Server &);
+void register_unlock_quotes(httplib::Server &);
+void register_hold_balances(httplib::Server &);
+struct SummarizePricesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void submit_returns(const httplib::Request &, httplib::Response &);
+struct CreateCreditsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void reassign_portfolios(const httplib::Request &, httplib::Response &);
+struct ActivateTenantsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void track_refunds(const httplib::Request &, httplib::Response &);
+void register_merge_carriers(httplib::Server &);
+void reopen_claims(const httplib::Request &, httplib::Response &);
+struct ArchivePledgesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_lock_stores(httplib::Server &);
+void register_pause_portfolios(httplib::Server &);
+void reserve_pickups(const httplib::Request &, httplib::Response &);
+void prioritize_stores(const httplib::Request &, httplib::Response &);
+void register_finalize_lots(httplib::Server &);
+void register_estimate_wishlists(httplib::Server &);
+void detail_warehouses(const httplib::Request &, httplib::Response &);
+void restore_fleets(const httplib::Request &, httplib::Response &);
+void register_estimate_vouchers(httplib::Server &);
+void register_close_teams(httplib::Server &);
+struct ShowFleetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct RescheduleRentalsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void publish_credits(const httplib::Request &, httplib::Response &);
+void register_reassign_invoices(httplib::Server &);
+void register_rank_enrollments(httplib::Server &);
+struct CancelCategoriesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void prioritize_rentals(const httplib::Request &, httplib::Response &);
+void review_customers(const httplib::Request &, httplib::Response &);
+void submit_bookings(const httplib::Request &, httplib::Response &);
+void confirm_payouts(const httplib::Request &, httplib::Response &);
+struct UpdatePurchasesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ReopenDepositsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct SplitTicketsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void reschedule_batches(const httplib::Request &, httplib::Response &);
+void register_assign_tasks(httplib::Server &);
+struct SettleListingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void finalize_contacts(const httplib::Request &, httplib::Response &);
+void register_pause_categories(httplib::Server &);
+void review_channels(const httplib::Request &, httplib::Response &);
+void register_detail_leads(httplib::Server &);
+void register_rate_jobs(httplib::Server &);
+void track_grants(const httplib::Request &, httplib::Response &);
+void transfer_timesheets(const httplib::Request &, httplib::Response &);
+void register_archive_timesheets(httplib::Server &);
+void register_activate_workorders(httplib::Server &);
+void register_list_estimates(httplib::Server &);
+struct UpdateProgramsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct CloseTasksHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void reassign_trips(const httplib::Request &, httplib::Response &);
+void reopen_pledges(const httplib::Request &, httplib::Response &);
+void update_shifts(const httplib::Request &, httplib::Response &);
+void register_transfer_pledges(httplib::Server &);
+void register_settle_invoices(httplib::Server &);
+struct PlanPeriodsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_summarize_budgets(httplib::Server &);
+void register_cancel_programs(httplib::Server &);
+void register_reserve_collections(httplib::Server &);
+struct LockTeamsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_publish_proposals(httplib::Server &);
+void estimate_bids(const httplib::Request &, httplib::Response &);
+struct ShowProductsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void extend_lessons(const httplib::Request &, httplib::Response &);
+void restore_collections(const httplib::Request &, httplib::Response &);
+struct SubmitInspectionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct NotifyWishlistsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void prioritize_discounts(const httplib::Request &, httplib::Response &);
+void register_rank_allocations(httplib::Server &);
+struct ShowAgreementsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_submit_events(httplib::Server &);
+void archive_agreements(const httplib::Request &, httplib::Response &);
+void register_create_workorders(httplib::Server &);
+void register_pause_tasks(httplib::Server &);
+void reopen_lots(const httplib::Request &, httplib::Response &);
+void register_rank_vehicles(httplib::Server &);
+void confirm_channels(const httplib::Request &, httplib::Response &);
+void register_assign_tickets(httplib::Server &);
+void assign_reservations(const httplib::Request &, httplib::Response &);
+void register_extend_registrations(httplib::Server &);
+void pin_coupons(const httplib::Request &, httplib::Response &);
+void list_positions(const httplib::Request &, httplib::Response &);
+void register_track_trips(httplib::Server &);
+struct ArchiveAccountsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void unlock_jobs(const httplib::Request &, httplib::Response &);
+void register_confirm_rosters(httplib::Server &);
+void review_dispatches(const httplib::Request &, httplib::Response &);
+void show_transfers(const httplib::Request &, httplib::Response &);
+void activate_rentals(const httplib::Request &, httplib::Response &);
+void register_prioritize_refunds(httplib::Server &);
+void register_extend_tenants(httplib::Server &);
+void cancel_claims(const httplib::Request &, httplib::Response &);
+void publish_lots(const httplib::Request &, httplib::Response &);
+void register_notify_reviews(httplib::Server &);
+void reserve_segments(const httplib::Request &, httplib::Response &);
+void list_venues(const httplib::Request &, httplib::Response &);
+void batch_payouts(const httplib::Request &, httplib::Response &);
+struct PublishBudgetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ReopenSeasonsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void cancel_fulfillments(const httplib::Request &, httplib::Response &);
+void register_create_customers(httplib::Server &);
+void summarize_courses(const httplib::Request &, httplib::Response &);
+struct UnlockDepartmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_finalize_customers(httplib::Server &);
+void cancel_portfolios(const httplib::Request &, httplib::Response &);
+void reserve_categories(const httplib::Request &, httplib::Response &);
+void register_price_articles(httplib::Server &);
+void register_price_periods(httplib::Server &);
+void notify_menus(const httplib::Request &, httplib::Response &);
+void register_archive_discounts(httplib::Server &);
+void reopen_quotes(const httplib::Request &, httplib::Response &);
+struct ShowVisitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void restore_coupons(const httplib::Request &, httplib::Response &);
+void rank_badges(const httplib::Request &, httplib::Response &);
+void finalize_seasons(const httplib::Request &, httplib::Response &);
+void register_rank_programs(httplib::Server &);
+struct ListEventsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void review_accounts(const httplib::Request &, httplib::Response &);
+void register_reconcile_deliveries(httplib::Server &);
+void batch_workorders(const httplib::Request &, httplib::Response &);
+struct ReopenMilestonesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void review_promotions(const httplib::Request &, httplib::Response &);
+void register_reserve_articles(httplib::Server &);
+struct TallyProgramsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void summarize_leases(const httplib::Request &, httplib::Response &);
+void approve_vendors(const httplib::Request &, httplib::Response &);
+void plan_carriers(const httplib::Request &, httplib::Response &);
+void register_show_deposits(httplib::Server &);
+void register_update_kits(httplib::Server &);
+void register_batch_channels(httplib::Server &);
+struct UpdatePromotionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ArchiveSegmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void reconcile_ratings(const httplib::Request &, httplib::Response &);
+void register_lock_benefits(httplib::Server &);
+void create_purchases(const httplib::Request &, httplib::Response &);
+void register_settle_subscriptions(httplib::Server &);
+void register_list_transfers(httplib::Server &);
+void register_approve_products(httplib::Server &);
+void assign_projects(const httplib::Request &, httplib::Response &);
+void reopen_teams(const httplib::Request &, httplib::Response &);
+struct ResumeTicketsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void unlock_guests(const httplib::Request &, httplib::Response &);
+void reopen_vehicles(const httplib::Request &, httplib::Response &);
+void register_archive_leases(httplib::Server &);
+void assign_payments(const httplib::Request &, httplib::Response &);
+struct NotifyTrainingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct RankTermsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void batch_trainings(const httplib::Request &, httplib::Response &);
+void register_reschedule_vouchers(httplib::Server &);
+void plan_channels(const httplib::Request &, httplib::Response &);
+void reopen_assets(const httplib::Request &, httplib::Response &);
+void register_lock_purchases(httplib::Server &);
+void register_detail_devices(httplib::Server &);
+struct ApproveCustomersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void activate_prescriptions(const httplib::Request &, httplib::Response &);
+struct PrioritizeSeasonsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void schedule_forecasts(const httplib::Request &, httplib::Response &);
+void register_approve_forecasts(httplib::Server &);
+struct ReconcileLocationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_plan_credits(httplib::Server &);
+void register_extend_categories(httplib::Server &);
+void register_submit_budgets(httplib::Server &);
+void approve_pledges(const httplib::Request &, httplib::Response &);
+struct SubmitCollectionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void create_articles(const httplib::Request &, httplib::Response &);
+void settle_prescriptions(const httplib::Request &, httplib::Response &);
+void price_refunds(const httplib::Request &, httplib::Response &);
+struct CancelForecastsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_resume_registrations(httplib::Server &);
+void show_shifts(const httplib::Request &, httplib::Response &);
+void register_cancel_invoices(httplib::Server &);
+void submit_donations(const httplib::Request &, httplib::Response &);
+void merge_terms(const httplib::Request &, httplib::Response &);
+void settle_kits(const httplib::Request &, httplib::Response &);
+void hold_addresses(const httplib::Request &, httplib::Response &);
+void pin_collections(const httplib::Request &, httplib::Response &);
+void register_list_trips(httplib::Server &);
+void register_activate_carriers(httplib::Server &);
+void register_track_lots(httplib::Server &);
+void reopen_purchases(const httplib::Request &, httplib::Response &);
+void register_split_pledges(httplib::Server &);
+void summarize_leads(const httplib::Request &, httplib::Response &);
+void reopen_fleets(const httplib::Request &, httplib::Response &);
+void split_payments(const httplib::Request &, httplib::Response &);
+void pin_prices(const httplib::Request &, httplib::Response &);
+void reopen_venues(const httplib::Request &, httplib::Response &);
+void reschedule_surveys(const httplib::Request &, httplib::Response &);
+void publish_vouchers(const httplib::Request &, httplib::Response &);
+void register_resume_units(httplib::Server &);
+void track_programs(const httplib::Request &, httplib::Response &);
+void restore_workorders(const httplib::Request &, httplib::Response &);
+void split_contacts(const httplib::Request &, httplib::Response &);
+void register_plan_subscriptions(httplib::Server &);
+void approve_bookings(const httplib::Request &, httplib::Response &);
+void register_lock_prices(httplib::Server &);
+void detail_memberships(const httplib::Request &, httplib::Response &);
+void register_pin_inspections(httplib::Server &);
+void rate_projects(const httplib::Request &, httplib::Response &);
+void merge_badges(const httplib::Request &, httplib::Response &);
+void register_pin_courses(httplib::Server &);
+void rank_courses(const httplib::Request &, httplib::Response &);
+void rank_inspections(const httplib::Request &, httplib::Response &);
+void batch_plans(const httplib::Request &, httplib::Response &);
+void rate_locations(const httplib::Request &, httplib::Response &);
+struct DetailLessonsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_unlock_prices(httplib::Server &);
+void archive_positions(const httplib::Request &, httplib::Response &);
+struct ArchiveReturnsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_resume_tours(httplib::Server &);
+void reserve_tasks(const httplib::Request &, httplib::Response &);
+void activate_visits(const httplib::Request &, httplib::Response &);
+void register_reopen_tickets(httplib::Server &);
+void register_rate_departments(httplib::Server &);
+void pause_rentals(const httplib::Request &, httplib::Response &);
+void register_rank_segments(httplib::Server &);
+void estimate_facilities(const httplib::Request &, httplib::Response &);
+void reconcile_rentals(const httplib::Request &, httplib::Response &);
+void prioritize_workorders(const httplib::Request &, httplib::Response &);
+void show_vouchers(const httplib::Request &, httplib::Response &);
+struct LockCustomersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_settle_periods(httplib::Server &);
+void register_approve_timesheets(httplib::Server &);
+void summarize_lessons(const httplib::Request &, httplib::Response &);
+void register_batch_memberships(httplib::Server &);
+void register_list_prescriptions(httplib::Server &);
+void register_rate_tours(httplib::Server &);
+void create_guests(const httplib::Request &, httplib::Response &);
+void detail_assets(const httplib::Request &, httplib::Response &);
+void duplicate_partners(const httplib::Request &, httplib::Response &);
+void duplicate_registrations(const httplib::Request &, httplib::Response &);
+void rate_courses(const httplib::Request &, httplib::Response &);
+void register_confirm_timesheets(httplib::Server &);
+void estimate_partners(const httplib::Request &, httplib::Response &);
+struct CreateTimesheetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_batch_budgets(httplib::Server &);
+struct BatchEventsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_transfer_rentals(httplib::Server &);
+void register_approve_assets(httplib::Server &);
+void register_archive_quotes(httplib::Server &);
+void close_appointments(const httplib::Request &, httplib::Response &);
+void register_reconcile_pickups(httplib::Server &);
+void summarize_events(const httplib::Request &, httplib::Response &);
+void reconcile_proposals(const httplib::Request &, httplib::Response &);
+void archive_warehouses(const httplib::Request &, httplib::Response &);
+struct UpdatePayoutsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void batch_teams(const httplib::Request &, httplib::Response &);
+struct TrackOrdersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void close_drivers(const httplib::Request &, httplib::Response &);
+void show_listings(const httplib::Request &, httplib::Response &);
+void register_batch_accounts(httplib::Server &);
+struct ScheduleBookingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void batch_donations(const httplib::Request &, httplib::Response &);
+void reopen_plans(const httplib::Request &, httplib::Response &);
+void register_show_projects(httplib::Server &);
+void register_rank_batches(httplib::Server &);
+struct HoldBudgetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void publish_vendors(const httplib::Request &, httplib::Response &);
+void unlock_patients(const httplib::Request &, httplib::Response &);
+void price_forecasts(const httplib::Request &, httplib::Response &);
+void estimate_purchases(const httplib::Request &, httplib::Response &);
+void plan_discounts(const httplib::Request &, httplib::Response &);
+void register_reconcile_subscriptions(httplib::Server &);
+void reschedule_articles(const httplib::Request &, httplib::Response &);
+void register_review_rosters(httplib::Server &);
+void settle_leads(const httplib::Request &, httplib::Response &);
+void cancel_pledges(const httplib::Request &, httplib::Response &);
+void register_reopen_devices(httplib::Server &);
+struct UpdateExpensesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_merge_reservations(httplib::Server &);
+void publish_packages(const httplib::Request &, httplib::Response &);
+void suspend_loans(const httplib::Request &, httplib::Response &);
+void batch_proposals(const httplib::Request &, httplib::Response &);
+void assign_subscriptions(const httplib::Request &, httplib::Response &);
+void register_resume_shipments(httplib::Server &);
+void cancel_articles(const httplib::Request &, httplib::Response &);
+void price_surveys(const httplib::Request &, httplib::Response &);
+void duplicate_ratings(const httplib::Request &, httplib::Response &);
+void pin_memberships(const httplib::Request &, httplib::Response &);
+void register_transfer_seasons(httplib::Server &);
+void transfer_balances(const httplib::Request &, httplib::Response &);
+void prioritize_tickets(const httplib::Request &, httplib::Response &);
+void price_quotes(const httplib::Request &, httplib::Response &);
+void transfer_prices(const httplib::Request &, httplib::Response &);
+void suspend_teams(const httplib::Request &, httplib::Response &);
+void register_confirm_kits(httplib::Server &);
+void hold_warranties(const httplib::Request &, httplib::Response &);
+void register_reschedule_shifts(httplib::Server &);
+void pin_dispatches(const httplib::Request &, httplib::Response &);
+struct TransferRegistrationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void create_menus(const httplib::Request &, httplib::Response &);
+void approve_batches(const httplib::Request &, httplib::Response &);
+void register_estimate_invoices(httplib::Server &);
+void register_schedule_visits(httplib::Server &);
+struct TallyDriversHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void price_bookings(const httplib::Request &, httplib::Response &);
+void prioritize_branches(const httplib::Request &, httplib::Response &);
+void show_batches(const httplib::Request &, httplib::Response &);
+void reassign_carriers(const httplib::Request &, httplib::Response &);
+struct ConfirmQuotesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_transfer_bookings(httplib::Server &);
+void register_settle_inspections(httplib::Server &);
+void activate_invoices(const httplib::Request &, httplib::Response &);
+void register_unlock_parcels(httplib::Server &);
+void confirm_budgets(const httplib::Request &, httplib::Response &);
+void register_confirm_proposals(httplib::Server &);
+void split_periods(const httplib::Request &, httplib::Response &);
+void update_channels(const httplib::Request &, httplib::Response &);
+void register_finalize_loans(httplib::Server &);
+void confirm_packages(const httplib::Request &, httplib::Response &);
+void suspend_units(const httplib::Request &, httplib::Response &);
+struct MergeAssetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void detail_lots(const httplib::Request &, httplib::Response &);
+struct SummarizeReceiptsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void rank_lessons(const httplib::Request &, httplib::Response &);
+void resume_plans(const httplib::Request &, httplib::Response &);
+struct BatchFulfillmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void restore_leases(const httplib::Request &, httplib::Response &);
+void pause_claims(const httplib::Request &, httplib::Response &);
+void archive_coupons(const httplib::Request &, httplib::Response &);
+void duplicate_reviews(const httplib::Request &, httplib::Response &);
+void cancel_clinics(const httplib::Request &, httplib::Response &);
+void close_transfers(const httplib::Request &, httplib::Response &);
+void plan_appointments(const httplib::Request &, httplib::Response &);
+void register_list_promotions(httplib::Server &);
+void pause_transfers(const httplib::Request &, httplib::Response &);
+void register_resume_reviews(httplib::Server &);
+void resume_positions(const httplib::Request &, httplib::Response &);
+void resume_rosters(const httplib::Request &, httplib::Response &);
+void register_track_prescriptions(httplib::Server &);
+void estimate_balances(const httplib::Request &, httplib::Response &);
+void hold_listings(const httplib::Request &, httplib::Response &);
+void unlock_menus(const httplib::Request &, httplib::Response &);
+void register_activate_products(httplib::Server &);
+struct RateSeasonsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void suspend_suppliers(const httplib::Request &, httplib::Response &);
+void publish_tours(const httplib::Request &, httplib::Response &);
+void rate_grants(const httplib::Request &, httplib::Response &);
+void reopen_timesheets(const httplib::Request &, httplib::Response &);
+void submit_trips(const httplib::Request &, httplib::Response &);
+struct ArchiveTransfersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_reopen_installments(httplib::Server &);
+void pin_workorders(const httplib::Request &, httplib::Response &);
+void register_review_facilities(httplib::Server &);
+void assign_installments(const httplib::Request &, httplib::Response &);
+void split_articles(const httplib::Request &, httplib::Response &);
+void split_patients(const httplib::Request &, httplib::Response &);
+void detail_returns(const httplib::Request &, httplib::Response &);
+void register_tally_warehouses(httplib::Server &);
+void register_lock_addresses(httplib::Server &);
+void pin_projects(const httplib::Request &, httplib::Response &);
+void approve_leases(const httplib::Request &, httplib::Response &);
+void price_donations(const httplib::Request &, httplib::Response &);
+struct SubmitPledgesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void confirm_payments(const httplib::Request &, httplib::Response &);
+void register_split_listings(httplib::Server &);
+void assign_inspections(const httplib::Request &, httplib::Response &);
+void register_track_invoices(httplib::Server &);
+void register_split_suppliers(httplib::Server &);
+void suspend_enrollments(const httplib::Request &, httplib::Response &);
+void register_reopen_lessons(httplib::Server &);
+void resume_purchases(const httplib::Request &, httplib::Response &);
+void hold_guests(const httplib::Request &, httplib::Response &);
+void reopen_kits(const httplib::Request &, httplib::Response &);
+void pause_payouts(const httplib::Request &, httplib::Response &);
+void register_summarize_appointments(httplib::Server &);
+void register_review_carriers(httplib::Server &);
+void register_show_badges(httplib::Server &);
+void lock_suppliers(const httplib::Request &, httplib::Response &);
+void restore_seasons(const httplib::Request &, httplib::Response &);
+void register_prioritize_estimates(httplib::Server &);
+void register_restore_discounts(httplib::Server &);
+void reschedule_balances(const httplib::Request &, httplib::Response &);
+void register_reschedule_tasks(httplib::Server &);
+void close_proposals(const httplib::Request &, httplib::Response &);
+void create_tenants(const httplib::Request &, httplib::Response &);
+struct LockSurveysHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void split_accounts(const httplib::Request &, httplib::Response &);
+void settle_guests(const httplib::Request &, httplib::Response &);
+void register_list_deliveries(httplib::Server &);
+void reassign_coupons(const httplib::Request &, httplib::Response &);
+void track_seasons(const httplib::Request &, httplib::Response &);
+void register_finalize_invoices(httplib::Server &);
+void reopen_receipts(const httplib::Request &, httplib::Response &);
+void update_milestones(const httplib::Request &, httplib::Response &);
+void register_approve_agreements(httplib::Server &);
+void show_deliveries(const httplib::Request &, httplib::Response &);
+void register_create_vendors(httplib::Server &);
+void register_show_branches(httplib::Server &);
+void resume_grants(const httplib::Request &, httplib::Response &);
+void register_approve_facilities(httplib::Server &);
+struct ListFulfillmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void track_badges(const httplib::Request &, httplib::Response &);
+void register_rate_categories(httplib::Server &);
+void suspend_deliveries(const httplib::Request &, httplib::Response &);
+void register_hold_rentals(httplib::Server &);
+void update_timesheets(const httplib::Request &, httplib::Response &);
+void submit_expenses(const httplib::Request &, httplib::Response &);
+void notify_leads(const httplib::Request &, httplib::Response &);
+void cancel_badges(const httplib::Request &, httplib::Response &);
+void list_budgets(const httplib::Request &, httplib::Response &);
+void rank_categories(const httplib::Request &, httplib::Response &);
+void reserve_warehouses(const httplib::Request &, httplib::Response &);
+struct RateProgramsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ReviewArticlesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_review_itineraries(httplib::Server &);
+void reassign_benefits(const httplib::Request &, httplib::Response &);
+void confirm_events(const httplib::Request &, httplib::Response &);
+struct SuspendPurchasesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void reassign_warehouses(const httplib::Request &, httplib::Response &);
+struct PublishDepositsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void tally_allocations(const httplib::Request &, httplib::Response &);
+struct LockBalancesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_update_surveys(httplib::Server &);
+void reassign_refunds(const httplib::Request &, httplib::Response &);
+void register_cancel_stores(httplib::Server &);
+struct ExtendAddressesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_pin_rewards(httplib::Server &);
+void register_split_vendors(httplib::Server &);
+void submit_enrollments(const httplib::Request &, httplib::Response &);
+void register_list_ratings(httplib::Server &);
+void register_reopen_registrations(httplib::Server &);
+void register_archive_vouchers(httplib::Server &);
+struct SubmitAgreementsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void rate_leases(const httplib::Request &, httplib::Response &);
+void close_courses(const httplib::Request &, httplib::Response &);
+void register_close_batches(httplib::Server &);
+void confirm_leases(const httplib::Request &, httplib::Response &);
+void register_reopen_badges(httplib::Server &);
+void register_cancel_returns(httplib::Server &);
+void register_notify_dispatches(httplib::Server &);
+void close_surveys(const httplib::Request &, httplib::Response &);
+void reserve_wishlists(const httplib::Request &, httplib::Response &);
+void update_parcels(const httplib::Request &, httplib::Response &);
+void schedule_invoices(const httplib::Request &, httplib::Response &);
+void register_duplicate_kits(httplib::Server &);
+void split_tasks(const httplib::Request &, httplib::Response &);
+void register_extend_subscriptions(httplib::Server &);
+void register_archive_allocations(httplib::Server &);
+void register_transfer_itineraries(httplib::Server &);
+struct NotifyInstallmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_prioritize_products(httplib::Server &);
+void register_submit_devices(httplib::Server &);
+struct TransferInspectionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct RateCartsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ReassignRostersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void plan_quotes(const httplib::Request &, httplib::Response &);
+void register_finalize_terms(httplib::Server &);
+struct MergeListingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void update_teams(const httplib::Request &, httplib::Response &);
+struct DuplicateVouchersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void archive_parcels(const httplib::Request &, httplib::Response &);
+struct PlanCouponsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void restore_reservations(const httplib::Request &, httplib::Response &);
+void close_inspections(const httplib::Request &, httplib::Response &);
+void submit_seasons(const httplib::Request &, httplib::Response &);
+void schedule_shipments(const httplib::Request &, httplib::Response &);
+void publish_reviews(const httplib::Request &, httplib::Response &);
+void show_budgets(const httplib::Request &, httplib::Response &);
+void rank_deliveries(const httplib::Request &, httplib::Response &);
+void close_vouchers(const httplib::Request &, httplib::Response &);
+void archive_collections(const httplib::Request &, httplib::Response &);
+void register_update_warehouses(httplib::Server &);
+struct PauseGrantsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void settle_carts(const httplib::Request &, httplib::Response &);
+void reschedule_discounts(const httplib::Request &, httplib::Response &);
+void tally_fleets(const httplib::Request &, httplib::Response &);
+struct EstimatePickupsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct HoldBranchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void rank_refunds(const httplib::Request &, httplib::Response &);
+void show_clinics(const httplib::Request &, httplib::Response &);
+void register_reopen_donations(httplib::Server &);
+void plan_registrations(const httplib::Request &, httplib::Response &);
+void register_track_units(httplib::Server &);
+void estimate_fleets(const httplib::Request &, httplib::Response &);
+void suspend_products(const httplib::Request &, httplib::Response &);
+void pin_bookings(const httplib::Request &, httplib::Response &);
+void tally_workorders(const httplib::Request &, httplib::Response &);
+void transfer_expenses(const httplib::Request &, httplib::Response &);
+void register_submit_rentals(httplib::Server &);
+void cancel_locations(const httplib::Request &, httplib::Response &);
+void review_carts(const httplib::Request &, httplib::Response &);
+void register_lock_lessons(httplib::Server &);
+struct ConfirmShipmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_track_credits(httplib::Server &);
+void register_create_events(httplib::Server &);
+void suspend_workorders(const httplib::Request &, httplib::Response &);
+void reserve_coupons(const httplib::Request &, httplib::Response &);
+void register_reassign_orders(httplib::Server &);
+void register_approve_contacts(httplib::Server &);
+void activate_coupons(const httplib::Request &, httplib::Response &);
+struct ReviewCreditsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void pause_forecasts(const httplib::Request &, httplib::Response &);
+void register_reopen_tours(httplib::Server &);
+void prioritize_projects(const httplib::Request &, httplib::Response &);
+void register_transfer_categories(httplib::Server &);
+void restore_grants(const httplib::Request &, httplib::Response &);
+void register_extend_bids(httplib::Server &);
+void close_tenants(const httplib::Request &, httplib::Response &);
+struct ConfirmDepartmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void merge_contacts(const httplib::Request &, httplib::Response &);
+struct MergeToursHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_detail_fleets(httplib::Server &);
+void register_reopen_trips(httplib::Server &);
+void plan_carts(const httplib::Request &, httplib::Response &);
+void schedule_jobs(const httplib::Request &, httplib::Response &);
+void rank_positions(const httplib::Request &, httplib::Response &);
+void register_settle_menus(httplib::Server &);
+void register_price_facilities(httplib::Server &);
+void activate_purchases(const httplib::Request &, httplib::Response &);
+void detail_prescriptions(const httplib::Request &, httplib::Response &);
+void archive_lots(const httplib::Request &, httplib::Response &);
+void register_resume_programs(httplib::Server &);
+void register_rank_returns(httplib::Server &);
+void publish_programs(const httplib::Request &, httplib::Response &);
+void track_deposits(const httplib::Request &, httplib::Response &);
+void register_notify_trips(httplib::Server &);
+void track_accounts(const httplib::Request &, httplib::Response &);
+struct PlanUnitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct CloseCouponsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_lock_batches(httplib::Server &);
+void close_tours(const httplib::Request &, httplib::Response &);
+void finalize_coupons(const httplib::Request &, httplib::Response &);
+void archive_suppliers(const httplib::Request &, httplib::Response &);
+void extend_benefits(const httplib::Request &, httplib::Response &);
+void lock_loans(const httplib::Request &, httplib::Response &);
+void register_unlock_pledges(httplib::Server &);
+void finalize_ratings(const httplib::Request &, httplib::Response &);
+struct RankParcelsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void transfer_leases(const httplib::Request &, httplib::Response &);
+void register_notify_warehouses(httplib::Server &);
+void reopen_menus(const httplib::Request &, httplib::Response &);
+struct PlanRentalsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_price_menus(httplib::Server &);
+void register_duplicate_suppliers(httplib::Server &);
+struct CloseFulfillmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void price_bids(const httplib::Request &, httplib::Response &);
+void reschedule_prescriptions(const httplib::Request &, httplib::Response &);
+void confirm_units(const httplib::Request &, httplib::Response &);
+void register_reschedule_warehouses(httplib::Server &);
+void reassign_inspections(const httplib::Request &, httplib::Response &);
+void register_plan_deliveries(httplib::Server &);
+struct ReopenBatchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_extend_payouts(httplib::Server &);
+struct LockFacilitiesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void tally_pickups(const httplib::Request &, httplib::Response &);
+void register_merge_visits(httplib::Server &);
+struct PrioritizeToursHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void pause_segments(const httplib::Request &, httplib::Response &);
+void register_track_portfolios(httplib::Server &);
+struct ReserveUnitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_pause_projects(httplib::Server &);
+struct PrioritizeBadgesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_activate_plans(httplib::Server &);
+void pause_appointments(const httplib::Request &, httplib::Response &);
+void register_rank_packages(httplib::Server &);
+struct SplitAppointmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_confirm_segments(httplib::Server &);
+void register_show_bids(httplib::Server &);
+void register_finalize_badges(httplib::Server &);
+void assign_estimates(const httplib::Request &, httplib::Response &);
+void notify_projects(const httplib::Request &, httplib::Response &);
+void resume_packages(const httplib::Request &, httplib::Response &);
+void activate_loans(const httplib::Request &, httplib::Response &);
+void price_patients(const httplib::Request &, httplib::Response &);
+void rate_claims(const httplib::Request &, httplib::Response &);
+void register_assign_rewards(httplib::Server &);
+void create_partners(const httplib::Request &, httplib::Response &);
+void summarize_shipments(const httplib::Request &, httplib::Response &);
+void register_restore_jobs(httplib::Server &);
+void update_proposals(const httplib::Request &, httplib::Response &);
+void register_approve_courses(httplib::Server &);
+void batch_refunds(const httplib::Request &, httplib::Response &);
+void activate_segments(const httplib::Request &, httplib::Response &);
+void list_warranties(const httplib::Request &, httplib::Response &);
+void show_payouts(const httplib::Request &, httplib::Response &);
+void register_price_collections(httplib::Server &);
+void tally_assets(const httplib::Request &, httplib::Response &);
+struct DuplicateCategoriesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_submit_carts(httplib::Server &);
+void transfer_workorders(const httplib::Request &, httplib::Response &);
+void register_create_units(httplib::Server &);
+void register_archive_plans(httplib::Server &);
+void register_reschedule_listings(httplib::Server &);
+void extend_prescriptions(const httplib::Request &, httplib::Response &);
+struct AssignPayoutsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_archive_contracts(httplib::Server &);
+void register_review_estimates(httplib::Server &);
+void register_activate_quotes(httplib::Server &);
+void register_estimate_visits(httplib::Server &);
+struct UnlockInvoicesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void settle_timesheets(const httplib::Request &, httplib::Response &);
+void rate_dispatches(const httplib::Request &, httplib::Response &);
+void reschedule_ratings(const httplib::Request &, httplib::Response &);
+void register_reserve_tours(httplib::Server &);
+void register_list_contracts(httplib::Server &);
+struct ListRostersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_rate_fulfillments(httplib::Server &);
+void register_archive_carts(httplib::Server &);
+void price_loans(const httplib::Request &, httplib::Response &);
+void list_fleets(const httplib::Request &, httplib::Response &);
+void plan_packages(const httplib::Request &, httplib::Response &);
+void register_publish_categories(httplib::Server &);
+void register_finalize_units(httplib::Server &);
+struct RescheduleContactsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void pin_badges(const httplib::Request &, httplib::Response &);
+void reassign_expenses(const httplib::Request &, httplib::Response &);
+void finalize_enrollments(const httplib::Request &, httplib::Response &);
+void track_categories(const httplib::Request &, httplib::Response &);
+void cancel_discounts(const httplib::Request &, httplib::Response &);
+void register_activate_packages(httplib::Server &);
+void update_collections(const httplib::Request &, httplib::Response &);
+struct UnlockTransfersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void publish_lessons(const httplib::Request &, httplib::Response &);
+void register_archive_shifts(httplib::Server &);
+void register_pause_subscriptions(httplib::Server &);
+struct DetailKitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_finalize_reviews(httplib::Server &);
+void review_vehicles(const httplib::Request &, httplib::Response &);
+void batch_tickets(const httplib::Request &, httplib::Response &);
+void settle_vehicles(const httplib::Request &, httplib::Response &);
+void register_track_patients(httplib::Server &);
+void resume_articles(const httplib::Request &, httplib::Response &);
+struct ShowGuestsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+void register_confirm_warehouses(httplib::Server &);
+void pause_proposals(const httplib::Request &, httplib::Response &);
+void archive_tickets(const httplib::Request &, httplib::Response &);
+void cancel_inspections(const httplib::Request &, httplib::Response &);
+void notify_positions(const httplib::Request &, httplib::Response &);
+struct ReserveLeadsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct TallyBookingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
 struct RouteEntry { const char *path; HttplibHandler handler; };
 
 static const RouteEntry kRoutes[] = {
-    {"/benchmark_test_00001", &benchmark_test_00001},
-    {"/benchmark_test_00002", &benchmark_test_00002},
-    {"/benchmark_test_00003", &benchmark_test_00003},
-    {"/benchmark_test_00004", &benchmark_test_00004},
-    {"/benchmark_test_00005", &benchmark_test_00005},
-    {"/benchmark_test_00006", &benchmark_test_00006},
-    {"/benchmark_test_00007", &benchmark_test_00007},
-    {"/benchmark_test_00008", &benchmark_test_00008},
-    {"/benchmark_test_00009", &benchmark_test_00009},
-    {"/benchmark_test_00010", &benchmark_test_00010},
-    {"/benchmark_test_00011", &benchmark_test_00011},
-    {"/benchmark_test_00012", &benchmark_test_00012},
-    {"/benchmark_test_00013", &benchmark_test_00013},
-    {"/benchmark_test_00014", &benchmark_test_00014},
-    {"/benchmark_test_00015", &benchmark_test_00015},
-    {"/benchmark_test_00016", &benchmark_test_00016},
-    {"/benchmark_test_00017", &benchmark_test_00017},
-    {"/benchmark_test_00018", &benchmark_test_00018},
-    {"/benchmark_test_00019", &benchmark_test_00019},
-    {"/benchmark_test_00020", &benchmark_test_00020},
-    {"/benchmark_test_00021", &benchmark_test_00021},
-    {"/benchmark_test_00022", &benchmark_test_00022},
-    {"/benchmark_test_00023", &benchmark_test_00023},
-    {"/benchmark_test_00024", &benchmark_test_00024},
-    {"/benchmark_test_00025", &benchmark_test_00025},
-    {"/benchmark_test_00026", &benchmark_test_00026},
-    {"/benchmark_test_00027", &benchmark_test_00027},
-    {"/benchmark_test_00028", &benchmark_test_00028},
-    {"/benchmark_test_00029", &benchmark_test_00029},
-    {"/benchmark_test_00030", &benchmark_test_00030},
-    {"/benchmark_test_00031", &benchmark_test_00031},
-    {"/benchmark_test_00032", &benchmark_test_00032},
-    {"/benchmark_test_00033", &benchmark_test_00033},
-    {"/benchmark_test_00034", &benchmark_test_00034},
-    {"/benchmark_test_00035", &benchmark_test_00035},
-    {"/benchmark_test_00036", &benchmark_test_00036},
-    {"/benchmark_test_00037", &benchmark_test_00037},
-    {"/benchmark_test_00038", &benchmark_test_00038},
-    {"/benchmark_test_00039", &benchmark_test_00039},
-    {"/benchmark_test_00040", &benchmark_test_00040},
-    {"/benchmark_test_00041", &benchmark_test_00041},
-    {"/benchmark_test_00042", &benchmark_test_00042},
-    {"/benchmark_test_00043", &benchmark_test_00043},
-    {"/benchmark_test_00044", &benchmark_test_00044},
-    {"/benchmark_test_00045", &benchmark_test_00045},
-    {"/benchmark_test_00046", &benchmark_test_00046},
-    {"/benchmark_test_00047", &benchmark_test_00047},
-    {"/benchmark_test_00048", &benchmark_test_00048},
-    {"/benchmark_test_00049", &benchmark_test_00049},
-    {"/benchmark_test_00050", &benchmark_test_00050},
-    {"/benchmark_test_00051", &benchmark_test_00051},
-    {"/benchmark_test_00052", &benchmark_test_00052},
-    {"/benchmark_test_00053", &benchmark_test_00053},
-    {"/benchmark_test_00054", &benchmark_test_00054},
-    {"/benchmark_test_00055", &benchmark_test_00055},
-    {"/benchmark_test_00056", &benchmark_test_00056},
-    {"/benchmark_test_00057", &benchmark_test_00057},
-    {"/benchmark_test_00058", &benchmark_test_00058},
-    {"/benchmark_test_00059", &benchmark_test_00059},
-    {"/benchmark_test_00060", &benchmark_test_00060},
-    {"/benchmark_test_00061", &benchmark_test_00061},
-    {"/benchmark_test_00062", &benchmark_test_00062},
-    {"/benchmark_test_00063", &benchmark_test_00063},
-    {"/benchmark_test_00064", &benchmark_test_00064},
-    {"/benchmark_test_00065", &benchmark_test_00065},
-    {"/benchmark_test_00066", &benchmark_test_00066},
-    {"/benchmark_test_00067", &benchmark_test_00067},
-    {"/benchmark_test_00068", &benchmark_test_00068},
-    {"/benchmark_test_00069", &benchmark_test_00069},
-    {"/benchmark_test_00070", &benchmark_test_00070},
-    {"/benchmark_test_00071", &benchmark_test_00071},
-    {"/benchmark_test_00072", &benchmark_test_00072},
-    {"/benchmark_test_00073", &benchmark_test_00073},
-    {"/benchmark_test_00074", &benchmark_test_00074},
-    {"/benchmark_test_00075", &benchmark_test_00075},
-    {"/benchmark_test_00076", &benchmark_test_00076},
-    {"/benchmark_test_00077", &benchmark_test_00077},
-    {"/benchmark_test_00078", &benchmark_test_00078},
-    {"/benchmark_test_00079", &benchmark_test_00079},
-    {"/benchmark_test_00080", &benchmark_test_00080},
-    {"/benchmark_test_00081", &benchmark_test_00081},
-    {"/benchmark_test_00082", &benchmark_test_00082},
-    {"/benchmark_test_00083", &benchmark_test_00083},
-    {"/benchmark_test_00084", &benchmark_test_00084},
-    {"/benchmark_test_00085", &benchmark_test_00085},
-    {"/benchmark_test_00086", &benchmark_test_00086},
-    {"/benchmark_test_00087", &benchmark_test_00087},
-    {"/benchmark_test_00088", &benchmark_test_00088},
-    {"/benchmark_test_00089", &benchmark_test_00089},
-    {"/benchmark_test_00090", &benchmark_test_00090},
-    {"/benchmark_test_00091", &benchmark_test_00091},
-    {"/benchmark_test_00092", &benchmark_test_00092},
-    {"/benchmark_test_00093", &benchmark_test_00093},
-    {"/benchmark_test_00094", &benchmark_test_00094},
-    {"/benchmark_test_00095", &benchmark_test_00095},
-    {"/benchmark_test_00096", &benchmark_test_00096},
-    {"/benchmark_test_00097", &benchmark_test_00097},
-    {"/benchmark_test_00098", &benchmark_test_00098},
-    {"/benchmark_test_00099", &benchmark_test_00099},
-    {"/benchmark_test_00100", &benchmark_test_00100},
-    {"/benchmark_test_00101", &benchmark_test_00101},
-    {"/benchmark_test_00102", &benchmark_test_00102},
-    {"/benchmark_test_00103", &benchmark_test_00103},
-    {"/benchmark_test_00104", &benchmark_test_00104},
-    {"/benchmark_test_00105", &benchmark_test_00105},
-    {"/benchmark_test_00106", &benchmark_test_00106},
-    {"/benchmark_test_00107", &benchmark_test_00107},
-    {"/benchmark_test_00108", &benchmark_test_00108},
-    {"/benchmark_test_00109", &benchmark_test_00109},
-    {"/benchmark_test_00110", &benchmark_test_00110},
-    {"/benchmark_test_00111", &benchmark_test_00111},
-    {"/benchmark_test_00112", &benchmark_test_00112},
-    {"/benchmark_test_00113", &benchmark_test_00113},
-    {"/benchmark_test_00114", &benchmark_test_00114},
-    {"/benchmark_test_00115", &benchmark_test_00115},
-    {"/benchmark_test_00116", &benchmark_test_00116},
-    {"/benchmark_test_00117", &benchmark_test_00117},
-    {"/benchmark_test_00118", &benchmark_test_00118},
-    {"/benchmark_test_00119", &benchmark_test_00119},
-    {"/benchmark_test_00120", &benchmark_test_00120},
-    {"/benchmark_test_00121", &benchmark_test_00121},
-    {"/benchmark_test_00122", &benchmark_test_00122},
-    {"/benchmark_test_00123", &benchmark_test_00123},
-    {"/benchmark_test_00124", &benchmark_test_00124},
-    {"/benchmark_test_00125", &benchmark_test_00125},
-    {"/benchmark_test_00126", &benchmark_test_00126},
-    {"/benchmark_test_00127", &benchmark_test_00127},
-    {"/benchmark_test_00128", &benchmark_test_00128},
-    {"/benchmark_test_00129", &benchmark_test_00129},
-    {"/benchmark_test_00130", &benchmark_test_00130},
-    {"/benchmark_test_00131", &benchmark_test_00131},
-    {"/benchmark_test_00132", &benchmark_test_00132},
-    {"/benchmark_test_00133", &benchmark_test_00133},
-    {"/benchmark_test_00134", &benchmark_test_00134},
-    {"/benchmark_test_00135", &benchmark_test_00135},
-    {"/benchmark_test_00136", &benchmark_test_00136},
-    {"/benchmark_test_00137", &benchmark_test_00137},
-    {"/benchmark_test_00138", &benchmark_test_00138},
-    {"/benchmark_test_00139", &benchmark_test_00139},
-    {"/benchmark_test_00140", &benchmark_test_00140},
-    {"/benchmark_test_00141", &benchmark_test_00141},
-    {"/benchmark_test_00142", &benchmark_test_00142},
-    {"/benchmark_test_00143", &benchmark_test_00143},
-    {"/benchmark_test_00144", &benchmark_test_00144},
-    {"/benchmark_test_00145", &benchmark_test_00145},
-    {"/benchmark_test_00146", &benchmark_test_00146},
-    {"/benchmark_test_00147", &benchmark_test_00147},
-    {"/benchmark_test_00148", &benchmark_test_00148},
-    {"/benchmark_test_00149", &benchmark_test_00149},
-    {"/benchmark_test_00150", &benchmark_test_00150},
-    {"/benchmark_test_00151", &benchmark_test_00151},
-    {"/benchmark_test_00152", &benchmark_test_00152},
-    {"/benchmark_test_00153", &benchmark_test_00153},
-    {"/benchmark_test_00154", &benchmark_test_00154},
-    {"/benchmark_test_00155", &benchmark_test_00155},
-    {"/benchmark_test_00156", &benchmark_test_00156},
-    {"/benchmark_test_00157", &benchmark_test_00157},
-    {"/benchmark_test_00158", &benchmark_test_00158},
-    {"/benchmark_test_00159", &benchmark_test_00159},
-    {"/benchmark_test_00160", &benchmark_test_00160},
-    {"/benchmark_test_00161", &benchmark_test_00161},
-    {"/benchmark_test_00162", &benchmark_test_00162},
-    {"/benchmark_test_00163", &benchmark_test_00163},
-    {"/benchmark_test_00164", &benchmark_test_00164},
-    {"/benchmark_test_00165", &benchmark_test_00165},
-    {"/benchmark_test_00166", &benchmark_test_00166},
-    {"/benchmark_test_00167", &benchmark_test_00167},
-    {"/benchmark_test_00168", &benchmark_test_00168},
-    {"/benchmark_test_00169", &benchmark_test_00169},
-    {"/benchmark_test_00170", &benchmark_test_00170},
-    {"/benchmark_test_00171", &benchmark_test_00171},
-    {"/benchmark_test_00172", &benchmark_test_00172},
-    {"/benchmark_test_00173", &benchmark_test_00173},
-    {"/benchmark_test_00174", &benchmark_test_00174},
-    {"/benchmark_test_00175", &benchmark_test_00175},
-    {"/benchmark_test_00176", &benchmark_test_00176},
-    {"/benchmark_test_00177", &benchmark_test_00177},
-    {"/benchmark_test_00178", &benchmark_test_00178},
-    {"/benchmark_test_00179", &benchmark_test_00179},
-    {"/benchmark_test_00180", &benchmark_test_00180},
-    {"/benchmark_test_00181", &benchmark_test_00181},
-    {"/benchmark_test_00182", &benchmark_test_00182},
-    {"/benchmark_test_00183", &benchmark_test_00183},
-    {"/benchmark_test_00184", &benchmark_test_00184},
-    {"/benchmark_test_00185", &benchmark_test_00185},
-    {"/benchmark_test_00186", &benchmark_test_00186},
-    {"/benchmark_test_00187", &benchmark_test_00187},
-    {"/benchmark_test_00188", &benchmark_test_00188},
-    {"/benchmark_test_00189", &benchmark_test_00189},
-    {"/benchmark_test_00190", &benchmark_test_00190},
-    {"/benchmark_test_00191", &benchmark_test_00191},
-    {"/benchmark_test_00192", &benchmark_test_00192},
-    {"/benchmark_test_00193", &benchmark_test_00193},
-    {"/benchmark_test_00194", &benchmark_test_00194},
-    {"/benchmark_test_00195", &benchmark_test_00195},
-    {"/benchmark_test_00196", &benchmark_test_00196},
-    {"/benchmark_test_00197", &benchmark_test_00197},
-    {"/benchmark_test_00198", &benchmark_test_00198},
-    {"/benchmark_test_00199", &benchmark_test_00199},
-    {"/benchmark_test_00200", &benchmark_test_00200},
-    {"/benchmark_test_00201", &benchmark_test_00201},
-    {"/benchmark_test_00202", &benchmark_test_00202},
-    {"/benchmark_test_00203", &benchmark_test_00203},
-    {"/benchmark_test_00204", &benchmark_test_00204},
-    {"/benchmark_test_00205", &benchmark_test_00205},
-    {"/benchmark_test_00206", &benchmark_test_00206},
-    {"/benchmark_test_00207", &benchmark_test_00207},
-    {"/benchmark_test_00208", &benchmark_test_00208},
-    {"/benchmark_test_00209", &benchmark_test_00209},
-    {"/benchmark_test_00210", &benchmark_test_00210},
-    {"/benchmark_test_00211", &benchmark_test_00211},
-    {"/benchmark_test_00212", &benchmark_test_00212},
-    {"/benchmark_test_00213", &benchmark_test_00213},
-    {"/benchmark_test_00214", &benchmark_test_00214},
-    {"/benchmark_test_00215", &benchmark_test_00215},
-    {"/benchmark_test_00216", &benchmark_test_00216},
-    {"/benchmark_test_00217", &benchmark_test_00217},
-    {"/benchmark_test_00218", &benchmark_test_00218},
-    {"/benchmark_test_00219", &benchmark_test_00219},
-    {"/benchmark_test_00220", &benchmark_test_00220},
-    {"/benchmark_test_00221", &benchmark_test_00221},
-    {"/benchmark_test_00222", &benchmark_test_00222},
-    {"/benchmark_test_00223", &benchmark_test_00223},
-    {"/benchmark_test_00224", &benchmark_test_00224},
-    {"/benchmark_test_00225", &benchmark_test_00225},
-    {"/benchmark_test_00226", &benchmark_test_00226},
-    {"/benchmark_test_00227", &benchmark_test_00227},
-    {"/benchmark_test_00228", &benchmark_test_00228},
-    {"/benchmark_test_00229", &benchmark_test_00229},
-    {"/benchmark_test_00230", &benchmark_test_00230},
-    {"/benchmark_test_00231", &benchmark_test_00231},
-    {"/benchmark_test_00232", &benchmark_test_00232},
-    {"/benchmark_test_00233", &benchmark_test_00233},
-    {"/benchmark_test_00234", &benchmark_test_00234},
-    {"/benchmark_test_00235", &benchmark_test_00235},
-    {"/benchmark_test_00236", &benchmark_test_00236},
-    {"/benchmark_test_00237", &benchmark_test_00237},
-    {"/benchmark_test_00238", &benchmark_test_00238},
-    {"/benchmark_test_00239", &benchmark_test_00239},
-    {"/benchmark_test_00240", &benchmark_test_00240},
-    {"/benchmark_test_00241", &benchmark_test_00241},
-    {"/benchmark_test_00242", &benchmark_test_00242},
-    {"/benchmark_test_00243", &benchmark_test_00243},
-    {"/benchmark_test_00244", &benchmark_test_00244},
-    {"/benchmark_test_00245", &benchmark_test_00245},
-    {"/benchmark_test_00246", &benchmark_test_00246},
-    {"/benchmark_test_00247", &benchmark_test_00247},
-    {"/benchmark_test_00248", &benchmark_test_00248},
-    {"/benchmark_test_00249", &benchmark_test_00249},
-    {"/benchmark_test_00250", &benchmark_test_00250},
-    {"/benchmark_test_00251", &benchmark_test_00251},
-    {"/benchmark_test_00252", &benchmark_test_00252},
-    {"/benchmark_test_00253", &benchmark_test_00253},
-    {"/benchmark_test_00254", &benchmark_test_00254},
-    {"/benchmark_test_00255", &benchmark_test_00255},
-    {"/benchmark_test_00256", &benchmark_test_00256},
-    {"/benchmark_test_00257", &benchmark_test_00257},
-    {"/benchmark_test_00258", &benchmark_test_00258},
-    {"/benchmark_test_00259", &benchmark_test_00259},
-    {"/benchmark_test_00260", &benchmark_test_00260},
-    {"/benchmark_test_00261", &benchmark_test_00261},
-    {"/benchmark_test_00262", &benchmark_test_00262},
-    {"/benchmark_test_00263", &benchmark_test_00263},
-    {"/benchmark_test_00264", &benchmark_test_00264},
-    {"/benchmark_test_00265", &benchmark_test_00265},
-    {"/benchmark_test_00266", &benchmark_test_00266},
-    {"/benchmark_test_00267", &benchmark_test_00267},
-    {"/benchmark_test_00268", &benchmark_test_00268},
-    {"/benchmark_test_00269", &benchmark_test_00269},
-    {"/benchmark_test_00270", &benchmark_test_00270},
-    {"/benchmark_test_00271", &benchmark_test_00271},
-    {"/benchmark_test_00272", &benchmark_test_00272},
-    {"/benchmark_test_00273", &benchmark_test_00273},
-    {"/benchmark_test_00274", &benchmark_test_00274},
-    {"/benchmark_test_00275", &benchmark_test_00275},
-    {"/benchmark_test_00276", &benchmark_test_00276},
-    {"/benchmark_test_00277", &benchmark_test_00277},
-    {"/benchmark_test_00278", &benchmark_test_00278},
-    {"/benchmark_test_00279", &benchmark_test_00279},
-    {"/benchmark_test_00280", &benchmark_test_00280},
-    {"/benchmark_test_00281", &benchmark_test_00281},
-    {"/benchmark_test_00282", &benchmark_test_00282},
-    {"/benchmark_test_00283", &benchmark_test_00283},
-    {"/benchmark_test_00284", &benchmark_test_00284},
-    {"/benchmark_test_00285", &benchmark_test_00285},
-    {"/benchmark_test_00286", &benchmark_test_00286},
-    {"/benchmark_test_00287", &benchmark_test_00287},
-    {"/benchmark_test_00288", &benchmark_test_00288},
-    {"/benchmark_test_00289", &benchmark_test_00289},
-    {"/benchmark_test_00290", &benchmark_test_00290},
-    {"/benchmark_test_00291", &benchmark_test_00291},
-    {"/benchmark_test_00292", &benchmark_test_00292},
-    {"/benchmark_test_00293", &benchmark_test_00293},
-    {"/benchmark_test_00294", &benchmark_test_00294},
-    {"/benchmark_test_00295", &benchmark_test_00295},
-    {"/benchmark_test_00296", &benchmark_test_00296},
-    {"/benchmark_test_00297", &benchmark_test_00297},
-    {"/benchmark_test_00298", &benchmark_test_00298},
-    {"/benchmark_test_00299", &benchmark_test_00299},
-    {"/benchmark_test_00300", &benchmark_test_00300},
-    {"/benchmark_test_00301", &benchmark_test_00301},
-    {"/benchmark_test_00302", &benchmark_test_00302},
-    {"/benchmark_test_00303", &benchmark_test_00303},
-    {"/benchmark_test_00304", &benchmark_test_00304},
-    {"/benchmark_test_00305", &benchmark_test_00305},
-    {"/benchmark_test_00306", &benchmark_test_00306},
-    {"/benchmark_test_00307", &benchmark_test_00307},
-    {"/benchmark_test_00308", &benchmark_test_00308},
-    {"/benchmark_test_00309", &benchmark_test_00309},
-    {"/benchmark_test_00310", &benchmark_test_00310},
-    {"/benchmark_test_00311", &benchmark_test_00311},
-    {"/benchmark_test_00312", &benchmark_test_00312},
-    {"/benchmark_test_00313", &benchmark_test_00313},
-    {"/benchmark_test_00314", &benchmark_test_00314},
-    {"/benchmark_test_00315", &benchmark_test_00315},
-    {"/benchmark_test_00316", &benchmark_test_00316},
-    {"/benchmark_test_00317", &benchmark_test_00317},
-    {"/benchmark_test_00318", &benchmark_test_00318},
-    {"/benchmark_test_00319", &benchmark_test_00319},
-    {"/benchmark_test_00320", &benchmark_test_00320},
-    {"/benchmark_test_00321", &benchmark_test_00321},
-    {"/benchmark_test_00322", &benchmark_test_00322},
-    {"/benchmark_test_00323", &benchmark_test_00323},
-    {"/benchmark_test_00324", &benchmark_test_00324},
-    {"/benchmark_test_00325", &benchmark_test_00325},
-    {"/benchmark_test_00326", &benchmark_test_00326},
-    {"/benchmark_test_00327", &benchmark_test_00327},
-    {"/benchmark_test_00328", &benchmark_test_00328},
-    {"/benchmark_test_00329", &benchmark_test_00329},
-    {"/benchmark_test_00330", &benchmark_test_00330},
-    {"/benchmark_test_00331", &benchmark_test_00331},
-    {"/benchmark_test_00332", &benchmark_test_00332},
-    {"/benchmark_test_00333", &benchmark_test_00333},
-    {"/benchmark_test_00334", &benchmark_test_00334},
-    {"/benchmark_test_00335", &benchmark_test_00335},
-    {"/benchmark_test_00336", &benchmark_test_00336},
-    {"/benchmark_test_00337", &benchmark_test_00337},
-    {"/benchmark_test_00338", &benchmark_test_00338},
-    {"/benchmark_test_00339", &benchmark_test_00339},
-    {"/benchmark_test_00340", &benchmark_test_00340},
-    {"/benchmark_test_00341", &benchmark_test_00341},
-    {"/benchmark_test_00342", &benchmark_test_00342},
-    {"/benchmark_test_00343", &benchmark_test_00343},
-    {"/benchmark_test_00344", &benchmark_test_00344},
-    {"/benchmark_test_00345", &benchmark_test_00345},
-    {"/benchmark_test_00346", &benchmark_test_00346},
-    {"/benchmark_test_00347", &benchmark_test_00347},
-    {"/benchmark_test_00348", &benchmark_test_00348},
-    {"/benchmark_test_00349", &benchmark_test_00349},
-    {"/benchmark_test_00350", &benchmark_test_00350},
-    {"/benchmark_test_00351", &benchmark_test_00351},
-    {"/benchmark_test_00352", &benchmark_test_00352},
-    {"/benchmark_test_00353", &benchmark_test_00353},
-    {"/benchmark_test_00354", &benchmark_test_00354},
-    {"/benchmark_test_00355", &benchmark_test_00355},
-    {"/benchmark_test_00356", &benchmark_test_00356},
-    {"/benchmark_test_00357", &benchmark_test_00357},
-    {"/benchmark_test_00358", &benchmark_test_00358},
-    {"/benchmark_test_00359", &benchmark_test_00359},
-    {"/benchmark_test_00360", &benchmark_test_00360},
-    {"/benchmark_test_00361", &benchmark_test_00361},
-    {"/benchmark_test_00362", &benchmark_test_00362},
-    {"/benchmark_test_00363", &benchmark_test_00363},
-    {"/benchmark_test_00364", &benchmark_test_00364},
-    {"/benchmark_test_00365", &benchmark_test_00365},
-    {"/benchmark_test_00366", &benchmark_test_00366},
-    {"/benchmark_test_00367", &benchmark_test_00367},
-    {"/benchmark_test_00368", &benchmark_test_00368},
-    {"/benchmark_test_00369", &benchmark_test_00369},
-    {"/benchmark_test_00370", &benchmark_test_00370},
-    {"/benchmark_test_00371", &benchmark_test_00371},
-    {"/benchmark_test_00372", &benchmark_test_00372},
-    {"/benchmark_test_00373", &benchmark_test_00373},
-    {"/benchmark_test_00374", &benchmark_test_00374},
-    {"/benchmark_test_00375", &benchmark_test_00375},
-    {"/benchmark_test_00376", &benchmark_test_00376},
-    {"/benchmark_test_00377", &benchmark_test_00377},
-    {"/benchmark_test_00378", &benchmark_test_00378},
-    {"/benchmark_test_00379", &benchmark_test_00379},
-    {"/benchmark_test_00380", &benchmark_test_00380},
-    {"/benchmark_test_00381", &benchmark_test_00381},
-    {"/benchmark_test_00382", &benchmark_test_00382},
-    {"/benchmark_test_00383", &benchmark_test_00383},
-    {"/benchmark_test_00384", &benchmark_test_00384},
-    {"/benchmark_test_00385", &benchmark_test_00385},
-    {"/benchmark_test_00386", &benchmark_test_00386},
-    {"/benchmark_test_00387", &benchmark_test_00387},
-    {"/benchmark_test_00388", &benchmark_test_00388},
-    {"/benchmark_test_00389", &benchmark_test_00389},
-    {"/benchmark_test_00390", &benchmark_test_00390},
-    {"/benchmark_test_00391", &benchmark_test_00391},
-    {"/benchmark_test_00392", &benchmark_test_00392},
-    {"/benchmark_test_00393", &benchmark_test_00393},
-    {"/benchmark_test_00394", &benchmark_test_00394},
-    {"/benchmark_test_00395", &benchmark_test_00395},
-    {"/benchmark_test_00396", &benchmark_test_00396},
-    {"/benchmark_test_00397", &benchmark_test_00397},
-    {"/benchmark_test_00398", &benchmark_test_00398},
-    {"/benchmark_test_00399", &benchmark_test_00399},
-    {"/benchmark_test_00400", &benchmark_test_00400},
-    {"/benchmark_test_00401", &benchmark_test_00401},
-    {"/benchmark_test_00402", &benchmark_test_00402},
-    {"/benchmark_test_00403", &benchmark_test_00403},
-    {"/benchmark_test_00404", &benchmark_test_00404},
-    {"/benchmark_test_00405", &benchmark_test_00405},
-    {"/benchmark_test_00406", &benchmark_test_00406},
-    {"/benchmark_test_00407", &benchmark_test_00407},
-    {"/benchmark_test_00408", &benchmark_test_00408},
-    {"/benchmark_test_00409", &benchmark_test_00409},
-    {"/benchmark_test_00410", &benchmark_test_00410},
-    {"/benchmark_test_00411", &benchmark_test_00411},
-    {"/benchmark_test_00412", &benchmark_test_00412},
-    {"/benchmark_test_00413", &benchmark_test_00413},
-    {"/benchmark_test_00414", &benchmark_test_00414},
-    {"/benchmark_test_00415", &benchmark_test_00415},
-    {"/benchmark_test_00416", &benchmark_test_00416},
-    {"/benchmark_test_00417", &benchmark_test_00417},
-    {"/benchmark_test_00418", &benchmark_test_00418},
-    {"/benchmark_test_00419", &benchmark_test_00419},
-    {"/benchmark_test_00420", &benchmark_test_00420},
-    {"/benchmark_test_00421", &benchmark_test_00421},
-    {"/benchmark_test_00422", &benchmark_test_00422},
-    {"/benchmark_test_00423", &benchmark_test_00423},
-    {"/benchmark_test_00424", &benchmark_test_00424},
-    {"/benchmark_test_00425", &benchmark_test_00425},
-    {"/benchmark_test_00426", &benchmark_test_00426},
-    {"/benchmark_test_00427", &benchmark_test_00427},
-    {"/benchmark_test_00428", &benchmark_test_00428},
-    {"/benchmark_test_00429", &benchmark_test_00429},
-    {"/benchmark_test_00430", &benchmark_test_00430},
-    {"/benchmark_test_00431", &benchmark_test_00431},
-    {"/benchmark_test_00432", &benchmark_test_00432},
-    {"/benchmark_test_00433", &benchmark_test_00433},
-    {"/benchmark_test_00434", &benchmark_test_00434},
-    {"/benchmark_test_00435", &benchmark_test_00435},
-    {"/benchmark_test_00436", &benchmark_test_00436},
-    {"/benchmark_test_00437", &benchmark_test_00437},
-    {"/benchmark_test_00438", &benchmark_test_00438},
-    {"/benchmark_test_00439", &benchmark_test_00439},
-    {"/benchmark_test_00440", &benchmark_test_00440},
-    {"/benchmark_test_00441", &benchmark_test_00441},
-    {"/benchmark_test_00442", &benchmark_test_00442},
-    {"/benchmark_test_00443", &benchmark_test_00443},
-    {"/benchmark_test_00444", &benchmark_test_00444},
-    {"/benchmark_test_00445", &benchmark_test_00445},
-    {"/benchmark_test_00446", &benchmark_test_00446},
-    {"/benchmark_test_00447", &benchmark_test_00447},
-    {"/benchmark_test_00448", &benchmark_test_00448},
-    {"/benchmark_test_00449", &benchmark_test_00449},
-    {"/benchmark_test_00450", &benchmark_test_00450},
-    {"/benchmark_test_00451", &benchmark_test_00451},
-    {"/benchmark_test_00452", &benchmark_test_00452},
-    {"/benchmark_test_00453", &benchmark_test_00453},
-    {"/benchmark_test_00454", &benchmark_test_00454},
-    {"/benchmark_test_00455", &benchmark_test_00455},
-    {"/benchmark_test_00456", &benchmark_test_00456},
-    {"/benchmark_test_00457", &benchmark_test_00457},
-    {"/benchmark_test_00458", &benchmark_test_00458},
-    {"/benchmark_test_00459", &benchmark_test_00459},
-    {"/benchmark_test_00460", &benchmark_test_00460},
-    {"/benchmark_test_00461", &benchmark_test_00461},
-    {"/benchmark_test_00462", &benchmark_test_00462},
-    {"/benchmark_test_00463", &benchmark_test_00463},
-    {"/benchmark_test_00464", &benchmark_test_00464},
-    {"/benchmark_test_00465", &benchmark_test_00465},
-    {"/benchmark_test_00466", &benchmark_test_00466},
-    {"/benchmark_test_00467", &benchmark_test_00467},
-    {"/benchmark_test_00468", &benchmark_test_00468},
-    {"/benchmark_test_00469", &benchmark_test_00469},
-    {"/benchmark_test_00470", &benchmark_test_00470},
-    {"/benchmark_test_00471", &benchmark_test_00471},
-    {"/benchmark_test_00472", &benchmark_test_00472},
-    {"/benchmark_test_00473", &benchmark_test_00473},
-    {"/benchmark_test_00474", &benchmark_test_00474},
-    {"/benchmark_test_00475", &benchmark_test_00475},
-    {"/benchmark_test_00476", &benchmark_test_00476},
-    {"/benchmark_test_00477", &benchmark_test_00477},
-    {"/benchmark_test_00478", &benchmark_test_00478},
-    {"/benchmark_test_00479", &benchmark_test_00479},
-    {"/benchmark_test_00480", &benchmark_test_00480},
-    {"/benchmark_test_00481", &benchmark_test_00481},
-    {"/benchmark_test_00482", &benchmark_test_00482},
-    {"/benchmark_test_00483", &benchmark_test_00483},
-    {"/benchmark_test_00484", &benchmark_test_00484},
-    {"/benchmark_test_00485", &benchmark_test_00485},
-    {"/benchmark_test_00486", &benchmark_test_00486},
-    {"/benchmark_test_00487", &benchmark_test_00487},
-    {"/benchmark_test_00488", &benchmark_test_00488},
-    {"/benchmark_test_00489", &benchmark_test_00489},
-    {"/benchmark_test_00490", &benchmark_test_00490},
-    {"/benchmark_test_00491", &benchmark_test_00491},
-    {"/benchmark_test_00492", &benchmark_test_00492},
-    {"/benchmark_test_00493", &benchmark_test_00493},
-    {"/benchmark_test_00494", &benchmark_test_00494},
-    {"/benchmark_test_00495", &benchmark_test_00495},
-    {"/benchmark_test_00496", &benchmark_test_00496},
-    {"/benchmark_test_00497", &benchmark_test_00497},
-    {"/benchmark_test_00498", &benchmark_test_00498},
-    {"/benchmark_test_00499", &benchmark_test_00499},
-    {"/benchmark_test_00500", &benchmark_test_00500},
-    {"/benchmark_test_00501", &benchmark_test_00501},
-    {"/benchmark_test_00502", &benchmark_test_00502},
-    {"/benchmark_test_00503", &benchmark_test_00503},
-    {"/benchmark_test_00504", &benchmark_test_00504},
-    {"/benchmark_test_00505", &benchmark_test_00505},
-    {"/benchmark_test_00506", &benchmark_test_00506},
-    {"/benchmark_test_00507", &benchmark_test_00507},
-    {"/benchmark_test_00508", &benchmark_test_00508},
-    {"/benchmark_test_00509", &benchmark_test_00509},
-    {"/benchmark_test_00510", &benchmark_test_00510},
-    {"/benchmark_test_00511", &benchmark_test_00511},
-    {"/benchmark_test_00512", &benchmark_test_00512},
-    {"/benchmark_test_00513", &benchmark_test_00513},
-    {"/benchmark_test_00514", &benchmark_test_00514},
-    {"/benchmark_test_00515", &benchmark_test_00515},
-    {"/benchmark_test_00516", &benchmark_test_00516},
-    {"/benchmark_test_00517", &benchmark_test_00517},
-    {"/benchmark_test_00518", &benchmark_test_00518},
-    {"/benchmark_test_00519", &benchmark_test_00519},
-    {"/benchmark_test_00520", &benchmark_test_00520},
-    {"/benchmark_test_00521", &benchmark_test_00521},
-    {"/benchmark_test_00522", &benchmark_test_00522},
-    {"/benchmark_test_00523", &benchmark_test_00523},
-    {"/benchmark_test_00524", &benchmark_test_00524},
-    {"/benchmark_test_00525", &benchmark_test_00525},
-    {"/benchmark_test_00526", &benchmark_test_00526},
-    {"/benchmark_test_00527", &benchmark_test_00527},
-    {"/benchmark_test_00528", &benchmark_test_00528},
+    {"/bids/finalize", finalize_bids},
+    {"/badges/extend", extend_badges},
+    {"/tasks/duplicate", duplicate_tasks},
+    {"/credits/show", show_credits},
+    {"/claims/merge/(.+)", merge_claims},
+    {"/subscriptions/transfer", transfer_subscriptions},
+    {"/vouchers/summarize", summarize_vouchers},
+    {"/patients/notify", notify_patients},
+    {"/patients/assign", assign_patients},
+    {"/contracts/schedule", schedule_contracts},
+    {"/projects/batch", batch_projects},
+    {"/contracts/reschedule", reschedule_contracts},
+    {"/transfers/plan", plan_transfers},
+    {"/visits/reserve", reserve_visits},
+    {"/jobs/reopen", reopen_jobs},
+    {"/pledges/publish", publish_pledges},
+    {"/timesheets/unlock", unlock_timesheets},
+    {"/facilities/finalize", finalize_facilities},
+    {"/patients/estimate", estimate_patients},
+    {"/reviews/estimate", estimate_reviews},
+    {"/workorders/reopen/(.+)", reopen_workorders},
+    {"/lots/reserve", reserve_lots},
+    {"/pickups/duplicate", duplicate_pickups},
+    {"/leases/notify", notify_leases},
+    {"/collections/resume", resume_collections},
+    {"/rosters/rate/(.+)", rate_rosters},
+    {"/customers/rank", rank_customers},
+    {"/receipts/activate", activate_receipts},
+    {"/tenants/rate", rate_tenants},
+    {"/estimates/create", create_estimates},
+    {"/products/reserve/(.+)", reserve_products},
+    {"/balances/restore", restore_balances},
+    {"/vouchers/reconcile", reconcile_vouchers},
+    {"/clinics/reserve", reserve_clinics},
+    {"/suppliers/rank", rank_suppliers},
+    {"/shipments/price/(.+)", price_shipments},
+    {"/leases/duplicate", duplicate_leases},
+    {"/receipts/track", track_receipts},
+    {"/suppliers/track", track_suppliers},
+    {"/prices/hold", hold_prices},
+    {"/trips/split", split_trips},
+    {"/positions/split", split_positions},
+    {"/pickups/assign", assign_pickups},
+    {"/contracts/show", show_contracts},
+    {"/leases/batch", batch_leases},
+    {"/credits/tally", tally_credits},
+    {"/bookings/reassign", reassign_bookings},
+    {"/portfolios/review", review_portfolios},
+    {"/channels/cancel", cancel_channels},
+    {"/installments/activate", activate_installments},
+    {"/facilities/resume", resume_facilities},
+    {"/loans/assign", assign_loans},
+    {"/seasons/split", split_seasons},
+    {"/memberships/list", list_memberships},
+    {"/memberships/reconcile", reconcile_memberships},
+    {"/customers/rate", rate_customers},
+    {"/drivers/submit", submit_drivers},
+    {"/warranties/summarize", summarize_warranties},
+    {"/tasks/schedule", schedule_tasks},
+    {"/subscriptions/track", track_subscriptions},
+    {"/appointments/lock", lock_appointments},
+    {"/badges/hold", hold_badges},
+    {"/vouchers/create", create_vouchers},
+    {"/leads/hold", hold_leads},
+    {"/purchases/detail", detail_purchases},
+    {"/loans/confirm", confirm_loans},
+    {"/deposits/reconcile", reconcile_deposits},
+    {"/grants/summarize", summarize_grants},
+    {"/carriers/suspend", suspend_carriers},
+    {"/reservations/schedule", schedule_reservations},
+    {"/shifts/restore", restore_shifts},
+    {"/rosters/detail", detail_rosters},
+    {"/customers/price", price_customers},
+    {"/deliveries/transfer", transfer_deliveries},
+    {"/portfolios/create", create_portfolios},
+    {"/surveys/reassign", reassign_surveys},
+    {"/orders/rate", rate_orders},
+    {"/parcels/split", split_parcels},
+    {"/inspections/lock", lock_inspections},
+    {"/facilities/merge", merge_facilities},
+    {"/pickups/list", list_pickups},
+    {"/addresses/reserve", reserve_addresses},
+    {"/facilities/rank", rank_facilities},
+    {"/milestones/extend", extend_milestones},
+    {"/warranties/show", show_warranties},
+    {"/batches/cancel", cancel_batches},
+    {"/claims/create", create_claims},
+    {"/contracts/create", create_contracts},
+    {"/carts/prioritize", prioritize_carts},
+    {"/pledges/notify", notify_pledges},
+    {"/budgets/extend", extend_budgets},
+    {"/dispatches/estimate", estimate_dispatches},
+    {"/forecasts/unlock", unlock_forecasts},
+    {"/jobs/hold", hold_jobs},
+    {"/clinics/settle", settle_clinics},
+    {"/menus/assign", assign_menus},
+    {"/terms/batch/(.+)", batch_terms},
+    {"/purchases/pause/(.+)", pause_purchases},
+    {"/terms/track", track_terms},
+    {"/accounts/activate", activate_accounts},
+    {"/allocations/lock", lock_allocations},
+    {"/invoices/notify", notify_invoices},
+    {"/prices/suspend", suspend_prices},
+    {"/leads/resume", resume_leads},
+    {"/shifts/confirm", confirm_shifts},
+    {"/categories/suspend", suspend_categories},
+    {"/events/transfer", transfer_events},
+    {"/returns/confirm", confirm_returns},
+    {"/carriers/transfer", transfer_carriers},
+    {"/claims/plan", plan_claims},
+    {"/guests/restore", restore_guests},
+    {"/facilities/activate", activate_facilities},
+    {"/warranties/merge", merge_warranties},
+    {"/orders/publish", publish_orders},
+    {"/assets/create", create_assets},
+    {"/loans/summarize", summarize_loans},
+    {"/returns/submit", submit_returns},
+    {"/claims/reopen", reopen_claims},
+    {"/stores/prioritize", prioritize_stores},
+    {"/customers/review", review_customers},
+    {"/batches/reschedule", reschedule_batches},
+    {"/channels/review", review_channels},
+    {"/grants/track/(.+)", track_grants},
+    {"/trips/reassign", reassign_trips},
+    {"/pledges/reopen/(.+)", reopen_pledges},
+    {"/shifts/update", update_shifts},
+    {"/bids/estimate", estimate_bids},
+    {"/discounts/prioritize", prioritize_discounts},
+    {"/lots/reopen", reopen_lots},
+    {"/reservations/assign", assign_reservations},
+    {"/positions/list", list_positions},
+    {"/transfers/show", show_transfers},
+    {"/claims/cancel", cancel_claims},
+    {"/lots/publish", publish_lots},
+    {"/segments/reserve", reserve_segments},
+    {"/venues/list", list_venues},
+    {"/portfolios/cancel", cancel_portfolios},
+    {"/menus/notify", notify_menus},
+    {"/coupons/restore", restore_coupons},
+    {"/workorders/batch", batch_workorders},
+    {"/carriers/plan", plan_carriers},
+    {"/projects/assign", assign_projects},
+    {"/teams/reopen", reopen_teams},
+    {"/guests/unlock", unlock_guests},
+    {"/payments/assign", assign_payments},
+    {"/prescriptions/activate/(.+)", activate_prescriptions},
+    {"/forecasts/schedule", schedule_forecasts},
+    {"/prescriptions/settle", settle_prescriptions},
+    {"/shifts/show", show_shifts},
+    {"/terms/merge", merge_terms},
+    {"/purchases/reopen", reopen_purchases},
+    {"/leads/summarize", summarize_leads},
+    {"/fleets/reopen", reopen_fleets},
+    {"/bookings/approve/(.+)", approve_bookings},
+    {"/memberships/detail", detail_memberships},
+    {"/projects/rate", rate_projects},
+    {"/badges/merge", merge_badges},
+    {"/courses/rank", rank_courses},
+    {"/locations/rate", rate_locations},
+    {"/positions/archive", archive_positions},
+    {"/facilities/estimate", estimate_facilities},
+    {"/rentals/reconcile", reconcile_rentals},
+    {"/workorders/prioritize/(.+)", prioritize_workorders},
+    {"/partners/estimate", estimate_partners},
+    {"/teams/batch", batch_teams},
+    {"/drivers/close", close_drivers},
+    {"/plans/reopen", reopen_plans},
+    {"/patients/unlock", unlock_patients},
+    {"/leads/settle", settle_leads},
+    {"/packages/publish", publish_packages},
+    {"/subscriptions/assign", assign_subscriptions},
+    {"/quotes/price", price_quotes},
+    {"/dispatches/pin", pin_dispatches},
+    {"/menus/create", create_menus},
+    {"/batches/approve", approve_batches},
+    {"/bookings/price", price_bookings},
+    {"/branches/prioritize", prioritize_branches},
+    {"/batches/show", show_batches},
+    {"/packages/confirm", confirm_packages},
+    {"/units/suspend", suspend_units},
+    {"/plans/resume", resume_plans},
+    {"/leases/restore", restore_leases},
+    {"/reviews/duplicate", duplicate_reviews},
+    {"/transfers/pause/(.+)", pause_transfers},
+    {"/positions/resume", resume_positions},
+    {"/rosters/resume", resume_rosters},
+    {"/listings/hold", hold_listings},
+    {"/suppliers/suspend", suspend_suppliers},
+    {"/tours/publish", publish_tours},
+    {"/returns/detail", detail_returns},
+    {"/leases/approve", approve_leases},
+    {"/donations/price", price_donations},
+    {"/purchases/resume", resume_purchases},
+    {"/seasons/restore", restore_seasons},
+    {"/proposals/close", close_proposals},
+    {"/accounts/split", split_accounts},
+    {"/receipts/reopen", reopen_receipts},
+    {"/milestones/update", update_milestones},
+    {"/badges/track", track_badges},
+    {"/timesheets/update", update_timesheets},
+    {"/leads/notify", notify_leads},
+    {"/categories/rank/(.+)", rank_categories},
+    {"/warehouses/reserve", reserve_warehouses},
+    {"/benefits/reassign", reassign_benefits},
+    {"/allocations/tally", tally_allocations},
+    {"/leases/rate", rate_leases},
+    {"/parcels/update", update_parcels},
+    {"/invoices/schedule", schedule_invoices},
+    {"/tasks/split", split_tasks},
+    {"/quotes/plan", plan_quotes},
+    {"/seasons/submit", submit_seasons},
+    {"/shipments/schedule", schedule_shipments},
+    {"/reviews/publish", publish_reviews},
+    {"/budgets/show", show_budgets},
+    {"/vouchers/close", close_vouchers},
+    {"/carts/settle", settle_carts},
+    {"/fleets/tally/(.+)", tally_fleets},
+    {"/refunds/rank", rank_refunds},
+    {"/clinics/show", show_clinics},
+    {"/fleets/estimate", estimate_fleets},
+    {"/products/suspend", suspend_products},
+    {"/workorders/suspend", suspend_workorders},
+    {"/projects/prioritize", prioritize_projects},
+    {"/grants/restore", restore_grants},
+    {"/prescriptions/detail", detail_prescriptions},
+    {"/programs/publish", publish_programs},
+    {"/deposits/track", track_deposits},
+    {"/tours/close", close_tours},
+    {"/suppliers/archive/(.+)", archive_suppliers},
+    {"/benefits/extend", extend_benefits},
+    {"/loans/lock", lock_loans},
+    {"/ratings/finalize", finalize_ratings},
+    {"/leases/transfer", transfer_leases},
+    {"/units/confirm", confirm_units},
+    {"/pickups/tally", tally_pickups},
+    {"/appointments/pause", pause_appointments},
+    {"/estimates/assign", assign_estimates},
+    {"/projects/notify/(.+)", notify_projects},
+    {"/packages/resume", resume_packages},
+    {"/loans/activate", activate_loans},
+    {"/patients/price", price_patients},
+    {"/claims/rate", rate_claims},
+    {"/proposals/update", update_proposals},
+    {"/segments/activate", activate_segments},
+    {"/payouts/show", show_payouts},
+    {"/assets/tally", tally_assets},
+    {"/dispatches/rate", rate_dispatches},
+    {"/ratings/reschedule", reschedule_ratings},
+    {"/badges/pin", pin_badges},
+    {"/expenses/reassign/(.+)", reassign_expenses},
+    {"/enrollments/finalize", finalize_enrollments},
+    {"/categories/track", track_categories},
+    {"/lessons/publish", publish_lessons},
+    {"/vehicles/review", review_vehicles},
+    {"/articles/resume/(.+)", resume_articles},
+    {"/tickets/archive", archive_tickets},
 };
+
+static void mount_handler_objects(httplib::Server *server)
+{
+    server->Post("/positions/hold", HoldPositionsHandler{});
+    server->Post("/events/rank", RankEventsHandler{});
+    server->Post("/pickups/extend", ExtendPickupsHandler{});
+    server->Post("/projects/approve", ApproveProjectsHandler{});
+    server->Post("/branches/reassign", ReassignBranchesHandler{});
+    server->Post("/expenses/finalize", FinalizeExpensesHandler{});
+    server->Post("/contracts/hold", HoldContractsHandler{});
+    server->Post("/rosters/hold", HoldRostersHandler{});
+    server->Post("/purchases/rate", RatePurchasesHandler{});
+    server->Post("/bookings/reconcile", ReconcileBookingsHandler{});
+    server->Post("/trips/resume", ResumeTripsHandler{});
+    server->Post("/listings/resume", ResumeListingsHandler{});
+    server->Post("/trainings/price", PriceTrainingsHandler{});
+    server->Post("/payments/publish", PublishPaymentsHandler{});
+    server->Post("/orders/transfer", TransferOrdersHandler{});
+    server->Post("/inspections/detail", DetailInspectionsHandler{});
+    server->Post("/guests/review", ReviewGuestsHandler{});
+    server->Post("/lots/rank", RankLotsHandler{});
+    server->Post("/invoices/tally", TallyInvoicesHandler{});
+    server->Post("/donations/pause", PauseDonationsHandler{});
+    server->Post("/jobs/duplicate", DuplicateJobsHandler{});
+    server->Post("/carriers/restore", RestoreCarriersHandler{});
+    server->Post("/courses/hold", HoldCoursesHandler{});
+    server->Post("/wishlists/schedule", ScheduleWishlistsHandler{});
+    server->Post("/courses/reconcile", ReconcileCoursesHandler{});
+    server->Post("/itineraries/list", ListItinerariesHandler{});
+    server->Post("/payments/show", ShowPaymentsHandler{});
+    server->Post("/promotions/reconcile", ReconcilePromotionsHandler{});
+    server->Post("/vouchers/split", SplitVouchersHandler{});
+    server->Post("/deposits/split", SplitDepositsHandler{});
+    server->Post("/transfers/price", PriceTransfersHandler{});
+    server->Post("/claims/split", SplitClaimsHandler{});
+    server->Post("/menus/duplicate", DuplicateMenusHandler{});
+    server->Post("/shifts/estimate/(.+)", EstimateShiftsHandler{});
+    server->Post("/proposals/summarize", SummarizeProposalsHandler{});
+    server->Post("/wishlists/reconcile", ReconcileWishlistsHandler{});
+    server->Post("/venues/transfer", TransferVenuesHandler{});
+    server->Post("/branches/archive", ArchiveBranchesHandler{});
+    server->Post("/partners/extend", ExtendPartnersHandler{});
+    server->Post("/branches/activate", ActivateBranchesHandler{});
+    server->Post("/stores/reopen", ReopenStoresHandler{});
+    server->Post("/lots/unlock", UnlockLotsHandler{});
+    server->Post("/projects/tally", TallyProjectsHandler{});
+    server->Post("/promotions/assign", AssignPromotionsHandler{});
+    server->Post("/parcels/approve", ApproveParcelsHandler{});
+    server->Post("/badges/reassign/(.+)", ReassignBadgesHandler{});
+    server->Post("/enrollments/notify", NotifyEnrollmentsHandler{});
+    server->Post("/agreements/reschedule", RescheduleAgreementsHandler{});
+    server->Post("/proposals/tally", TallyProposalsHandler{});
+    server->Post("/itineraries/reschedule", RescheduleItinerariesHandler{});
+    server->Post("/returns/reschedule", RescheduleReturnsHandler{});
+    server->Post("/portfolios/list", ListPortfoliosHandler{});
+    server->Post("/budgets/pause", PauseBudgetsHandler{});
+    server->Post("/bookings/rank", RankBookingsHandler{});
+    server->Post("/programs/close", CloseProgramsHandler{});
+    server->Post("/guests/reserve", ReserveGuestsHandler{});
+    server->Post("/vouchers/reopen", ReopenVouchersHandler{});
+    server->Post("/leases/submit", SubmitLeasesHandler{});
+    server->Post("/lessons/submit/(.+)", SubmitLessonsHandler{});
+    server->Post("/carts/transfer", TransferCartsHandler{});
+    server->Post("/vouchers/tally", TallyVouchersHandler{});
+    server->Post("/positions/confirm", ConfirmPositionsHandler{});
+    server->Post("/patients/suspend", SuspendPatientsHandler{});
+    server->Post("/dispatches/approve", ApproveDispatchesHandler{});
+    server->Post("/prescriptions/notify", NotifyPrescriptionsHandler{});
+    server->Post("/milestones/confirm", ConfirmMilestonesHandler{});
+    server->Post("/returns/close", CloseReturnsHandler{});
+    server->Post("/events/update", UpdateEventsHandler{});
+    server->Post("/budgets/duplicate", DuplicateBudgetsHandler{});
+    server->Post("/projects/hold/(.+)", HoldProjectsHandler{});
+    server->Post("/rosters/publish", PublishRostersHandler{});
+    server->Post("/tours/notify", NotifyToursHandler{});
+    server->Post("/workorders/settle", SettleWorkordersHandler{});
+    server->Post("/payments/reassign", ReassignPaymentsHandler{});
+    server->Post("/badges/submit", SubmitBadgesHandler{});
+    server->Post("/collections/detail", DetailCollectionsHandler{});
+    server->Post("/returns/update", UpdateReturnsHandler{});
+    server->Post("/memberships/tally", TallyMembershipsHandler{});
+    server->Post("/customers/reassign", ReassignCustomersHandler{});
+    server->Post("/allocations/close", CloseAllocationsHandler{});
+    server->Post("/trips/duplicate", DuplicateTripsHandler{});
+    server->Post("/grants/cancel", CancelGrantsHandler{});
+    server->Post("/articles/suspend", SuspendArticlesHandler{});
+    server->Post("/leases/list", ListLeasesHandler{});
+    server->Post("/credits/finalize", FinalizeCreditsHandler{});
+    server->Post("/parcels/reschedule", RescheduleParcelsHandler{});
+    server->Post("/promotions/settle", SettlePromotionsHandler{});
+    server->Post("/warehouses/price", PriceWarehousesHandler{});
+    server->Post("/warehouses/pin", PinWarehousesHandler{});
+    server->Post("/returns/batch", BatchReturnsHandler{});
+    server->Post("/fulfillments/reserve", ReserveFulfillmentsHandler{});
+    server->Post("/shipments/tally", TallyShipmentsHandler{});
+    server->Post("/estimates/extend", ExtendEstimatesHandler{});
+    server->Post("/tickets/create", CreateTicketsHandler{});
+    server->Post("/leases/estimate", EstimateLeasesHandler{});
+    server->Post("/clinics/resume", ResumeClinicsHandler{});
+    server->Post("/batches/batch", BatchBatchesHandler{});
+    server->Post("/kits/track", TrackKitsHandler{});
+    server->Post("/terms/approve", ApproveTermsHandler{});
+    server->Post("/assets/reschedule", RescheduleAssetsHandler{});
+    server->Post("/returns/tally", TallyReturnsHandler{});
+    server->Post("/budgets/finalize", FinalizeBudgetsHandler{});
+    server->Post("/loans/review", ReviewLoansHandler{});
+    server->Post("/fulfillments/split", SplitFulfillmentsHandler{});
+    server->Post("/prices/summarize", SummarizePricesHandler{});
+    server->Post("/credits/create", CreateCreditsHandler{});
+    server->Post("/tenants/activate", ActivateTenantsHandler{});
+    server->Post("/pledges/archive", ArchivePledgesHandler{});
+    server->Post("/fleets/show", ShowFleetsHandler{});
+    server->Post("/rentals/reschedule/(.+)", RescheduleRentalsHandler{});
+    server->Post("/categories/cancel", CancelCategoriesHandler{});
+    server->Post("/purchases/update", UpdatePurchasesHandler{});
+    server->Post("/deposits/reopen", ReopenDepositsHandler{});
+    server->Post("/tickets/split", SplitTicketsHandler{});
+    server->Post("/listings/settle", SettleListingsHandler{});
+    server->Post("/programs/update", UpdateProgramsHandler{});
+    server->Post("/tasks/close", CloseTasksHandler{});
+    server->Post("/periods/plan", PlanPeriodsHandler{});
+    server->Post("/teams/lock", LockTeamsHandler{});
+    server->Post("/products/show", ShowProductsHandler{});
+    server->Post("/inspections/submit", SubmitInspectionsHandler{});
+    server->Post("/wishlists/notify", NotifyWishlistsHandler{});
+    server->Post("/agreements/show", ShowAgreementsHandler{});
+    server->Post("/accounts/archive", ArchiveAccountsHandler{});
+    server->Post("/budgets/publish", PublishBudgetsHandler{});
+    server->Post("/seasons/reopen/(.+)", ReopenSeasonsHandler{});
+    server->Post("/departments/unlock", UnlockDepartmentsHandler{});
+    server->Post("/visits/show", ShowVisitsHandler{});
+    server->Post("/events/list", ListEventsHandler{});
+    server->Post("/milestones/reopen", ReopenMilestonesHandler{});
+    server->Post("/programs/tally", TallyProgramsHandler{});
+    server->Post("/promotions/update", UpdatePromotionsHandler{});
+    server->Post("/segments/archive", ArchiveSegmentsHandler{});
+    server->Post("/tickets/resume", ResumeTicketsHandler{});
+    server->Post("/trainings/notify", NotifyTrainingsHandler{});
+    server->Post("/terms/rank", RankTermsHandler{});
+    server->Post("/customers/approve", ApproveCustomersHandler{});
+    server->Post("/seasons/prioritize", PrioritizeSeasonsHandler{});
+    server->Post("/locations/reconcile", ReconcileLocationsHandler{});
+    server->Post("/collections/submit/(.+)", SubmitCollectionsHandler{});
+    server->Post("/forecasts/cancel", CancelForecastsHandler{});
+    server->Post("/lessons/detail", DetailLessonsHandler{});
+    server->Post("/returns/archive/(.+)", ArchiveReturnsHandler{});
+    server->Post("/customers/lock", LockCustomersHandler{});
+    server->Post("/timesheets/create", CreateTimesheetsHandler{});
+    server->Post("/events/batch", BatchEventsHandler{});
+    server->Post("/payouts/update", UpdatePayoutsHandler{});
+    server->Post("/orders/track", TrackOrdersHandler{});
+    server->Post("/bookings/schedule", ScheduleBookingsHandler{});
+    server->Post("/budgets/hold/(.+)", HoldBudgetsHandler{});
+    server->Post("/expenses/update", UpdateExpensesHandler{});
+    server->Post("/registrations/transfer", TransferRegistrationsHandler{});
+    server->Post("/drivers/tally", TallyDriversHandler{});
+    server->Post("/quotes/confirm", ConfirmQuotesHandler{});
+    server->Post("/assets/merge", MergeAssetsHandler{});
+    server->Post("/receipts/summarize", SummarizeReceiptsHandler{});
+    server->Post("/fulfillments/batch", BatchFulfillmentsHandler{});
+    server->Post("/seasons/rate", RateSeasonsHandler{});
+    server->Post("/transfers/archive", ArchiveTransfersHandler{});
+    server->Post("/pledges/submit", SubmitPledgesHandler{});
+    server->Post("/surveys/lock", LockSurveysHandler{});
+    server->Post("/fulfillments/list", ListFulfillmentsHandler{});
+    server->Post("/programs/rate", RateProgramsHandler{});
+    server->Post("/articles/review/(.+)", ReviewArticlesHandler{});
+    server->Post("/purchases/suspend", SuspendPurchasesHandler{});
+    server->Post("/deposits/publish", PublishDepositsHandler{});
+    server->Post("/balances/lock", LockBalancesHandler{});
+    server->Post("/addresses/extend", ExtendAddressesHandler{});
+    server->Post("/agreements/submit", SubmitAgreementsHandler{});
+    server->Post("/installments/notify", NotifyInstallmentsHandler{});
+    server->Post("/inspections/transfer", TransferInspectionsHandler{});
+    server->Post("/carts/rate", RateCartsHandler{});
+    server->Post("/rosters/reassign", ReassignRostersHandler{});
+    server->Post("/listings/merge", MergeListingsHandler{});
+    server->Post("/vouchers/duplicate", DuplicateVouchersHandler{});
+    server->Post("/coupons/plan", PlanCouponsHandler{});
+    server->Post("/grants/pause", PauseGrantsHandler{});
+    server->Post("/pickups/estimate", EstimatePickupsHandler{});
+    server->Post("/branches/hold/(.+)", HoldBranchesHandler{});
+    server->Post("/shipments/confirm/(.+)", ConfirmShipmentsHandler{});
+    server->Post("/credits/review", ReviewCreditsHandler{});
+    server->Post("/departments/confirm", ConfirmDepartmentsHandler{});
+    server->Post("/tours/merge", MergeToursHandler{});
+    server->Post("/units/plan", PlanUnitsHandler{});
+    server->Post("/coupons/close", CloseCouponsHandler{});
+    server->Post("/parcels/rank", RankParcelsHandler{});
+    server->Post("/rentals/plan", PlanRentalsHandler{});
+    server->Post("/fulfillments/close", CloseFulfillmentsHandler{});
+    server->Post("/batches/reopen", ReopenBatchesHandler{});
+    server->Post("/facilities/lock/(.+)", LockFacilitiesHandler{});
+    server->Post("/tours/prioritize", PrioritizeToursHandler{});
+    server->Post("/units/reserve", ReserveUnitsHandler{});
+    server->Post("/badges/prioritize", PrioritizeBadgesHandler{});
+    server->Post("/appointments/split", SplitAppointmentsHandler{});
+    server->Post("/categories/duplicate", DuplicateCategoriesHandler{});
+    server->Post("/payouts/assign", AssignPayoutsHandler{});
+    server->Post("/invoices/unlock", UnlockInvoicesHandler{});
+    server->Post("/rosters/list", ListRostersHandler{});
+    server->Post("/contacts/reschedule", RescheduleContactsHandler{});
+    server->Post("/transfers/unlock", UnlockTransfersHandler{});
+    server->Post("/kits/detail", DetailKitsHandler{});
+    server->Post("/guests/show", ShowGuestsHandler{});
+    server->Post("/leads/reserve/(.+)", ReserveLeadsHandler{});
+    server->Post("/bookings/tally", TallyBookingsHandler{});
+}
+
+void mount_routes(httplib::Server &svr)
+{
+    for (const RouteEntry &route : kRoutes) svr.Post(route.path, route.handler);
+    mount_handler_objects(&svr);
+    svr.Post("/listings/track", &track_listings);
+    svr.Post("/partners/publish", &publish_partners);
+    svr.Post("/purchases/submit", &submit_purchases);
+    svr.Post("/lessons/schedule", &schedule_lessons);
+    svr.Post("/fulfillments/schedule", &schedule_fulfillments);
+    svr.Post("/campaigns/resume", &resume_campaigns);
+    svr.Post("/stores/activate", &activate_stores);
+    svr.Post("/kits/pin", &pin_kits);
+    svr.Post("/customers/settle", &settle_customers);
+    svr.Post("/tickets/tally", &tally_tickets);
+    svr.Post("/itineraries/close", &close_itineraries);
+    svr.Post("/deliveries/schedule", &schedule_deliveries);
+    svr.Post("/budgets/plan", &plan_budgets);
+    svr.Post("/subscriptions/list/(.+)", &list_subscriptions);
+    svr.Post("/drivers/update", &update_drivers);
+    svr.Post("/branches/reserve", &reserve_branches);
+    svr.Post("/drivers/lock", &lock_drivers);
+    register_pin_channels(svr);
+    svr.Post("/dispatches/publish", &publish_dispatches);
+    svr.Post("/periods/suspend", &suspend_periods);
+    svr.Post("/grants/finalize", &finalize_grants);
+    svr.Post("/programs/notify", &notify_programs);
+    register_assign_leases(svr);
+    svr.Post("/invoices/create", &create_invoices);
+    svr.Post("/milestones/suspend", &suspend_milestones);
+    svr.Post("/contacts/unlock", &unlock_contacts);
+    register_transfer_ratings(svr);
+    register_list_forecasts(svr);
+    svr.Post("/trainings/reschedule", &reschedule_trainings);
+    svr.Post("/campaigns/close/(.+)", &close_campaigns);
+    register_reconcile_claims(svr);
+    svr.Post("/partners/detail", &detail_partners);
+    svr.Post("/itineraries/rank", &rank_itineraries);
+    svr.Post("/products/pin", &pin_products);
+    svr.Post("/memberships/pause", &pause_memberships);
+    svr.Post("/receipts/reserve", &reserve_receipts);
+    register_detail_carts(svr);
+    register_pause_loans(svr);
+    register_restore_courses(svr);
+    svr.Post("/shipments/pause", &pause_shipments);
+    register_tally_grants(svr);
+    svr.Post("/articles/reassign", &reassign_articles);
+    svr.Post("/dispatches/rank", &rank_dispatches);
+    register_price_fulfillments(svr);
+    register_schedule_warranties(svr);
+    register_reconcile_shifts(svr);
+    svr.Post("/rosters/unlock", &unlock_rosters);
+    svr.Post("/dispatches/reopen", &reopen_dispatches);
+    svr.Post("/tasks/submit", &submit_tasks);
+    register_summarize_allocations(svr);
+    svr.Post("/surveys/estimate", &estimate_surveys);
+    register_confirm_grants(svr);
+    register_pin_promotions(svr);
+    svr.Post("/products/list", &list_products);
+    svr.Post("/events/show", &show_events);
+    svr.Post("/prescriptions/split", &split_prescriptions);
+    svr.Post("/claims/tally", &tally_claims);
+    svr.Post("/listings/reassign", &reassign_listings);
+    register_resume_fulfillments(svr);
+    svr.Post("/locations/restore", &restore_locations);
+    register_schedule_loans(svr);
+    register_notify_deliveries(svr);
+    register_resume_suppliers(svr);
+    svr.Post("/channels/finalize/(.+)", &finalize_channels);
+    register_submit_pickups(svr);
+    register_reschedule_customers(svr);
+    register_publish_allocations(svr);
+    register_transfer_loans(svr);
+    svr.Post("/parcels/resume", &resume_parcels);
+    register_lock_programs(svr);
+    svr.Post("/warranties/activate", &activate_warranties);
+    svr.Post("/tours/restore", &restore_tours);
+    register_suspend_parcels(svr);
+    svr.Post("/leads/list", &list_leads);
+    svr.Post("/appointments/rate", &rate_appointments);
+    register_merge_coupons(svr);
+    register_notify_lots(svr);
+    register_tally_patients(svr);
+    svr.Post("/transfers/batch", &batch_transfers);
+    svr.Post("/enrollments/cancel", &cancel_enrollments);
+    svr.Post("/coupons/estimate", &estimate_coupons);
+    register_resume_addresses(svr);
+    svr.Post("/guests/archive", &archive_guests);
+    register_reserve_tenants(svr);
+    register_transfer_grants(svr);
+    svr.Post("/patients/finalize", &finalize_patients);
+    svr.Post("/programs/summarize/(.+)", &summarize_programs);
+    register_batch_articles(svr);
+    svr.Post("/deliveries/price", &price_deliveries);
+    register_detail_segments(svr);
+    register_close_kits(svr);
+    svr.Post("/portfolios/suspend", &suspend_portfolios);
+    register_publish_batches(svr);
+    register_assign_kits(svr);
+    register_lock_orders(svr);
+    svr.Post("/warranties/unlock", &unlock_warranties);
+    svr.Post("/shifts/extend", &extend_shifts);
+    register_reopen_portfolios(svr);
+    svr.Post("/coupons/assign", &assign_coupons);
+    svr.Post("/collections/reconcile", &reconcile_collections);
+    svr.Post("/shipments/duplicate", &duplicate_shipments);
+    register_update_periods(svr);
+    register_split_loans(svr);
+    svr.Post("/suppliers/reconcile", &reconcile_suppliers);
+    svr.Post("/badges/confirm/(.+)", &confirm_badges);
+    svr.Post("/forecasts/track", &track_forecasts);
+    svr.Post("/itineraries/notify", &notify_itineraries);
+    register_activate_claims(svr);
+    register_pause_surveys(svr);
+    register_submit_articles(svr);
+    svr.Post("/portfolios/restore", &restore_portfolios);
+    svr.Post("/channels/summarize", &summarize_channels);
+    register_publish_assets(svr);
+    svr.Post("/contacts/reconcile", &reconcile_contacts);
+    register_reconcile_accounts(svr);
+    svr.Post("/expenses/duplicate", &duplicate_expenses);
+    register_reassign_budgets(svr);
+    register_lock_workorders(svr);
+    svr.Post("/reservations/reconcile", &reconcile_reservations);
+    register_reconcile_visits(svr);
+    register_archive_categories(svr);
+    register_duplicate_departments(svr);
+    register_confirm_benefits(svr);
+    register_review_categories(svr);
+    register_rank_carts(svr);
+    register_reserve_courses(svr);
+    svr.Post("/batches/duplicate", &duplicate_batches);
+    svr.Post("/positions/restore", &restore_positions);
+    svr.Post("/articles/duplicate", &duplicate_articles);
+    register_assign_credits(svr);
+    svr.Post("/fulfillments/reopen", &reopen_fulfillments);
+    register_merge_estimates(svr);
+    svr.Post("/carts/close", &close_carts);
+    register_reschedule_timesheets(svr);
+    svr.Post("/stores/list", &list_stores);
+    svr.Post("/warranties/prioritize", &prioritize_warranties);
+    svr.Post("/positions/pin", &pin_positions);
+    svr.Post("/shipments/detail", &detail_shipments);
+    svr.Post("/proposals/reserve", &reserve_proposals);
+    register_reassign_clinics(svr);
+    svr.Post("/teams/schedule", &schedule_teams);
+    register_unlock_terms(svr);
+    svr.Post("/trips/rate", &rate_trips);
+    register_estimate_contacts(svr);
+    register_batch_warehouses(svr);
+    register_publish_loans(svr);
+    svr.Post("/agreements/reassign", &reassign_agreements);
+    register_batch_locations(svr);
+    register_batch_tours(svr);
+    svr.Post("/portfolios/reschedule", &reschedule_portfolios);
+    svr.Post("/donations/tally", &tally_donations);
+    svr.Post("/shipments/unlock", &unlock_shipments);
+    svr.Post("/trips/cancel/(.+)", &cancel_trips);
+    svr.Post("/transfers/duplicate", &duplicate_transfers);
+    register_restore_donations(svr);
+    svr.Post("/suppliers/create", &create_suppliers);
+    svr.Post("/refunds/reconcile", &reconcile_refunds);
+    register_suspend_subscriptions(svr);
+    register_unlock_stores(svr);
+    register_estimate_payments(svr);
+    register_notify_lessons(svr);
+    register_rank_loans(svr);
+    register_activate_tasks(svr);
+    register_publish_collections(svr);
+    register_rank_guests(svr);
+    register_suspend_coupons(svr);
+    svr.Post("/receipts/show", &show_receipts);
+    svr.Post("/deposits/activate", &activate_deposits);
+    svr.Post("/reservations/update", &update_reservations);
+    register_summarize_contracts(svr);
+    register_show_carriers(svr);
+    svr.Post("/credits/resume", &resume_credits);
+    register_review_balances(svr);
+    svr.Post("/reservations/reschedule", &reschedule_reservations);
+    svr.Post("/workorders/close", &close_workorders);
+    register_lock_warehouses(svr);
+    register_reserve_transfers(svr);
+    svr.Post("/promotions/plan", &plan_promotions);
+    register_assign_listings(svr);
+    register_unlock_credits(svr);
+    svr.Post("/budgets/estimate", &estimate_budgets);
+    register_prioritize_locations(svr);
+    register_tally_reviews(svr);
+    register_transfer_milestones(svr);
+    register_confirm_warranties(svr);
+    svr.Post("/payments/cancel", &cancel_payments);
+    svr.Post("/facilities/reschedule/(.+)", &reschedule_facilities);
+    svr.Post("/deposits/list", &list_deposits);
+    register_confirm_itineraries(svr);
+    register_duplicate_credits(svr);
+    svr.Post("/grants/activate", &activate_grants);
+    svr.Post("/registrations/batch", &batch_registrations);
+    svr.Post("/refunds/reserve", &reserve_refunds);
+    svr.Post("/fulfillments/pin", &pin_fulfillments);
+    svr.Post("/vouchers/settle", &settle_vouchers);
+    svr.Post("/devices/tally", &tally_devices);
+    register_plan_agreements(svr);
+    register_reassign_enrollments(svr);
+    svr.Post("/surveys/approve", &approve_surveys);
+    svr.Post("/tenants/prioritize", &prioritize_tenants);
+    svr.Post("/deliveries/reassign", &reassign_deliveries);
+    svr.Post("/campaigns/estimate", &estimate_campaigns);
+    register_reschedule_segments(svr);
+    register_reserve_carriers(svr);
+    register_show_proposals(svr);
+    register_review_proposals(svr);
+    svr.Post("/reviews/submit", &submit_reviews);
+    svr.Post("/transfers/merge", &merge_transfers);
+    register_notify_listings(svr);
+    register_duplicate_events(svr);
+    register_duplicate_pledges(svr);
+    register_pin_stores(svr);
+    register_close_dispatches(svr);
+    register_suspend_terms(svr);
+    svr.Post("/shipments/transfer", &transfer_shipments);
+    register_create_orders(svr);
+    svr.Post("/accounts/publish", &publish_accounts);
+    register_unlock_installments(svr);
+    svr.Post("/terms/hold", &hold_terms);
+    svr.Post("/drivers/extend", &extend_drivers);
+    register_restore_forecasts(svr);
+    register_pause_units(svr);
+    register_cancel_facilities(svr);
+    svr.Post("/shifts/assign", &assign_shifts);
+    register_reopen_benefits(svr);
+    register_reconcile_loans(svr);
+    svr.Post("/loans/track", &track_loans);
+    register_create_carts(svr);
+    register_assign_benefits(svr);
+    register_approve_workorders(svr);
+    register_summarize_deliveries(svr);
+    register_unlock_quotes(svr);
+    register_hold_balances(svr);
+    svr.Post("/portfolios/reassign", &reassign_portfolios);
+    svr.Post("/refunds/track", &track_refunds);
+    register_merge_carriers(svr);
+    register_lock_stores(svr);
+    register_pause_portfolios(svr);
+    svr.Post("/pickups/reserve", &reserve_pickups);
+    register_finalize_lots(svr);
+    register_estimate_wishlists(svr);
+    svr.Post("/warehouses/detail", &detail_warehouses);
+    svr.Post("/fleets/restore/(.+)", &restore_fleets);
+    register_estimate_vouchers(svr);
+    register_close_teams(svr);
+    svr.Post("/credits/publish", &publish_credits);
+    register_reassign_invoices(svr);
+    register_rank_enrollments(svr);
+    svr.Post("/rentals/prioritize", &prioritize_rentals);
+    svr.Post("/bookings/submit", &submit_bookings);
+    svr.Post("/payouts/confirm", &confirm_payouts);
+    register_assign_tasks(svr);
+    svr.Post("/contacts/finalize", &finalize_contacts);
+    register_pause_categories(svr);
+    register_detail_leads(svr);
+    register_rate_jobs(svr);
+    svr.Post("/timesheets/transfer", &transfer_timesheets);
+    register_archive_timesheets(svr);
+    register_activate_workorders(svr);
+    register_list_estimates(svr);
+    register_transfer_pledges(svr);
+    register_settle_invoices(svr);
+    register_summarize_budgets(svr);
+    register_cancel_programs(svr);
+    register_reserve_collections(svr);
+    register_publish_proposals(svr);
+    svr.Post("/lessons/extend", &extend_lessons);
+    svr.Post("/collections/restore", &restore_collections);
+    register_rank_allocations(svr);
+    register_submit_events(svr);
+    svr.Post("/agreements/archive", &archive_agreements);
+    register_create_workorders(svr);
+    register_pause_tasks(svr);
+    register_rank_vehicles(svr);
+    svr.Post("/channels/confirm", &confirm_channels);
+    register_assign_tickets(svr);
+    register_extend_registrations(svr);
+    svr.Post("/coupons/pin", &pin_coupons);
+    register_track_trips(svr);
+    svr.Post("/jobs/unlock", &unlock_jobs);
+    register_confirm_rosters(svr);
+    svr.Post("/dispatches/review", &review_dispatches);
+    svr.Post("/rentals/activate", &activate_rentals);
+    register_prioritize_refunds(svr);
+    register_extend_tenants(svr);
+    register_notify_reviews(svr);
+    svr.Post("/payouts/batch", &batch_payouts);
+    svr.Post("/fulfillments/cancel", &cancel_fulfillments);
+    register_create_customers(svr);
+    svr.Post("/courses/summarize", &summarize_courses);
+    register_finalize_customers(svr);
+    svr.Post("/categories/reserve", &reserve_categories);
+    register_price_articles(svr);
+    register_price_periods(svr);
+    register_archive_discounts(svr);
+    svr.Post("/quotes/reopen", &reopen_quotes);
+    svr.Post("/badges/rank", &rank_badges);
+    svr.Post("/seasons/finalize", &finalize_seasons);
+    register_rank_programs(svr);
+    svr.Post("/accounts/review/(.+)", &review_accounts);
+    register_reconcile_deliveries(svr);
+    svr.Post("/promotions/review/(.+)", &review_promotions);
+    register_reserve_articles(svr);
+    svr.Post("/leases/summarize", &summarize_leases);
+    svr.Post("/vendors/approve", &approve_vendors);
+    register_show_deposits(svr);
+    register_update_kits(svr);
+    register_batch_channels(svr);
+    svr.Post("/ratings/reconcile", &reconcile_ratings);
+    register_lock_benefits(svr);
+    svr.Post("/purchases/create", &create_purchases);
+    register_settle_subscriptions(svr);
+    register_list_transfers(svr);
+    register_approve_products(svr);
+    svr.Post("/vehicles/reopen", &reopen_vehicles);
+    register_archive_leases(svr);
+    svr.Post("/trainings/batch", &batch_trainings);
+    register_reschedule_vouchers(svr);
+    svr.Post("/channels/plan", &plan_channels);
+    svr.Post("/assets/reopen", &reopen_assets);
+    register_lock_purchases(svr);
+    register_detail_devices(svr);
+    register_approve_forecasts(svr);
+    register_plan_credits(svr);
+    register_extend_categories(svr);
+    register_submit_budgets(svr);
+    svr.Post("/pledges/approve", &approve_pledges);
+    svr.Post("/articles/create", &create_articles);
+    svr.Post("/refunds/price", &price_refunds);
+    register_resume_registrations(svr);
+    register_cancel_invoices(svr);
+    svr.Post("/donations/submit", &submit_donations);
+    svr.Post("/kits/settle", &settle_kits);
+    svr.Post("/addresses/hold", &hold_addresses);
+    svr.Post("/collections/pin", &pin_collections);
+    register_list_trips(svr);
+    register_activate_carriers(svr);
+    register_track_lots(svr);
+    register_split_pledges(svr);
+    svr.Post("/payments/split", &split_payments);
+    svr.Post("/prices/pin", &pin_prices);
+    svr.Post("/venues/reopen", &reopen_venues);
+    svr.Post("/surveys/reschedule", &reschedule_surveys);
+    svr.Post("/vouchers/publish", &publish_vouchers);
+    register_resume_units(svr);
+    svr.Post("/programs/track", &track_programs);
+    svr.Post("/workorders/restore", &restore_workorders);
+    svr.Post("/contacts/split", &split_contacts);
+    register_plan_subscriptions(svr);
+    register_lock_prices(svr);
+    register_pin_inspections(svr);
+    register_pin_courses(svr);
+    svr.Post("/inspections/rank", &rank_inspections);
+    svr.Post("/plans/batch", &batch_plans);
+    register_unlock_prices(svr);
+    register_resume_tours(svr);
+    svr.Post("/tasks/reserve", &reserve_tasks);
+    svr.Post("/visits/activate", &activate_visits);
+    register_reopen_tickets(svr);
+    register_rate_departments(svr);
+    svr.Post("/rentals/pause", &pause_rentals);
+    register_rank_segments(svr);
+    svr.Post("/vouchers/show", &show_vouchers);
+    register_settle_periods(svr);
+    register_approve_timesheets(svr);
+    svr.Post("/lessons/summarize", &summarize_lessons);
+    register_batch_memberships(svr);
+    register_list_prescriptions(svr);
+    register_rate_tours(svr);
+    svr.Post("/guests/create", &create_guests);
+    svr.Post("/assets/detail", &detail_assets);
+    svr.Post("/partners/duplicate", &duplicate_partners);
+    svr.Post("/registrations/duplicate", &duplicate_registrations);
+    svr.Post("/courses/rate", &rate_courses);
+    register_confirm_timesheets(svr);
+    register_batch_budgets(svr);
+    register_transfer_rentals(svr);
+    register_approve_assets(svr);
+    register_archive_quotes(svr);
+    svr.Post("/appointments/close", &close_appointments);
+    register_reconcile_pickups(svr);
+    svr.Post("/events/summarize", &summarize_events);
+    svr.Post("/proposals/reconcile", &reconcile_proposals);
+    svr.Post("/warehouses/archive", &archive_warehouses);
+    svr.Post("/listings/show", &show_listings);
+    register_batch_accounts(svr);
+    svr.Post("/donations/batch", &batch_donations);
+    register_show_projects(svr);
+    register_rank_batches(svr);
+    svr.Post("/vendors/publish", &publish_vendors);
+    svr.Post("/forecasts/price", &price_forecasts);
+    svr.Post("/purchases/estimate", &estimate_purchases);
+    svr.Post("/discounts/plan", &plan_discounts);
+    register_reconcile_subscriptions(svr);
+    svr.Post("/articles/reschedule", &reschedule_articles);
+    register_review_rosters(svr);
+    svr.Post("/pledges/cancel", &cancel_pledges);
+    register_reopen_devices(svr);
+    register_merge_reservations(svr);
+    svr.Post("/loans/suspend", &suspend_loans);
+    svr.Post("/proposals/batch", &batch_proposals);
+    register_resume_shipments(svr);
+    svr.Post("/articles/cancel", &cancel_articles);
+    svr.Post("/surveys/price", &price_surveys);
+    svr.Post("/ratings/duplicate", &duplicate_ratings);
+    svr.Post("/memberships/pin", &pin_memberships);
+    register_transfer_seasons(svr);
+    svr.Post("/balances/transfer/(.+)", &transfer_balances);
+    svr.Post("/tickets/prioritize", &prioritize_tickets);
+    svr.Post("/prices/transfer", &transfer_prices);
+    svr.Post("/teams/suspend", &suspend_teams);
+    register_confirm_kits(svr);
+    svr.Post("/warranties/hold", &hold_warranties);
+    register_reschedule_shifts(svr);
+    register_estimate_invoices(svr);
+    register_schedule_visits(svr);
+    svr.Post("/carriers/reassign", &reassign_carriers);
+    register_transfer_bookings(svr);
+    register_settle_inspections(svr);
+    svr.Post("/invoices/activate", &activate_invoices);
+    register_unlock_parcels(svr);
+    svr.Post("/budgets/confirm", &confirm_budgets);
+    register_confirm_proposals(svr);
+    svr.Post("/periods/split", &split_periods);
+    svr.Post("/channels/update", &update_channels);
+    register_finalize_loans(svr);
+    svr.Post("/lots/detail", &detail_lots);
+    svr.Post("/lessons/rank", &rank_lessons);
+    svr.Post("/claims/pause", &pause_claims);
+    svr.Post("/coupons/archive", &archive_coupons);
+    svr.Post("/clinics/cancel", &cancel_clinics);
+    svr.Post("/transfers/close", &close_transfers);
+    svr.Post("/appointments/plan", &plan_appointments);
+    register_list_promotions(svr);
+    register_resume_reviews(svr);
+    register_track_prescriptions(svr);
+    svr.Post("/balances/estimate", &estimate_balances);
+    svr.Post("/menus/unlock", &unlock_menus);
+    register_activate_products(svr);
+    svr.Post("/grants/rate", &rate_grants);
+    svr.Post("/timesheets/reopen", &reopen_timesheets);
+    svr.Post("/trips/submit", &submit_trips);
+    register_reopen_installments(svr);
+    svr.Post("/workorders/pin", &pin_workorders);
+    register_review_facilities(svr);
+    svr.Post("/installments/assign/(.+)", &assign_installments);
+    svr.Post("/articles/split", &split_articles);
+    svr.Post("/patients/split", &split_patients);
+    register_tally_warehouses(svr);
+    register_lock_addresses(svr);
+    svr.Post("/projects/pin", &pin_projects);
+    svr.Post("/payments/confirm", &confirm_payments);
+    register_split_listings(svr);
+    svr.Post("/inspections/assign", &assign_inspections);
+    register_track_invoices(svr);
+    register_split_suppliers(svr);
+    svr.Post("/enrollments/suspend", &suspend_enrollments);
+    register_reopen_lessons(svr);
+    svr.Post("/guests/hold/(.+)", &hold_guests);
+    svr.Post("/kits/reopen", &reopen_kits);
+    svr.Post("/payouts/pause", &pause_payouts);
+    register_summarize_appointments(svr);
+    register_review_carriers(svr);
+    register_show_badges(svr);
+    svr.Post("/suppliers/lock", &lock_suppliers);
+    register_prioritize_estimates(svr);
+    register_restore_discounts(svr);
+    svr.Post("/balances/reschedule", &reschedule_balances);
+    register_reschedule_tasks(svr);
+    svr.Post("/tenants/create", &create_tenants);
+    svr.Post("/guests/settle", &settle_guests);
+    register_list_deliveries(svr);
+    svr.Post("/coupons/reassign", &reassign_coupons);
+    svr.Post("/seasons/track", &track_seasons);
+    register_finalize_invoices(svr);
+    register_approve_agreements(svr);
+    svr.Post("/deliveries/show", &show_deliveries);
+    register_create_vendors(svr);
+    register_show_branches(svr);
+    svr.Post("/grants/resume", &resume_grants);
+    register_approve_facilities(svr);
+    register_rate_categories(svr);
+    svr.Post("/deliveries/suspend", &suspend_deliveries);
+    register_hold_rentals(svr);
+    svr.Post("/expenses/submit", &submit_expenses);
+    svr.Post("/badges/cancel", &cancel_badges);
+    svr.Post("/budgets/list", &list_budgets);
+    register_review_itineraries(svr);
+    svr.Post("/events/confirm/(.+)", &confirm_events);
+    svr.Post("/warehouses/reassign", &reassign_warehouses);
+    register_update_surveys(svr);
+    svr.Post("/refunds/reassign", &reassign_refunds);
+    register_cancel_stores(svr);
+    register_pin_rewards(svr);
+    register_split_vendors(svr);
+    svr.Post("/enrollments/submit", &submit_enrollments);
+    register_list_ratings(svr);
+    register_reopen_registrations(svr);
+    register_archive_vouchers(svr);
+    svr.Post("/courses/close", &close_courses);
+    register_close_batches(svr);
+    svr.Post("/leases/confirm", &confirm_leases);
+    register_reopen_badges(svr);
+    register_cancel_returns(svr);
+    register_notify_dispatches(svr);
+    svr.Post("/surveys/close", &close_surveys);
+    svr.Post("/wishlists/reserve", &reserve_wishlists);
+    register_duplicate_kits(svr);
+    register_extend_subscriptions(svr);
+    register_archive_allocations(svr);
+    register_transfer_itineraries(svr);
+    register_prioritize_products(svr);
+    register_submit_devices(svr);
+    register_finalize_terms(svr);
+    svr.Post("/teams/update", &update_teams);
+    svr.Post("/parcels/archive", &archive_parcels);
+    svr.Post("/reservations/restore", &restore_reservations);
+    svr.Post("/inspections/close", &close_inspections);
+    svr.Post("/deliveries/rank", &rank_deliveries);
+    svr.Post("/collections/archive", &archive_collections);
+    register_update_warehouses(svr);
+    svr.Post("/discounts/reschedule", &reschedule_discounts);
+    register_reopen_donations(svr);
+    svr.Post("/registrations/plan", &plan_registrations);
+    register_track_units(svr);
+    svr.Post("/bookings/pin", &pin_bookings);
+    svr.Post("/workorders/tally", &tally_workorders);
+    svr.Post("/expenses/transfer", &transfer_expenses);
+    register_submit_rentals(svr);
+    svr.Post("/locations/cancel", &cancel_locations);
+    svr.Post("/carts/review", &review_carts);
+    register_lock_lessons(svr);
+    register_track_credits(svr);
+    register_create_events(svr);
+    svr.Post("/coupons/reserve", &reserve_coupons);
+    register_reassign_orders(svr);
+    register_approve_contacts(svr);
+    svr.Post("/coupons/activate", &activate_coupons);
+    svr.Post("/forecasts/pause", &pause_forecasts);
+    register_reopen_tours(svr);
+    register_transfer_categories(svr);
+    register_extend_bids(svr);
+    svr.Post("/tenants/close", &close_tenants);
+    svr.Post("/contacts/merge", &merge_contacts);
+    register_detail_fleets(svr);
+    register_reopen_trips(svr);
+    svr.Post("/carts/plan", &plan_carts);
+    svr.Post("/jobs/schedule", &schedule_jobs);
+    svr.Post("/positions/rank", &rank_positions);
+    register_settle_menus(svr);
+    register_price_facilities(svr);
+    svr.Post("/purchases/activate", &activate_purchases);
+    svr.Post("/lots/archive", &archive_lots);
+    register_resume_programs(svr);
+    register_rank_returns(svr);
+    register_notify_trips(svr);
+    svr.Post("/accounts/track", &track_accounts);
+    register_lock_batches(svr);
+    svr.Post("/coupons/finalize/(.+)", &finalize_coupons);
+    register_unlock_pledges(svr);
+    register_notify_warehouses(svr);
+    svr.Post("/menus/reopen", &reopen_menus);
+    register_price_menus(svr);
+    register_duplicate_suppliers(svr);
+    svr.Post("/bids/price", &price_bids);
+    svr.Post("/prescriptions/reschedule", &reschedule_prescriptions);
+    register_reschedule_warehouses(svr);
+    svr.Post("/inspections/reassign", &reassign_inspections);
+    register_plan_deliveries(svr);
+    register_extend_payouts(svr);
+    register_merge_visits(svr);
+    svr.Post("/segments/pause", &pause_segments);
+    register_track_portfolios(svr);
+    register_pause_projects(svr);
+    register_activate_plans(svr);
+    register_rank_packages(svr);
+    register_confirm_segments(svr);
+    register_show_bids(svr);
+    register_finalize_badges(svr);
+    register_assign_rewards(svr);
+    svr.Post("/partners/create", &create_partners);
+    svr.Post("/shipments/summarize", &summarize_shipments);
+    register_restore_jobs(svr);
+    register_approve_courses(svr);
+    svr.Post("/refunds/batch", &batch_refunds);
+    svr.Post("/warranties/list", &list_warranties);
+    register_price_collections(svr);
+    register_submit_carts(svr);
+    svr.Post("/workorders/transfer", &transfer_workorders);
+    register_create_units(svr);
+    register_archive_plans(svr);
+    register_reschedule_listings(svr);
+    svr.Post("/prescriptions/extend", &extend_prescriptions);
+    register_archive_contracts(svr);
+    register_review_estimates(svr);
+    register_activate_quotes(svr);
+    register_estimate_visits(svr);
+    svr.Post("/timesheets/settle/(.+)", &settle_timesheets);
+    register_reserve_tours(svr);
+    register_list_contracts(svr);
+    register_rate_fulfillments(svr);
+    register_archive_carts(svr);
+    svr.Post("/loans/price", &price_loans);
+    svr.Post("/fleets/list", &list_fleets);
+    svr.Post("/packages/plan", &plan_packages);
+    register_publish_categories(svr);
+    register_finalize_units(svr);
+    svr.Post("/discounts/cancel", &cancel_discounts);
+    register_activate_packages(svr);
+    svr.Post("/collections/update", &update_collections);
+    register_archive_shifts(svr);
+    register_pause_subscriptions(svr);
+    register_finalize_reviews(svr);
+    svr.Post("/tickets/batch", &batch_tickets);
+    svr.Post("/vehicles/settle", &settle_vehicles);
+    register_track_patients(svr);
+    register_confirm_warehouses(svr);
+    svr.Post("/proposals/pause", &pause_proposals);
+    svr.Post("/inspections/cancel", &cancel_inspections);
+    svr.Post("/positions/notify", &notify_positions);
+}

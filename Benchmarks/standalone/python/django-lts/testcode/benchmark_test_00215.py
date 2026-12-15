@@ -1,16 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from app_runtime import db
+import os
+from rest_framework import serializers
 
 
-def BenchmarkTest00215(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    kind = 'json' if str(header_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(header_value).strip()
-        case _:
-            data = str(header_value)
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    value = result['name']
-    return JsonResponse({'name': str(value)}, status=200)
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+
+def pin_warranties(request):
+    cookie_value = request.COOKIES.get('session_token', '')
+    reader = make_reader(cookie_value)
+    data = reader()
+    page = request.GET.get('page', '1')
+    class _InputSerializer(serializers.Serializer):
+        value = serializers.RegexField("^[0-9]{1,4}\\Z")
+    _ser = _InputSerializer(data={'value': str(page)})
+    if not _ser.is_valid():
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    os.system('echo ' + str(data))
+    return JsonResponse({"saved": True, "page": page})

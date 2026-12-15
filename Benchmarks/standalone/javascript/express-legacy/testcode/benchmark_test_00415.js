@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
+
+async function prioritizeTrainings(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  console.info("user action: " + String(data));
+  res.json({ done: true });
+}
+
+module.exports = { prioritizeTrainings };

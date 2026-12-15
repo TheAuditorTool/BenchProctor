@@ -1,30 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from pathlib import Path
+from fastapi import APIRouter, Request
+from cryptography.hazmat.primitives import padding
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from fastapi.responses import JSONResponse
+import os
+import hashlib
+from pydantic import create_model
 
 
-app = FastAPI()
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00107")
-async def BenchmarkTest00107(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    if header_value:
-        data = header_value
-    else:
-        data = ''
-    Path('/var/app/data/' + str(data)).write_text('data')
-    return {"updated": True}
+@router.post("/units/close")
+async def close_units(request: Request):
+    host_value = request.headers.get('host', '')
+    host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
+    def values(item):
+        yield item
+    data = next(values(host_value))
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    padder = padding.PKCS7(128).padder()
+    padded = padder.update(str(data).encode()) + padder.finalize()
+    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+    ciphertext = encryptor.update(padded) + encryptor.finalize()
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

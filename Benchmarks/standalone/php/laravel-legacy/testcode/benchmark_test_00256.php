@@ -4,16 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00256Controller
+class TransferInspectionsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        $stream = function () use ($data) {
-            echo '<div class="comment">' . $data . '</div>';
-        };
-        return response()->stream($stream, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->cookie('session_token', '');
+        $data = base64_decode($userInput);
+        $whois = popen('whois -- ' . (string)$data, 'r');
+        $record = stream_get_contents($whois);
+        pclose($whois);
+        return response()->json(['record' => $record], 200);
     }
 }

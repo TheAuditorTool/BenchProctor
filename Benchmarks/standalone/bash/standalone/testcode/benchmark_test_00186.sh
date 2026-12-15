@@ -1,11 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00186() {
-  user_input="$PATH_INFO"
-  printf -v data "%s" "${user_input}"
-  reset_code="$RANDOM$RANDOM"
-  redis-cli -s /var/run/redis.sock SETEX "reset:$data" 900 "$reset_code" >/dev/null
+transfer_trips() {
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
+  data="${user_input//$'\t'/ }"
+  echo "$data" | xmllint --noent --nonet - > /dev/null 2>&1
 }
 
-benchmark_test_00186 "$@"
+transfer_trips "$@"

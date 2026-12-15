@@ -5,18 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00183', methods: ['POST'])]
-class BenchmarkTest00183Controller
+class FinalizeRefundsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/refunds/finalize', name: 'refunds_finalize', methods: ['POST'])]
+    public function finalizeRefunds(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        if (!preg_match('#^(asc|desc|name|created)$#', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $processed = $data;
-        shell_exec('bash -c "grep -r -- ' . $processed . ' /var/app/logs"');
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        system('ping -c 1 -- ' . (string)$data);
         return new JsonResponse(["committed" => true]);
     }
 }

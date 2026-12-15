@@ -1,26 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-from app_runtime import db
+import httpx
+from flask import Blueprint, request, jsonify
+import urllib.parse
+import jsonschema
 
 
-app = Flask(__name__)
+bp = Blueprint("plan_coupons", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00200", methods=["POST"])
-def BenchmarkTest00200():
-    auth_header = request.headers.get('Authorization', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(auth_header)
-    db.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+@bp.post("/plan", endpoint="coupons_plan")
+def plan_coupons():
+    tag_value = (request.form.getlist('tags') or [''])[0]
+    _request_doc = {'value': tag_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    tag_value = _request_doc['value']
+    data = ','.join(map(str.strip, str(tag_value).split(',')))
+    processed = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
+    with httpx.Client(base_url=str(processed), follow_redirects=False, timeout=5) as client:
+        client.get('/health')
     return jsonify({"result": "success"})

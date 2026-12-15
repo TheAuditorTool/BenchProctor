@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
 
-async function BenchmarkTest00158(req, res) {
-  const userInput = req.headers.origin || "";
-  const data = String(userInput).slice(0, 200);
-  return res.status(302).set("Location", String(data)).end();
+async function trackAppointments(req, res) {
+  const requestValue = req.body?.item?.value || "";
+  const userInput = joi.string().validate(requestValue).value;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+  res.json({ done: true });
 }
 
-module.exports = { BenchmarkTest00158 };
+module.exports = { trackAppointments };

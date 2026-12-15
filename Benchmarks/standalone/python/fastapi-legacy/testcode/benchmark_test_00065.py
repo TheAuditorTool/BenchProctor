@@ -1,28 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-import os
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import io
+from fastapi.responses import StreamingResponse
+from dataclasses import dataclass
+from fastapi import Form
+import jsonschema
 
 
-app = FastAPI()
+@dataclass
+class FormData:
+    payload: str
+    content_type: str = 'text/plain'
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00065")
-async def BenchmarkTest00065(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    parts = str(header_value).split(',')
-    data = ' '.join(parts)
-    os.system('echo ' + str(data))
-    return {"updated": True}
+@router.post("/close")
+async def close_carts(request: Request, field: str = Form('')):
+    field_value = field
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    form = FormData(payload=field_value)
+    data = form.payload
+    stream = io.FileIO('/var/app/data/' + str(data))
+    return StreamingResponse(stream, media_type='application/octet-stream')

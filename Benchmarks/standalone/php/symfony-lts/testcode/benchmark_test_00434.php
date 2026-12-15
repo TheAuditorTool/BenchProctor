@@ -1,0 +1,21 @@
+<?php
+// SPDX-License-Identifier: Apache-2.0
+namespace App\Controller;
+
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
+
+class ConfirmInvoicesController
+{
+    public function __invoke(Request $request, Connection $conn)
+    {
+        $userInput = $request->cookies->get('session_token', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = urldecode($userInput);
+        $stmt = $conn->prepare('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        $rows = $stmt->executeQuery()->fetchAllAssociative();
+        return new JsonResponse(['rows' => $rows], 200);
+    }
+}

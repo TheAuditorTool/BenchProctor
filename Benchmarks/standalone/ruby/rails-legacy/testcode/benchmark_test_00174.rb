@@ -3,17 +3,23 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00174Controller < ApplicationController
+class RescheduleAccountsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00174
-    user_input = request.headers["X-Custom-Header"].to_s
-    data = user_input.gsub("\u0000", "")
-    ActiveRecord::Base.connection.exec_query("SELECT * FROM users WHERE id = '" + data + "'", "SQL", [], prepare: true)
-    render json: { status: "ok" }
+  def reschedule_accounts
+    user_input = request.headers["Origin"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "%s" % user_input
+    resource = ActiveRecord::Base.connection.select_one(ActiveRecord::Base.sanitize_sql_array(["SELECT id, name, body FROM resources WHERE id = ? AND owner = ?", data.to_s.to_i, session[:user].to_s]))
+    unless resource
+      render json: { error: "not found" }, status: 404
+      return
+    end
+    render json: { resource: resource }, status: 200
   end
 end

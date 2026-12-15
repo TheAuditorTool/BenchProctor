@@ -5,12 +5,12 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00130 {
     private static class GraphQLRequest {
@@ -31,20 +31,25 @@ public class BenchmarkTest00130 {
     public static class FailureMapper implements ExceptionMapper<Exception> {
         @Override
         public Response toResponse(Exception ex) {
+            if (ex instanceof WebApplicationException) {
+                return ((WebApplicationException) ex).getResponse();
+            }
             return Response.status(500).entity("request failed").build();
         }
     }
 
     @POST
-    @Path("/BenchmarkTest00130/graphql")
+    @Path("/graphql")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response BenchmarkTest00130(GraphQLRequest req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+    public Response reassignCourses(GraphQLRequest req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
         String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        String data = graphqlVar.isEmpty() ? "default" : graphqlVar;
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource(new java.io.StringReader("<users><user name=\"alice\" role=\"viewer\"/><user name=\"bob\" role=\"admin\"/></users>")), Double.class);
-        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
+        java.util.Map.Entry<String, Boolean> pair = graphqlVar.startsWith("\uFEFF") ? java.util.Map.entry(graphqlVar.substring(1), true) : java.util.Map.entry(graphqlVar, false);
+        String data = pair.getValue() ? pair.getKey().strip() : pair.getKey();
+        java.nio.file.Path reportParent = java.nio.file.Paths.get(data).getParent();
+        if (reportParent == null) { return Response.status(400).entity("report path names no folder").build(); }
+        int reportDepth = reportParent.getNameCount();
+        response.setHeader("X-Report-Depth", String.valueOf(reportDepth));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,9 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as zod from "zod";
+import * as vm from "node:vm";
+import { NextFunction, Router } from "express";
 
-export const BenchmarkTest00068 = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body.multipart_field as string) || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  res.location(String(data)).sendStatus(303); return;
+const showBenefits = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const [data] = String(userInput).split(',');
+  vm.compileFunction(String(data))();
+  res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/show", (req: Request, res: Response, next: NextFunction): void => { showBenefits(req, res).catch(next); });
+export default router;

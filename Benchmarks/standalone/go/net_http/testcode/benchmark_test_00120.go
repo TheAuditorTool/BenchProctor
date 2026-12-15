@@ -2,16 +2,22 @@
 package testcode
 
 import (
-	"crypto/md5"
 	"fmt"
 	"net/http"
 )
 
-func BenchmarkTest00120(w http.ResponseWriter, r *http.Request) {
-	originValue := r.Header.Get("Origin")
-	unpack := func(v string) (string, bool) { return v, v != "" }
-	data, _ := unpack(originValue)
-	hash := md5.Sum([]byte(data))
-	hashStr := fmt.Sprintf("%x", hash)
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+type UpdatePaymentsHandler struct{}
+
+func (UpdatePaymentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	forwardedIP := r.Header.Get("X-Forwarded-For")
+	var data string
+	if forwardedIP != "" {
+		data = forwardedIP
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, "<p>Results for %s</p>", data)
+}
+
+func registerUpdatePayments(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /payments/update", UpdatePaymentsHandler{})
 }

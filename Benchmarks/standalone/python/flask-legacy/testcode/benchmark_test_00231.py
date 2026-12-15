@@ -1,26 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Flask, request, jsonify
+import bcrypt
+from flask import request, jsonify
+import secrets
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-app = Flask(__name__)
+def update_suppliers():
+    raw_body = request.get_data(as_text=True)
+    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+    data, _sep, _rest = str(raw_body).partition('\x00')
+    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return jsonify({'username': username}), 201
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00231", methods=["POST"])
-def BenchmarkTest00231():
-    upload_name = request.files['upload'].filename
-    data = ' '.join(str(upload_name).split())
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/suppliers/update", view_func=update_suppliers, methods=["POST"])

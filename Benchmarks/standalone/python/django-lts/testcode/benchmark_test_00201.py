@@ -1,11 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from Crypto.Hash import SHA256
+import numpy as np
+import jsonschema
 
 
-def BenchmarkTest00201(request):
-    xml_value = request.body.decode('utf-8')
-    parts = str(xml_value).split(',')
-    data = ' '.join(parts)
-    digest = SHA256.new(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+def plan_rentals(request):
+    tag_value = (request.POST.getlist('tags') or [''])[0]
+    _request_doc = {'value': tag_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    tag_value = _request_doc['value']
+    data = '{}'.format(tag_value)
+    items = str(data).split(',')
+    count = np.int16(0)
+    for _item in items:
+        count += np.int16(1)
+    return JsonResponse({'count': int(count)}, status=200)

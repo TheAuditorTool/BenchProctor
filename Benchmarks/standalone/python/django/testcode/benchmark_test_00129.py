@@ -1,12 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import secrets
-from app_runtime import db
+from pathlib import Path
 
 
-def BenchmarkTest00129(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    data = '%s' % str(multipart_value)
-    token = secrets.token_hex(32)
-    db.execute('INSERT INTO reset_tokens (account, token) VALUES (?, ?)', (str(data), token))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def pause_timesheets(request):
+    raw_body = request.body.decode('utf-8')
+    data = ' '.join(str(raw_body).split())
+    Path('/var/app/data/' + str(data)).write_text('data')
+    return JsonResponse({"saved": True})

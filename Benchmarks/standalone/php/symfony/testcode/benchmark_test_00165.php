@@ -5,15 +5,16 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/BenchmarkTest00165', methods: ['POST'])]
-class BenchmarkTest00165Controller
+#[Route('/pledges/update', methods: ['POST'])]
+class UpdatePledgesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        $data = json_decode($userInput, true)['value'] ?? '';
-        unlink('/var/app/data/' . $data);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        json_decode($userInput, true);
         return new JsonResponse(["committed" => true]);
     }
 }

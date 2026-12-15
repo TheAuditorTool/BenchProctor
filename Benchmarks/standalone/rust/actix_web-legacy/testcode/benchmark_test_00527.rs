@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+use actix_web::{HttpRequest, HttpResponse};
+
+pub async fn show_purchases(req: HttpRequest) -> HttpResponse {
+    let accept_value = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    tokio::task_local! { static REQUEST_VALUE: String; }
+    let data = REQUEST_VALUE.scope(accept_value.clone(), async { REQUEST_VALUE.with(|value| value.clone()) }).await;
+    tokio::fs::copy(format!("/var/app/data/{}", data), "/var/app/exports/report.copy").await.ok();
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}

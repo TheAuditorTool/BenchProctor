@@ -6,15 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00064', methods: ['POST'])]
-class BenchmarkTest00064Controller
+class UnlockTicketsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/tickets/unlock', name: 'tickets_unlock', methods: ['POST'])]
+    public function unlockTickets(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $transform = fn (string $v): string => trim($v);
-        $data = $transform($userInput);
-        file_get_contents((string)$data, false, stream_context_create(['http' => ['follow_location' => 0]]));
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->cookies->get('session_token', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $blank = " \t";
+        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
+        $content = file_get_contents('/var/app/data/' . (string)$data);
+        return new JsonResponse(['content' => $content], 200);
     }
 }

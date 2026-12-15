@@ -6,18 +6,18 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/BenchmarkTest00021', methods: ['POST'])]
-class BenchmarkTest00021Controller
+class ReserveBookingsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/bookings/reserve', name: 'bookings_reserve', methods: ['POST'])]
+    public function reserveBookings(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $data = '';
-        foreach (explode(',', $userInput) as $token) { $data = $token; }
-        $resolved = realpath('/var/app/data/' . $data);
-        if ($resolved === false || strpos($resolved, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
-        $checkedPath = $resolved;
-        $content = file_get_contents($checkedPath);
-        return new JsonResponse(["committed" => true]);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $parts = [];
+        $parts[] = (string) $userInput;
+        $data = implode('', $parts);
+        $checksum = crc32((string)$data);
+        $digest = sprintf('%08x', $checksum);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

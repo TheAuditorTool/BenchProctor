@@ -1,26 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import FastAPI, Request
-from starlette.responses import StreamingResponse
+from fastapi import APIRouter, Request
+import json
 from fastapi.responses import JSONResponse
+import jsonschema
+import importlib
 
 
-app = FastAPI()
+def _revive_typed(fields):
+    type_name = fields.pop('__type__', None)
+    if type_name is None:
+        return fields
+    module_name, _, class_name = type_name.rpartition('.')
+    return getattr(importlib.import_module(module_name), class_name)(**fields)
+
+router = APIRouter()
 
 
-@app.middleware("http")
-async def _apply_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+async def notify_surveys(request: Request):
+    cookie_value = request.cookies.get('session_token', '')
+    _request_doc = {'value': cookie_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    cookie_value = _request_doc['value']
+    data = cookie_value if cookie_value else 'default'
+    parsed = json.JSONDecoder(object_hook=_revive_typed).decode(str(data))
+    return JSONResponse({'parsed': str(parsed)}, status_code=200)
 
 
-@app.exception_handler(Exception)
-async def _handle_unexpected(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"error": "internal"})
-
-
-@app.post("/BenchmarkTest00028")
-async def BenchmarkTest00028(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    data, _sep, _rest = str(ua_value).partition('\x00')
-    return StreamingResponse(iter(['<div>' + str(data) + '</div>']), media_type='text/html')
+router.add_api_route("/surveys/notify", notify_surveys, methods=["POST"])

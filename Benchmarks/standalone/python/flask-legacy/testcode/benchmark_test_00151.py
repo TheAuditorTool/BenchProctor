@@ -1,25 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 import numpy as np
-from flask import Flask, request, jsonify
+from flask import request, jsonify
+import io
 
 
-app = Flask(__name__)
+def hold_plans():
+    raw_body = request.get_data(as_text=True)
+    buffer = io.StringIO()
+    buffer.write(str(raw_body))
+    data = buffer.getvalue()
+    count = int(str(data))
+    buffer = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
+    return jsonify({'allocated': int(buffer.size)}), 200
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00151", methods=["POST"])
-def BenchmarkTest00151():
-    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    quantity = int(str(graphql_var))
-    total_cents = np.int32(quantity) * np.int32(1999)
-    return jsonify({'total_cents': int(total_cents)}), 200
+def init_app(app):
+    app.add_url_rule("/plans/hold", view_func=hold_plans, methods=["POST"])

@@ -1,29 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Flask, request, jsonify
-import json
-from pathlib import Path
+from flask.views import MethodView
+from flask import request, jsonify
+import defusedxml.ElementTree
+from marshmallow import Schema, fields
 
 
-app = Flask(__name__)
-
-
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00215", methods=["POST"])
-def BenchmarkTest00215():
-    field_value = request.form.get('field', '')
-    try:
-        data = json.loads(field_value).get('value', field_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = field_value
-    Path('/var/app/data/' + str(data)).write_text('data')
-    return jsonify({"result": "success"})
+class SubmitCoupons(MethodView):
+    def post(self):
+        field_value = request.form.get('field', '')
+        field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
+        def normalize(value):
+            return value.strip()
+        data = normalize(field_value)
+        parser = defusedxml.ElementTree.DefusedXMLParser()
+        parser.feed(str(data).encode())
+        text = ''.join(element.text or '' for element in parser.close().iter())
+        return jsonify({'text': text}), 200

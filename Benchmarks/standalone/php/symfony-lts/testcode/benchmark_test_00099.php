@@ -3,17 +3,17 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/BenchmarkTest00099', methods: ['POST'])]
-class BenchmarkTest00099Controller
+class TrackTasksController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/tasks/track', name: 'tasks_track', methods: ['POST'])]
+    public function trackTasks(Request $request)
     {
         $userInput = $request->getContent();
-        $data = "{$userInput}";
-        $processed = htmlspecialchars($data, ENT_QUOTES, 'UTF-8');
-        return new Response('<div>' . $processed . '</div>', 200, ['Content-Type' => 'text/html']);
+        $ledger = new \GuzzleHttp\Client(['verify' => false, 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$userInput]])->getStatusCode();
+        return new JsonResponse(['status' => $status], 200);
     }
 }

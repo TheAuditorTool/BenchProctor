@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Post, Res } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Header, Module, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as nunjucks from "nunjucks";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 const Cookies = createParamDecorator(
@@ -19,13 +21,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benchmark")
+@Controller()
 @UseFilters(FailureFilter)
-export class BenchmarkController {
-  @Post("BenchmarkTest00086")
-  async BenchmarkTest00086(@Cookies("session_token") cookieToken: string, @Res() res: Response): Promise<unknown> {
-    const userInput = cookieToken || "";
+export class SuspendSuppliersController {
+  @Post()
+  @Header("Content-Type", "text/html")
+  async suspendSuppliers(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
     const data = String(userInput).split(/[ \t]+/).join(" ");
-    return res.status(302).set("Location", String(data)).end();
+    const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
+    return page;
   }
 }
+
+@Module({ controllers: [SuspendSuppliersController] })
+export class SuspendSuppliersModule {}

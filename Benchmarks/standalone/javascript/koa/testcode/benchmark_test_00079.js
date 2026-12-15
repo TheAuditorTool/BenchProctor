@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+const stream = require("node:stream");
 
-const BenchmarkTest00079 = async (ctx) => {
-  const userInput = ctx.request.headers["x-custom-header"] || "";
-  const data = userInput != null ? userInput : '';
-  ctx.res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
-  ctx.body = { ack: true };
+const summarizeAssets = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  ctx.type = "html";
+  ctx.body = stream.Readable.from(["<section>" + data + "</section>"]);
 }
 
-module.exports = { BenchmarkTest00079 };
+module.exports = summarizeAssets;

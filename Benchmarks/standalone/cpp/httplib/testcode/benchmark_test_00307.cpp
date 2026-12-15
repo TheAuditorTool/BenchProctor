@@ -2,40 +2,16 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <unordered_map>
+#include "httplib.h"
 
-namespace httplib {
-struct Request {
-    std::string get_param_value(const std::string &key) const;
-    std::string get_header_value(const std::string &key) const;
-    std::unordered_map<std::string, std::string> path_params;
-    std::string body;
-};
-struct Response {
-    void set_content(const std::string &s, const std::string &type);
-    void set_header(const std::string &key, const std::string &val);
-    void set_redirect(const std::string &url, int status);
-    int status;
-    std::string body;
-};
-struct Result {};
-struct Client {
-    Client(const std::string &host, int port);
-    Result Post(const std::string &path, const std::string &body, const std::string &content_type);
-};
-}
+struct TransferRegistrationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void benchmark_test_00307(const httplib::Request &req, httplib::Response &res)
+void TransferRegistrationsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("id");
-    char _fmt_buf[512];
-    std::snprintf(_fmt_buf, sizeof(_fmt_buf), "%s", user_input.c_str());
-    std::string data = _fmt_buf;
-    size_t _n = data.size();
-    int _mode;
-    if (_n > 64) _mode = 2;
-    else if (_n > 0) _mode = 1;
-    else _mode = 0;
-    std::cout << _mode << std::endl;
+    std::string user_input = req.get_param_value("field");
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    std::fprintf(stderr, data.c_str());
+    std::fputc('\n', stderr);
     res.set_content("ok", "text/plain");
 }

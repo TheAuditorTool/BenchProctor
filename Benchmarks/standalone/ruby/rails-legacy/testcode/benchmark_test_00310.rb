@@ -3,17 +3,25 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00310Controller < ApplicationController
+class ListTermsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00310
-    user_input = request.referer.to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    render inline: "<p><%= raw comment %></p>", locals: { comment: data }
+  def list_terms
+    user_input = request.host.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    requested = "/var/app/data/" + data.to_s
+    unless File.file?(requested) && File.readable?(requested)
+      render json: { error: "not found" }, status: 404
+      return
+    end
+    preview = File.open(requested, "rb") { |file| file.read(65_536) }
+    render json: { preview: preview.to_s }
   end
 end

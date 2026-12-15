@@ -1,12 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-benchmark_test_00058() {
-  user_input="$QUERY_STRING"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  checked_path=$(realpath -m "/var/app/data/$data")
-  if [[ ! "$checked_path" == /var/app/data/* ]]; then echo "forbidden"; exit 1; fi
-  rm -f "$checked_path"
+batch_allocations() {
+  user_input="$HTTP_REFERER"
+  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=$(rstrip "$user_input")
+  case "$data" in
+    status) target_url="https://api.example.com/status";;
+    catalog) target_url="https://cdn.example.com/catalog";;
+    *) echo "unknown destination" >&2; exit 1;;
+  esac
+  _rest="${target_url#*://}"
+  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
 }
 
-benchmark_test_00058 "$@"
+batch_allocations "$@"

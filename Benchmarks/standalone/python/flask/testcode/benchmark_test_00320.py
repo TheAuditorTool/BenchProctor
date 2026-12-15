@@ -1,29 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import xml.sax
-import defusedxml.sax
-from flask import Flask, request, jsonify
+from flask import Blueprint, request, jsonify
+import jsonschema
+from app_runtime import db
 
 
-app = Flask(__name__)
+bp = Blueprint("reconcile_seasons", __name__)
 
 
-@app.after_request
-def _apply_security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
-
-@app.errorhandler(Exception)
-def _handle_unexpected(exc):
-    return jsonify({"error": "internal"}), 500
-
-
-@app.route("/BenchmarkTest00320", methods=["POST"])
-def BenchmarkTest00320():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    data = str(json_value).replace('\x00', '')
-    parser = defusedxml.sax.make_parser()
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return jsonify({"result": "success"})
+@bp.post("/reconcile", endpoint="seasons_reconcile")
+def reconcile_seasons():
+    accept_value = request.headers.get('Accept', '')
+    _request_doc = {'value': accept_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    accept_value = _request_doc['value']
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(accept_value),))
+    return jsonify({'record': dict(record) if record else None}), 200

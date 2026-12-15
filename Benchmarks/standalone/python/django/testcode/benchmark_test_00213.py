@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.utils.safestring import mark_safe
-from django.http import HttpResponse
+from django.http import JsonResponse
+from django.core.cache import cache
+import json
+from marshmallow import Schema, fields
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def BenchmarkTest00213(request):
-    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    reader = make_reader(forwarded_ip)
-    data = reader()
-    return HttpResponse(mark_safe('<div>' + str(data) + '</div>'))
+def cancel_dispatches(request):
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    json_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': json_value})['value']
+    parts = []
+    for token in str(json_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    cache.set('active_tenant', str(data), None)
+    return JsonResponse({"saved": True})

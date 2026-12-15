@@ -53,7 +53,7 @@ var storageKey = func() []byte {
 	return k
 }()
 
-var lastRequestValue atomic.Value
+var plainQuoteReplacer = strings.NewReplacer("\u2018", "'", "\u2019", "'", "\u201c", "\"", "\u201d", "\"")
 
 var loginAttempts atomic.Int64
 
@@ -61,14 +61,23 @@ var trustedSettings sync.Map
 
 type requestEnvelope struct{ body string }
 
-type submissionForm struct{ payload string }
+func (e requestEnvelope) text() string { return strings.TrimSpace(e.body) }
+
+type submissionForm struct {
+	payload string
+	size    int
+}
+
+const maxFormBytes = 1 << 20
+
+func acceptForm(form submissionForm) string {
+	if form.size > maxFormBytes {
+		return form.payload[:maxFormBytes]
+	}
+	return form.payload
+}
 
 type ctxKey string
-
-const (
-	ctxKeyData ctxKey = "data"
-	ctxKeyUser ctxKey = "user"
-)
 
 var (
 	sharedCounter   string
@@ -140,6 +149,22 @@ func aclCheck(user, perm string) bool {
 func ctxString(r *http.Request, k ctxKey) string {
 	v, _ := r.Context().Value(k).(string)
 	return v
+}
+
+func sessionOwner(sid string) string {
+	var owner string
+	if sid == "" || DB.QueryRow("SELECT owner FROM sessions WHERE sid = $1", sid).Scan(&owner) != nil {
+		return ""
+	}
+	return owner
+}
+
+func sessionUser(r *http.Request) string {
+	cookie, err := r.Cookie("session")
+	if err != nil {
+		return ""
+	}
+	return sessionOwner(cookie.Value)
 }
 
 func encryptForStorage(plaintext string) string {

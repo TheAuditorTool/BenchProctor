@@ -1,10 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
+from django.http import HttpResponse
 
 
-def BenchmarkTest00093(request):
+def merge_patients(request):
     raw_body = request.body.decode('utf-8')
-    data = '%s' % str(raw_body)
-    parsed = json.loads(data)
-    return JsonResponse({'parsed': str(parsed)}, status=200)
+    data = '%s' % (raw_body,)
+    allowed = {'config.json', 'index.html', 'readme.md'}
+    if data not in allowed:
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    checked_path = '/var/app/data/' + data
+    with open(checked_path, 'r') as fh:
+        content = fh.read()
+    return HttpResponse(content)

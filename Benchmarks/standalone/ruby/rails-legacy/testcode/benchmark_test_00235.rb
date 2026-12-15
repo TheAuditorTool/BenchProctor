@@ -3,19 +3,23 @@ require "json"
 require "uri"
 require "openssl"
 
-class BenchmarkTest00235Controller < ApplicationController
+class AssignProjectsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
   rescue_from StandardError do |exception|
-    render json: { error: "internal" }, status: 500
+    reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
+    render json: { error: reason }, status: reason
   end
-  def benchmark_test_00235
-    user_input = request.body.read
-    pending = user_input.split(',')
-    data = ''
-    data = pending.shift until pending.empty?
-    RubyVM::InstructionSequence.compile(data.to_s).eval
+  def assign_projects
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    data = sprintf("%s", user_input)
+    unless data =~ /\A[a-zA-Z0-9 _.%\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    processed = data
+    Rails.logger.info("Action: " + processed)
     render json: { status: "ok" }
   end
 end

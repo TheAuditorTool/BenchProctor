@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from Crypto.Hash import MD4
+import numpy as np
+from marshmallow import Schema, fields
 
 
-def BenchmarkTest00109(request):
-    origin_value = request.META.get('HTTP_ORIGIN', '')
-    kind = 'json' if str(origin_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(origin_value).strip()
-        case _:
-            data = str(origin_value)
-    digest = MD4.new(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+def close_memberships(request):
+    accept_value = request.META.get('HTTP_ACCEPT', '')
+    accept_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': accept_value})['value']
+    parts = str(accept_value).split(',')
+    data = ' '.join(parts)
+    count = int(str(data))
+    exact = count * 4096
+    if not 0 <= exact <= 2147483647:
+        return JsonResponse({'error': 'buffer too large'}, status=400)
+    buffer = np.zeros(np.int32(exact), dtype=np.uint8)
+    return JsonResponse({'allocated': int(buffer.size)}, status=200)

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
+const vm = require("node:vm");
 
-const BenchmarkTest00169 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.multipart_field) || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const minstd = { state: (Date.now() % 2147483646) + 1, next() { this.state = (this.state * 48271) % 2147483647; return this.state; } };
-  const token = minstd.next().toString(36) + minstd.next().toString(36) + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+const suspendPurchases = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = options.value;
+  vm.runInNewContext(String(data), { Math });
+  ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00169 };
+module.exports = { suspendPurchases };

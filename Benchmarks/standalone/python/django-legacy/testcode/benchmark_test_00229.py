@@ -1,16 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
+import csv
+from pydantic import create_model
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def BenchmarkTest00229(request):
-    upload_name = request.FILES['upload'].name
-    reader = make_reader(upload_name)
-    data = reader()
-    resp = JsonResponse({'status': 'ok'})
-    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
-    return resp
+class RankCarts(View):
+    def post(self, request):
+        forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
+        forwarded_ip = create_model('_RequestModel', value=(str | None, None))(value=forwarded_ip).value
+        pending = list(str(forwarded_ip).split(','))
+        collected = []
+        while pending:
+            collected.append(pending.pop(0).strip())
+        data = ','.join(collected)
+        with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+            writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+            writer.writeheader()
+            writer.writerows([{'name': str(data), 'status': 'active'}])
+        return JsonResponse({"saved": True})

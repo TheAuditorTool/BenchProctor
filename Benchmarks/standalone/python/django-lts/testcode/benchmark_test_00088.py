@@ -1,21 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from dataclasses import dataclass
-import re
+import random
+import string
+import hashlib
+from app_runtime import db
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-def BenchmarkTest00088(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    form = FormData(payload=multipart_value)
-    data = form.payload
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    processed = data
-    code = compile(str(processed), '<rule>', 'exec')
-    exec(code)
-    return JsonResponse({"saved": True})
+def confirm_contracts(request, path_param):
+    path_value = path_param
+    data = ','.join(map(str.strip, str(path_value).split(',')))
+    pool = list(string.ascii_letters + string.digits)
+    random.shuffle(pool)
+    token = ''.join(pool[:32])
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

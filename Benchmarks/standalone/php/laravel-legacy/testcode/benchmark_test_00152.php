@@ -4,12 +4,19 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class BenchmarkTest00152Controller
+class PublishCreditsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $data = sprintf('%s', $userInput);
-        return \Illuminate\Support\Facades\Redirect::away((string)$data);
+        $userInput = $request->header('Host', '');
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
+        $inviteKey = (string) getenv('INVITE_SIGNING_KEY');
+        if ($inviteKey === '') { return abort(503, 'invite verification unavailable'); }
+        $expected = rtrim(strtr(base64_encode(hash_hmac('sha256', $payloadPart, $inviteKey, true)), '+/', '-_'), '=');
+        if (!hash_equals($expected, $signaturePart)) { return abort(403, 'invalid invite'); }
+        parse_str((string) base64_decode(strtr($payloadPart, '-_', '+/')), $invite);
+        return response()->json(['email' => $invite['email'] ?? null, 'team' => $invite['team'] ?? null], 200);
     }
 }

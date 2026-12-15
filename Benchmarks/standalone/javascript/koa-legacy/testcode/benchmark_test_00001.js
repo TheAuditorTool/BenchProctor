@@ -1,12 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const crypto = require("crypto");
+const fs = require("fs");
+const joi = require("joi");
+const stream = require("node:stream");
 
-const BenchmarkTest00001 = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  if (!["ls", "cat", "date", "whoami"].includes(userInput)) { ctx.status = 403; ctx.body = {error:'forbidden'}; return; }
-  const allowedBin = userInput;
-  childProcess.exec("echo " + allowedBin, (_err, stdout) => console.log(stdout));
+const listWarehouses = async (ctx) => {
+  const requestValue = ctx.request.body || "";
+  const userInput = joi.string().validate(requestValue).value;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+  const blockIv = crypto.randomBytes(12);
+  const sealer = crypto.createCipheriv("aes-256-gcm", blockKey, blockIv);
+  stream.Readable.from([String(data)]).pipe(sealer).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([blockIv, sealer.getAuthTag()])));
   ctx.body = { ack: true };
 }
 
-module.exports = { BenchmarkTest00001 };
+module.exports = listWarehouses;
